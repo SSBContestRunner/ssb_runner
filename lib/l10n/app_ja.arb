@@ -372,5 +372,13 @@
   "audioPreflightLowVolumeWarningHint": "オフにすると低音量でも開始を妨げません",
   "audioBadgeEngineBlockedTooltip": "ブラウザが音声の再生をブロックしました",
   "audioBadgeEnableAudio": "音声を有効にする",
-  "audioBadgeWebBlindSpotHint": "ブラウザはシステム音量を検出できません。音が出ない場合は、システムまたはタブがミュートされていないか確認してください。"
+  "audioBadgeWebBlindSpotHint": "ブラウザはシステム音量を検出できません。音が出ない場合は、システムまたはタブがミュートされていないか確認してください。",
+  "startupPreparing": "準備しています…",
+  "startupLoadingSettings": "設定を読み込んでいます…",
+  "startupPreparingWorkers": "バックグラウンドの準備をしています…",
+  "startupOpeningStorage": "ローカルデータを開いています…",
+  "startupLoadingRules": "コンテストルールを読み込んでいます…",
+  "startupLoadingCallsigns": "コールサインを読み込んでいます…",
+  "startupStartingAudio": "オーディオを起動しています…",
+  "voicePackageLoading": "音声パックを読み込んでいます…"
 }

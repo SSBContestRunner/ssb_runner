@@ -3,6 +3,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:catcher_2/catcher_2.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
@@ -32,6 +33,9 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/ui/diagnostics_actions.dart';
 import 'package:ssb_runner/ui/main_app/home_page.dart';
 import 'package:ssb_runner/ui/main_app/window_geometry.dart';
+import 'package:ssb_runner/ui/main_page/key_reference_launcher.dart';
+import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
+import 'package:ssb_runner/ui/theme/app_fonts.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 import 'package:worker_manager/worker_manager.dart';
@@ -82,6 +86,7 @@ class _MainAppState extends State<MainApp> {
     storagePressureRevision.addListener(_showStoragePressureWarning);
     backupReminderRevision.addListener(_showBackupReminder);
     multiTabRevision.addListener(_showMultiTabWarning);
+    _language.addListener(_handleLanguageChanged);
 
     // The window is hidden until the first frame is on screen, so it appears
     // straight into the loading view instead of as a blank window.
@@ -100,6 +105,28 @@ class _MainAppState extends State<MainApp> {
     });
 
     scheduleTestWindowClose();
+  }
+
+  /// Loads the CJK subset for the newly selected language and repaints.
+  ///
+  /// Startup already loaded the system locale's subset; this covers a saved
+  /// language that differs from the system and any later settings change.
+  void _handleLanguageChanged() {
+    unawaited(_ensureFontsForCurrentLanguage());
+  }
+
+  Future<void> _ensureFontsForCurrentLanguage() async {
+    final explicit = appLanguageLocale(_language.value);
+    final resolved = resolveAppLocale(
+      explicit == null
+          ? WidgetsBinding.instance.platformDispatcher.locales
+          : <Locale>[explicit],
+      AppLocalizations.supportedLocales,
+    );
+    await loadAppFontsForLocale(resolved);
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   /// Last line of defence for "the window closed but the process stays".
@@ -235,12 +262,7 @@ class _MainAppState extends State<MainApp> {
                             builder: (context, state) {
                               switch (state) {
                                 case _Loading():
-                                  return Container(
-                                    color: ColorScheme.of(context).surface,
-                                    child: const Center(
-                                      child: CircularProgressIndicator(),
-                                    ),
-                                  );
+                                  return const _BootSplash();
                                 case _Ready(:final deps):
                                   return HomePage(settings: deps.settings);
                                 case _Failed(
@@ -277,6 +299,7 @@ class _MainAppState extends State<MainApp> {
     storagePressureRevision.removeListener(_showStoragePressureWarning);
     backupReminderRevision.removeListener(_showBackupReminder);
     multiTabRevision.removeListener(_showMultiTabWarning);
+    _language.removeListener(_handleLanguageChanged);
     unawaited(_database.close());
     _listener.dispose();
     _language.dispose();
@@ -344,6 +367,7 @@ class _BootGateState extends State<_BootGate> {
       return;
     }
     startAudioMonitor();
+    _scheduleDeferredUiPrefetch();
   }
 
   @override
@@ -563,6 +587,23 @@ class _MainAppCubit extends Cubit<_AppState> {
   }
 }
 
+/// Loads the deferred settings and keyboard-reference parts during idle time.
+///
+/// They are only needed after a user action, but fetching them once the app is
+/// interactive removes the first-open delay without delaying the first frame.
+void _scheduleDeferredUiPrefetch() {
+  unawaited(
+    SchedulerBinding.instance.scheduleTask(
+      () {
+        unawaited(prefetchSettingsSheet());
+        unawaited(prefetchKeyReferenceDialog());
+      },
+      Priority.idle,
+      debugLabel: 'deferred-ui-prefetch',
+    ),
+  );
+}
+
 /// Reports a non-fatal startup problem, such as the history not being where the
 /// user expects it, without keeping the app from running.
 void _showStartupWarning(String message) {
@@ -573,6 +614,74 @@ void _showStartupWarning(String message) {
     style: ToastificationStyle.fillColored,
     autoCloseDuration: const Duration(seconds: 10),
   );
+}
+
+/// Splash shown between the first frame and `application ready`.
+///
+/// The HTML loader hands off to this widget at `flutter-first-frame`; the stage
+/// text comes from [BootTrace.stage], so a slow database or DXCC import is
+/// visible instead of looking like a stuck spinner.
+class _BootSplash extends StatelessWidget {
+  const _BootSplash();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = ColorScheme.of(context);
+    return ColoredBox(
+      color: colors.surface,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              'assets/logo/logo_mark.png',
+              width: 96,
+              height: 96,
+              filterQuality: FilterQuality.medium,
+            ),
+            const SizedBox(height: 28),
+            const SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(strokeWidth: 3),
+            ),
+            const SizedBox(height: 18),
+            ValueListenableBuilder<String?>(
+              valueListenable: boot.stage,
+              builder: (context, stage, _) => Text(
+                _bootStageLabel(l10n, stage),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _bootStageLabel(AppLocalizations l10n, String? stage) {
+  switch (stage) {
+    case 'prefs_ready':
+      return l10n.startupLoadingSettings;
+    case 'worker_manager_init':
+      return l10n.startupPreparingWorkers;
+    case 'db_ready':
+    case 'db_health':
+      return l10n.startupOpeningStorage;
+    case 'dxcc_loaded':
+      return l10n.startupLoadingRules;
+    case 'callsign_loaded':
+      return l10n.startupLoadingCallsigns;
+    case 'soloud_init':
+      return l10n.startupStartingAudio;
+    default:
+      return l10n.startupPreparing;
+  }
 }
 
 class _StartupFailure extends StatelessWidget {

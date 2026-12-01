@@ -150,10 +150,12 @@ extension AppSemanticColorsContext on BuildContext {
 }
 
 /// Iosevka is the primary Latin/digit face. Chinese text uses the bundled
-/// Noto Sans SC subset so glyphs look the same on every platform; the system
-/// CJK families only cover characters outside that subset.
+/// per-language Noto subsets so glyphs look the same on every platform; the
+/// system CJK families only cover characters outside those subsets.
 const appFontFallback = <String>[
   cjkFontFamily,
+  traditionalCjkFontFamily,
+  japaneseCjkFontFamily,
   'PingFang SC',
   'Hiragino Sans GB',
   'Noto Sans CJK SC',

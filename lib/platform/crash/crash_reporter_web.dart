@@ -9,10 +9,11 @@ import 'package:web/web.dart' as web;
 
 /// Worker route used by web builds. It is same-origin, so there is no CORS
 /// preflight and the page never carries a GitHub token.
-const String _proxyUrl = String.fromEnvironment(
-  'CRASH_PROXY_URL',
-  defaultValue: '/api/crash',
-);
+///
+/// Empty by default: a purely static deployment has no `/api/crash` endpoint,
+/// and posting to it would only produce 404 noise. Set the route at build time
+/// (`--dart-define=CRASH_PROXY_URL=/api/crash`) when a proxy exists.
+const String _proxyUrl = String.fromEnvironment('CRASH_PROXY_URL');
 
 /// Whether this build has a crash proxy to talk to.
 bool get crashIssueReportingEnabled => _proxyUrl.isNotEmpty;

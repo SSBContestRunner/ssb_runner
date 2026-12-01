@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:drift/drift.dart' hide isNull;
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
@@ -23,6 +22,7 @@ import 'package:ssb_runner/ui/main_page/session_panel.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
+import 'test_fonts.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
@@ -254,6 +254,9 @@ Future<void> _pumpSessionPanel(WidgetTester tester, _Harness harness) async {
         providers: [
           RepositoryProvider<AppSettings>.value(value: harness.settings),
           RepositoryProvider<ContestManager>.value(value: harness.manager),
+          RepositoryProvider<AudioLoader>.value(
+            value: harness.manager.audioLoader,
+          ),
           RepositoryProvider<ContestTimer>.value(
             value: harness.manager.contestTimer,
           ),
@@ -345,6 +348,7 @@ Future<_PhaseContestManager> _pumpMainPage(
             RepositoryProvider<AppDatabase>.value(value: database),
             RepositoryProvider<DxccManager>.value(value: dxccManager),
             RepositoryProvider<ContestManager>.value(value: manager),
+            RepositoryProvider<AudioLoader>.value(value: manager.audioLoader),
             RepositoryProvider<ContestTimer>.value(value: manager.contestTimer),
             RepositoryProvider<ContestInputHandler>.value(value: inputHandler),
           ],
@@ -431,16 +435,7 @@ Future<void> _ensureAppFonts(WidgetTester tester) async {
   // loads. Loading inside runAsync lets that real async message arrive while
   // the test still owns the tree; otherwise it lands after disposal and the
   // binding reports a pending transient callback.
-  await tester.runAsync(() async {
-    await (FontLoader(
-      'Iosevka',
-    )..addFont(rootBundle.load('fonts/Iosevka-Regular-sub.ttf'))).load();
-    await (FontLoader('Noto Sans SC')
-          ..addFont(rootBundle.load('fonts/NotoSansSC-Regular-sub.otf'))
-          ..addFont(rootBundle.load('fonts/NotoSansSC-Medium-sub.otf'))
-          ..addFont(rootBundle.load('fonts/NotoSansSC-Bold-sub.otf')))
-        .load();
-  });
+  await tester.runAsync(loadBundledTestFonts);
 }
 
 final AppDatabase _neverOpenedDatabase = AppDatabase(

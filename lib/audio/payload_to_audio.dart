@@ -1,17 +1,25 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:ssb_runner/audio/mp3_to_pcm.dart';
 import 'package:ssb_runner/audio/wav_to_pcm.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 
+/// Root of the shipped, compressed voice library.
+///
+/// The assets submodule carries MP3 clips under `voice/`; the WAV history was
+/// replaced on the `p2-voice-mp3` branch. A `.wav` path still decodes when a
+/// caller passes one (tests and the rollback path), but release assets are MP3.
+const String _assetRoot = 'assets/voice';
+
 String obtainRstAudioFileName(bool isMe, {bool isCallsignCorrect = true}) {
   if (isMe) {
-    return 'EXCH.wav';
+    return 'EXCH.mp3';
   }
 
-  return isCallsignCorrect ? 'ROGER_YOU_ARE_59.wav' : '5_9.wav';
+  return isCallsignCorrect ? 'ROGER_YOU_ARE_59.mp3' : '5_9.mp3';
 }
 
-Future<Uint8List> loadAssetsWavPcmData(String filePath) async {
+Future<Uint8List> loadAssetsPcmData(String filePath) async {
   final cached = _pcmCache[filePath];
   if (cached != null) {
     return cached;
@@ -22,14 +30,14 @@ Future<Uint8List> loadAssetsWavPcmData(String filePath) async {
     return bytes;
   }
 
-  final pcm = await wavToPcm(bytes);
+  final pcm = await _decodeAsset(filePath, bytes);
   _rememberPcm(filePath, pcm);
   return pcm;
 }
 
 /// Loads a clip without the global accent fallback, so callers can run their
 /// own fallback chain (the QSO replay RST does this).
-Future<Uint8List> loadExactAssetsWavPcmData(String filePath) async {
+Future<Uint8List> loadExactAssetsPcmData(String filePath) async {
   final cached = _pcmCache[filePath];
   if (cached != null) {
     return cached;
@@ -37,9 +45,9 @@ Future<Uint8List> loadExactAssetsWavPcmData(String filePath) async {
 
   try {
     final bytes = Uint8List.sublistView(
-      await rootBundle.load('assets/voice/$filePath'),
+      await rootBundle.load('$_assetRoot/$filePath'),
     );
-    final pcm = await wavToPcm(bytes);
+    final pcm = await _decodeAsset(filePath, bytes);
     _rememberPcm(filePath, pcm);
     return pcm;
   } on FlutterError {
@@ -50,10 +58,13 @@ Future<Uint8List> loadExactAssetsWavPcmData(String filePath) async {
 /// Decoded clips kept in memory.
 ///
 /// `rootBundle.load` does not cache, so without this every replay re-reads and
-/// re-decodes the same WAV. The cap bounds memory while still covering the
+/// re-decodes the same clip. The cap bounds memory while still covering the
 /// characters a session uses.
 final Map<String, Uint8List> _pcmCache = <String, Uint8List>{};
 const int _maxCachedClips = 256;
+
+/// Whether [filePath] is already decoded in memory.
+bool isPcmCached(String filePath) => _pcmCache.containsKey(filePath);
 
 void _rememberPcm(String filePath, Uint8List pcm) {
   if (_pcmCache.length >= _maxCachedClips) {
@@ -62,10 +73,17 @@ void _rememberPcm(String filePath, Uint8List pcm) {
   _pcmCache[filePath] = pcm;
 }
 
+Future<Uint8List> _decodeAsset(String filePath, Uint8List bytes) {
+  if (filePath.toLowerCase().endsWith('.wav')) {
+    return wavToPcm(bytes);
+  }
+  return mp3ToPcm(bytes);
+}
+
 Future<Uint8List> _loadAssetBytes(String filePath) async {
   try {
     return Uint8List.sublistView(
-      await rootBundle.load('assets/voice/$filePath'),
+      await rootBundle.load('$_assetRoot/$filePath'),
     );
   } on FlutterError catch (error, stackTrace) {
     final fallbackPath = _fallbackAssetPath(filePath);
@@ -91,7 +109,7 @@ Future<Uint8List> _loadAssetBytes(String filePath) async {
 
     try {
       return Uint8List.sublistView(
-        await rootBundle.load('assets/voice/$fallbackPath'),
+        await rootBundle.load('$_assetRoot/$fallbackPath'),
       );
     } on FlutterError catch (fallbackError, fallbackStackTrace) {
       log.error(

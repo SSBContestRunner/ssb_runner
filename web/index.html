@@ -35,13 +35,233 @@
   <link rel="manifest" href="manifest.json">
 
   <!--
-    Loads the SoLoud WASM module and picks the multi-threaded AudioWorklet
-    build when the page is cross-origin isolated (see web/_headers), falling
-    back to the single-threaded build otherwise.
+    Hashed entrypoint and database assets cannot be named in the source file.
+    tool/web/build_web.dart replaces this marker after `flutter build web`.
   -->
-  <script src="assets/packages/flutter_soloud/web/init_soloud.js" defer></script>
+  <!--SSB_PRELOADS-->
+
+  <style>
+    html, body { margin: 0; height: 100%; background: #0B2A4A; }
+    #ssb-loader {
+      position: fixed; inset: 0; z-index: 9999;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; background: #0B2A4A; color: #E4ECF9;
+      font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+      transition: opacity .25s ease;
+    }
+    #ssb-loader.ssb-loader--out { opacity: 0; pointer-events: none; }
+    .ssb-title { font-size: 20px; font-weight: 600; letter-spacing: .04em; }
+    #ssb-stage { min-height: 1.4em; font-size: 14px; color: #B6C7DD; text-align: center; }
+    .ssb-bar { width: min(320px, 64vw); height: 4px; border-radius: 2px; background: rgba(255,255,255,.14); overflow: hidden; }
+    #ssb-bar-fill { height: 100%; width: 0; border-radius: 2px; background: #4C9AFF; transition: width .25s ease; }
+    .ssb-bar--indeterminate #ssb-bar-fill { width: 35%; animation: ssb-slide 1.1s ease-in-out infinite; }
+    @keyframes ssb-slide { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
+    #ssb-actions { display: none; flex-direction: column; align-items: center; gap: 10px; }
+    #ssb-actions.ssb-visible { display: flex; }
+    #ssb-retry {
+      border: 0; border-radius: 8px; padding: 9px 22px; cursor: pointer;
+      background: #0059BA; color: #fff; font-size: 14px; font-weight: 600;
+    }
+    #ssb-retry:hover { background: #1B6FD0; }
+    #ssb-error {
+      display: none; max-width: min(560px, 80vw); margin: 0;
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #FFD08A; text-align: center; white-space: pre-wrap; word-break: break-word;
+    }
+    #ssb-error.ssb-visible { display: block; }
+    #ssb-update {
+      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+      display: none; align-items: center; gap: 12px; z-index: 10000;
+      padding: 10px 14px; border-radius: 10px;
+      background: #16283F; color: #E4ECF9; box-shadow: 0 8px 24px rgba(0,0,0,.4);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px;
+    }
+    #ssb-update.ssb-visible { display: flex; }
+    #ssb-update button {
+      border: 0; border-radius: 6px; padding: 6px 14px; cursor: pointer;
+      background: #0059BA; color: #fff; font-weight: 600;
+    }
+  </style>
 </head>
 <body>
+  <div id="ssb-loader" role="status" aria-live="polite">
+    <svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true">
+      <rect x="4" y="4" width="56" height="56" rx="14" fill="#0059BA"/>
+      <path d="M16 19a23 23 0 0 1 32 0" fill="none" stroke="#fff" stroke-width="3.5"
+            stroke-linecap="round" opacity=".55"/>
+      <path d="M22 26a14 14 0 0 1 20 0" fill="none" stroke="#fff" stroke-width="3.5"
+            stroke-linecap="round"/>
+      <circle cx="32" cy="36" r="4" fill="#fff"/>
+      <path d="M23 46h18" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+    </svg>
+    <div class="ssb-title">SSB Runner</div>
+    <div id="ssb-stage"></div>
+    <div class="ssb-bar ssb-bar--indeterminate" id="ssb-bar">
+      <div id="ssb-bar-fill"></div>
+    </div>
+    <div id="ssb-actions">
+      <button id="ssb-retry" type="button"></button>
+      <pre id="ssb-error"></pre>
+    </div>
+  </div>
+  <div id="ssb-update" role="status">
+    <span id="ssb-update-text"></span>
+    <button id="ssb-reload" type="button"></button>
+  </div>
+  <noscript>
+    SSB Runner requires JavaScript and Chrome or Edge 100 or newer.
+  </noscript>
+
+  <script>
+    (function () {
+      var dictionary = {
+        en: {
+          loading: 'Loading…',
+          app: 'Downloading the application…',
+          engine: 'Preparing the rendering engine…',
+          start: 'Starting SSB Runner…',
+          slow: 'Still loading — the network seems slow.',
+          failed: 'SSB Runner could not start.',
+          retry: 'Retry',
+          unsupported: 'SSB Runner needs Chrome or Edge 100 or newer. Please use the desktop app on this device.',
+          update: 'A new version is ready.',
+          reload: 'Reload'
+        },
+        zhHans: {
+          loading: '正在加载…',
+          app: '正在下载应用…',
+          engine: '正在准备渲染引擎…',
+          start: '正在启动 SSB Runner…',
+          slow: '仍在加载，网络似乎较慢。',
+          failed: 'SSB Runner 启动失败。',
+          retry: '重试',
+          unsupported: 'SSB Runner 需要 Chrome 或 Edge 100 以上版本。请在本机使用桌面版。',
+          update: '新版本已就绪。',
+          reload: '刷新'
+        },
+        zhHant: {
+          loading: '正在載入…',
+          app: '正在下載應用程式…',
+          engine: '正在準備渲染引擎…',
+          start: '正在啟動 SSB Runner…',
+          slow: '仍在載入，網路似乎較慢。',
+          failed: 'SSB Runner 啟動失敗。',
+          retry: '重試',
+          unsupported: 'SSB Runner 需要 Chrome 或 Edge 100 以上版本。請在本機使用桌面版。',
+          update: '新版本已就緒。',
+          reload: '重新整理'
+        },
+        ja: {
+          loading: '読み込み中…',
+          app: 'アプリをダウンロードしています…',
+          engine: 'レンダリングエンジンを準備しています…',
+          start: 'SSB Runner を起動しています…',
+          slow: '読み込み中です。回線が遅いようです。',
+          failed: 'SSB Runner を起動できませんでした。',
+          retry: '再試行',
+          unsupported: 'SSB Runner には Chrome または Edge 100 以降が必要です。この端末ではデスクトップ版をご利用ください。',
+          update: '新しいバージョンを利用できます。',
+          reload: '再読み込み'
+        }
+      };
+
+      var language = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
+      var strings = dictionary.en;
+      if (/^zh-(hant|tw|hk|mo)/i.test(language)) {
+        strings = dictionary.zhHant;
+      } else if (/^zh/i.test(language)) {
+        strings = dictionary.zhHans;
+      } else if (/^ja/i.test(language)) {
+        strings = dictionary.ja;
+      }
+
+      var loader = document.getElementById('ssb-loader');
+      var stage = document.getElementById('ssb-stage');
+      var bar = document.getElementById('ssb-bar');
+      var fill = document.getElementById('ssb-bar-fill');
+      var actions = document.getElementById('ssb-actions');
+      var retry = document.getElementById('ssb-retry');
+      var errorBox = document.getElementById('ssb-error');
+      var startedAt = Date.now();
+      var finished = false;
+
+      function setStage(text) {
+        stage.textContent = text;
+      }
+
+      function showActions() {
+        retry.textContent = strings.retry;
+        actions.classList.add('ssb-visible');
+        bar.style.display = 'none';
+      }
+
+      retry.addEventListener('click', function () { location.reload(); });
+
+      window.__ssb = {
+        strings: strings,
+        stage: function (name, ratio) {
+          if (finished) return;
+          setStage(strings[name] || strings.loading);
+          if (ratio == null) {
+            bar.classList.add('ssb-bar--indeterminate');
+            fill.style.width = '';
+          } else {
+            bar.classList.remove('ssb-bar--indeterminate');
+            fill.style.width = Math.max(0, Math.min(1, ratio)) * 100 + '%';
+          }
+        },
+        fail: function (error) {
+          if (finished) return;
+          finished = true;
+          setStage(strings.failed);
+          var detail = '';
+          if (error) {
+            detail = String(error && error.message ? error.message : error);
+            detail = detail.split('\n')[0].slice(0, 240);
+          }
+          errorBox.textContent = detail;
+          errorBox.classList.toggle('ssb-visible', detail.length > 0);
+          showActions();
+        },
+        unsupported: function () {
+          if (finished) return;
+          finished = true;
+          setStage(strings.unsupported);
+          bar.style.display = 'none';
+          actions.classList.remove('ssb-visible');
+        },
+        done: function () {
+          if (finished) return;
+          finished = true;
+          var wait = Math.max(0, 450 - (Date.now() - startedAt));
+          setTimeout(function () {
+            loader.classList.add('ssb-loader--out');
+            setTimeout(function () {
+              if (loader.parentNode) loader.parentNode.removeChild(loader);
+            }, 300);
+          }, wait);
+        },
+        updateReady: function (reload) {
+          var update = document.getElementById('ssb-update');
+          document.getElementById('ssb-update-text').textContent = strings.update;
+          var button = document.getElementById('ssb-reload');
+          button.textContent = strings.reload;
+          button.addEventListener('click', reload);
+          update.classList.add('ssb-visible');
+        }
+      };
+
+      setStage(strings.loading);
+    })();
+  </script>
+
+  <!--
+    Loads the SoLoud WASM module and picks the multi-threaded AudioWorklet
+    build when the page is cross-origin isolated (see web/_headers). The
+    single-threaded build is pruned: a non-isolated context reports an audio
+    error instead of silently degrading.
+  -->
+  <script src="assets/packages/flutter_soloud/web/init_soloud.js" defer></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

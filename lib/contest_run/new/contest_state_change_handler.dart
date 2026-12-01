@@ -250,7 +250,7 @@ class ContestStateChangeHandler {
             ),
           await _audioLoader.loadAudio(
             myAudioAccentDir,
-            CommonPayload(fileName: 'TU_QRZ.wav'),
+            CommonPayload(fileName: 'TU_QRZ.mp3'),
           ),
         ];
         final pcmData = await concatUint8List(list);
@@ -286,7 +286,7 @@ class ContestStateChangeHandler {
             ),
           await _audioLoader.loadAudio(
             accent,
-            CommonPayload(fileName: 'NR.wav'),
+            CommonPayload(fileName: 'NR.mp3'),
           ),
         ];
 
@@ -367,7 +367,7 @@ class ContestStateChangeHandler {
         // operator's own TU clip is reused as a received signal.
         final tuPcmData = await _audioLoader.loadAudio(
           myAudioAccentDir,
-          CommonPayload(fileName: 'TU_QRZ.wav'),
+          CommonPayload(fileName: 'TU_QRZ.mp3'),
         );
         _audioPlayer.addAudioData(tuPcmData);
         break;
@@ -502,7 +502,7 @@ class ContestStateChangeHandler {
         final assetDir = _accentPolicy.resolve(isMe: false, dxccId: dxccId);
         final cq = await _audioLoader.loadAudio(
           myAudioAccentDir,
-          CommonPayload(fileName: 'CQ.wav'),
+          CommonPayload(fileName: 'CQ.mp3'),
         );
         final call = await _audioLoader.loadAudio(
           assetDir,

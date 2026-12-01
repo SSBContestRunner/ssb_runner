@@ -11,6 +11,19 @@ import 'package:ssb_runner/platform/database/web_database_state.dart';
 /// sqlite3 3.9.0 release wasm is not loadable by drift 2.35.3's worker, so
 /// `web/sqlite3.wasm` is copied from drift's own devtools build. See the
 /// dependency note in `pubspec.yaml`.
+///
+/// `tool/web/build_web.dart` renames both files to content-hashed names and
+/// passes them here, so a repeat visit never pairs a stale worker with a new
+/// app version. The defaults keep `flutter run -d chrome` working.
+const String _sqlite3WasmUrl = String.fromEnvironment(
+  'SQLITE3_WASM_URL',
+  defaultValue: 'sqlite3.wasm',
+);
+const String _driftWorkerUrl = String.fromEnvironment(
+  'DRIFT_WORKER_URL',
+  defaultValue: 'drift_worker.js',
+);
+
 DatabaseConnection openPlatformDatabaseConnection() =>
     DatabaseConnection.delayed(_connect());
 
@@ -20,8 +33,8 @@ Future<DatabaseConnection> _connect() async {
   return driftDatabase(
     name: 'ssb_runner_database',
     web: DriftWebOptions(
-      sqlite3Wasm: Uri.parse('sqlite3.wasm'),
-      driftWorker: Uri.parse('drift_worker.js'),
+      sqlite3Wasm: Uri.parse(_sqlite3WasmUrl),
+      driftWorker: Uri.parse(_driftWorkerUrl),
       onResult: (result) {
         webDatabaseImplementation = result.chosenImplementation.name;
         webDatabasePersistent =

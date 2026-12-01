@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """Rebuild the bundled font subsets from the UI character inventory.
 
-The app ships subsetted Iosevka (Latin/digits/symbols) and Noto Sans SC (CJK)
-so text renders with the same typefaces on every platform. Any character the UI
-can show must exist in one of the shipped subsets, otherwise the text engine
-falls back to a platform font per glyph: on Windows that is usually Microsoft
-YaHei, which looks visibly different from Noto Sans SC (and only ships Regular
-and Bold, so a Medium request is resolved to a different weight as well).
+The app ships:
+  * Iosevka for Latin/digits/symbols;
+  * one Noto Sans SC subset per CJK language under fonts/noto/ (ja, zhHans,
+    zhHant), loaded on demand by lib/ui/theme/app_fonts.dart;
+  * the union Noto subsets in fonts/ are diagnostic build outputs and are not
+    bundled.
+
+Any character the UI can show must exist in one of the shipped subsets,
+otherwise the text engine falls back to a platform font per glyph: on Windows
+that is usually Microsoft YaHei, which looks visibly different from Noto Sans
+SC (and only ships Regular and Bold, so a Medium request is resolved to a
+different weight as well).
 
 Inventory = printable ASCII + every non-ASCII character in lib/**/*.dart
 (string literals, comments and the generated l10n files) + every string value
@@ -51,6 +57,7 @@ IOSEVKA_SYMBOLS = {
     0x00D7,  # ×
     0x2013,  # –
     0x2014,  # —
+    0x2019,  # ’
     0x2026,  # …
     0x2192,  # →
     0x2715,  # ✕ (only Iosevka has it, Noto Sans SC does not)
@@ -60,6 +67,22 @@ NOTO_WEIGHTS = {
     "Regular": ("NotoSansSC-Regular.otf", "NotoSansSC-Regular-sub.otf"),
     "Medium": ("NotoSansSC-Medium.otf", "NotoSansSC-Medium-sub.otf"),
     "Bold": ("NotoSansSC-Bold.otf", "NotoSansSC-Bold-sub.otf"),
+}
+
+# Per-language bundles. Every ARB of the language feeds its subset; shared
+# hard-coded UI characters come from lib/**/*.dart outside lib/l10n.
+LANGUAGE_ARBS = {
+    "ja": ("app_ja.arb",),
+    "zhHans": ("app_zh.arb", "app_zh_Hans.arb"),
+    "zhHant": ("app_zh_Hant.arb",),
+}
+
+# Distinct family names keep a language switch from colliding on the same
+# family/weight pair. The theme lists all three as fallbacks, in SC/TC/JP order.
+LANGUAGE_FAMILIES = {
+    "ja": "Noto Sans JP",
+    "zhHans": "Noto Sans SC",
+    "zhHant": "Noto Sans TC",
 }
 
 
@@ -90,6 +113,30 @@ def inventory() -> set[int]:
     for path in sorted((REPO / "lib").rglob("*.dart")):
         chars |= {ord(ch) for ch in path.read_text(encoding="utf-8") if ord(ch) > 0x7F}
     # Control characters never get a glyph and must not enter the subset.
+    return {c for c in chars if not (c < 0x20 or 0x7F <= c <= 0x9F)}
+
+
+def shared_dart_chars() -> set[int]:
+    """Non-ASCII characters in app code, excluding the localization layer.
+
+    The language ARBs are added separately per language; scanning them here
+    would make every subset contain every language and defeat the split.
+    """
+    chars: set[int] = set()
+    for path in sorted((REPO / "lib").rglob("*.dart")):
+        if (REPO / "lib" / "l10n") in path.parents:
+            continue
+        chars |= {ord(ch) for ch in path.read_text(encoding="utf-8") if ord(ch) > 0x7F}
+    return {c for c in chars if not (c < 0x20 or 0x7F <= c <= 0x9F)}
+
+
+def arb_chars(*names: str) -> set[int]:
+    chars: set[int] = set()
+    for name in names:
+        path = REPO / "lib" / "l10n" / name
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for text in arb_strings(data):
+            chars |= {ord(ch) for ch in text}
     return {c for c in chars if not (c < 0x20 or 0x7F <= c <= 0x9F)}
 
 
@@ -215,6 +262,43 @@ def main() -> None:
             "Regenerated subsets still miss: " + " ".join(f"U+{c:04X}" for c in missing)
         )
     print(f"Coverage OK: all {len(chars)} code points are in the shipped subsets")
+
+    build_language_subsets(args.noto_dir, noto_covered, iosevka_covered)
+
+
+def build_language_subsets(
+    noto_dir: Path,
+    noto_covered: set[int],
+    iosevka_covered: set[int],
+) -> None:
+    """Write one subset per language, so en never downloads CJK at all.
+
+    Every language file keeps the same family name (`Noto Sans SC`); the app
+    loads only the file for the active locale. The shared hard-coded characters
+    are included in every language, while each ARB's own characters are not.
+    """
+    output_dir = FONTS / "noto"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    shared = shared_dart_chars()
+
+    print("Per-language subsets:")
+    for language, arb_files in LANGUAGE_ARBS.items():
+        required = shared | arb_chars(*arb_files)
+        subset_chars = required & noto_covered
+        family = LANGUAGE_FAMILIES[language]
+        for style, (source_name, _) in NOTO_WEIGHTS.items():
+            output = output_dir / f"NotoSansSC-{language}-{style}-sub.otf"
+            subset(noto_dir / source_name, output, subset_chars, face=None)
+            patch_typographic_names(output, family, style)
+
+        covered = cmap_of(TTFont(str(output_dir / f"NotoSansSC-{language}-Regular-sub.otf")))
+        covered |= iosevka_covered
+        missing = sorted(required - covered)
+        if missing:
+            raise SystemExit(
+                f"{language} subset misses: " + " ".join(f"U+{c:04X}" for c in missing)
+            )
+        print(f"  {language}: all {len(required)} required code points covered")
 
 
 if __name__ == "__main__":

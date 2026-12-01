@@ -27,6 +27,7 @@ import 'package:ssb_runner/ui/main_page/qso_console.dart';
 import 'package:ssb_runner/ui/main_page/qso_log_panel.dart';
 import 'package:ssb_runner/ui/main_page/session_panel.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
+import 'test_fonts.dart';
 import 'package:toastification/toastification.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences/shared_preferences.dart';
@@ -908,6 +909,7 @@ Future<AppSettings> _pumpMainPage(
               value: contestManager.contestTimer,
             ),
             RepositoryProvider<ContestInputHandler>.value(value: inputHandler),
+            RepositoryProvider<AudioLoader>.value(value: dataManager.audioLoader),
             if (audioMonitor != null)
               RepositoryProvider<AudioOutputMonitor>.value(value: audioMonitor),
           ],
@@ -931,14 +933,7 @@ Future<void> _ensureAppFonts(WidgetTester tester) async {
   // the test still owns the tree; otherwise it lands after disposal and the
   // binding reports a pending transient callback.
   await tester.runAsync(() async {
-    await (FontLoader(
-      'Iosevka',
-    )..addFont(rootBundle.load('fonts/Iosevka-Regular-sub.ttf'))).load();
-    await (FontLoader('Noto Sans SC')
-          ..addFont(rootBundle.load('fonts/NotoSansSC-Regular-sub.otf'))
-          ..addFont(rootBundle.load('fonts/NotoSansSC-Medium-sub.otf'))
-          ..addFont(rootBundle.load('fonts/NotoSansSC-Bold-sub.otf')))
-        .load();
+    await loadBundledTestFonts();
   });
 }
 

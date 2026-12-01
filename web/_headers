@@ -11,30 +11,67 @@
   X-Content-Type-Options: nosniff
   Cache-Control: public, max-age=0, must-revalidate
 
-# Flutter does not content-hash the bundle, so main.dart.js must be
-# revalidated; a long immutable cache would keep serving the old build.
-/main.dart.js
+# The shell must revalidate: a new deployment has to replace it atomically with
+# the hashed entrypoint it references.
+/index.html
   Cache-Control: public, max-age=0, must-revalidate
 
 /flutter_bootstrap.js
   Cache-Control: public, max-age=0, must-revalidate
 
-/flutter_service_worker.js
+/flutter.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/version.json
+  Cache-Control: public, max-age=0, must-revalidate
+
+/manifest.json
+  Cache-Control: public, max-age=0, must-revalidate
+
+/sw.js
   Cache-Control: no-cache
 
-# Fonts, voice clips and icons change only on release. A day keeps repeat
-# visits fast without pinning a stale asset for long.
+# Content-hashed entrypoint and database assets. tool/web/build_web.dart
+# hashes main.dart.js and the two root files the drift worker pairs with.
+/main.*.js
+  Cache-Control: public, max-age=31536000, immutable
+
+# Deferred imports keep stable part names (Flutter 3.50 rejects
+# --web-content-hash together with deferred loading), so they must revalidate.
+/main.dart.js_*.part.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/sqlite3.*.wasm
+  Content-Type: application/wasm
+  Cache-Control: public, max-age=31536000, immutable
+
+/drift_worker.*.js
+  Content-Type: text/javascript; charset=utf-8
+  Cache-Control: public, max-age=31536000, immutable
+
+# Asset filenames are stable, so they cannot be immutable. Revalidate them so a
+# new deployment can replace the fonts/manifests the Service Worker caches.
 /assets/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Compressed voice library (MP3) from the assets submodule. Content is stable
+# across app releases; the Service Worker keeps the clips a session used.
+/assets/assets/voice/*
   Cache-Control: public, max-age=86400
 
-# CanvasKit is versioned with the Flutter SDK and rarely changes.
+# SoLoud's loader hard-codes these filenames. Revalidate them; the Service
+# Worker caches them per build id.
+/assets/packages/flutter_soloud/web/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+# CanvasKit is versioned with the Flutter SDK and is not content-hashed when
+# bundled locally (--no-web-resources-cdn). A week keeps repeat visits fast
+# without pinning a stale engine for long.
 /canvaskit/*
   Cache-Control: public, max-age=604800
 
-/sqlite3.wasm
-  Content-Type: application/wasm
-  Cache-Control: public, max-age=604800
+/icons/*
+  Cache-Control: public, max-age=86400
 
-/drift_worker.js
-  Content-Type: text/javascript; charset=utf-8
-  Cache-Control: public, max-age=604800
+/favicon.png
+  Cache-Control: public, max-age=86400

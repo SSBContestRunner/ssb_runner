@@ -18,7 +18,7 @@ class AudioCheckService {
     : _engine = engine ?? SoLoudAudioEngine();
 
   /// A fixed, already shipped clip: it also proves the asset decode path works.
-  static const String _sampleAsset = 'Global/Common/CQ.wav';
+  static const String _sampleAsset = 'Global/Common/CQ.mp3';
 
   /// Upper bound for one sample; the clip is ~0.8 s.
   static const Duration _playbackTimeout = Duration(seconds: 3);
@@ -40,7 +40,7 @@ class AudioCheckService {
     try {
       if (!_engine.isInitialized) return false;
 
-      var pcm = await loadExactAssetsWavPcmData(_sampleAsset);
+      var pcm = await loadExactAssetsPcmData(_sampleAsset);
       if (pcm.isEmpty) {
         // The asset is part of the bundle, so this only happens on a broken
         // install; a generated tone still confirms that audio works.

@@ -372,5 +372,13 @@
   "audioPreflightLowVolumeWarningHint": "关闭后低音量不再阻断开赛",
   "audioBadgeEngineBlockedTooltip": "浏览器已阻止音频播放",
   "audioBadgeEnableAudio": "启用声音",
-  "audioBadgeWebBlindSpotHint": "浏览器无法检测系统音量；若仍无声，请检查系统或浏览器是否静音。"
+  "audioBadgeWebBlindSpotHint": "浏览器无法检测系统音量；若仍无声，请检查系统或浏览器是否静音。",
+  "startupPreparing": "正在准备…",
+  "startupLoadingSettings": "正在加载设置…",
+  "startupPreparingWorkers": "正在准备后台任务…",
+  "startupOpeningStorage": "正在打开本地数据…",
+  "startupLoadingRules": "正在载入比赛规则…",
+  "startupLoadingCallsigns": "正在加载呼号表…",
+  "startupStartingAudio": "正在启动音频…",
+  "voicePackageLoading": "正在加载语音包…"
 }

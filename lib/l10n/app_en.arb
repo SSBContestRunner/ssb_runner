@@ -663,5 +663,13 @@
   "audioPreflightLowVolumeWarningHint": "When off, a low volume no longer blocks starting a session",
   "audioBadgeEngineBlockedTooltip": "The browser blocked audio playback",
   "audioBadgeEnableAudio": "Enable sound",
-  "audioBadgeWebBlindSpotHint": "Browsers cannot detect system volume; if you still hear nothing, check whether the system or this browser is muted."
+  "audioBadgeWebBlindSpotHint": "Browsers cannot detect system volume; if you still hear nothing, check whether the system or this browser is muted.",
+  "startupPreparing": "Preparing…",
+  "startupLoadingSettings": "Loading settings…",
+  "startupPreparingWorkers": "Preparing background workers…",
+  "startupOpeningStorage": "Opening local data…",
+  "startupLoadingRules": "Loading contest rules…",
+  "startupLoadingCallsigns": "Loading callsigns…",
+  "startupStartingAudio": "Starting audio…",
+  "voicePackageLoading": "Loading voice pack…"
 }

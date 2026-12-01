@@ -9,6 +9,7 @@ import 'package:ssb_runner/logging/boot_trace.dart';
 import 'package:ssb_runner/platform/diagnostics/boot_diagnostics.dart';
 import 'package:ssb_runner/platform/window/window_port.dart';
 import 'package:ssb_runner/ui/main_app/main_app.dart';
+import 'package:ssb_runner/ui/theme/app_fonts.dart';
 
 void main(List<String> args) {
   // Zone errors are only reported by default, which hides a binding that was
@@ -41,7 +42,10 @@ void main(List<String> args) {
       // and make the web build report a "Zone mismatch" during `runApp`.
       Catcher2(
         ensureInitialized: true,
-        runAppFunction: () {
+        runAppFunction: () async {
+          // The HTML loader (web) and the hidden native window cover this
+          // download, so the splash never renders CJK with a platform font.
+          await loadInitialAppFonts();
           // Hides the window before the first frame. This is native FFI with no
           // IO, but it still needs the binding, so it runs from here rather
           // than from the constructor path. The browser owns its window, so the

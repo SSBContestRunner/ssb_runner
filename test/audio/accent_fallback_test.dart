@@ -5,9 +5,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('a missing accent clip falls back to the Global voice', () async {
-    // RU has no EXCH.wav, so this path exercises the fallback chain.
-    final global = await loadAssetsWavPcmData('Global/Common/EXCH.wav');
-    final fallback = await loadAssetsWavPcmData('RU/Common/EXCH.wav');
+    // RU has no EXCH.mp3, so this path exercises the fallback chain.
+    final global = await loadAssetsPcmData('Global/Common/EXCH.mp3');
+    final fallback = await loadAssetsPcmData('RU/Common/EXCH.mp3');
 
     expect(global, isNotEmpty);
     expect(fallback, global);

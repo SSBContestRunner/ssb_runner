@@ -180,6 +180,52 @@ jobs:
           dart pub get
           dart analyze --fatal-infos
 
+  # Static web bundle: build, prune, hash and validate the artifact described by
+  # docs/design/web_static_deployment_design.md. It is deliberately not part of
+  # the release matrix; the job exists so a broken prune/hash/SW step fails on
+  # every change instead of only when someone deploys by hand.
+  web-build:
+    name: Web build (static)
+    runs-on: ubuntu-latest
+    needs: analyze
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'merge_group' ||
+      (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v'))
+    steps:
+      # assets/ is a submodule; the web bundle contains the voice library.
+      - name: Clone submodules over HTTPS
+        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build and validate the static bundle
+        # tool/web/build_web.dart runs `flutter build web`, prunes unreachable
+        # CanvasKit/Skwasm/SoLoud files, renames the database assets, renders
+        # sw.js and fails on any missing or leftover file.
+        run: dart run tool/web/build_web.dart --output=build/web --base-href=/
+
+      - name: Upload the deployable bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: ssb-runner-web
+          path: build/web/**
+          if-no-files-found: error
+          retention-days: 7
+
   # Native runner code otherwise has no gate until a tag is pushed: package-* only run on
   # tags and manual dispatches, and `Analyze & Test` (ubuntu) only builds the Linux Dart
   # test host -- it never compiles windows/runner, the Linux runner's own C++ or

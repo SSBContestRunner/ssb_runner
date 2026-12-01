@@ -12,6 +12,7 @@ import 'package:ssb_runner/ui/main_page/rules_card.dart';
 import 'package:ssb_runner/ui/main_page/session_panel.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_page/training_review_overlay.dart';
+import 'package:ssb_runner/ui/main_page/voice_warm_up_chip.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_cubit.dart';
 
@@ -92,6 +93,7 @@ class _MainPageState extends State<MainPage> {
               ],
             ),
             const TrainingReviewOverlay(),
+            const VoiceWarmUpChip(),
             buildAudioAlertToaster(),
           ],
         ),

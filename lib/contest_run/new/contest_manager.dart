@@ -359,14 +359,17 @@ class ContestManager {
     _audioPlayer.startPlay();
 
     // Warm the clips this session is most likely to need without delaying the
-    // first question. A pinned accent warms that accent only; auto also warms
-    // the neutral and US sets, which cover the most common stations.
+    // first question. Always include Global (neutral/common clips); a pinned
+    // accent adds its own set, auto falls back to US for the most common
+    // stations.
     final pinnedAccent = settings.incomingAccent.assetDir;
     unawaited(
       _contestDataManager.audioLoader.warmUp(
         accentDirs: pinnedAccent == null
             ? const <String>['Global', 'US']
-            : <String>[pinnedAccent],
+            : pinnedAccent == 'Global'
+            ? const <String>['Global']
+            : <String>['Global', pinnedAccent],
         phonicType: settings.phonicType,
       ),
     );

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import 'app_logger.dart';
 
 /// Numbered startup instrumentation.
@@ -17,6 +19,12 @@ class BootTrace {
   ///
   /// One of `preFrame`, `booting`, `firstFrame`, `ready`.
   String phase = 'preFrame';
+
+  /// Label of the BOOT step currently running, or null once ready.
+  ///
+  /// The splash listens to this so a slow first start shows what it is
+  /// waiting for instead of an anonymous spinner.
+  final ValueNotifier<String?> stage = ValueNotifier<String?>(null);
 
   /// Directory the Windows runner writes its native timeline to.
   ///
@@ -58,6 +66,7 @@ class BootTrace {
   /// Marks the end of the startup sequence; stops the native heartbeat.
   void markReady() {
     phase = 'ready';
+    stage.value = null;
   }
 
   /// Runs [action] while recording a start/ok/fail record for [label].
@@ -71,6 +80,7 @@ class BootTrace {
     final index = (++_sequence).toString().padLeft(2, '0');
     phase = 'booting';
     lastStep = label;
+    stage.value = label;
     final stopwatch = Stopwatch()..start();
 
     log.info('BOOT $index $label start', tag: 'boot', fields: fields);

@@ -8,9 +8,9 @@ import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_readiness.dart';
-import 'package:ssb_runner/ui/main_page/key_reference_dialog.dart';
+import 'package:ssb_runner/ui/main_page/key_reference_launcher.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
-import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
+import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 
 class AppTopbar extends StatelessWidget {
