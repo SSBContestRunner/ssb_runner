@@ -212,6 +212,32 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Install Linux native dependencies
+        # `dart run` executes every dependency's build hooks (native assets) before
+        # the script starts, even for this web-only tool. cnativeapi's hook links
+        # GTK3/X11/Xi on the Linux host, so without the headers the run fails with
+        # "pkg-config --cflags gtk+-3.0 x11 xi failed" (run 46730220060) before
+        # build_web.dart gets a chance to invoke `flutter build web`.
+        #
+        # Same bounded-retry rationale and pkg-config assertion as the analyze job.
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          apt_opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+          for attempt in 1 2 3; do
+            timeout 120 sudo apt-get "${apt_opts[@]}" update ||
+              echo "::warning::apt-get update failed on attempt $attempt/3"
+            timeout 180 sudo apt-get "${apt_opts[@]}" install -y libgtk-3-dev libx11-dev libxi-dev ||
+              echo "::warning::apt-get install failed on attempt $attempt/3"
+            if pkg-config --exists gtk+-3.0 x11 xi; then
+              echo "GTK3/X11/Xi development files are present."
+              exit 0
+            fi
+            sleep $((attempt * 15))
+          done
+          echo "::error::could not install Linux native dependencies after 3 attempts"
+          exit 1
+
       - name: Build and validate the static bundle
         # tool/web/build_web.dart runs `flutter build web`, prunes unreachable
         # CanvasKit/Skwasm/SoLoud files, renames the database assets, renders
