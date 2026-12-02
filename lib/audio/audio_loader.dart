@@ -80,6 +80,9 @@ const List<String> _alphabetPhonicLetters = [
   'T',
 ];
 
+/// Characters a callsign or serial can contain, used by [AudioLoader.warmUp].
+const String _warmUpCharacters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/';
+
 String obtainAccentByDxccId(int dxccId) {
   if (_japan.contains(dxccId)) {
     return 'JP';
@@ -99,6 +102,14 @@ const myAudioAccentDir = 'Global';
 class AudioLoader {
   SessionRandom? _sessionRandom;
 
+  /// True while [warmUp] is downloading/decoding clips that were not cached.
+  ///
+  /// The session panel shows a small "loading voice pack" chip instead of
+  /// letting the first question appear to hang on a slow network.
+  final ValueNotifier<bool> warmingUp = ValueNotifier<bool>(false);
+
+  int _warmUpGeneration = 0;
+
   /// The phonic directory actually used per character, keyed by accent,
   /// phonic mode and text. The QSO replay persists these so a mixed-mode
   /// replay repeats the exact letters that were heard.
@@ -114,7 +125,7 @@ class AudioLoader {
   ) async {
     switch (audioPayload) {
       case CommonPayload():
-        return await loadAssetsWavPcmData(
+        return await loadAssetsPcmData(
           '$accentDir/Common/${audioPayload.fileName}',
         );
       case CallsignPayload():
@@ -137,7 +148,7 @@ class AudioLoader {
       dirs.add(dir);
       final filePath = _audioPathForDir(dir, char);
       final audioPath = '$accentDir/$filePath';
-      final pcmData = await loadAssetsWavPcmData(audioPath);
+      final pcmData = await loadAssetsPcmData(audioPath);
       byteBuilder.add(pcmData);
     }
 
@@ -160,7 +171,7 @@ class AudioLoader {
       final char = chars[index];
       final dir = index < dirs.length ? dirs[index] : 'ICAO';
       final filePath = _audioPathForDir(dir, char);
-      final pcmData = await loadAssetsWavPcmData('$accentDir/$filePath');
+      final pcmData = await loadAssetsPcmData('$accentDir/$filePath');
       byteBuilder.add(pcmData);
     }
 
@@ -191,18 +202,18 @@ class AudioLoader {
 
   /// Loads the RST clip for a replay.
   ///
-  /// The replay always uses `Common/59.wav` (D-04), with an explicit fallback
+  /// The replay always uses `Common/59.mp3` (D-04), with an explicit fallback
   /// chain instead of the callsign-correctness heuristic in
   /// [obtainRstAudioFileName].
   Future<Uint8List> loadReplayRstAudio(String accentDir) async {
     final candidates = [
-      '$accentDir/Common/59.wav',
-      '$accentDir/Common/5_9.wav',
-      'US/Common/59.wav',
+      '$accentDir/Common/59.mp3',
+      '$accentDir/Common/5_9.mp3',
+      'US/Common/59.mp3',
     ];
 
     for (final path in candidates) {
-      final pcm = await loadExactAssetsWavPcmData(path);
+      final pcm = await loadExactAssetsPcmData(path);
       if (pcm.isNotEmpty) {
         return pcm;
       }
@@ -214,6 +225,87 @@ class AudioLoader {
       fields: <String, Object?>{'accent': accentDir, 'tried': candidates},
     );
     return Uint8List(0);
+  }
+
+  /// Preloads the alphabet, digits and portable marker for [accentDirs].
+  ///
+  /// Runs in the background after a run starts: the first question must not
+  /// wait for it. Decoded clips land in the shared PCM cache, so the first
+  /// callsign that uses them is served without another asset read.
+  Future<void> warmUp({
+    required Iterable<String> accentDirs,
+    required PhonicType phonicType,
+  }) async {
+    final stopwatch = Stopwatch()..start();
+    final paths = <String>{};
+
+    for (final accentDir in accentDirs) {
+      for (final char in _warmUpCharacters.split('')) {
+        for (final dir in _warmUpDirs(accentDir, phonicType, char)) {
+          paths.add('$accentDir/${_audioPathForDir(dir, char)}');
+        }
+      }
+    }
+
+    final missing = paths.where((path) => !isPcmCached(path)).toList();
+    if (missing.isEmpty) {
+      return;
+    }
+
+    final generation = ++_warmUpGeneration;
+    warmingUp.value = true;
+    try {
+      for (final path in missing) {
+        try {
+          await loadAssetsPcmData(path);
+        } catch (error, stackTrace) {
+          log.error(
+            'audio warm-up clip failed',
+            tag: 'audio',
+            fields: <String, Object?>{'path': path},
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+      }
+    } finally {
+      if (_warmUpGeneration == generation) {
+        warmingUp.value = false;
+      }
+    }
+
+    log.info(
+      'audio warm-up finished',
+      tag: 'audio',
+      fields: <String, Object?>{
+        'accents': accentDirs.join(','),
+        'clips': paths.length,
+        'durMs': stopwatch.elapsedMilliseconds,
+      },
+    );
+  }
+
+  List<String> _warmUpDirs(
+    String accentDir,
+    PhonicType phonicType,
+    String char,
+  ) {
+    if (char == '/') {
+      return const <String>['Common'];
+    }
+    if (char.isNumber()) {
+      return const <String>['Number'];
+    }
+    if (accentDir == myAudioAccentDir) {
+      return const <String>['ICAO'];
+    }
+
+    return switch (phonicType) {
+      PhonicType.standard => const <String>['ICAO'],
+      PhonicType.location => const <String>['Location'],
+      // Mixed picks per character at run time, so all three sets are useful.
+      PhonicType.mixed => const <String>['ICAO', 'Location', 'Alphabet'],
+    };
   }
 
   String _phonicDirsKey(String accentDir, String text, PhonicType phonicType) =>
@@ -231,9 +323,9 @@ class AudioLoader {
 
   String _audioPathForDir(String dir, String char) {
     if (dir == 'Common') {
-      return 'Common/PORTABLE.wav';
+      return 'Common/PORTABLE.mp3';
     }
-    return '$dir/${char.toUpperCase()}.wav';
+    return '$dir/${char.toUpperCase()}.mp3';
   }
 
   String _obtainPhonicDirByType(

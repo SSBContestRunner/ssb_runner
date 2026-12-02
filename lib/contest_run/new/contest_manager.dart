@@ -19,6 +19,7 @@ import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/station_exchange.dart';
 import 'package:ssb_runner/db/app_database.dart';
+import 'package:ssb_runner/db/history_maintenance.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/replay_answer_source.dart';
@@ -51,6 +52,9 @@ class ContestManager {
 
   late final AppDatabase _appDatabase = _contestDataManager.appDatabase;
 
+  /// Shared database used by the history backup and restore entry.
+  AppDatabase get database => _appDatabase;
+
   ContestRunningManager? contestRunningManager;
 
   bool _isContestRunning = false;
@@ -70,11 +74,21 @@ class ContestManager {
 
   ContestSessionPhase get sessionPhase => _sessionPhase;
 
-  void _setSessionPhase(ContestSessionPhase phase) {
+  void _setSessionPhase(ContestSessionPhase phase, {String reason = ''}) {
     if (_sessionPhase == phase) {
       return;
     }
+    final previous = _sessionPhase;
     _sessionPhase = phase;
+    log.info(
+      'session phase',
+      tag: 'contest',
+      fields: {
+        'from': previous.name,
+        'to': phase.name,
+        if (reason.isNotEmpty) 'reason': reason,
+      },
+    );
     _sessionPhaseStreamController.sink.add(phase);
   }
 
@@ -344,6 +358,22 @@ class ContestManager {
     );
     _audioPlayer.startPlay();
 
+    // Warm the clips this session is most likely to need without delaying the
+    // first question. Always include Global (neutral/common clips); a pinned
+    // accent adds its own set, auto falls back to US for the most common
+    // stations.
+    final pinnedAccent = settings.incomingAccent.assetDir;
+    unawaited(
+      _contestDataManager.audioLoader.warmUp(
+        accentDirs: pinnedAccent == null
+            ? const <String>['Global', 'US']
+            : pinnedAccent == 'Global'
+            ? const <String>['Global']
+            : <String>['Global', pinnedAccent],
+        phonicType: settings.phonicType,
+      ),
+    );
+
     // Reset the clock before the first answer is generated so the logged
     // elapsed time starts at zero.
     final durationInMinutes = settings.contestDuration;
@@ -428,11 +458,23 @@ class ContestManager {
 
   /// Freezes the run. Pause and resume are button-only: no keyboard shortcut
   /// exists by design.
-  void pauseContest() {
+  ///
+  /// [reason] separates an explicit button press from the automatic pause the
+  /// browser forces while the run is hidden; both lock text entry, so the log
+  /// has to say which one happened.
+  void pauseContest({String reason = 'button'}) {
     if (_sessionPhase != ContestSessionPhase.running) {
       return;
     }
-    _setSessionPhase(ContestSessionPhase.paused);
+    log.info(
+      'Training paused',
+      tag: 'contest',
+      fields: {
+        'reason': reason,
+        'elapsedMs': contestTimer.elapseTime.inMilliseconds,
+      },
+    );
+    _setSessionPhase(ContestSessionPhase.paused, reason: reason);
     contestTimer.pause();
     contestRunningManager?.pause();
   }
@@ -452,6 +494,14 @@ class ContestManager {
     if (_sessionPhase != ContestSessionPhase.resuming) {
       return;
     }
+    log.info(
+      'Training resumed',
+      tag: 'contest',
+      fields: {
+        'pausedMs': contestTimer.pausedDurationIncludingCurrent.inMilliseconds,
+        'pauseCount': contestTimer.pauseCount,
+      },
+    );
     _setSessionPhase(ContestSessionPhase.running);
     contestRunningManager?.resume();
     contestTimer.resume();
@@ -595,7 +645,13 @@ class ContestManager {
       pauseCount: contestTimer.pauseCount,
       pausedDuration: contestTimer.pausedDuration,
     );
+    final firstSession = _contestDataManager.appSettings.sessionHistory.isEmpty;
     _contestDataManager.appSettings.saveSessionReview(review);
+    if (firstSession) {
+      // The first saved session is the best moment to suggest a backup: there
+      // is something to lose, and the list is still small.
+      backupReminderRevision.value++;
+    }
     _reviewStreamController.add(review);
   }
 

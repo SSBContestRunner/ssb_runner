@@ -1,42 +1,33 @@
 import 'dart:async';
-import 'dart:ffi';
-import 'dart:io';
 
 import 'package:catcher_2/catcher_2.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show BindingBase;
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/error_handling.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
-import 'package:ssb_runner/logging/boot_beat.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
+import 'package:ssb_runner/platform/diagnostics/boot_diagnostics.dart';
+import 'package:ssb_runner/platform/window/window_port.dart';
 import 'package:ssb_runner/ui/main_app/main_app.dart';
-import 'package:window_manager/window_manager.dart';
-
-const String _bootTraceDirPrefix = '--boot-trace-dir=';
-const String _bootStallEnv = 'SSB_RUNNER_TEST_BOOT_STALL_MS';
+import 'package:ssb_runner/ui/theme/app_fonts.dart';
 
 void main(List<String> args) {
-  final nativeTraceDirectory = _bootTraceDirectory(args);
+  // Zone errors are only reported by default, which hides a binding that was
+  // initialised in a different zone than `runApp`. Fail loudly instead; this
+  // must run before the binding is initialised.
+  BindingBase.debugZoneErrorsAreFatal = true;
 
   runZonedGuarded(
     () {
-      WidgetsFlutterBinding.ensureInitialized();
-
       // Starts the boot stopwatch as close to the entry point as possible.
       boot.start();
 
-      if (nativeTraceDirectory != null) {
-        boot.nativeTraceDirectory = nativeTraceDirectory;
-        _startBootBeat();
-      }
+      // Native startup timeline and the UI-isolate heartbeat; a no-op on the
+      // web, where the browser owns the process.
+      configureBootDiagnostics(args);
 
-      _maybeStallForTest();
-
-      // Hide the window before anything else: this is native FFI with no IO,
-      // and the macOS runner already made the window visible at this point.
-      _hideWindowUntilFirstFrame();
-
-      // Memory only. The file sink is installed after the first frame, so the
-      // first-frame path never waits on a directory, a platform channel or
+      // Memory only. The platform sink is installed after the first frame, so
+      // the first-frame path never waits on a directory, a platform channel or
       // `PackageInfo`.
       installLogger(AppLogger.buffered());
 
@@ -44,8 +35,24 @@ void main(List<String> args) {
       // back before `runApp`.
       final (debugOptions, releaseOptions) = initErrorHandling();
 
+      // The binding is initialised by Catcher2 on purpose: it does so inside
+      // the same zone it uses for `runApp` (on the web that is its own
+      // error-guarding zone), so the two always agree. Calling
+      // `ensureInitialized()` here instead would tie the binding to this zone
+      // and make the web build report a "Zone mismatch" during `runApp`.
       Catcher2(
-        rootWidget: MainApp(),
+        ensureInitialized: true,
+        runAppFunction: () async {
+          // The HTML loader (web) and the hidden native window cover this
+          // download, so the splash never renders CJK with a platform font.
+          await loadInitialAppFonts();
+          // Hides the window before the first frame. This is native FFI with no
+          // IO, but it still needs the binding, so it runs from here rather
+          // than from the constructor path. The browser owns its window, so the
+          // port is a no-op there.
+          unawaited(hideWindowUntilFirstFrame());
+          runApp(MainApp());
+        },
         debugConfig: debugOptions,
         releaseConfig: releaseOptions,
       );
@@ -61,73 +68,6 @@ void main(List<String> args) {
     },
     zoneSpecification: appZoneSpecification(),
   );
-}
-
-/// Directory the Windows runner writes its native timeline to, if provided.
-String? _bootTraceDirectory(List<String> args) {
-  for (final arg in args) {
-    if (arg.startsWith(_bootTraceDirPrefix)) {
-      return arg.substring(_bootTraceDirPrefix.length);
-    }
-  }
-  return null;
-}
-
-/// Reports UI-isolate liveness to the native startup watchdog.
-///
-/// Fundamentally optional: when the symbol is missing (macOS/Linux) startup
-/// continues unchanged.
-void _startBootBeat() {
-  final beat = loadBootBeat(DynamicLibrary.process());
-  if (beat == null) {
-    log.debug(
-      'boot beat unavailable',
-      tag: 'boot',
-      fields: <String, Object?>{'reason': 'symbol'},
-    );
-    return;
-  }
-
-  BootBeat(
-    beat: beat,
-    phase: () => boot.phase,
-    step: () => boot.stepIndex,
-  ).start();
-}
-
-/// CI only: stalls the UI isolate so the native watchdog's `dart_stalled`
-/// detection can be exercised.
-void _maybeStallForTest() {
-  final millis = int.tryParse(Platform.environment[_bootStallEnv] ?? '');
-  if (millis == null || millis <= 0) {
-    return;
-  }
-  sleep(Duration(milliseconds: millis));
-}
-
-/// Keeps the window invisible until the first frame is painted.
-///
-/// This does not call `windowManager.hide()`: on macOS the window is the only
-/// one, and the runner's `applicationShouldTerminateAfterLastWindowClosed`
-/// returns true, so ordering it out quits the app. A fully transparent window
-/// stays "visible" and therefore does not terminate, while still drawing no
-/// white frame. [MainApp] makes it opaque again after the first frame.
-///
-/// `WindowManager.instance.getCurrent()` resolves the app's own window from the
-/// native window manager (macOS enumerates `[NSApplication windows]`), so there
-/// is no initialisation step to wait for before touching it.
-void _hideWindowUntilFirstFrame() {
-  try {
-    final window = WindowManager.instance.getCurrent();
-    window?.opacity = 0;
-  } catch (error, stackTrace) {
-    log.warn(
-      'window hide failed',
-      tag: 'boot',
-      error: error,
-      stackTrace: stackTrace,
-    );
-  }
 }
 
 void _reportToCatcher(Object error, StackTrace stackTrace) {

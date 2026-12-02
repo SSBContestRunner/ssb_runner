@@ -84,7 +84,7 @@ void main() {
     final loader = AudioLoader();
 
     expect(await loader.loadReplayRstAudio('JP'), isNotEmpty);
-    // XX has no Commons directory; the chain ends at US/Common/59.wav.
+    // XX has no Commons directory; the chain ends at US/Common/59.mp3.
     expect(await loader.loadReplayRstAudio('XX'), isNotEmpty);
   });
 }

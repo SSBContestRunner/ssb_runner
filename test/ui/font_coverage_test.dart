@@ -4,53 +4,29 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Fonts are shipped subsetted (see tool/build_fonts.py). If a UI string uses a
-/// character outside the subsets, the engine falls back to a platform font for
-/// that glyph only. On Windows that is normally Microsoft YaHei, which has a
-/// different design and no Medium weight, so a label like "结束本局" ends up as
-/// two typefaces and two weights on one line. This test fails as soon as a new
-/// string (or a new hard-coded literal) leaves the subset behind.
+/// Fonts are shipped subsetted (see tool/build_fonts.py). The Latin face is
+/// always bundled; the CJK face is split per language and loaded on demand, so
+/// an English UI never downloads CJK glyphs. This test fails when a new string
+/// leaves the subset it belongs to, or when the union of the shipped subsets no
+/// longer covers every character the UI can render.
 void main() {
-  test('bundled font subsets cover every character the UI can render', () {
-    final inventory = _uiCharacters();
-    final cmaps = {
-      for (final path in _fonts) path: _readCmap(File(path).readAsBytesSync()),
-    };
+  final cmaps = {
+    for (final path in _fontFiles())
+      path: _readCmap(File(path).readAsBytesSync()),
+  };
+  final latin = cmaps[_iosevka]!;
 
-    final latin = cmaps[_iosevka]!;
-    final notoWeights = [
-      cmaps[_notoSansScRegular]!,
-      cmaps[_notoSansScMedium]!,
-      cmaps[_notoSansScBold]!,
-    ];
-
-    // The data face owns printable ASCII; anything else drifts to the CJK face
-    // and its different advance widths.
+  test('Iosevka covers printable ASCII', () {
     final ascii = {for (var c = 0x20; c <= 0x7e; c++) c};
     expect(
       ascii.difference(latin),
       isEmpty,
       reason: 'Iosevka subset is missing ASCII characters',
     );
+  });
 
-    // CJK text is rendered at every weight the theme asks for (labelLarge is
-    // w500, titles are w600, all of which resolve to Medium or Bold), so each
-    // weight must carry the full CJK inventory.
-    final cjk = inventory.where((c) => c >= 0x2e80).toSet();
-    for (final (name, cmap) in [
-      ('NotoSansSC-Regular', notoWeights[0]),
-      ('NotoSansSC-Medium', notoWeights[1]),
-      ('NotoSansSC-Bold', notoWeights[2]),
-    ]) {
-      expect(
-        cjk.difference(cmap),
-        isEmpty,
-        reason:
-            '$name subset is missing CJK characters: '
-            '${_describe(cjk.difference(cmap))}',
-      );
-    }
-
+  test('the union of the shipped subsets covers every UI character', () {
+    final inventory = _uiCharacters();
     final shipped = <int>{for (final cmap in cmaps.values) ...cmap};
     final uncovered = inventory.difference(shipped).toList()..sort();
     expect(
@@ -62,18 +38,55 @@ void main() {
           'Regenerate the subsets with tool/build_fonts.py.',
     );
   });
+
+  for (final language in _languages) {
+    test('the ${language.id} subset covers its ARB and shared UI text', () {
+      final required = _sharedDartCharacters()
+        ..addAll(_arbCharacters(language.arbFiles));
+      for (final weight in _weights) {
+        final path = _languageFont(language.id, weight);
+        final covered = <int>{
+          ..._readCmap(File(path).readAsBytesSync()),
+          ...latin,
+        };
+        final missing = required.difference(covered).toList()..sort();
+        expect(
+          missing,
+          isEmpty,
+          reason:
+              '${language.id}/$weight misses: '
+              '${_describe(missing.toSet())}. '
+              'Regenerate the subsets with tool/build_fonts.py.',
+        );
+      }
+    });
+  }
 }
 
-const _iosevka = 'fonts/Iosevka-Regular-sub.ttf';
-const _notoSansScRegular = 'fonts/NotoSansSC-Regular-sub.otf';
-const _notoSansScMedium = 'fonts/NotoSansSC-Medium-sub.otf';
-const _notoSansScBold = 'fonts/NotoSansSC-Bold-sub.otf';
+class _Language {
+  const _Language(this.id, this.arbFiles);
 
-const _fonts = [
+  final String id;
+  final List<String> arbFiles;
+}
+
+const _languages = [
+  _Language('ja', ['app_ja.arb']),
+  _Language('zhHans', ['app_zh.arb', 'app_zh_Hans.arb']),
+  _Language('zhHant', ['app_zh_Hant.arb']),
+];
+
+const _weights = ['Regular', 'Medium', 'Bold'];
+
+const _iosevka = 'fonts/Iosevka-Regular-sub.ttf';
+
+String _languageFont(String language, String weight) =>
+    'fonts/noto/NotoSansSC-$language-$weight-sub.otf';
+
+List<String> _fontFiles() => [
   _iosevka,
-  _notoSansScRegular,
-  _notoSansScMedium,
-  _notoSansScBold,
+  for (final language in _languages)
+    for (final weight in _weights) _languageFont(language.id, weight),
 ];
 
 /// Every character the UI can ask the text engine to render.
@@ -93,6 +106,35 @@ Set<int> _uiCharacters() {
     if (entity is File && entity.path.endsWith('.dart')) {
       chars.addAll(entity.readAsStringSync().runes.where((r) => r > 0x7f));
     }
+  }
+  chars.removeWhere((c) => c < 0x20 || (c >= 0x7f && c <= 0x9f));
+  return chars;
+}
+
+/// Non-ASCII characters in app code, excluding the localization layer.
+///
+/// The per-language ARBs are added separately; including generated l10n files
+/// here would put every language into every subset.
+Set<int> _sharedDartCharacters() {
+  final chars = <int>{};
+  for (final entity in Directory('lib').listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('.dart')) {
+      continue;
+    }
+    if (entity.path.startsWith('lib/l10n/')) {
+      continue;
+    }
+    chars.addAll(entity.readAsStringSync().runes.where((r) => r > 0x7f));
+  }
+  chars.removeWhere((c) => c < 0x20 || (c >= 0x7f && c <= 0x9f));
+  return chars;
+}
+
+Set<int> _arbCharacters(List<String> fileNames) {
+  final chars = <int>{};
+  for (final name in fileNames) {
+    final file = File('lib/l10n/$name');
+    _collectStrings(jsonDecode(file.readAsStringSync()), chars);
   }
   chars.removeWhere((c) => c < 0x20 || (c >= 0x7f && c <= 0x9f));
   return chars;

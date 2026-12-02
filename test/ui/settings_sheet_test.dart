@@ -1,5 +1,5 @@
 import 'package:drift/drift.dart' hide isNull, isNotNull;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
@@ -11,6 +11,7 @@ import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
+import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
@@ -111,6 +112,8 @@ void main() {
     expect(find.text('Verbose logging'), findsOneWidget);
     expect(find.text('Copy diagnostics'), findsOneWidget);
     expect(find.text('Export logs'), findsOneWidget);
+    expect(find.text('Back up history'), findsOneWidget);
+    expect(find.text('Restore history'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
     harness.dispose();
@@ -684,7 +687,7 @@ Future<_Harness> _pumpSheet(
       child: MaterialApp(
         theme: AppTheme.light,
         locale: locale,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: MultiRepositoryProvider(
           providers: [

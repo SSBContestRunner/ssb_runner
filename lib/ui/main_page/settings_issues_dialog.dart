@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
-import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
+import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 
 /// Blocking checklist shown when a run cannot start.
 ///

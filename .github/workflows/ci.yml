@@ -72,7 +72,7 @@ jobs:
         run: flutter analyze --fatal-infos
 
       - name: Install Linux test dependencies
-        # window_manager 0.6.0 reaches nativeapi/cnativeapi, whose build hook links
+        # window_manager 0.7.1 reaches nativeapi/cnativeapi, whose build hook links
         # GTK3/X11/Xi via pkg-config during `flutter test`.
         #
         # The runner's mirror is intermittently unresolvable (ubuntu-26.04 sources go
@@ -179,6 +179,78 @@ jobs:
         run: |
           dart pub get
           dart analyze --fatal-infos
+
+  # Static web bundle: build, prune, hash and validate the artifact described by
+  # docs/design/web_static_deployment_design.md. It is deliberately not part of
+  # the release matrix; the job exists so a broken prune/hash/SW step fails on
+  # every change instead of only when someone deploys by hand.
+  web-build:
+    name: Web build (static)
+    runs-on: ubuntu-latest
+    needs: analyze
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'merge_group' ||
+      (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v'))
+    steps:
+      # assets/ is a submodule; the web bundle contains the voice library.
+      - name: Clone submodules over HTTPS
+        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Install Linux native dependencies
+        # `dart run` executes every dependency's build hooks (native assets) before
+        # the script starts, even for this web-only tool. cnativeapi's hook links
+        # GTK3/X11/Xi on the Linux host, so without the headers the run fails with
+        # "pkg-config --cflags gtk+-3.0 x11 xi failed" (run 46730220060) before
+        # build_web.dart gets a chance to invoke `flutter build web`.
+        #
+        # Same bounded-retry rationale and pkg-config assertion as the analyze job.
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          apt_opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+          for attempt in 1 2 3; do
+            timeout 120 sudo apt-get "${apt_opts[@]}" update ||
+              echo "::warning::apt-get update failed on attempt $attempt/3"
+            timeout 180 sudo apt-get "${apt_opts[@]}" install -y libgtk-3-dev libx11-dev libxi-dev ||
+              echo "::warning::apt-get install failed on attempt $attempt/3"
+            if pkg-config --exists gtk+-3.0 x11 xi; then
+              echo "GTK3/X11/Xi development files are present."
+              exit 0
+            fi
+            sleep $((attempt * 15))
+          done
+          echo "::error::could not install Linux native dependencies after 3 attempts"
+          exit 1
+
+      - name: Build and validate the static bundle
+        # tool/web/build_web.dart runs `flutter build web`, prunes unreachable
+        # CanvasKit/Skwasm/SoLoud files, renames the database assets, renders
+        # sw.js and fails on any missing or leftover file.
+        run: dart run tool/web/build_web.dart --output=build/web --base-href=/
+
+      - name: Upload the deployable bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: ssb-runner-web
+          path: build/web/**
+          if-no-files-found: error
+          retention-days: 7
 
   # Native runner code otherwise has no gate until a tag is pushed: package-* only run on
   # tags and manual dispatches, and `Analyze & Test` (ubuntu) only builds the Linux Dart

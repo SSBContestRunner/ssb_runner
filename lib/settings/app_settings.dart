@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
@@ -378,6 +378,15 @@ class AppSettings {
       ...sessionHistory,
     ].take(30).map((item) => item.encode()).toList();
     _prefs.setStringList(_settingSessionHistory, history);
+  }
+
+  /// Replaces the whole session list with a restored snapshot.
+  ///
+  /// Restore is a snapshot import, not an append: keeping the current list
+  /// would merge two timelines and make the restored run order wrong.
+  Future<void> replaceSessionHistory(List<TrainingRunReview> reviews) {
+    final history = reviews.take(30).map((item) => item.encode()).toList();
+    return _prefs.setStringList(_settingSessionHistory, history);
   }
 
   /// Pinned seeds. When the matching lock is on, the pinned value is reused
