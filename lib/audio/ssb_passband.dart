@@ -63,6 +63,32 @@ class Biquad {
   }
 }
 
+/// The 300–2700 Hz audio passband of an SSB receiver.
+///
+/// Unlike [SsbNoiseShaper] this filter has unity passband gain and no noise
+/// calibration, so it can band-limit an arbitrary signal (for example a
+/// frequency-shifted pile-up voice) without changing its level.
+class SsbPassbandFilter {
+  SsbPassbandFilter({this.sampleRate = 24000})
+    : _highPass = Biquad.highPass(sampleRate, SsbNoiseShaper.lowHz, 0.70710678),
+      _lowPassA = Biquad.lowPass(sampleRate, SsbNoiseShaper.highHz, 0.54119610),
+      _lowPassB = Biquad.lowPass(sampleRate, SsbNoiseShaper.highHz, 1.30656296);
+
+  final int sampleRate;
+  final Biquad _highPass;
+  final Biquad _lowPassA;
+  final Biquad _lowPassB;
+
+  double process(double input) =>
+      _lowPassB.process(_lowPassA.process(_highPass.process(input)));
+
+  void reset() {
+    _highPass.reset();
+    _lowPassA.reset();
+    _lowPassB.reset();
+  }
+}
+
 /// Shapes uniform white noise into the audio passband of an SSB receiver.
 ///
 /// The cascade is a 2nd-order high-pass at 300 Hz plus a 4th-order Butterworth
@@ -72,13 +98,17 @@ class Biquad {
 ///
 /// The output is normalised so that its RMS equals the RMS that the in-band
 /// part of the same full-band white noise had (flat spectrum, uniform on
-/// [-1, 1]). A given `snrNoise` therefore keeps the same effective SNR in the
+/// [-1, 1]). A given [snrNoiseDb] therefore keeps the same effective SNR in the
 /// passband even though the out-of-band hiss is gone.
 class SsbNoiseShaper {
   SsbNoiseShaper({this.sampleRate = 24000})
     : _highPass = Biquad.highPass(sampleRate, lowHz, 0.70710678),
       _lowPassA = Biquad.lowPass(sampleRate, highHz, 0.54119610),
       _lowPassB = Biquad.lowPass(sampleRate, highHz, 1.30656296) {
+    // RMS of uniform white on [-1, 1], reduced by the fraction of its power
+    // that lies inside the passband.
+    _inBandWhiteRms =
+        0.5773502691896258 * sqrt((highHz - lowHz) / (sampleRate / 2));
     _gain = _calibrate();
   }
 
@@ -91,6 +121,13 @@ class SsbNoiseShaper {
   final Biquad _lowPassA;
   final Biquad _lowPassB;
   late final double _gain;
+  late final double _inBandWhiteRms;
+
+  /// RMS of the shaper's output when fed uniform white noise on [-1, 1].
+  ///
+  /// Callers that want an absolute noise RMS multiply the shaped white noise by
+  /// `targetRms / inBandWhiteRms`.
+  double get inBandWhiteRms => _inBandWhiteRms;
 
   /// Feeds one white sample (typically in [-1, 1]) through the passband.
   double process(double white) => _filter(white) * _gain;
@@ -125,11 +162,7 @@ class SsbNoiseShaper {
     if (rms == 0) {
       return 1;
     }
-    // RMS of uniform white on [-1, 1], reduced by the fraction of its power
-    // that lies inside the passband.
-    const whiteRms = 0.5773502691896258;
-    final inBand = sqrt((highHz - lowHz) / (sampleRate / 2));
-    return whiteRms * inBand / rms;
+    return _inBandWhiteRms / rms;
   }
 
   static const int _calibrationSeed = 0x5D5B;

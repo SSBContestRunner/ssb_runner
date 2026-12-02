@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/audio/audio_engine.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
+import 'package:ssb_runner/audio/pcm_level.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 Uint8List _pcm([int samples = 60]) {
@@ -86,20 +87,41 @@ void main() {
     expect(mid, greaterThan(high * 4));
   });
 
-  test('in-signal noise keeps the in-band level it replaced', () {
+  test('in-signal noise sits at the requested level below speech', () {
     final output = AudioTrainingEffects(_advanced).apply(_silence());
-    // Uniform white on [-1, 1] scaled by snrNoise, reduced to the part of its
-    // power that falls inside the 300–2700 Hz passband.
+    // snrNoiseDb is relative to the normalised speech RMS, not an absolute
+    // PCM amplitude.
     final expected =
-        TrainingDifficulty.advanced.snrNoise *
-        32767 *
-        (1 / sqrt(3)) *
-        sqrt((2700 - 300) / (24000 / 2));
+        referenceSpeechRms *
+        pow(10, -TrainingDifficulty.advanced.snrNoiseDb / 20) *
+        32767;
     expect(_rms(output), closeTo(expected, expected * 0.25));
+  });
+
+  test('speech is normalised to the reference RMS before effects', () {
+    final quiet = _tone(amplitude: 3000);
+    final loud = _tone(amplitude: 24000);
+    final quietOut = AudioTrainingEffects(_advanced).apply(quiet);
+    final loudOut = AudioTrainingEffects(_advanced).apply(loud);
+
+    expect(_rms(quietOut), closeTo(_rms(loudOut), _rms(loudOut) * 0.1));
   });
 }
 
 Uint8List _silence([int samples = 24000]) => Uint8List(samples * 2);
+
+Uint8List _tone({required int amplitude, int samples = 24000}) {
+  final bytes = Uint8List(samples * 2);
+  final data = ByteData.sublistView(bytes);
+  for (var index = 0; index < samples; index++) {
+    data.setInt16(
+      index * 2,
+      (sin(2 * pi * 700 * index / 24000) * amplitude).round(),
+      Endian.little,
+    );
+  }
+  return bytes;
+}
 
 double _rms(Uint8List pcm) {
   final data = ByteData.sublistView(pcm);

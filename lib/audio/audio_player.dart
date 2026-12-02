@@ -57,12 +57,10 @@ class AudioPlayer {
   bool _bedWanted = false;
   bool _bedStarting = false;
 
-  /// AGC model: a received signal pulls the floor down, and the floor recovers
-  /// after the transmission ends. Transmitting mutes the receiver, so the
-  /// operator's own audio ducks the floor all the way down.
+  /// The receiver floor is constant while signals are received; only the
+  /// operator's own transmission mutes it (the receiver is switched off).
   static const Duration _bedDuckAttack = Duration(milliseconds: 30);
   static const Duration _bedDuckRelease = Duration(milliseconds: 350);
-  static const double _receivedSignalDuck = 0.45;
   static const double _ownSignalDuck = 0.0;
 
   bool get isStarted => !_stopped;
@@ -82,6 +80,8 @@ class AudioPlayer {
         : generateNoiseBedPcm(
             seed: profile.audioSeed,
             qrnPerSecond: profile.qrnRate,
+            qrnPeakDb: profile.qrnPeakDb,
+            interference: profile.interference,
           );
 
     if (!isStarted) {
@@ -119,10 +119,7 @@ class AudioPlayer {
     }
 
     _bedStarting = true;
-    final started = await _engine.startNoiseBed(
-      pcm,
-      volume: profile.noiseBedLevel,
-    );
+    final started = await _engine.startNoiseBed(pcm, volume: profile.bedVolume);
     _bedStarting = false;
 
     if (!_bedWanted) {
@@ -132,16 +129,22 @@ class AudioPlayer {
     _bedWanted = !started;
   }
 
-  /// Ducks the floor as if an AGC were reacting to the signal being played.
-  void _duckBedFor(bool isMyAudio) {
+  /// Applies the receiver state for a segment that is about to start.
+  ///
+  /// A received signal does *not* duck the floor: a real AGC reduces signal and
+  /// noise together, so the SNR stays put. It does restore the idle level,
+  /// which matters when the previous segment was our own transmission.
+  /// Transmitting mutes the receiver, so the operator's own audio still takes
+  /// the floor to zero.
+  void _applyBedFor(bool isMyAudio) {
     final profile = _trainingProfile;
     if (profile == null) {
       return;
     }
-    final target =
-        profile.noiseBedLevel *
-        (isMyAudio ? _ownSignalDuck : _receivedSignalDuck);
-    _engine.fadeNoiseBedVolume(target, _bedDuckAttack);
+    _engine.fadeNoiseBedVolume(
+      isMyAudio ? _ownSignalDuck : profile.bedVolume,
+      _bedDuckAttack,
+    );
   }
 
   /// Releases the floor back to the idle level after a transmission.
@@ -150,7 +153,7 @@ class AudioPlayer {
     if (profile == null) {
       return;
     }
-    _engine.fadeNoiseBedVolume(profile.noiseBedLevel, _bedDuckRelease);
+    _engine.fadeNoiseBedVolume(profile.bedVolume, _bedDuckRelease);
   }
 
   Future<void> startPlay() async {
@@ -235,6 +238,7 @@ class AudioPlayer {
     Uint8List pcmData, {
     bool isResetCurrentStream = false,
     bool isMyAudio = false,
+    bool isLevelNormalized = false,
   }) {
     if (_stopped || pcmData.isEmpty) {
       return;
@@ -247,7 +251,7 @@ class AudioPlayer {
 
     final effects = _effects;
     final processed = !isMyAudio && effects != null
-        ? effects.apply(pcmData)
+        ? effects.apply(pcmData, normalize: !isLevelNormalized)
         : pcmData;
 
     _pending.add(_PendingSegment(processed, isMyAudio));
@@ -321,7 +325,7 @@ class AudioPlayer {
       watchdogDuration: watchdogDuration,
     );
     _active = active;
-    _duckBedFor(segment.isMyAudio);
+    _applyBedFor(segment.isMyAudio);
 
     // Listen before start() so even a very short clip cannot be missed.
     active.finishedSubscription = audioSegment.finished.listen(
@@ -417,7 +421,7 @@ class AudioPlayer {
     _pump();
 
     // Restore the idle floor once the queue has drained; a segment started by
-    // `_pump()` already ducked it again.
+    // `_pump()` has already applied its own receiver state.
     if (_active == null) {
       _releaseBed();
     }

@@ -11,6 +11,7 @@ import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/qso_voice_replay_service.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/training_profile.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -44,6 +45,34 @@ void main() {
 
     expect(loader.loadedTexts, ['JA1ABC', '028']);
     expect(pcm, [1, 2, 3]);
+  });
+
+  test('replay installs the same level model and volume', () async {
+    final prefs = await SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(),
+    );
+    final settings = AppSettings(prefs: prefs)
+      ..difficulty = TrainingDifficulty.advanced
+      ..audioVolume = 0.5;
+    final player = _RecordingAudioPlayer();
+    final service = QsoVoiceReplayService(
+      audioLoader: _FakeAudioLoader(),
+      audioPlayer: player,
+      appSettings: settings,
+    );
+
+    service.prepare();
+
+    final profile = player.installedProfile;
+    expect(profile, isNotNull);
+    expect(profile!.difficulty, TrainingDifficulty.advanced);
+    expect(profile.volume, 0.5);
+    expect(
+      profile.bedVolume,
+      closeTo(TrainingDifficulty.advanced.noiseBedGain * 0.5, 1e-9),
+    );
+
+    service.finish();
   });
 
   test('resolved phonic dirs are cached and match the played letters', () {
@@ -87,6 +116,16 @@ void main() {
     // XX has no Commons directory; the chain ends at US/Common/59.mp3.
     expect(await loader.loadReplayRstAudio('XX'), isNotEmpty);
   });
+}
+
+class _RecordingAudioPlayer extends AudioPlayer {
+  AudioTrainingProfile? installedProfile;
+
+  @override
+  void setTrainingProfile(AudioTrainingProfile? profile) {
+    installedProfile = profile;
+    super.setTrainingProfile(profile);
+  }
 }
 
 class _FakeAudioLoader extends AudioLoader {

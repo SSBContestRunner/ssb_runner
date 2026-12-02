@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/audio/audio_engine.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/noise_bed.dart';
+import 'package:ssb_runner/audio/pcm_level.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 const int _sampleRate = 24000;
@@ -73,8 +74,85 @@ void main() {
       seed: 11,
       duration: const Duration(seconds: 4),
       qrnPerSecond: 2,
+      qrnPeakDb: 24,
     );
     expect(_peak(stormy), greaterThan(_peak(quiet)));
+
+    // A crash should stand well above the floor, matching the design target
+    // of at least 12 dB above the median hiss.
+    final floor = _medianWindowRmsDb(stormy);
+    final peakDb = 20 * log(_peak(stormy) / 32768) / ln10;
+    expect(peakDb - floor, greaterThan(12.0));
+  });
+
+  test('difficulty events keep the total floor within a few dB', () {
+    final quiet = pcmRms(
+      generateNoiseBedPcm(
+        seed: 41,
+        duration: const Duration(seconds: 8),
+        qrnPerSecond: 0,
+      ),
+    );
+    for (final difficulty in TrainingDifficulty.values) {
+      final bed = generateNoiseBedPcm(
+        seed: 41,
+        duration: const Duration(seconds: 8),
+        qrnPerSecond: difficulty.qrnRate,
+        qrnPeakDb: difficulty.qrnPeakDb,
+        interference: difficulty.interference,
+      );
+      final increaseDb = 20 * log(pcmRms(bed) / quiet) / ln10;
+      expect(
+        increaseDb,
+        lessThan(2.5),
+        reason: '${difficulty.id} should not swamp the calibrated hiss',
+      );
+    }
+  });
+
+  test('the generated hiss matches the level reference', () {
+    // The difficulty bed gain is derived from this reference, so the quiet
+    // floor must actually measure it.
+    final pcm = generateNoiseBedPcm(
+      seed: 31,
+      duration: const Duration(seconds: 4),
+      qrnPerSecond: 0,
+    );
+    final rms = pcmRms(pcm);
+    expect(rms, closeTo(noiseBedReferenceRms, 0.005));
+  });
+
+  test('the hiss floor does not drop when QRN gets stronger', () {
+    // The generator normalises the hiss before adding events, so a storm must
+    // not be cancelled by turning the hiss down (the old bug).
+    final quiet = generateNoiseBedPcm(
+      seed: 21,
+      duration: const Duration(seconds: 4),
+      qrnPerSecond: 0,
+    );
+    final stormy = generateNoiseBedPcm(
+      seed: 21,
+      duration: const Duration(seconds: 4),
+      qrnPerSecond: 3,
+      qrnPeakDb: 24,
+    );
+    expect(
+      (_medianWindowRmsDb(quiet) - _medianWindowRmsDb(stormy)).abs(),
+      lessThan(2.0),
+    );
+  });
+
+  test('the hiss breathes by at least 3 dB across 100 ms windows', () {
+    final pcm = generateNoiseBedPcm(
+      seed: 8,
+      duration: const Duration(seconds: 8),
+      qrnPerSecond: 0,
+    );
+    final windows = _windowRmsDb(pcm);
+    final trough = windows.reduce(min);
+    final crest = windows.reduce(max);
+    // Design target: 4–6 dB peak-to-trough over 100 ms windows.
+    expect(crest - trough, greaterThan(4.0));
   });
 
   test('startPlay starts the bed and stopPlay stops it', () async {
@@ -91,7 +169,10 @@ void main() {
     await player.startPlay();
 
     expect(engine.startNoiseBedCalls, 1);
-    expect(engine.noiseBedVolume, TrainingDifficulty.standard.noiseBedLevel);
+    expect(
+      engine.noiseBedVolume,
+      closeTo(TrainingDifficulty.standard.noiseBedGain * profile.volume, 1e-9),
+    );
     expect(engine.noiseBedPcm, isNotNull);
 
     player.stopPlay();
@@ -115,7 +196,32 @@ void main() {
     expect(engine.segments, isEmpty);
   });
 
-  test('a received signal ducks the bed and finishing releases it', () async {
+  test('pause and resume keep the bed and the active segment', () async {
+    final engine = _FakeNoiseEngine();
+    final player = AudioPlayer(engine: engine);
+    const profile = AudioTrainingProfile(
+      difficulty: TrainingDifficulty.standard,
+      volume: 1,
+      questionSeed: 1,
+      audioSeed: 1,
+    );
+    player.setTrainingProfile(profile);
+    await player.startPlay();
+    player.addAudioData(Uint8List(16));
+
+    player.pause();
+    expect(player.isPaused, isTrue);
+    expect(engine.noiseBedPaused, isTrue);
+    expect(engine.segments.single.paused, isTrue);
+
+    player.resume();
+    expect(player.isPaused, isFalse);
+    expect(engine.noiseBedPaused, isFalse);
+    expect(engine.segments.single.paused, isFalse);
+    expect(engine.startNoiseBedCalls, 1);
+  });
+
+  test('a received signal keeps the floor steady, then releases it', () async {
     final engine = _FakeNoiseEngine();
     final player = AudioPlayer(engine: engine);
     const profile = AudioTrainingProfile(
@@ -128,15 +234,15 @@ void main() {
     await player.startPlay();
 
     player.addAudioData(Uint8List(16));
+    // No AGC ducking on receive: signal and noise are reduced together in a
+    // real receiver, so the SNR must not jump when a station speaks. The bed
+    // is explicitly restored in case our own transmission had muted it.
     expect(engine.bedFades, isNotEmpty);
-    expect(
-      engine.bedFades.last.volume,
-      closeTo(profile.noiseBedLevel * 0.45, 1e-9),
-    );
+    expect(engine.bedFades.last.volume, closeTo(profile.bedVolume, 1e-9));
 
     engine.segments.single.finish();
     await pumpEventQueue();
-    expect(engine.bedFades.last.volume, closeTo(profile.noiseBedLevel, 1e-9));
+    expect(engine.bedFades.last.volume, closeTo(profile.bedVolume, 1e-9));
   });
 
   test('an own transmission mutes the bed', () async {
@@ -154,6 +260,29 @@ void main() {
     player.addAudioData(Uint8List(16), isMyAudio: true);
     expect(engine.bedFades.last.volume, 0.0);
   });
+}
+
+List<double> _windowRmsDb(Uint8List pcm, {int windowMs = 100}) {
+  final count = pcm.length ~/ 2;
+  final window = _sampleRate * windowMs ~/ 1000;
+  final data = ByteData.sublistView(pcm);
+  final values = <double>[];
+  for (var start = window; start + window <= count - window; start += window) {
+    var sumSquares = 0.0;
+    for (var index = start; index < start + window; index++) {
+      final value = data.getInt16(index * 2, Endian.little) / 32768.0;
+      sumSquares += value * value;
+    }
+    final rms = sqrt(sumSquares / window);
+    values.add(20 * log(max(rms, 1e-9)) / ln10);
+  }
+  return values;
+}
+
+double _medianWindowRmsDb(Uint8List pcm, {int windowMs = 100}) {
+  final values = _windowRmsDb(pcm, windowMs: windowMs);
+  values.sort();
+  return values[values.length ~/ 2];
 }
 
 double _peak(Uint8List pcm) {
@@ -251,14 +380,20 @@ class _FakeSegment implements AudioSegment {
   @override
   bool get hasVoice => true;
 
+  bool paused = false;
+
   @override
   void start() {}
 
   @override
-  void pause() {}
+  void pause() {
+    paused = true;
+  }
 
   @override
-  void resume() {}
+  void resume() {
+    paused = false;
+  }
 
   @override
   Future<void> stop() async {}

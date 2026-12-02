@@ -66,8 +66,8 @@ abstract interface class AudioEngine {
 
   /// Smoothly fades the bed to [volume] over [time].
   ///
-  /// Used for the AGC-style ducking while a signal is being received and for
-  /// the release back to the idle floor afterwards.
+  /// Used to mute the receiver when the operator transmits and to restore the
+  /// calibrated floor afterwards. A received signal does not duck the bed.
   void fadeNoiseBedVolume(double volume, Duration time);
 
   /// Stops and releases the noise bed.
@@ -178,7 +178,7 @@ class SoLoudAudioEngine implements AudioEngine {
     try {
       SoLoud.instance.fadeVolume(handle, volume, time);
     } catch (_) {
-      // A fade on a just-stopped voice is harmless; the next duck/release
+      // A fade on a just-stopped voice is harmless; the next mute/restore
       // recomputes the target anyway.
     }
   }

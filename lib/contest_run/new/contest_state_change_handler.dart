@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:drift/drift.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
@@ -6,6 +7,7 @@ import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/mix_pileup.dart';
 import 'package:ssb_runner/audio/payload_to_audio.dart';
+import 'package:ssb_runner/audio/pcm_level.dart';
 import 'package:ssb_runner/common/concat_bytes.dart';
 import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
@@ -473,29 +475,65 @@ class ContestStateChangeHandler {
         );
         break;
       case PlayPileup():
+        // Every caller resolves its own DXCC and accent: using the target's
+        // accent for the whole pile-up made every station sound identical.
         final clips = await Future.wait(
-          playType.calls.map(
-            (callsign) => _audioLoader.loadAudio(
-              _accentPolicy.resolve(isMe: false, dxccId: dxccId),
+          playType.calls.map((callsign) {
+            final callerDxccId = _dxccManager.findCallsignDxccId(callsign);
+            return _audioLoader.loadAudio(
+              _accentPolicy.resolve(isMe: false, dxccId: callerDxccId),
               CallsignPayload(
                 callsign: callsign,
                 phonicType: _appSettings.phonicType,
               ),
-            ),
-          ),
+            );
+          }),
         );
+        if (clips.every((clip) => clip.isEmpty)) {
+          break;
+        }
+
+        // Normalise each station first, then place it in its own frequency
+        // slot and sum linearly. The player must not normalise the mix again.
+        final levelled = clips.map((clip) => normalizeSpeechPcm(clip)).toList();
+        if (levelled.length <= 1) {
+          _audioPlayer.addAudioData(
+            levelled.first,
+            isResetCurrentStream: isResetAudioStream,
+            isLevelNormalized: true,
+          );
+          break;
+        }
+
         final difficulty = _appSettings.difficulty;
-        final mixed = clips.length <= 1
-            ? clips.first
-            : mixPileup(
-                clips.first,
-                clips.skip(1).toList(),
-                interfererGain: 0.5,
-                offsetSamples: difficulty.pileupOffsetSamples,
-              );
+        final usedOffsets = <int>[];
+        final interferers = <PileupInterferer>[];
+        for (var index = 1; index < levelled.length; index++) {
+          final callsign = playType.calls[index];
+          final hash = _pileupHash(callsign);
+          final frequencyOffset = _pileupFrequencyOffset(
+            hash,
+            spanHz: difficulty.pileupFreqSpanHz,
+            used: usedOffsets,
+          );
+          usedOffsets.add(frequencyOffset);
+          interferers.add(
+            PileupInterferer(
+              pcm: levelled[index],
+              frequencyOffsetHz: frequencyOffset.toDouble(),
+              gain: (difficulty.interfererGain + _pileupGainJitter(hash)).clamp(
+                0.4,
+                0.7,
+              ),
+              offsetSamples: difficulty.pileupOffsetSamples + hash % 601,
+            ),
+          );
+        }
+
         _audioPlayer.addAudioData(
-          mixed,
+          mixPileup(levelled.first, interferers),
           isResetCurrentStream: isResetAudioStream,
+          isLevelNormalized: true,
         );
         break;
       case PlaySearchAndPounce():
@@ -735,3 +773,45 @@ class ContestStateChangeHandler {
 
   // endregion
 }
+
+/// Minimum spacing between two pile-up carriers, in Hz.
+const int _minPileupSeparationHz = 120;
+
+/// Stable per-callsign hash used to derive pile-up parameters.
+///
+/// A small multiplier keeps the arithmetic inside 2^53, so the result is
+/// bit-identical on native and on the web (where `int` is a JS number).
+int _pileupHash(String value) {
+  var hash = 0;
+  for (final code in value.codeUnits) {
+    hash = (hash * 31 + code) & 0x7FFFFFFF;
+  }
+  return hash;
+}
+
+/// Deterministic carrier offset for one interferer, kept inside ±[spanHz] and
+/// at least [_minPileupSeparationHz] away from the carriers already placed.
+int _pileupFrequencyOffset(
+  int hash, {
+  required int spanHz,
+  required List<int> used,
+}) {
+  final span = max(_minPileupSeparationHz, spanHz);
+  final minMagnitude = min(100, span);
+  final range = max(1, span - minMagnitude + 1);
+
+  for (var attempt = 0; attempt < 32; attempt++) {
+    final candidateHash = hash + attempt * 9973;
+    final magnitude = minMagnitude + candidateHash % range;
+    final sign = ((candidateHash >> 5) & 1) == 0 ? 1 : -1;
+    final candidate = sign * magnitude;
+    final separated = used.every(
+      (other) => (other - candidate).abs() >= _minPileupSeparationHz,
+    );
+    if (separated) return candidate;
+  }
+  return spanHz;
+}
+
+/// Small deterministic gain spread around the difficulty's interferer gain.
+double _pileupGainJitter(int hash) => (((hash >> 4) % 21) - 10) / 200;
