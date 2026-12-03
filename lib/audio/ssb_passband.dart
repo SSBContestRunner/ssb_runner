@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 /// Direct-form-I RBJ biquad.
 ///
@@ -32,6 +33,48 @@ class Biquad {
       (1 + cosOmega) / 2 / a0,
       -2 * cosOmega / a0,
       (1 - alpha) / a0,
+    );
+  }
+
+  /// Constant-peak-gain band-pass, used for the adjacent-channel babble
+  /// formants so each stream stays inside its own sliver of the passband.
+  factory Biquad.bandPass(int sampleRate, double frequency, double q) {
+    final omega = 2 * pi * frequency / sampleRate;
+    final cosOmega = cos(omega);
+    final alpha = sin(omega) / (2 * q);
+    final a0 = 1 + alpha;
+    return Biquad._(
+      alpha / a0,
+      0,
+      -alpha / a0,
+      -2 * cosOmega / a0,
+      (1 - alpha) / a0,
+    );
+  }
+
+  /// RBJ peaking EQ.
+  ///
+  /// Used to give two stations with the same accent a different timbre: a
+  /// couple of dB around 1.2 kHz is enough for the ear to hear a second
+  /// operator without touching the intelligibility of the letters.
+  factory Biquad.peaking(
+    int sampleRate,
+    double frequency,
+    double q,
+    double gainDb,
+  ) {
+    final omega = 2 * pi * frequency / sampleRate;
+    final cosOmega = cos(omega);
+    final sinOmega = sin(omega);
+    final alpha = sinOmega / (2 * q);
+    final a = pow(10, gainDb / 40).toDouble();
+    final a0 = 1 + alpha / a;
+    return Biquad._(
+      (1 + alpha * a) / a0,
+      -2 * cosOmega / a0,
+      (1 - alpha * a) / a0,
+      -2 * cosOmega / a0,
+      (1 - alpha / a) / a0,
     );
   }
 
@@ -166,4 +209,33 @@ class SsbNoiseShaper {
   }
 
   static const int _calibrationSeed = 0x5D5B;
+}
+
+/// Applies a small peaking-EQ tilt to 16-bit mono PCM.
+///
+/// Pile-up uses this to make two stations with the same accent sound like two
+/// different operators. The effect is deliberately mild: a few dB around
+/// 1.2 kHz changes the timbre without making the letters harder to copy.
+Uint8List applyTimbreTilt(
+  Uint8List pcm, {
+  required double gainDb,
+  double frequency = 1200,
+  double q = 0.8,
+  int sampleRate = 24000,
+}) {
+  final count = pcm.length ~/ 2;
+  if (count == 0 || gainDb == 0) return Uint8List.fromList(pcm);
+
+  final filter = Biquad.peaking(sampleRate, frequency, q, gainDb);
+  final input = ByteData.sublistView(pcm);
+  final output = Uint8List(count * 2);
+  final data = ByteData.sublistView(output);
+  for (var index = 0; index < count; index++) {
+    final sample = input.getInt16(index * 2, Endian.little) / 32768.0;
+    final value = (filter.process(sample) * 32767)
+        .round()
+        .clamp(-32768, 32767);
+    data.setInt16(index * 2, value, Endian.little);
+  }
+  return output;
 }

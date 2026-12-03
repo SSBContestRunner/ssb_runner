@@ -12,7 +12,7 @@ import 'package:ssb_runner/audio/ssb_passband.dart';
 /// applies a complex exponential:
 ///
 /// ```
-/// y(t) = x(t)·cos(2πΔt) − x̂(t)·sin(2πΔt)
+/// y(t) = x(t)*cos(2*pi*delta*t) - x_hat(t)*sin(2*pi*delta*t)
 /// ```
 ///
 /// The result is band-limited to the 300–2700 Hz SSB passband afterwards so a

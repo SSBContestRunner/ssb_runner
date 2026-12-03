@@ -137,10 +137,28 @@ class AudioLoader {
     String accentDir,
     CallsignPayload callsignPayload,
   ) async {
+    final pieces = await loadCallsignPieces(accentDir, callsignPayload);
+    final byteBuilder = BytesBuilder();
+    for (final piece in pieces) {
+      byteBuilder.add(piece);
+    }
+    return byteBuilder.toBytes();
+  }
+
+  /// Loads a callsign as one PCM clip per character.
+  ///
+  /// Pile-up uses the pieces to insert a deterministic gap between letters,
+  /// which gives each station its own reading rhythm. The resolved phonic
+  /// directories are cached exactly as in the joined path, so replay keeps the
+  /// same letters.
+  Future<List<Uint8List>> loadCallsignPieces(
+    String accentDir,
+    CallsignPayload callsignPayload,
+  ) async {
     final callsign = callsignPayload.callsign;
     final phonicType = callsignPayload.phonicType;
 
-    final byteBuilder = BytesBuilder();
+    final pieces = <Uint8List>[];
     final dirs = <String>[];
 
     for (final char in callsign.characters) {
@@ -148,13 +166,11 @@ class AudioLoader {
       dirs.add(dir);
       final filePath = _audioPathForDir(dir, char);
       final audioPath = '$accentDir/$filePath';
-      final pcmData = await loadAssetsPcmData(audioPath);
-      byteBuilder.add(pcmData);
+      pieces.add(await loadAssetsPcmData(audioPath));
     }
 
     _resolvedPhonicDirs[_phonicDirsKey(accentDir, callsign, phonicType)] = dirs;
-
-    return byteBuilder.toBytes();
+    return pieces;
   }
 
   /// Plays [callsign] with the per-character directories captured during the

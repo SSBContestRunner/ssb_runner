@@ -17,6 +17,13 @@ enum NoiseInterference {
 
   /// Short bursts of digital/radar hash, high difficulty only.
   digitalHash,
+
+  /// Unintelligible adjacent-channel speech at the passband edges.
+  ///
+  /// Synthesised from formant-filtered noise and a syllable envelope: it must
+  /// sound like "somebody is nearby" without ever exposing a callsign or a
+  /// copyable letter. Its level comes from [TrainingDifficulty.adjacentBabbleDb].
+  adjacentChannelBabble,
 }
 
 /// RMS of the hiss layer before QRN and interference events are added.
@@ -39,7 +46,8 @@ const double noiseBedReferenceRms = 0.12;
 /// 3. Sparse QRN crashes with an impulse and an exponential tail, scaled
 ///    relative to the hiss; their average energy is capped so a storm cannot
 ///    swallow the whole SNR budget.
-/// 4. Optional heterodyne whistles, mains hum and digital hash.
+/// 4. Optional heterodyne whistles, mains hum, digital hash and adjacent-channel
+///    babble.
 /// 5. An equal-power seam crossfade and a `tanh` safety limiter, so the buffer
 ///    can loop forever and never hard-clips.
 ///
@@ -52,6 +60,7 @@ Uint8List generateNoiseBedPcm({
   double qrnPerSecond = 0.35,
   double qrnPeakDb = 18,
   Set<NoiseInterference> interference = const <NoiseInterference>{},
+  double? adjacentBabbleDb,
 }) {
   final loopSamples = sampleRate * duration.inMilliseconds ~/ 1000;
   if (loopSamples <= 0) return Uint8List(0);
@@ -90,6 +99,17 @@ Uint8List generateNoiseBedPcm({
       sampleRate: sampleRate,
       loopSamples: loopSamples,
       hissRms: hissRms,
+    );
+  }
+  if (interference.contains(NoiseInterference.adjacentChannelBabble) &&
+      adjacentBabbleDb != null) {
+    _addAdjacentBabble(
+      buffer,
+      random,
+      sampleRate: sampleRate,
+      loopSamples: loopSamples,
+      hissRms: hissRms,
+      levelDb: adjacentBabbleDb,
     );
   }
   _addNoiseBursts(
@@ -248,6 +268,79 @@ void _addMainsHum(
   final scale = _scaleToRms(hum, targetRms);
   for (var index = 0; index < loopSamples; index++) {
     buffer[index] += hum[index] * scale;
+  }
+}
+
+/// Adds unintelligible adjacent-channel speech at the passband edges.
+///
+/// Every stream is formant-filtered noise gated by a 3–6 Hz syllable envelope
+/// and a much slower on/off burst, so it reads as "another QSO nearby" without
+/// ever carrying a letter, a word or a callsign. The layer is scaled relative
+/// to the hiss, which keeps the total floor budget predictable.
+void _addAdjacentBabble(
+  Float64List buffer,
+  Random random, {
+  required int sampleRate,
+  required int loopSamples,
+  required double hissRms,
+  required double levelDb,
+}) {
+  final babble = Float64List(loopSamples);
+  // 2–4 streams, alternating between the low and high passband edges.
+  final streamCount = 2 + random.nextInt(3);
+
+  for (var stream = 0; stream < streamCount; stream++) {
+    final lowSide = stream.isEven;
+    final base = lowSide
+        ? 250 + random.nextDouble() * 250
+        : 2200 + random.nextDouble() * 450;
+    final formantRatios = lowSide
+        ? const <double>[1.0, 1.35, 1.7]
+        : const <double>[1.0, 1.06, 1.14];
+    final filters = <Biquad>[
+      for (final ratio in formantRatios)
+        Biquad.bandPass(sampleRate, base * ratio, 6),
+    ];
+
+    final syllableHz = 3 + random.nextDouble() * 3;
+    final syllablePhase = random.nextDouble() * 2 * pi;
+    // A slow burst gate turns the stream into an intermittent conversation
+    // instead of a permanent buzz.
+    final pauseHz = 0.12 + random.nextDouble() * 0.2;
+    final pausePhase = random.nextDouble() * 2 * pi;
+    final tremoloHz = 0.2 + random.nextDouble() * 0.4;
+    final tremoloPhase = random.nextDouble() * 2 * pi;
+    final weight = 0.6 + random.nextDouble() * 0.4;
+
+    for (var index = 0; index < loopSamples; index++) {
+      final white = random.nextDouble() * 2 - 1;
+      var sample = 0.0;
+      for (final filter in filters) {
+        sample += filter.process(white);
+      }
+      final seconds = index / sampleRate;
+      final syllable = sin(2 * pi * syllableHz * seconds + syllablePhase);
+      final gate = syllable > 0 ? syllable * syllable : 0.0;
+      final pause =
+          0.35 +
+          0.65 * (0.5 + 0.5 * sin(2 * pi * pauseHz * seconds + pausePhase));
+      final tremolo =
+          0.85 + 0.15 * sin(2 * pi * tremoloHz * seconds + tremoloPhase);
+      babble[index] += sample * gate * pause * tremolo * weight;
+    }
+  }
+
+  var sumSquares = 0.0;
+  for (var index = 0; index < loopSamples; index++) {
+    sumSquares += babble[index] * babble[index];
+  }
+  final rms = sqrt(sumSquares / loopSamples);
+  if (rms <= 0) return;
+
+  final targetRms = hissRms * pow(10, levelDb / 20).toDouble();
+  final scale = targetRms / rms;
+  for (var index = 0; index < loopSamples; index++) {
+    buffer[index] += babble[index] * scale;
   }
 }
 

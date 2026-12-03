@@ -16,7 +16,7 @@ enum TrainingMode {
     'S&P',
     'Find and work one station at a time',
   ),
-  pileup('pileup', 'Pile-up', 'Choose the target from overlapping callers');
+  pileup('pileup', 'Pile-up', 'Copy the first, strongest caller');
 
   const TrainingMode(this.id, this.label, this.description);
   final String id;
@@ -48,9 +48,15 @@ enum TrainingDifficulty {
     qsbDepth: 0.00,
     qsbRate: 0.0,
     pileupCallers: 0,
-    pileupFreqSpanHz: 300,
-    interfererGain: 0.4,
-    pileupOffsetSamples: 7200,
+    pileupStaggerSamples: 7200,
+    pileupInterfererGains: <double>[0.794328],
+    pileupHeadroom: 1.0,
+    pileupSpeedSpread: 0.04,
+    pileupTimbreDb: 2,
+    pileupLetterGapSamples: 480,
+    pileupFrequencyOffsetHz: 0,
+    pileupCompetitorSnrDb: 26,
+    adjacentBabbleDb: null,
   ),
   standard(
     'standard',
@@ -60,13 +66,22 @@ enum TrainingDifficulty {
     snrNoiseDb: 20,
     qrnRate: 1.0,
     qrnPeakDb: 18,
-    interference: <NoiseInterference>{NoiseInterference.heterodyneWhistle},
+    interference: <NoiseInterference>{
+      NoiseInterference.heterodyneWhistle,
+      NoiseInterference.adjacentChannelBabble,
+    },
     qsbDepth: 0.10,
     qsbRate: 0.5,
-    pileupCallers: 1,
-    pileupFreqSpanHz: 500,
-    interfererGain: 0.5,
-    pileupOffsetSamples: 4800,
+    pileupCallers: 2,
+    pileupStaggerSamples: 3600,
+    pileupInterfererGains: <double>[0.841395, 0.707946],
+    pileupHeadroom: 0.90,
+    pileupSpeedSpread: 0.06,
+    pileupTimbreDb: 3,
+    pileupLetterGapSamples: 720,
+    pileupFrequencyOffsetHz: 50,
+    pileupCompetitorSnrDb: 10,
+    adjacentBabbleDb: -12,
   ),
   advanced(
     'advanced',
@@ -80,13 +95,20 @@ enum TrainingDifficulty {
       NoiseInterference.heterodyneWhistle,
       NoiseInterference.mainsHum,
       NoiseInterference.digitalHash,
+      NoiseInterference.adjacentChannelBabble,
     },
     qsbDepth: 0.22,
     qsbRate: 1.0,
-    pileupCallers: 2,
-    pileupFreqSpanHz: 700,
-    interfererGain: 0.6,
-    pileupOffsetSamples: 3600,
+    pileupCallers: 3,
+    pileupStaggerSamples: 3600,
+    pileupInterfererGains: <double>[0.841395, 0.749894, 0.707946],
+    pileupHeadroom: 0.80,
+    pileupSpeedSpread: 0.07,
+    pileupTimbreDb: 4,
+    pileupLetterGapSamples: 960,
+    pileupFrequencyOffsetHz: 50,
+    pileupCompetitorSnrDb: 6,
+    adjacentBabbleDb: -8,
   );
 
   const TrainingDifficulty(
@@ -101,9 +123,15 @@ enum TrainingDifficulty {
     required this.qsbDepth,
     required this.qsbRate,
     required this.pileupCallers,
-    required this.pileupFreqSpanHz,
-    required this.interfererGain,
-    required this.pileupOffsetSamples,
+    required this.pileupStaggerSamples,
+    required this.pileupInterfererGains,
+    required this.pileupHeadroom,
+    required this.pileupSpeedSpread,
+    required this.pileupTimbreDb,
+    required this.pileupLetterGapSamples,
+    required this.pileupFrequencyOffsetHz,
+    required this.pileupCompetitorSnrDb,
+    required this.adjacentBabbleDb,
   });
 
   final String id;
@@ -135,23 +163,66 @@ enum TrainingDifficulty {
   /// Interfering callers mixed behind the target in pile-up mode.
   final int pileupCallers;
 
-  /// Maximum absolute carrier offset for a pile-up interferer, in Hz.
-  final int pileupFreqSpanHz;
+  /// Base spacing between pile-up callers at the project's 24 kHz rate.
+  ///
+  /// The i-th interferer starts `i × pileupStaggerSamples` after the target.
+  /// The value is intentionally short: a pile-up is several stations calling at
+  /// almost the same time, not a queue of single callers.
+  final int pileupStaggerSamples;
 
-  /// Gain of each interferer relative to the target caller.
-  final double interfererGain;
+  /// Linear gain of each interferer relative to the target caller.
+  ///
+  /// The gains are applied after all per-station processing and headroom, so a
+  /// frequency shift or resample can never silently turn a -2 dB competitor
+  /// into an -8 dB one.
+  final List<double> pileupInterfererGains;
 
-  /// Sample offset between pile-up callers at the project's 24 kHz rate.
-  final int pileupOffsetSamples;
+  /// Fixed linear attenuation applied to every station before mixing.
+  ///
+  /// Near-simultaneous callers would otherwise reach the peak ceiling and make
+  /// the limiter pump the whole mix below the noise bed. The bed is scaled by
+  /// the same factor during calibration, so the relative SNR is preserved.
+  final double pileupHeadroom;
+
+  /// Per-station speech-rate spread (fraction, e.g. 0.07 = +/-7%).
+  final double pileupSpeedSpread;
+
+  /// Per-station peaking-EQ tilt around 1.2 kHz, in dB.
+  ///
+  /// This is the fallback voice-separation cue when the operator pins a single
+  /// accent, so every caller still has a distinct timbre.
+  final double pileupTimbreDb;
+
+  /// Deterministic silence inserted between letters, at 24 kHz.
+  ///
+  /// Different operators do not read a callsign at the same rhythm; the gap is
+  /// a strong streaming cue and costs no extra assets.
+  final int pileupLetterGapSamples;
+
+  /// Small carrier offset applied only to the first interferer, in Hz.
+  ///
+  /// Large offsets are deliberately avoided: shifting an SSB voice by several
+  /// hundred hertz destroys intelligibility and makes down-shifted stations
+  /// several dB quieter after the passband filter.
+  final int pileupFrequencyOffsetHz;
+
+  /// Minimum SNR of the weakest competitor above the actual generated bed.
+  final double pileupCompetitorSnrDb;
+
+  /// Adjacent-channel babble level relative to the hiss, in dB.
+  ///
+  /// `null` disables the layer. It belongs to the generic interference floor,
+  /// never to the question layer and never carries a copyable callsign.
+  final double? adjacentBabbleDb;
 
   /// Bed gain that turns the generated hiss into the requested SNR.
   ///
   /// Derived with the level model of design §5.1:
   ///
   /// ```
-  /// N_total = R_speech · 10^(−targetSnrDb/20)
-  /// N_clip  = R_speech · 10^(−snrNoiseDb/20)
-  /// N_bed   = √(N_total² − N_clip²)
+  /// N_total = R_speech * 10^(-SNR/20)
+  /// N_clip  = R_speech * 10^(-snrNoiseDb/20)
+  /// N_bed   = sqrt(N_total^2 - N_clip^2)
   /// bedGain = N_bed / R_bed
   /// ```
   double get noiseBedGain {
@@ -161,6 +232,19 @@ enum TrainingDifficulty {
       max(0.0, totalNoise * totalNoise - clipNoise * clipNoise),
     );
     return bedNoise / noiseBedReferenceRms;
+  }
+
+  /// RMS the pile-up bed must reach so the weakest competitor keeps
+  /// [pileupCompetitorSnrDb] dB above it.
+  ///
+  /// The actual generated bed contains QRN, whistles, hum, hash and babble, so
+  /// the player calibrates against its measured RMS instead of the hiss-only
+  /// reference. This getter only defines the target.
+  double get pileupDesiredBedRms {
+    final weakestGain = pileupInterfererGains.reduce(min) * pileupHeadroom;
+    return referenceSpeechRms *
+        weakestGain *
+        pow(10, -pileupCompetitorSnrDb / 20);
   }
 
   static TrainingDifficulty fromId(String? id) =>
@@ -178,6 +262,7 @@ class AudioTrainingProfile {
     required this.volume,
     required this.questionSeed,
     required this.audioSeed,
+    this.mode = TrainingMode.run,
   });
 
   final TrainingDifficulty difficulty;
@@ -185,8 +270,17 @@ class AudioTrainingProfile {
   final int questionSeed;
   final int audioSeed;
 
+  /// The training mode this environment is prepared for.
+  ///
+  /// It changes how the noise budget is spent: pile-up works several copyable
+  /// stations, so the floor is calibrated against the weakest competitor
+  /// instead of the target's SNR.
+  final TrainingMode mode;
+
   double get playbackRate => difficulty.playbackRate;
   double get noiseBedGain => difficulty.noiseBedGain;
+
+  bool get isPileup => mode == TrainingMode.pileup;
 
   /// Bed gain after the operator volume is applied.
   ///
@@ -194,25 +288,48 @@ class AudioTrainingProfile {
   /// receive path and never changes the SNR.
   double get bedVolume => noiseBedGain * volume;
 
+  /// Target RMS of the actual generated bed for pile-up.
+  ///
+  /// The player divides this by the measured bed RMS, so QRN and narrow-band
+  /// interference cannot silently swallow the competitors.
+  double get pileupDesiredBedRms => difficulty.pileupDesiredBedRms;
+
   double get qrnRate => difficulty.qrnRate;
   double get qrnPeakDb => difficulty.qrnPeakDb;
   Set<NoiseInterference> get interference => difficulty.interference;
-  double get snrNoiseDb => difficulty.snrNoiseDb;
+
+  /// Pile-up is a voice-separation exercise, so the in-signal noise is 3 dB
+  /// quieter than the same difficulty in Run mode. The talker bed is calibrated
+  /// separately against the weakest competitor, so this relief only stops the
+  /// clip noise from eating the remaining SNR budget.
+  static const double pileupSnrNoiseReliefDb = 3;
+
+  double get snrNoiseDb =>
+      difficulty.snrNoiseDb + (isPileup ? pileupSnrNoiseReliefDb : 0);
   double get qsbDepth => difficulty.qsbDepth;
   double get qsbRate => difficulty.qsbRate;
-  int get pileupFreqSpanHz => difficulty.pileupFreqSpanHz;
-  double get interfererGain => difficulty.interfererGain;
+  int get pileupStaggerSamples => difficulty.pileupStaggerSamples;
+  List<double> get pileupInterfererGains => difficulty.pileupInterfererGains;
+  double get pileupHeadroom => difficulty.pileupHeadroom;
+  double get pileupSpeedSpread => difficulty.pileupSpeedSpread;
+  double get pileupTimbreDb => difficulty.pileupTimbreDb;
+  int get pileupLetterGapSamples => difficulty.pileupLetterGapSamples;
+  int get pileupFrequencyOffsetHz => difficulty.pileupFrequencyOffsetHz;
+  double get pileupCompetitorSnrDb => difficulty.pileupCompetitorSnrDb;
+  double? get adjacentBabbleDb => difficulty.adjacentBabbleDb;
 
   factory AudioTrainingProfile.fromDifficulty({
     required TrainingDifficulty difficulty,
     required double volume,
     required int questionSeed,
     required int audioSeed,
+    TrainingMode mode = TrainingMode.run,
   }) => AudioTrainingProfile(
     difficulty: difficulty,
     volume: volume,
     questionSeed: questionSeed,
     audioSeed: audioSeed,
+    mode: mode,
   );
 }
 
@@ -255,11 +372,17 @@ class AudioTrainingEffects {
   ///
   /// Set [normalize] to false when the caller has already normalised the clip
   /// (pile-up normalises each station before mixing, then mixes linearly).
-  Uint8List apply(Uint8List pcm, {bool normalize = true}) {
+  /// Set [applyQsb] to false when the caller already applied a per-station QSB
+  /// envelope before mixing, so the whole mix is not faded a second time.
+  Uint8List apply(
+    Uint8List pcm, {
+    bool normalize = true,
+    bool applyQsb = true,
+  }) {
     if (pcm.isEmpty) return pcm;
 
     final levelled = normalize ? normalizeSpeechPcm(pcm) : pcm;
-    final rateAdjusted = _resampleLinear(levelled, profile.playbackRate);
+    final rateAdjusted = resamplePcmLinear(levelled, profile.playbackRate);
     final bytes = Uint8List.fromList(rateAdjusted);
     final data = ByteData.sublistView(bytes);
     const sampleRate = 24000.0;
@@ -269,10 +392,11 @@ class AudioTrainingEffects {
     for (var offset = 0; offset + 1 < bytes.length; offset += 2) {
       final sample = data.getInt16(offset, Endian.little) / 32768.0;
       final second = (offset / 2) / sampleRate;
-      final fade =
-          1 -
-          profile.qsbDepth *
-              (0.5 + 0.5 * sin(startPhase + second * angularRate));
+      final fade = !applyQsb
+          ? 1.0
+          : 1 -
+                profile.qsbDepth *
+                    (0.5 + 0.5 * sin(startPhase + second * angularRate));
       final noise = _noiseScale == 0
           ? 0.0
           : _noiseShaper!.process(_random.nextAudioUnit() * 2 - 1) *
@@ -285,36 +409,42 @@ class AudioTrainingEffects {
       );
     }
 
-    if (profile.qsbRate > 0) {
+    if (applyQsb && profile.qsbRate > 0) {
       final seconds = (bytes.length / 2) / sampleRate;
       _phase = (startPhase + seconds * angularRate) % (2 * pi);
     }
     return bytes;
   }
+}
 
-  /// Linear-interpolating resample; avoids the aliasing of nearest-neighbour
-  /// dropping at the Advanced playback rate.
-  static Uint8List _resampleLinear(Uint8List pcm, double rate) {
-    if (rate <= 1.001 || rate <= 0) return Uint8List.fromList(pcm);
-    final inputSamples = pcm.length ~/ 2;
-    if (inputSamples == 0) return Uint8List(0);
-    final outputSamples = max(1, (inputSamples / rate).floor());
-    final input = ByteData.sublistView(pcm);
-    final output = Uint8List(outputSamples * 2);
-    final outputData = ByteData.sublistView(output);
-    for (var index = 0; index < outputSamples; index++) {
-      final position = index * rate;
-      final left = min(position.floor(), inputSamples - 1);
-      final right = min(inputSamples - 1, left + 1);
-      final fraction = position - left;
-      final a = input.getInt16(left * 2, Endian.little);
-      final b = input.getInt16(right * 2, Endian.little);
-      outputData.setInt16(
-        index * 2,
-        (a + (b - a) * fraction).round().clamp(-32768, 32767),
-        Endian.little,
-      );
-    }
-    return output;
+/// Applies only the QSB envelope to 16-bit mono PCM.
+///
+/// Pile-up needs one envelope per station. Applying the envelope to the mixed
+/// buffer would make every caller fade together, which the ear hears as a
+/// single source instead of several operators.
+Uint8List applyQsbEnvelope(
+  Uint8List pcm, {
+  required double depth,
+  required double rate,
+  double phase = 0,
+  double sampleRate = 24000,
+}) {
+  final count = pcm.length ~/ 2;
+  if (count == 0 || depth <= 0 || rate <= 0) {
+    return Uint8List.fromList(pcm);
   }
+
+  final input = ByteData.sublistView(pcm);
+  final output = Uint8List(count * 2);
+  final data = ByteData.sublistView(output);
+  final angularRate = 2 * pi * rate / sampleRate;
+  for (var index = 0; index < count; index++) {
+    final envelope =
+        1 - depth * (0.5 + 0.5 * sin(phase + index * angularRate));
+    final value = (input.getInt16(index * 2, Endian.little) * envelope)
+        .round()
+        .clamp(-32768, 32767);
+    data.setInt16(index * 2, value, Endian.little);
+  }
+  return output;
 }

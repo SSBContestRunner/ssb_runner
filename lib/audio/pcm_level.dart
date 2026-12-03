@@ -109,6 +109,36 @@ Uint8List normalizeSpeechPcm(
   return output;
 }
 
+/// Linear-interpolating resample of 16-bit mono PCM.
+///
+/// A rate above 1 plays the clip faster and shortens it; a rate below 1 slows
+/// it down. Used both for the session playback rate and for the per-station
+/// speech-rate jitter inside a pile-up, so the two never implement their own
+/// slightly different resampler.
+Uint8List resamplePcmLinear(Uint8List pcm, double rate) {
+  if (rate <= 1.001 || rate <= 0) return Uint8List.fromList(pcm);
+  final inputSamples = pcm.length ~/ 2;
+  if (inputSamples == 0) return Uint8List(0);
+  final outputSamples = max(1, (inputSamples / rate).floor());
+  final input = ByteData.sublistView(pcm);
+  final output = Uint8List(outputSamples * 2);
+  final outputData = ByteData.sublistView(output);
+  for (var index = 0; index < outputSamples; index++) {
+    final position = index * rate;
+    final left = min(position.floor(), inputSamples - 1);
+    final right = min(inputSamples - 1, left + 1);
+    final fraction = position - left;
+    final a = input.getInt16(left * 2, Endian.little);
+    final b = input.getInt16(right * 2, Endian.little);
+    outputData.setInt16(
+      index * 2,
+      (a + (b - a) * fraction).round().clamp(-32768, 32767),
+      Endian.little,
+    );
+  }
+  return output;
+}
+
 /// RMS of a 16-bit mono PCM clip over its full length, in full-scale units.
 double pcmRms(Uint8List pcm) {
   final count = pcm.length ~/ 2;

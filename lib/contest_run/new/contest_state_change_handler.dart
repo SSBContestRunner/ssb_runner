@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
@@ -8,6 +9,8 @@ import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/mix_pileup.dart';
 import 'package:ssb_runner/audio/payload_to_audio.dart';
 import 'package:ssb_runner/audio/pcm_level.dart';
+import 'package:ssb_runner/audio/ssb_frequency_shift.dart';
+import 'package:ssb_runner/audio/ssb_passband.dart';
 import 'package:ssb_runner/common/concat_bytes.dart';
 import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
@@ -23,6 +26,7 @@ import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state_machine/state_machine.dart';
+import 'package:ssb_runner/training/training_profile.dart';
 
 import '../../dxcc/dxcc_manager.dart';
 
@@ -475,65 +479,153 @@ class ContestStateChangeHandler {
         );
         break;
       case PlayPileup():
-        // Every caller resolves its own DXCC and accent: using the target's
-        // accent for the whole pile-up made every station sound identical.
-        final clips = await Future.wait(
-          playType.calls.map((callsign) {
-            final callerDxccId = _dxccManager.findCallsignDxccId(callsign);
-            return _audioLoader.loadAudio(
-              _accentPolicy.resolve(isMe: false, dxccId: callerDxccId),
+        // Every caller resolves its own DXCC and accent. In `auto` accent mode a
+        // deterministic rotation avoids two stations sharing a voice, which
+        // would otherwise collapse the pile-up into one timbre.
+        final accentDirs = _resolvePileupAccents(playType.calls);
+        final pieces = await Future.wait([
+          for (var index = 0; index < playType.calls.length; index++)
+            _audioLoader.loadCallsignPieces(
+              accentDirs[index],
               CallsignPayload(
-                callsign: callsign,
+                callsign: playType.calls[index],
                 phonicType: _appSettings.phonicType,
               ),
-            );
-          }),
-        );
-        if (clips.every((clip) => clip.isEmpty)) {
-          break;
-        }
-
-        // Normalise each station first, then place it in its own frequency
-        // slot and sum linearly. The player must not normalise the mix again.
-        final levelled = clips.map((clip) => normalizeSpeechPcm(clip)).toList();
-        if (levelled.length <= 1) {
-          _audioPlayer.addAudioData(
-            levelled.first,
-            isResetCurrentStream: isResetAudioStream,
-            isLevelNormalized: true,
-          );
+            ),
+        ]);
+        if (pieces.every(
+          (parts) => parts.every((part) => part.isEmpty),
+        )) {
           break;
         }
 
         final difficulty = _appSettings.difficulty;
-        final usedOffsets = <int>[];
+        final headroom = difficulty.pileupHeadroom;
+        log.debug(
+          'pile-up mix',
+          tag: 'audio.pileup',
+          fields: {
+            'stations': pieces.length,
+            'accents': accentDirs.join(','),
+            'gains': difficulty.pileupInterfererGains.join(','),
+            'headroom': difficulty.pileupHeadroom,
+            'staggerMs': difficulty.pileupStaggerSamples / 24,
+            'frequencyOffsetHz': difficulty.pileupFrequencyOffsetHz,
+          },
+        );
+
+        Uint8List stationPcm(
+          List<Uint8List> parts, {
+          required int hash,
+          required double rate,
+          required int shiftHz,
+          required double timbreDb,
+          required double qsbDepth,
+          required double qsbPhase,
+          required double targetRms,
+        }) {
+          var pcm = _joinPiecesWithGaps(
+            parts,
+            _letterGapFor(hash, difficulty.pileupLetterGapSamples),
+          );
+          if (rate != 1.0) {
+            pcm = resamplePcmLinear(pcm, rate);
+          }
+          if (shiftHz != 0) {
+            // Small offsets only: shifting an SSB voice by hundreds of hertz
+            // destroys intelligibility, and the passband filter then makes the
+            // down-shifted station several dB quieter.
+            pcm = frequencyShiftPcm(
+              pcm,
+              shiftHz: shiftHz.toDouble(),
+              bandLimit: false,
+            );
+          }
+          if (timbreDb != 0) {
+            pcm = applyTimbreTilt(pcm, gainDb: timbreDb);
+          }
+          if (qsbDepth > 0 && difficulty.qsbRate > 0) {
+            pcm = applyQsbEnvelope(
+              pcm,
+              depth: qsbDepth,
+              rate: difficulty.qsbRate,
+              phase: qsbPhase,
+            );
+          }
+          // Closed-loop level: normalise *after* every per-station effect, so a
+          // resample, shift or EQ can never turn the intended -2 dB into -8 dB.
+          return normalizeSpeechPcm(
+            pcm,
+            targetRms: targetRms,
+            peakCeiling: 0.95,
+          );
+        }
+
+        final targetHash = _pileupHash(playType.calls.first);
+        final targetPcm = stationPcm(
+          pieces.first,
+          hash: targetHash,
+          rate: 1.0,
+          shiftHz: 0,
+          timbreDb: 0,
+          qsbDepth: difficulty.qsbDepth * 0.5,
+          qsbPhase: 0,
+          targetRms: referenceSpeechRms * headroom,
+        );
+
+        if (pieces.length <= 1) {
+          _audioPlayer.addAudioData(
+            targetPcm,
+            isResetCurrentStream: isResetAudioStream,
+            isLevelNormalized: true,
+            isQsbApplied: true,
+          );
+          break;
+        }
+
         final interferers = <PileupInterferer>[];
-        for (var index = 1; index < levelled.length; index++) {
+        for (var index = 1; index < pieces.length; index++) {
           final callsign = playType.calls[index];
           final hash = _pileupHash(callsign);
-          final frequencyOffset = _pileupFrequencyOffset(
-            hash,
-            spanHz: difficulty.pileupFreqSpanHz,
-            used: usedOffsets,
+          final gain =
+              difficulty.pileupInterfererGains[(index - 1).clamp(
+                0,
+                difficulty.pileupInterfererGains.length - 1,
+              )];
+          final rate = 1 + _pileupRateJitter(hash, difficulty.pileupSpeedSpread);
+          final shift = index == 1 ? difficulty.pileupFrequencyOffsetHz : 0;
+          final timbre = difficulty.pileupTimbreDb * (hash.isEven ? 1 : -1);
+          final qsbPhase = (hash % 360) * pi / 180;
+          final pcm = stationPcm(
+            pieces[index],
+            hash: hash,
+            rate: rate,
+            shiftHz: shift,
+            timbreDb: timbre,
+            qsbDepth: difficulty.qsbDepth,
+            qsbPhase: qsbPhase,
+            targetRms: referenceSpeechRms * gain * headroom,
           );
-          usedOffsets.add(frequencyOffset);
           interferers.add(
             PileupInterferer(
-              pcm: levelled[index],
-              frequencyOffsetHz: frequencyOffset.toDouble(),
-              gain: (difficulty.interfererGain + _pileupGainJitter(hash)).clamp(
-                0.4,
-                0.7,
-              ),
-              offsetSamples: difficulty.pileupOffsetSamples + hash % 601,
+              pcm: pcm,
+              gain: 1.0,
+              // Near-simultaneous callers: every station enters within a few
+              // hundred milliseconds, so the result is a pile-up rather than a
+              // queue of single voices.
+              offsetSamples:
+                  difficulty.pileupStaggerSamples * index + hash % 601,
             ),
           );
         }
 
         _audioPlayer.addAudioData(
-          mixPileup(levelled.first, interferers),
+          mixPileup(targetPcm, interferers),
           isResetCurrentStream: isResetAudioStream,
           isLevelNormalized: true,
+          // QSB was already applied per station; the player must not fade the
+          // whole mix a second time.
+          isQsbApplied: true,
         );
         break;
       case PlaySearchAndPounce():
@@ -555,6 +647,37 @@ class ContestStateChangeHandler {
         );
         break;
     }
+  }
+
+  /// Resolves one accent directory per pile-up member.
+  ///
+  /// In `auto` accent mode two callers are never allowed to share a voice: a
+  /// deterministic rotation keeps every station timbrally distinct. A pinned
+  /// accent is the operator's explicit choice and is left untouched.
+  List<String> _resolvePileupAccents(List<String> callsigns) {
+    final resolved = <String>[];
+    final used = <String>{};
+    final pinned = _accentPolicy.accent.assetDir;
+    for (final callsign in callsigns) {
+      final dxccId = _dxccManager.findCallsignDxccId(callsign);
+      var accent = _accentPolicy.resolve(isMe: false, dxccId: dxccId);
+      if (pinned == null && used.contains(accent)) {
+        accent = _nextUnusedAccent(accent, used);
+      }
+      used.add(accent);
+      resolved.add(accent);
+    }
+    return resolved;
+  }
+
+  static String _nextUnusedAccent(String current, Set<String> used) {
+    const rotation = <String>['US', 'UK', 'JP', 'RU', 'IN'];
+    final start = max(0, rotation.indexOf(current));
+    for (var step = 1; step <= rotation.length; step++) {
+      final candidate = rotation[(start + step) % rotation.length];
+      if (!used.contains(candidate)) return candidate;
+    }
+    return current;
   }
 
   void _setupRetryTimer(SingleCallRunState toState, SingleCallRunEvent? event) {
@@ -774,8 +897,22 @@ class ContestStateChangeHandler {
   // endregion
 }
 
-/// Minimum spacing between two pile-up carriers, in Hz.
-const int _minPileupSeparationHz = 120;
+/// Joins per-character PCM clips with a deterministic silence gap.
+Uint8List _joinPiecesWithGaps(List<Uint8List> pieces, int gapSamples) {
+  final builder = BytesBuilder();
+  final silence = gapSamples > 0 ? Uint8List(gapSamples * 2) : null;
+  for (var index = 0; index < pieces.length; index++) {
+    builder.add(pieces[index]);
+    if (silence != null && index + 1 < pieces.length) {
+      builder.add(silence);
+    }
+  }
+  return builder.toBytes();
+}
+
+/// Adds a small per-station variation to the base letter gap.
+int _letterGapFor(int hash, int base) =>
+    base <= 0 ? 0 : base + (hash >> 9) % (base ~/ 2 + 1);
 
 /// Stable per-callsign hash used to derive pile-up parameters.
 ///
@@ -789,29 +926,8 @@ int _pileupHash(String value) {
   return hash;
 }
 
-/// Deterministic carrier offset for one interferer, kept inside ±[spanHz] and
-/// at least [_minPileupSeparationHz] away from the carriers already placed.
-int _pileupFrequencyOffset(
-  int hash, {
-  required int spanHz,
-  required List<int> used,
-}) {
-  final span = max(_minPileupSeparationHz, spanHz);
-  final minMagnitude = min(100, span);
-  final range = max(1, span - minMagnitude + 1);
-
-  for (var attempt = 0; attempt < 32; attempt++) {
-    final candidateHash = hash + attempt * 9973;
-    final magnitude = minMagnitude + candidateHash % range;
-    final sign = ((candidateHash >> 5) & 1) == 0 ? 1 : -1;
-    final candidate = sign * magnitude;
-    final separated = used.every(
-      (other) => (other - candidate).abs() >= _minPileupSeparationHz,
-    );
-    if (separated) return candidate;
-  }
-  return spanHz;
+/// Deterministic relative speech-rate jitter in +/-[spread].
+double _pileupRateJitter(int hash, double spread) {
+  final unit = (((hash >> 7) % 1001) / 1000) * 2 - 1;
+  return unit * spread;
 }
-
-/// Small deterministic gain spread around the difficulty's interferer gain.
-double _pileupGainJitter(int hash) => (((hash >> 4) % 21) - 10) / 200;

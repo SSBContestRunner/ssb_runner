@@ -473,6 +473,12 @@ class _TrainingPanel extends StatelessWidget {
               textStyle: Theme.of(context).textTheme.labelMedium,
             ),
           ),
+          const SizedBox(height: 8),
+          Text(
+            l10n.trainingModeDescription(cubit.state.mode),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: scheme.onSurfaceVariant),
+          ),
           const SizedBox(height: 16),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,

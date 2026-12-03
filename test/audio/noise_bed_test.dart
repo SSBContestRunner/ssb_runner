@@ -100,14 +100,88 @@ void main() {
         qrnPerSecond: difficulty.qrnRate,
         qrnPeakDb: difficulty.qrnPeakDb,
         interference: difficulty.interference,
+        adjacentBabbleDb: difficulty.adjacentBabbleDb,
       );
       final increaseDb = 20 * log(pcmRms(bed) / quiet) / ln10;
       expect(
         increaseDb,
-        lessThan(2.5),
+        lessThan(3.0),
         reason: '${difficulty.id} should not swamp the calibrated hiss',
       );
     }
+  });
+
+  test('adjacent-channel babble adds a controlled layer', () {
+    const duration = Duration(seconds: 4);
+    final quiet = generateNoiseBedPcm(
+      seed: 71,
+      duration: duration,
+      qrnPerSecond: 0,
+    );
+    final babbled = generateNoiseBedPcm(
+      seed: 71,
+      duration: duration,
+      qrnPerSecond: 0,
+      interference: const {NoiseInterference.adjacentChannelBabble},
+      adjacentBabbleDb: -6,
+    );
+    final increaseDb = 20 * log(pcmRms(babbled) / pcmRms(quiet)) / ln10;
+    expect(increaseDb, greaterThan(0.4));
+    expect(increaseDb, lessThan(1.1));
+
+    // The layer itself must sit at the requested level below the hiss and stay
+    // below the speech reference, so it can never be copied as a station.
+    final babbleOnly = sqrt(
+      max(0, pcmRms(babbled) * pcmRms(babbled) - pcmRms(quiet) * pcmRms(quiet)),
+    );
+    expect(babbleOnly, closeTo(noiseBedReferenceRms * pow(10, -6 / 20), 0.004));
+    expect(babbleOnly, lessThan(referenceSpeechRms));
+
+    // It has to sit at the passband edges, where an adjacent QSO would land.
+    final lowRatio =
+        _bandPower(babbled, 250, 500) / _bandPower(quiet, 250, 500);
+    final midRatio =
+        _bandPower(babbled, 900, 1500) / _bandPower(quiet, 900, 1500);
+    expect(lowRatio, greaterThan(midRatio));
+  });
+
+  test('adjacent-channel babble is deterministic for a seed', () {
+    const duration = Duration(seconds: 2);
+    Uint8List generate(int seed) => generateNoiseBedPcm(
+      seed: seed,
+      duration: duration,
+      qrnPerSecond: 0,
+      interference: const {NoiseInterference.adjacentChannelBabble},
+      adjacentBabbleDb: -8,
+    );
+
+    expect(generate(17), generate(17));
+    expect(generate(17), isNot(equals(generate(18))));
+  });
+
+  test('adjacent-channel babble keeps the loop seam continuous', () {
+    final pcm = generateNoiseBedPcm(
+      seed: 5,
+      duration: const Duration(seconds: 2),
+      qrnPerSecond: 0,
+      interference: const {NoiseInterference.adjacentChannelBabble},
+      adjacentBabbleDb: -6,
+    );
+    final data = ByteData.sublistView(pcm);
+    final count = pcm.length ~/ 2;
+    var meanStep = 0.0;
+    for (var index = 1; index < count; index++) {
+      meanStep +=
+          (data.getInt16(index * 2, Endian.little) -
+                  data.getInt16((index - 1) * 2, Endian.little))
+              .abs();
+    }
+    meanStep /= (count - 1);
+    final seam =
+        (data.getInt16(0, Endian.little) -
+                data.getInt16((count - 1) * 2, Endian.little))
+            .abs();
+    expect(seam, lessThan(meanStep * 8));
   });
 
   test('the generated hiss matches the level reference', () {

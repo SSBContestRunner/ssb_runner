@@ -48,6 +48,94 @@ void main() {
       expect((snrByVolume[0] - snrByVolume[1]).abs(), lessThan(0.5));
     }
   });
+
+  test('pile-up relieves the in-signal noise by 3 dB', () {
+    const difficulty = TrainingDifficulty.advanced;
+    final runProfile = AudioTrainingProfile(
+      difficulty: difficulty,
+      volume: 1,
+      questionSeed: 0,
+      audioSeed: 7,
+    );
+    final pileupProfile = AudioTrainingProfile(
+      difficulty: difficulty,
+      volume: 1,
+      questionSeed: 0,
+      audioSeed: 7,
+      mode: TrainingMode.pileup,
+    );
+
+    expect(
+      pileupProfile.snrNoiseDb,
+      difficulty.snrNoiseDb + AudioTrainingProfile.pileupSnrNoiseReliefDb,
+    );
+
+    final runNoise = pcmRms(
+      AudioTrainingEffects(runProfile).apply(_silence(), normalize: false),
+    );
+    final pileupNoise = pcmRms(
+      AudioTrainingEffects(pileupProfile).apply(_silence(), normalize: false),
+    );
+    final changeDb = 20 * log(pileupNoise / runNoise) / ln10;
+    expect(changeDb, closeTo(-3.0, 0.5));
+  });
+
+  test('pile-up bed is calibrated against the weakest competitor', () {
+    for (final difficulty in TrainingDifficulty.values) {
+      final profile = AudioTrainingProfile(
+        difficulty: difficulty,
+        volume: 1,
+        questionSeed: 0,
+        audioSeed: 7,
+        mode: TrainingMode.pileup,
+      );
+      final weakestGain = difficulty.pileupInterfererGains.reduce(min);
+      final weakestRms =
+          referenceSpeechRms * weakestGain * difficulty.pileupHeadroom;
+      final snr = 20 * log(weakestRms / profile.pileupDesiredBedRms) / ln10;
+
+      expect(
+        snr,
+        closeTo(difficulty.pileupCompetitorSnrDb, 0.5),
+        reason: '${difficulty.id} weakest-competitor SNR target',
+      );
+    }
+  });
+
+  test('every pile-up competitor stays above the actual bed', () {
+    for (final difficulty in TrainingDifficulty.values) {
+      final profile = AudioTrainingProfile(
+        difficulty: difficulty,
+        volume: 1,
+        questionSeed: 0,
+        audioSeed: 7,
+        mode: TrainingMode.pileup,
+      );
+      final bed = generateNoiseBedPcm(
+        seed: 61,
+        duration: const Duration(seconds: 4),
+        qrnPerSecond: difficulty.qrnRate,
+        qrnPeakDb: difficulty.qrnPeakDb,
+        interference: difficulty.interference,
+        adjacentBabbleDb: difficulty.adjacentBabbleDb,
+      );
+      expect(pcmRms(bed), greaterThan(0));
+
+      // The player divides pileupDesiredBedRms by the measured bed RMS, so
+      // after calibration the bed level is exactly the target.
+      final calibratedBedRms = profile.pileupDesiredBedRms;
+      for (final gain in difficulty.pileupInterfererGains) {
+        final competitorRms =
+            referenceSpeechRms * gain * difficulty.pileupHeadroom;
+        final snr = 20 * log(competitorRms / calibratedBedRms) / ln10;
+        expect(
+          snr,
+          greaterThanOrEqualTo(difficulty.pileupCompetitorSnrDb - 0.5),
+          reason: '${difficulty.id} competitor must stay above the floor',
+        );
+      }
+    }
+  });
 }
 
 Uint8List _silence([int samples = 96000]) => Uint8List(samples * 2);

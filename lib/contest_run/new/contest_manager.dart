@@ -354,6 +354,7 @@ class ContestManager {
         volume: settings.audioVolume,
         questionSeed: questionSeed,
         audioSeed: audioSeed,
+        mode: mode,
       ),
     );
     _audioPlayer.startPlay();

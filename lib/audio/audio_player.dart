@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:ssb_runner/audio/audio_engine.dart';
 import 'package:ssb_runner/audio/noise_bed.dart';
+import 'package:ssb_runner/audio/pcm_level.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
@@ -51,6 +52,13 @@ class AudioPlayer {
   AudioTrainingEffects? _effects;
   Uint8List? _noiseBedPcm;
 
+  /// Actual volume sent to the bed.
+  ///
+  /// Run/S&P use the modelled gain. Pile-up divides the desired bed RMS by the
+  /// measured RMS of the generated bed, so QRN, whistles and babble cannot
+  /// silently push every competitor below the floor.
+  double _bedVolume = 0;
+
   /// A bed start that is still wanted but has not succeeded yet, for example
   /// because the engine was not initialized. It is retried on the next audio
   /// pump so a whole session cannot silently lose its floor.
@@ -82,7 +90,9 @@ class AudioPlayer {
             qrnPerSecond: profile.qrnRate,
             qrnPeakDb: profile.qrnPeakDb,
             interference: profile.interference,
+            adjacentBabbleDb: profile.adjacentBabbleDb,
           );
+    _bedVolume = _resolveBedVolume(profile);
 
     if (!isStarted) {
       _bedWanted = false;
@@ -102,6 +112,21 @@ class AudioPlayer {
     _engine.setNoiseBedVolume(volume);
   }
 
+  /// Resolves the bed volume for the current profile.
+  ///
+  /// Pile-up is calibrated against the real generated bed instead of the
+  /// hiss-only reference used by [AudioTrainingProfile.bedVolume].
+  double _resolveBedVolume(AudioTrainingProfile? profile) {
+    if (profile == null) return 0;
+    final pcm = _noiseBedPcm;
+    if (!profile.isPileup || pcm == null) {
+      return profile.bedVolume;
+    }
+    final measured = pcmRms(pcm);
+    if (measured <= 0) return 0;
+    return profile.pileupDesiredBedRms / measured * profile.volume;
+  }
+
   /// Starts the bed when one is wanted and the engine is ready.
   void _ensureNoiseBed() {
     if (_paused || !_bedWanted || _bedStarting || !_engine.isInitialized) {
@@ -119,7 +144,7 @@ class AudioPlayer {
     }
 
     _bedStarting = true;
-    final started = await _engine.startNoiseBed(pcm, volume: profile.bedVolume);
+    final started = await _engine.startNoiseBed(pcm, volume: _bedVolume);
     _bedStarting = false;
 
     if (!_bedWanted) {
@@ -142,7 +167,7 @@ class AudioPlayer {
       return;
     }
     _engine.fadeNoiseBedVolume(
-      isMyAudio ? _ownSignalDuck : profile.bedVolume,
+      isMyAudio ? _ownSignalDuck : _bedVolume,
       _bedDuckAttack,
     );
   }
@@ -153,7 +178,7 @@ class AudioPlayer {
     if (profile == null) {
       return;
     }
-    _engine.fadeNoiseBedVolume(profile.bedVolume, _bedDuckRelease);
+    _engine.fadeNoiseBedVolume(_bedVolume, _bedDuckRelease);
   }
 
   Future<void> startPlay() async {
@@ -239,6 +264,7 @@ class AudioPlayer {
     bool isResetCurrentStream = false,
     bool isMyAudio = false,
     bool isLevelNormalized = false,
+    bool isQsbApplied = false,
   }) {
     if (_stopped || pcmData.isEmpty) {
       return;
@@ -251,7 +277,11 @@ class AudioPlayer {
 
     final effects = _effects;
     final processed = !isMyAudio && effects != null
-        ? effects.apply(pcmData, normalize: !isLevelNormalized)
+        ? effects.apply(
+            pcmData,
+            normalize: !isLevelNormalized,
+            applyQsb: !isQsbApplied,
+          )
         : pcmData;
 
     _pending.add(_PendingSegment(processed, isMyAudio));
