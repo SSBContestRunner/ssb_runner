@@ -1,0 +1,98 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ssb-runner-crash-proxy",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-06",
+  "upload_source_maps": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "app.ssbrunner.com/api/crash",
+      "zone_name": "ssbrunner.com"
+    }
+  ],
+  "vars": {
+    "GITHUB_REPO": "SSBContestRunner/ssb_runner",
+    "ALLOWED_ORIGINS": "https://app.ssbrunner.com",
+    "ISSUE_LABELS": "web-crash",
+    "INCLUDE_VERSION_LABEL": "true"
+  },
+  "ratelimits": [
+    {
+      "name": "CRASH_LIMIT_BURST",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 2,
+        "period": 10
+      }
+    },
+    {
+      "name": "CRASH_LIMIT_MINUTE",
+      "namespace_id": "1002",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
+    }
+  ],
+  // Optional: bind a KV namespace for 24h fingerprint deduplication.
+  // When omitted (or if KV writes exceed the free-tier daily quota), the proxy
+  // degrades gracefully to submitting without deduplication.
+  // "kv_namespaces": [
+  //   {
+  //     "binding": "CRASH_DEDUP_KV",
+  //     "id": "<STABLE_KV_NAMESPACE_ID>"
+  //   }
+  // ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+  "env": {
+    "nightly": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        {
+          "pattern": "nightly.ssbrunner.com/api/crash",
+          "zone_name": "ssbrunner.com"
+        }
+      ],
+      "vars": {
+        "GITHUB_REPO": "SSBContestRunner/ssb_runner",
+        "ALLOWED_ORIGINS": "https://nightly.ssbrunner.com",
+        "ISSUE_LABELS": "web-crash,nightly",
+        "INCLUDE_VERSION_LABEL": "true"
+      },
+      "ratelimits": [
+        {
+          "name": "CRASH_LIMIT_BURST",
+          "namespace_id": "1011",
+          "simple": {
+            "limit": 2,
+            "period": 10
+          }
+        },
+        {
+          "name": "CRASH_LIMIT_MINUTE",
+          "namespace_id": "1012",
+          "simple": {
+            "limit": 5,
+            "period": 60
+          }
+        }
+      ],
+      "observability": {
+        "enabled": true,
+        "traces": {
+          "enabled": true,
+          "head_sampling_rate": 1
+        }
+      }
+    }
+  }
+}

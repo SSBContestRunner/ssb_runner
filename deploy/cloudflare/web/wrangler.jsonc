@@ -1,0 +1,47 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ssb-runner-web",
+  "compatibility_date": "2026-12-06",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "../../../build/web",
+    "not_found_handling": "none"
+  },
+  "routes": [
+    {
+      "pattern": "app.ssbrunner.com",
+      "custom_domain": true
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "env": {
+    "nightly": {
+      "workers_dev": true,
+      "preview_urls": true,
+      "assets": {
+        "directory": "../../../build/web",
+        "not_found_handling": "none"
+      },
+      "routes": [
+        {
+          "pattern": "nightly.ssbrunner.com",
+          "custom_domain": true
+        }
+      ],
+      "observability": {
+        "enabled": true,
+        "traces": {
+          "enabled": true,
+          "head_sampling_rate": 0.25
+        }
+      }
+    }
+  }
+}

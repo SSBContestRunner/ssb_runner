@@ -64,3 +64,13 @@ app.*.map.json
 
 # Test coverage output
 /coverage/
+
+# Local environment variables & Cloudflare Worker dev secrets (never commit)
+.env
+.env.*
+*.env
+!.env.example
+.dev.vars
+.dev.vars.*
+**/.wrangler/
+deploy/cloudflare/node_modules/
