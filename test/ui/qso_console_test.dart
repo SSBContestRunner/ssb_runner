@@ -30,7 +30,9 @@ import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
+
 import 'test_fonts.dart';
+
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
@@ -743,6 +745,40 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'call and exchange fields disable autocorrect/suggestions and consume bare F5 on standby',
+    (tester) async {
+      await _ensureAppFonts(tester);
+      final harness = await _createHarness();
+      await _pumpConsole(tester, harness);
+
+      final callField = tester.widget<TextField>(
+        find.byKey(const Key('call-field')),
+      );
+      final exchangeField = tester.widget<TextField>(
+        find.byKey(const Key('received-exchange-field')),
+      );
+      expect(callField.autocorrect, isFalse);
+      expect(callField.enableSuggestions, isFalse);
+      expect(exchangeField.autocorrect, isFalse);
+      expect(exchangeField.enableSuggestions, isFalse);
+
+      // Focus the callsign field while idle (no ContestRunningManager active).
+      await tester.tap(find.byKey(const Key('call-field')));
+      await tester.pump();
+
+      expect(await tester.sendKeyDownEvent(LogicalKeyboardKey.f5), isTrue);
+      expect(await tester.sendKeyRepeatEvent(LogicalKeyboardKey.f5), isTrue);
+      expect(await tester.sendKeyUpEvent(LogicalKeyboardKey.f5), isTrue);
+
+      // Modified F5 must still pass through unconsumed.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      expect(await tester.sendKeyDownEvent(LogicalKeyboardKey.f5), isFalse);
+      expect(await tester.sendKeyUpEvent(LogicalKeyboardKey.f5), isFalse);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    },
+  );
 }
 
 bool _appFontsLoaded = false;
@@ -893,6 +929,9 @@ class _FakeOperationHandler implements ContestOperationEventHandler {
 
   @override
   void resume() {}
+
+  @override
+  void dispose() {}
 }
 
 /// Lets a test set the raw logged-row count (DUPE rows included) directly,

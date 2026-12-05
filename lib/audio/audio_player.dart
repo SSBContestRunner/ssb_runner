@@ -30,6 +30,7 @@ class AudioPlayer {
 
   final List<_PendingSegment> _pending = <_PendingSegment>[];
   _ActiveSegment? _active;
+  Completer<void>? _idleCompleter;
 
   /// Bumped whenever the current segment is superseded, so a late completion
   /// event from an already replaced segment is ignored.
@@ -257,6 +258,29 @@ class AudioPlayer {
 
   bool isPlaying() => _active != null || _pending.isNotEmpty;
 
+  /// Resolves immediately when nothing is playing or queued, otherwise waits
+  /// until the active segment and any queued segments drain (or are reset).
+  ///
+  /// Driven directly by [_onSegmentFinished] and [_reset] so callers do not
+  /// depend on periodic Dart timers to notice playback completion.
+  Future<void> waitUntilIdle() {
+    if (!isPlaying()) {
+      return Future<void>.value();
+    }
+    return (_idleCompleter ??= Completer<void>()).future;
+  }
+
+  void _notifyIdleIfNeeded() {
+    if (isPlaying()) {
+      return;
+    }
+    final completer = _idleCompleter;
+    _idleCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
+  }
+
   bool isMePlaying() => _active?.isMyAudio ?? false;
 
   void addAudioData(
@@ -299,6 +323,7 @@ class AudioPlayer {
     if (!_stopped) {
       _releaseBed();
     }
+    _notifyIdleIfNeeded();
   }
 
   void _pump() {
@@ -319,6 +344,7 @@ class AudioPlayer {
         'audio engine not initialized, dropping segment',
         tag: 'audio.player',
       );
+      _notifyIdleIfNeeded();
       return;
     }
 
@@ -332,6 +358,7 @@ class AudioPlayer {
         error: error,
         stackTrace: stackTrace,
       );
+      _notifyIdleIfNeeded();
       return;
     }
 
@@ -340,6 +367,7 @@ class AudioPlayer {
         'audio engine could not create a segment, dropping it',
         tag: 'audio.player',
       );
+      _notifyIdleIfNeeded();
       return;
     }
 
@@ -454,6 +482,7 @@ class AudioPlayer {
     // `_pump()` has already applied its own receiver state.
     if (_active == null) {
       _releaseBed();
+      _notifyIdleIfNeeded();
     }
   }
 }

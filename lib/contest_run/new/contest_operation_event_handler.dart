@@ -53,12 +53,18 @@ class ContestOperationEventHandler {
   /// do with it; the console turns that into a short hint instead of leaving a
   /// dead key press that looks like a broken keyboard.
   Future<bool> handleOperationEvent(OperationEvent event) async {
-    // Paused runs are frozen: report the key as handled so it never reaches the
-    // "ignored shortcut" hint, and change no state.
-    if (_isPaused) {
+    // Paused or disposed runs are frozen: report the key as handled so it never
+    // reaches the "ignored shortcut" hint, and change no state.
+    if (_disposed || _isPaused) {
       return true;
     }
     log.debug('operation event', tag: 'contest', fields: {'event': event.name});
+
+    // Any new operation except Wipe supersedes an in-flight F5 wait before
+    // audio resets can wake the old waiter.
+    if (event != OperationEvent.wipe) {
+      _invalidatePendingHisCall();
+    }
 
     // The combined "his call + my serial" clip is part of the dispatch: it may
     // only go out when the current state accepts the shortcut. Playing it
@@ -67,12 +73,38 @@ class ContestOperationEventHandler {
       return _handleHisCallAndMyExchange();
     }
 
-    await _playAudioByOperationEvent(event);
-    await _handleOperationEventBusiness(event);
+    // Snapshot `_hisCall` up front so the audio transmitted for F5 and the
+    // `SubmitCall` delivered after playback always agree, even if the operator
+    // edits the field while decoding or playing.
+    final hisCallSnapshot = event == OperationEvent.hisCall ? _hisCall : null;
+    final hisCallToken = event == OperationEvent.hisCall
+        ? ++_hisCallToken
+        : null;
+
+    await _playAudioByOperationEvent(
+      event,
+      hisCallOverride: hisCallSnapshot,
+      hisCallToken: hisCallToken,
+    );
+    if (_disposed) {
+      return true;
+    }
+    if (hisCallToken != null && hisCallToken != _hisCallToken) {
+      return true;
+    }
+    await _handleOperationEventBusiness(
+      event,
+      hisCallSnapshot: hisCallSnapshot,
+      hisCallToken: hisCallToken,
+    );
     return true;
   }
 
-  Future<void> _playAudioByOperationEvent(OperationEvent event) async {
+  Future<void> _playAudioByOperationEvent(
+    OperationEvent event, {
+    String? hisCallOverride,
+    int? hisCallToken,
+  }) async {
     Uint8List? pcmData;
 
     switch (event) {
@@ -98,11 +130,12 @@ class ContestOperationEventHandler {
         );
         break;
       case OperationEvent.hisCall:
-        pcmData = _hisCall.isNotEmpty
+        final callToSend = hisCallOverride ?? _hisCall;
+        pcmData = callToSend.isNotEmpty
             ? await _audioLoader.loadAudio(
                 myAudioAccentDir,
                 CallsignPayload(
-                  callsign: _hisCall,
+                  callsign: callToSend,
                   phonicType: _appSettings.phonicType,
                 ),
               )
@@ -137,7 +170,9 @@ class ContestOperationEventHandler {
     }
 
     final pcmDataVal = pcmData;
-    if (pcmDataVal != null) {
+    if (pcmDataVal != null &&
+        !_disposed &&
+        (hisCallToken == null || hisCallToken == _hisCallToken)) {
       _audioPlayer.addAudioData(
         pcmDataVal,
         isResetCurrentStream: true,
@@ -187,7 +222,11 @@ class ContestOperationEventHandler {
     return await concatUint8List([hisCallPcmData, myExchangePcmData]);
   }
 
-  Future<void> _handleOperationEventBusiness(OperationEvent event) async {
+  Future<void> _handleOperationEventBusiness(
+    OperationEvent event, {
+    String? hisCallSnapshot,
+    int? hisCallToken,
+  }) async {
     switch (event) {
       case OperationEvent.cq:
         await _handleCq();
@@ -202,7 +241,12 @@ class ContestOperationEventHandler {
         _handleCancel();
         break;
       case OperationEvent.hisCall:
-        _handleHisCall();
+        unawaited(
+          _handleHisCall(
+            sentCall: hisCallSnapshot ?? _hisCall,
+            token: hisCallToken ?? ++_hisCallToken,
+          ),
+        );
         break;
       case OperationEvent.exch:
         _handleExchEvent();
@@ -345,6 +389,7 @@ class ContestOperationEventHandler {
   /// playing or queued audio immediately, as N1MM's "stop sending" does. It
   /// leaves the state machine and the operator's input untouched.
   void _handleCancel() {
+    _invalidatePendingHisCall();
     _audioPlayer.resetStream();
   }
 
@@ -360,17 +405,24 @@ class ContestOperationEventHandler {
   /// States outside the matrix (sign-off, report being sent) get nothing on
   /// purpose: they have no `Retry` handler, so a blanket retry would only spam
   /// the state log with dropped-event warnings.
-  Future<void> _handleHisCall() async {
+  Future<void> _handleHisCall({
+    required String sentCall,
+    required int token,
+  }) async {
+    if (sentCall.isEmpty) {
+      return;
+    }
+
     await _waitAudioNotPlaying();
 
-    if (_hisCall.isEmpty) {
+    if (_disposed || token != _hisCallToken) {
       return;
     }
 
     switch (_stateMachine.currentState) {
       case WaitingSubmitCall():
       case HeRepeatCorrectCallAnswer():
-        _stateMachine.transition(SubmitCall(call: _hisCall));
+        _stateMachine.transition(SubmitCall(call: sentCall));
         break;
       case HeAskForExchange():
       case WaitingSubmitMyExchange():
@@ -467,28 +519,65 @@ class ContestOperationEventHandler {
   }
 
   bool _isPaused = false;
+  bool _disposed = false;
+  int _hisCallToken = 0;
+  Completer<void>? _resumeCompleter;
+
+  void _invalidatePendingHisCall() {
+    _hisCallToken++;
+  }
+
+  void _completeResumeWaiter() {
+    final completer = _resumeCompleter;
+    _resumeCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
+  }
 
   /// Freezes the operation-side wait chain for the training pause.
   void pause() {
+    if (_disposed || _isPaused) {
+      return;
+    }
     _isPaused = true;
+    _resumeCompleter ??= Completer<void>();
   }
 
   void resume() {
+    if (!_isPaused) {
+      return;
+    }
     _isPaused = false;
+    _completeResumeWaiter();
+  }
+
+  void dispose() {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+    _isPaused = false;
+    _invalidatePendingHisCall();
+    _completeResumeWaiter();
+    if (!_inputControlStreamController.isClosed) {
+      unawaited(_inputControlStreamController.close());
+    }
   }
 
   /// Parks the caller while the session is paused.
   Future<void> _waitUntilResumed() async {
-    while (_isPaused) {
-      await Future.delayed(Duration(milliseconds: 50));
+    while (!_disposed && _isPaused) {
+      final completer = _resumeCompleter ??= Completer<void>();
+      await completer.future;
     }
   }
 
   Future<void> _waitAudioNotPlaying() async {
     await _waitUntilResumed();
-    while (_audioPlayer.isPlaying()) {
+    while (!_disposed && _audioPlayer.isPlaying()) {
+      await _audioPlayer.waitUntilIdle();
       await _waitUntilResumed();
-      await Future.delayed(Duration(milliseconds: 100));
     }
   }
 }

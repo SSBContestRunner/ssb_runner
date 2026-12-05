@@ -118,10 +118,7 @@ class ContestRunningManager with WidgetsBindingObserver {
 
   late final KeyEventCallback _keyEventCallback = _onKeyEvent;
 
-  bool _onKeyEvent(KeyEvent event) {
-    _keyEventManager.onKeyEvent(event);
-    return false;
-  }
+  bool _onKeyEvent(KeyEvent event) => _keyEventManager.onKeyEvent(event);
 
   ContestRunningManager({
     required this.runId,
@@ -278,6 +275,7 @@ class ContestRunningManager with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _ignoredShortcutController.close();
     _contestStateChangeHandler.dispose();
+    contestOperationEventHandler.dispose();
     _contestDataManager.audioLoader.setSessionRandom(null);
     _stateMachine.dispose();
     ServicesBinding.instance.keyboard.removeHandler(_keyEventCallback);

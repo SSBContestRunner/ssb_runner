@@ -64,6 +64,7 @@ class ContestStateChangeHandler {
   SingleCallRunEvent? _retryEvent;
   bool _isPaused = false;
   bool _isAbandoning = false;
+  Completer<void>? _resumeCompleter;
 
   ContestStateChangeHandler({
     required this._contestRunId,
@@ -80,8 +81,18 @@ class ContestStateChangeHandler {
     _inputHandler.onInputChanged = _resetRetryTimer;
   }
 
+  void _completeResumeWaiter() {
+    final completer = _resumeCompleter;
+    _resumeCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
+  }
+
   void dispose() {
     _disposed = true;
+    _isPaused = false;
+    _completeResumeWaiter();
     _retryTimer?.cancel();
     _inputHandler.onInputChanged = null;
   }
@@ -89,6 +100,7 @@ class ContestStateChangeHandler {
   /// Freezes the automatic follow-up timers for the training pause.
   void pause() {
     _isPaused = true;
+    _resumeCompleter ??= Completer<void>();
     _retryTimer?.cancel();
     _retryTimer = null;
   }
@@ -100,6 +112,7 @@ class ContestStateChangeHandler {
       return;
     }
     _isPaused = false;
+    _completeResumeWaiter();
     final state = _retryState;
     if (state != null) {
       _setupRetryTimer(state, _retryEvent);
@@ -520,9 +533,7 @@ class ContestStateChangeHandler {
               ),
             ),
         ]);
-        if (pieces.every(
-          (parts) => parts.every((part) => part.isEmpty),
-        )) {
+        if (pieces.every((parts) => parts.every((part) => part.isEmpty))) {
           break;
         }
 
@@ -619,7 +630,8 @@ class ContestStateChangeHandler {
                 0,
                 difficulty.pileupInterfererGains.length - 1,
               )];
-          final rate = 1 + _pileupRateJitter(hash, difficulty.pileupSpeedSpread);
+          final rate =
+              1 + _pileupRateJitter(hash, difficulty.pileupSpeedSpread);
           final shift = index == 1 ? difficulty.pileupFrequencyOffsetHz : 0;
           final timbre = difficulty.pileupTimbreDb * (hash.isEven ? 1 : -1);
           final qsbPhase = (hash % 360) * pi / 180;
@@ -757,15 +769,16 @@ class ContestStateChangeHandler {
   /// segment, so waiting here is what prevents a paused run from advancing.
   Future<void> _waitUntilResumed() async {
     while (!_disposed && _isPaused) {
-      await Future.delayed(Duration(milliseconds: 50));
+      final completer = _resumeCompleter ??= Completer<void>();
+      await completer.future;
     }
   }
 
   Future<void> _waitAudioNotPlaying() async {
     await _waitUntilResumed();
     while (!_disposed && _audioPlayer.isPlaying()) {
+      await _audioPlayer.waitUntilIdle();
       await _waitUntilResumed();
-      await Future.delayed(Duration(milliseconds: 100));
     }
   }
 

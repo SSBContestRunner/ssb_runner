@@ -210,10 +210,7 @@ void main() {
     final events = <OperationEvent>[];
     handler.operationEventStream.listen(events.add);
 
-    bool onKeyEvent(KeyEvent event) {
-      handler.onKeyEvent(event);
-      return false;
-    }
+    bool onKeyEvent(KeyEvent event) => handler.onKeyEvent(event);
 
     ServicesBinding.instance.keyboard.addHandler(onKeyEvent);
     addTearDown(
@@ -352,10 +349,7 @@ void main() {
     final events = <OperationEvent>[];
     handler.operationEventStream.listen(events.add);
 
-    bool onKeyEvent(KeyEvent event) {
-      handler.onKeyEvent(event);
-      return false;
-    }
+    bool onKeyEvent(KeyEvent event) => handler.onKeyEvent(event);
 
     ServicesBinding.instance.keyboard.addHandler(onKeyEvent);
     addTearDown(
@@ -400,10 +394,7 @@ void main() {
     final events = <OperationEvent>[];
     handler.operationEventStream.listen(events.add);
 
-    bool onKeyEvent(KeyEvent event) {
-      handler.onKeyEvent(event);
-      return false;
-    }
+    bool onKeyEvent(KeyEvent event) => handler.onKeyEvent(event);
 
     ServicesBinding.instance.keyboard.addHandler(onKeyEvent);
     addTearDown(
@@ -432,6 +423,46 @@ void main() {
     await tester.pump();
     expect(events, [OperationEvent.hisCallAndMyExchange]);
   });
+
+  testWidgets(
+    'F5 is marked handled on the global keyboard hook while focused',
+    (tester) async {
+      final handler = KeyEventHandler();
+      final events = <OperationEvent>[];
+      handler.operationEventStream.listen(events.add);
+
+      bool onKeyEvent(KeyEvent event) => handler.onKeyEvent(event);
+
+      ServicesBinding.instance.keyboard.addHandler(onKeyEvent);
+      addTearDown(
+        () => ServicesBinding.instance.keyboard.removeHandler(onKeyEvent),
+      );
+
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Material(child: TextField(focusNode: focusNode)),
+        ),
+      );
+      focusNode.requestFocus();
+      await tester.pump();
+      expect(focusNode.hasFocus, isTrue);
+
+      final downHandled = await tester.sendKeyDownEvent(LogicalKeyboardKey.f5);
+      final repeatHandled = await tester.sendKeyRepeatEvent(
+        LogicalKeyboardKey.f5,
+      );
+      final upHandled = await tester.sendKeyUpEvent(LogicalKeyboardKey.f5);
+      await tester.pump();
+
+      expect(downHandled, isTrue);
+      expect(repeatHandled, isTrue);
+      expect(upHandled, isTrue);
+      expect(events, [OperationEvent.hisCall]);
+      expect(focusNode.hasFocus, isTrue);
+    },
+  );
 }
 
 Future<void> _press(
