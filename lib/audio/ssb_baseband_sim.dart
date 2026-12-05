@@ -466,8 +466,8 @@ class SsbBasebandSimulator {
   }
 
   /// Places an analytic voice `v = vRe + j*vIm` at RF offset [fOffHz] and adds
-  /// the real part `Re(v * exp(j*2π*fOff*t))` (USB) or
-  /// `Re(conj(v) * exp(-j*2π*fOff*t))` (LSB) into [dst].
+  /// the real part `Re(v * exp(j*2*pi*fOff*t))` (USB) or
+  /// `Re(conj(v) * exp(-j*2*pi*fOff*t))` (LSB) into [dst].
   void _addPlacedReal(
     Float64List dst,
     Float64List vRe,
