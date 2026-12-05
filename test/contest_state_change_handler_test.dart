@@ -957,6 +957,135 @@ void main() {
       expect(manager.isContestRunning, isFalse);
     });
   });
+
+  group('Pile-up 切台端到端与焦点回归', () {
+    test('输入非主音部分后缀按 Enter：切台、保留混音口音、正确落库并消费该台', () async {
+      final loader = _RecordingAccentAudioLoader();
+      final rig = await _rig(
+        initialState: WaitingSubmitCall(
+          currentCallAnswer: 'AB4LD',
+          currentExchangeAnswer: '208',
+          pileupCallsigns: const ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'],
+          pileupExchanges: const {
+            'AB4LD': '208',
+            '2M0NZB': '519',
+            'K7ZZ': '104',
+            'WW7XX': '882',
+          },
+          pileupAccents: const {
+            'AB4LD': 'US',
+            '2M0NZB': 'UK',
+            'K7ZZ': 'JP',
+            'WW7XX': 'RU',
+          },
+        ),
+        audioLoader: loader,
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('ZB');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      expect(rig.machine.currentState, isA<ReportMyExchange>());
+      final report = rig.machine.currentState as ReportMyExchange;
+      expect(report.currentCallAnswer, '2M0NZB');
+      expect(report.currentExchangeAnswer, '519');
+      expect(report.accentDir, 'UK');
+
+      await rig.handler.handleToState(report);
+      expect(rig.machine.currentState, isA<WaitingSubmitMyExchange>());
+      final waitingExch = rig.machine.currentState as WaitingSubmitMyExchange;
+      expect(waitingExch.currentCallAnswer, '2M0NZB');
+      expect(waitingExch.accentDir, 'UK');
+
+      loader.recorded.clear();
+      await rig.handler.handleToState(waitingExch);
+      expect(
+        loader.recorded.map((entry) => entry.accentDir).toSet(),
+        {'UK'},
+        reason: 'non-primary reply must keep the exact accent heard in pile-up',
+      );
+
+      rig.input.onCallEdit('2M0NZB');
+      rig.input.onExchangeEdit('519');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      expect(rig.machine.currentState, isA<QsoEnd>());
+
+      await rig.handler.handleToState(rig.machine.currentState);
+      final qsos = await rig.database.select(rig.database.qsoTable).get();
+      expect(qsos, hasLength(1));
+      expect(qsos.single.callsign, '2M0NZB');
+      expect(qsos.single.callsignCorrect, '2M0NZB');
+      expect(qsos.single.exchange, '519');
+      expect(qsos.single.exchangeCorrect, '519');
+      expect(qsos.single.accentDir, 'UK');
+      expect(
+        rig.answers.lastWorkedCallsign,
+        '2M0NZB',
+        reason: 'only the worked caller is consumed from the pile-up queue',
+      );
+    });
+
+    test('抄呼号期间按 Space 切框不会阻断回车后自动跳转到序号框', () async {
+      final rig = await _rig(initialState: _qsoEnd());
+      rig.dataManager.callsignLoader.callSigns.addAll([
+        'AB4LD',
+        '2M0NZB',
+        'K7ZZ',
+        'WW7XX',
+      ]);
+      rig.dataManager.appSettings
+        ..contestId = 'CQ-WPX'
+        ..contestModeId = TrainingMode.pileup.id
+        ..difficulty = TrainingDifficulty.advanced;
+
+      final controls = <int>[];
+      final controlSub = rig.input.inputControlStream.listen(controls.add);
+      final manager = ContestManager(contestDataManager: rig.dataManager);
+      addTearDown(() async {
+        await controlSub.cancel();
+        manager.stopContest();
+        await pumpEventQueue();
+        await rig.dispose();
+      });
+
+      await manager.startContest();
+      final running = manager.contestRunningManager!;
+      final initial = running.currentState as WaitingSubmitCall;
+      final nonPrimary = initial.pileupCallsigns[1];
+      final suffix = nonPrimary.substring(nonPrimary.length - 2);
+
+      // Pressing Space while copying a callsign toggles fields manually and
+      // must NOT latch `isRstFilled`.
+      rig.input.onSwitchCallsignAndExchange();
+      rig.input.onSwitchCallsignAndExchange();
+      expect(rig.input.isRstFilled, isFalse);
+
+      rig.input.onCallEdit(suffix);
+      await running.contestOperationEventHandler.handleOperationEvent(
+        OperationEvent.submit,
+      );
+
+      // Wait for ReportMyExchange -> WaitingSubmitMyExchange (~500 ms delay).
+      final reachedExchange = await running.stateStream
+          .firstWhere((state) => state is WaitingSubmitMyExchange)
+          .timeout(const Duration(seconds: 3));
+      await pumpEventQueue();
+
+      expect(
+        (reachedExchange as WaitingSubmitMyExchange).currentCallAnswer,
+        nonPrimary,
+        reason: 'partial suffix of non-primary caller switched the target',
+      );
+      expect(
+        controls,
+        contains(fillRst),
+        reason: 'Enter still moves focus to the received exchange field',
+      );
+    });
+  });
 }
 
 Future<void> _insertHeader(
@@ -1296,10 +1425,17 @@ class _FixedAnswerSource implements AnswerSource {
   /// The abandoned callsign handed over by the last call, if any.
   String? lastRequeueCallsign;
 
+  /// The worked callsign handed over by the last call, if any.
+  String? lastWorkedCallsign;
+
   @override
-  ContestAnswer generateAnswer({String? requeueCallsign}) {
+  ContestAnswer generateAnswer({
+    String? requeueCallsign,
+    String? workedCallsign,
+  }) {
     calls++;
     lastRequeueCallsign = requeueCallsign;
+    lastWorkedCallsign = workedCallsign;
     return _answers[calls];
   }
 }
@@ -1324,6 +1460,20 @@ class _CountingAudioLoader extends _SilentAudioLoader {
     AudioPayload audioPayload,
   ) async {
     calls++;
+    return super.loadAudio(accentDir, audioPayload);
+  }
+}
+
+/// Captures the accent directory passed to each audio load.
+class _RecordingAccentAudioLoader extends _SilentAudioLoader {
+  final List<({String accentDir, AudioPayload payload})> recorded = [];
+
+  @override
+  Future<Uint8List> loadAudio(
+    String accentDir,
+    AudioPayload audioPayload,
+  ) async {
+    recorded.add((accentDir: accentDir, payload: audioPayload));
     return super.loadAudio(accentDir, audioPayload);
   }
 }

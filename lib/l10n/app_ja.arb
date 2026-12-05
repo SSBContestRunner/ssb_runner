@@ -105,7 +105,7 @@
   "modePileup": "パイルアップ",
   "modeRunDescription": "順番に応答",
   "modeSearchAndPounceDescription": "各局と交信",
-  "modePileupDescription": "最初に聞こえた局をコピー",
+  "modePileupDescription": "複数局が応答。呼出符号で1局を選択してコピー",
   "durationLabel": "時間",
   "durationUnit": "分",
   "practiceDurationSemantics": "練習時間（分）",

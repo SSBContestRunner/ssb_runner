@@ -28,8 +28,6 @@ class ContestOperationEventHandler {
 
   String get _exchange => _inputHandler.exchange;
 
-  set _isRstFilled(bool value) => _inputHandler.isRstFilled = value;
-
   late final AudioLoader _audioLoader = _contestDataManager.audioLoader;
   late final AudioPlayer _audioPlayer = _contestDataManager.audioPlayer;
   late final AppSettings _appSettings = _contestDataManager.appSettings;
@@ -460,13 +458,6 @@ class ContestOperationEventHandler {
   Future<void> _handleExchEvent() async {
     log.debug('exch event', tag: 'contest');
     _stateMachine.transition(SubmitHisExchange(exchange: await _myExchange()));
-  }
-
-  void handleInputAreaEvent() {
-    if (_isPaused) {
-      return;
-    }
-    _isRstFilled = true;
   }
 
   // endregion

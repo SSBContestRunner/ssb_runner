@@ -112,7 +112,7 @@
   "modePileup": "Pile-up",
   "modeRunDescription": "Callers answer your CQ in sequence.",
   "modeSearchAndPounceDescription": "Find and work one station at a time.",
-  "modePileupDescription": "Copy the first, strongest caller; the rest are interference.",
+  "modePileupDescription": "Multiple callers answer at once; pull any station by full or partial callsign.",
   "durationLabel": "Duration",
   "durationUnit": "min",
   "practiceDurationSemantics": "Practice duration in minutes",

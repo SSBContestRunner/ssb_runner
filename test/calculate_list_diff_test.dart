@@ -47,6 +47,16 @@ void main() {
       expect(shouldRepeatCallsign(answer: "B100IARU", submit: "B10"), isTrue);
     });
 
+    test('抄到对方呼号后缀时重放，即使超过阈值', () {
+      expect(shouldRepeatCallsign(answer: "2M0NZB", submit: "ZB"), isTrue);
+      expect(shouldRepeatCallsign(answer: "B100IARU", submit: "RU"), isTrue);
+      expect(shouldRepeatCallsign(answer: "S50P", submit: "P"), isTrue);
+      expect(shouldRepeatCallsign(answer: "2E0KDT/P", submit: "KDT"), isTrue);
+      expect(shouldRepeatCallsign(answer: "2E0KDT/P", submit: "DT"), isTrue);
+      // 长后缀仅抄到末 1 字母不触发重放
+      expect(shouldRepeatCallsign(answer: "2M0NZB", submit: "B"), isFalse);
+    });
+
     test('差异未超过阈值时重放', () {
       expect(shouldRepeatCallsign(answer: "BI1QJQ", submit: "BY1QQQ"), isTrue);
       expect(shouldRepeatCallsign(answer: "ABCD", submit: "DCBA"), isTrue);

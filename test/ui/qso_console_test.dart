@@ -876,9 +876,6 @@ class _FakeOperationHandler implements ContestOperationEventHandler {
   Future<bool> handleOperationEvent(OperationEvent event) async => true;
 
   @override
-  void handleInputAreaEvent() {}
-
-  @override
   Future<Uint8List> obtainMyCqAudioData() async => Uint8List(0);
 
   @override

@@ -70,7 +70,9 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('Copy the first, strongest caller; the rest are interference.'),
+      find.text(
+        'Multiple callers answer at once; pull any station by full or partial callsign.',
+      ),
       findsOneWidget,
     );
 

@@ -105,7 +105,7 @@
   "modePileup": "叠呼",
   "modeRunDescription": "回应 CQ",
   "modeSearchAndPounceDescription": "逐个找台",
-  "modePileupDescription": "叠呼：抄收先出声的台",
+  "modePileupDescription": "多台叠呼：可抄收任意呼号或部分内容",
   "durationLabel": "时长",
   "durationUnit": "分钟",
   "practiceDurationSemantics": "练习时长（分钟）",

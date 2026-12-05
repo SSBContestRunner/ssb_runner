@@ -16,7 +16,11 @@ enum TrainingMode {
     'S&P',
     'Find and work one station at a time',
   ),
-  pileup('pileup', 'Pile-up', 'Copy the first, strongest caller');
+  pileup(
+    'pileup',
+    'Pile-up',
+    'Pull and work any caller from the pile-up',
+  );
 
   const TrainingMode(this.id, this.label, this.description);
   final String id;

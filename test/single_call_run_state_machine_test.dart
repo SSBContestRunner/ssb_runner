@@ -80,6 +80,378 @@ void main() {
     });
   });
 
+  group('Pile-up 选台与目标切换', () {
+    const pileup = ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'];
+    const exchanges = {
+      'AB4LD': '208',
+      '2M0NZB': '519',
+      'K7ZZ': '104',
+      'WW7XX': '882',
+    };
+    const accents = {
+      'AB4LD': 'US',
+      '2M0NZB': 'UK',
+      'K7ZZ': 'JP',
+      'WW7XX': 'RU',
+    };
+
+    StateMachine<SingleCallRunState, SingleCallRunEvent, Null> pileupMachine({
+      List<String> calls = pileup,
+      Map<String, String> exchs = exchanges,
+      Map<String, String> accs = accents,
+    }) {
+      return initSingleCallRunStateMachine(
+        initialState: WaitingSubmitCall(
+          currentCallAnswer: calls.first,
+          currentExchangeAnswer: exchs[calls.first] ?? '208',
+          pileupCallsigns: calls,
+          pileupExchanges: exchs,
+          pileupAccents: accs,
+        ),
+        transitionListener: (_) {},
+      );
+    }
+
+    test('Enter 输入非主音部分后缀（ZB）切换到对应台（2M0NZB）并沿用其序号与口音', () {
+      final machine = pileupMachine();
+
+      final report =
+          machine.transition(
+                SubmitCallAndHisExchange(
+                  call: 'ZB',
+                  myExchange: '008',
+                  isOperateInput: true,
+                ),
+              )
+              as ReportMyExchange;
+      expect(report.currentCallAnswer, '2M0NZB');
+      expect(report.currentExchangeAnswer, '519');
+      expect(report.submitCall, 'ZB');
+      expect(report.accentDir, 'UK');
+
+      final waitingExch =
+          machine.transition(ReceiveExchange()) as WaitingSubmitMyExchange;
+      expect(waitingExch.currentCallAnswer, '2M0NZB');
+      expect(waitingExch.currentExchangeAnswer, '519');
+      expect(waitingExch.accentDir, 'UK');
+      expect(waitingExch.audioPlayType, isA<PlayCallExchange>());
+      final reply = waitingExch.audioPlayType as PlayCallExchange;
+      expect(reply.call, '2M0NZB');
+      expect(reply.exchangeToPlay, '519');
+      expect(reply.isMe, isFalse);
+
+      final end =
+          machine.transition(SubmitMyExchange(exchange: '519', call: '2M0NZB'))
+              as QsoEnd;
+      expect(end.currentCallAnswer, '2M0NZB');
+      expect(end.currentExchangeAnswer, '519');
+      expect(end.correctedCall, '2M0NZB');
+      expect(end.accentDir, 'UK');
+    });
+
+    test('Enter 输入存在多台歧义时留在 WaitingSubmitCall 仅重放匹配子集，Retry 恢复全台', () {
+      final machine = pileupMachine(
+        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
+        exchs: const {
+          'AB4LD': '208',
+          'K7ZZ': '104',
+          'W7ZZ': '305',
+          'WW7XX': '882',
+        },
+        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
+      );
+
+      final narrowed =
+          machine.transition(
+                SubmitCallAndHisExchange(
+                  call: 'ZZ',
+                  myExchange: '008',
+                  isOperateInput: true,
+                ),
+              )
+              as WaitingSubmitCall;
+      expect(narrowed.audioPlayType, isA<PlayPileup>());
+      expect((narrowed.audioPlayType as PlayPileup).calls, ['K7ZZ', 'W7ZZ']);
+      expect(narrowed.pileupCallsigns, ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX']);
+
+      final retried = machine.transition(Retry()) as WaitingSubmitCall;
+      expect((retried.audioPlayType as PlayPileup).calls, [
+        'AB4LD',
+        'K7ZZ',
+        'W7ZZ',
+        'WW7XX',
+      ]);
+    });
+
+    test('Enter 完全不匹配任何台时沿用主音继续进入发报告（规则 3.A）', () {
+      final machine = pileupMachine();
+
+      final report =
+          machine.transition(
+                SubmitCallAndHisExchange(
+                  call: 'X9ZZZZ',
+                  myExchange: '008',
+                  isOperateInput: true,
+                ),
+              )
+              as ReportMyExchange;
+      expect(report.currentCallAnswer, 'AB4LD');
+      expect(report.currentExchangeAnswer, '208');
+      expect(report.accentDir, 'US');
+    });
+
+    test('F5 输入非主音部分后缀拉出该台单独重呼，再补全继续推进', () {
+      final machine = pileupMachine();
+
+      final repeat =
+          machine.transition(SubmitCall(call: 'ZB'))
+              as HeRepeatCorrectCallAnswer;
+      expect(repeat.currentCallAnswer, '2M0NZB');
+      expect(repeat.currentExchangeAnswer, '519');
+      expect(repeat.accentDir, 'UK');
+
+      // Re-submitting another suffix slice keeps the pulled station focused.
+      final repeatAgain =
+          machine.transition(SubmitCall(call: 'NZB'))
+              as HeRepeatCorrectCallAnswer;
+      expect(repeatAgain.currentCallAnswer, '2M0NZB');
+
+      final ask =
+          machine.transition(SubmitCall(call: '2M0NZB')) as HeAskForExchange;
+      expect(ask.currentCallAnswer, '2M0NZB');
+      expect(ask.currentExchangeAnswer, '519');
+      expect(ask.accentDir, 'UK');
+    });
+
+    test('F5 输入歧义部分内容时仅重放匹配子集', () {
+      final machine = pileupMachine(
+        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
+        exchs: const {
+          'AB4LD': '208',
+          'K7ZZ': '104',
+          'W7ZZ': '305',
+          'WW7XX': '882',
+        },
+        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
+      );
+
+      final narrowed =
+          machine.transition(SubmitCall(call: 'ZZ')) as WaitingSubmitCall;
+      expect((narrowed.audioPlayType as PlayPileup).calls, ['K7ZZ', 'W7ZZ']);
+    });
+
+    test('旧录制无 pileupExchanges 时降级为仅主音可选', () {
+      final machine = pileupMachine(exchs: const {});
+
+      final report =
+          machine.transition(
+                SubmitCallAndHisExchange(
+                  call: 'ZB',
+                  myExchange: '008',
+                  isOperateInput: true,
+                ),
+              )
+              as ReportMyExchange;
+      expect(report.currentCallAnswer, 'AB4LD');
+      expect(report.currentExchangeAnswer, '208');
+    });
+
+    test('HeRepeatCorrectCallAnswer 锁在 4 位呼号时，F5/Enter 输另一台后缀可切台', () {
+      final f5Machine = pileupMachine();
+      final pulled =
+          f5Machine.transition(SubmitCall(call: 'ZZ'))
+              as HeRepeatCorrectCallAnswer;
+      expect(pulled.currentCallAnswer, 'K7ZZ');
+
+      // ZB shares 'Z' with K7ZZ (mismatch == 3), must still switch to 2M0NZB.
+      final switchedF5 =
+          f5Machine.transition(SubmitCall(call: 'ZB'))
+              as HeRepeatCorrectCallAnswer;
+      expect(switchedF5.currentCallAnswer, '2M0NZB');
+      expect(switchedF5.currentExchangeAnswer, '519');
+      expect(switchedF5.accentDir, 'UK');
+
+      final enterMachine = pileupMachine();
+      enterMachine.transition(SubmitCall(call: 'ZZ'));
+      final switchedEnter =
+          enterMachine.transition(
+                SubmitCallAndHisExchange(
+                  call: 'ZB',
+                  myExchange: '008',
+                  isOperateInput: true,
+                ),
+              )
+              as ReportMyExchange;
+      expect(switchedEnter.currentCallAnswer, '2M0NZB');
+      expect(switchedEnter.currentExchangeAnswer, '519');
+      expect(switchedEnter.accentDir, 'UK');
+    });
+
+    test('HeRepeatCorrectCallAnswer 按 Enter 输入歧义后缀时回到子集重放', () {
+      final machine = pileupMachine(
+        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
+        exchs: const {
+          'AB4LD': '208',
+          'K7ZZ': '104',
+          'W7ZZ': '305',
+          'WW7XX': '882',
+        },
+        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
+      );
+      machine.transition(SubmitCall(call: 'LD'));
+
+      final narrowed =
+          machine.transition(
+                SubmitCallAndHisExchange(
+                  call: 'ZZ',
+                  myExchange: '008',
+                  isOperateInput: true,
+                ),
+              )
+              as WaitingSubmitCall;
+      expect(narrowed.narrowedCallsigns, ['K7ZZ', 'W7ZZ']);
+      expect((narrowed.audioPlayType as PlayPileup).calls, ['K7ZZ', 'W7ZZ']);
+    });
+
+    test('歧义收敛后优先在子集内二次匹配，静默台不干扰，Retry 恢复全台', () {
+      final machine = pileupMachine(
+        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
+        exchs: const {
+          'AB4LD': '208',
+          'K7ZZ': '104',
+          'W7ZZ': '305',
+          'WW7XX': '882',
+        },
+        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
+      );
+
+      final narrowed =
+          machine.transition(SubmitCall(call: 'ZZ')) as WaitingSubmitCall;
+      expect(narrowed.narrowedCallsigns, ['K7ZZ', 'W7ZZ']);
+
+      // W7 matches W7ZZ uniquely inside the narrowed subset despite silent WW7XX.
+      final selected =
+          machine.transition(
+                SubmitCallAndHisExchange(
+                  call: 'W7',
+                  myExchange: '008',
+                  isOperateInput: true,
+                ),
+              )
+              as ReportMyExchange;
+      expect(selected.currentCallAnswer, 'W7ZZ');
+      expect(selected.currentExchangeAnswer, '305');
+      expect(selected.accentDir, 'UK');
+
+      // Single-char disambiguation also works inside the narrowed subset.
+      final singleCharMachine = pileupMachine(
+        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
+        exchs: const {
+          'AB4LD': '208',
+          'K7ZZ': '104',
+          'W7ZZ': '305',
+          'WW7XX': '882',
+        },
+        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
+      );
+      singleCharMachine.transition(SubmitCall(call: 'ZZ'));
+      final pulledW =
+          singleCharMachine.transition(SubmitCall(call: 'W'))
+              as HeRepeatCorrectCallAnswer;
+      expect(pulledW.currentCallAnswer, 'W7ZZ');
+
+      // Submitting a caller outside the narrowed subset still falls back to all.
+      final fallbackMachine = pileupMachine(
+        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
+        exchs: const {
+          'AB4LD': '208',
+          'K7ZZ': '104',
+          'W7ZZ': '305',
+          'WW7XX': '882',
+        },
+        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
+      );
+      fallbackMachine.transition(SubmitCall(call: 'ZZ'));
+      final switchedOut =
+          fallbackMachine.transition(SubmitCall(call: 'LD'))
+              as HeRepeatCorrectCallAnswer;
+      expect(switchedOut.currentCallAnswer, 'AB4LD');
+
+      // Retry clears narrowing and restores full pile-up.
+      final retryMachine = pileupMachine(
+        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
+        exchs: const {
+          'AB4LD': '208',
+          'K7ZZ': '104',
+          'W7ZZ': '305',
+          'WW7XX': '882',
+        },
+        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
+      );
+      retryMachine.transition(SubmitCall(call: 'ZZ'));
+      final restored = retryMachine.transition(Retry()) as WaitingSubmitCall;
+      expect(restored.narrowedCallsigns, isNull);
+      expect((restored.audioPlayType as PlayPileup).calls, [
+        'AB4LD',
+        'K7ZZ',
+        'W7ZZ',
+        'WW7XX',
+      ]);
+    });
+
+    test('单字母真实后缀（S50P -> P）在 Enter 与 F5 下均能精准选中该台', () {
+      final enterMachine = pileupMachine(
+        calls: const ['UR3RAA', 'PY2PIC', 'S50P', 'KA2LIM'],
+        exchs: const {
+          'UR3RAA': '101',
+          'PY2PIC': '202',
+          'S50P': '303',
+          'KA2LIM': '404',
+        },
+        accs: const {
+          'UR3RAA': 'RU',
+          'PY2PIC': 'US',
+          'S50P': 'UK',
+          'KA2LIM': 'JP',
+        },
+      );
+      final report =
+          enterMachine.transition(
+                SubmitCallAndHisExchange(
+                  call: 'P',
+                  myExchange: '008',
+                  isOperateInput: true,
+                ),
+              )
+              as ReportMyExchange;
+      expect(report.currentCallAnswer, 'S50P');
+      expect(report.currentExchangeAnswer, '303');
+      expect(report.accentDir, 'UK');
+
+      final f5Machine = pileupMachine(
+        calls: const ['UR3RAA', 'PY2PIC', 'S50P', 'KA2LIM'],
+        exchs: const {
+          'UR3RAA': '101',
+          'PY2PIC': '202',
+          'S50P': '303',
+          'KA2LIM': '404',
+        },
+        accs: const {
+          'UR3RAA': 'RU',
+          'PY2PIC': 'US',
+          'S50P': 'UK',
+          'KA2LIM': 'JP',
+        },
+      );
+      final repeat =
+          f5Machine.transition(SubmitCall(call: 'P'))
+              as HeRepeatCorrectCallAnswer;
+      expect(repeat.currentCallAnswer, 'S50P');
+      expect(repeat.currentExchangeAnswer, '303');
+      expect(repeat.accentDir, 'UK');
+    });
+  });
+
   group('ReportMyExchange 收到 ReceiveExchange', () {
     test('抄错呼号且差异超过阈值时，序号阶段仍重放呼号与序号', () {
       final machine = _machineInReportMyExchange(submitCall: 'X9ZZZZ');
