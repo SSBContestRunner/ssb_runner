@@ -1,0 +1,73 @@
+[English](development.md) | 简体中文
+
+[SSB Runner](../README.zh-CN.md) › 开发
+
+# 开发
+
+## 环境要求
+
+- **Flutter 3.50.2 / Dart 3.14**，由 `.fvmrc` 固定。
+- 推荐使用 **FVM**，自动使用固定版本 SDK。
+- `assets` git 子模块提供呼号表、DXCC 数据和语音素材。
+- 平台工具链：
+  - Windows：带 C++ 桌面工作负载的 Visual Studio；安装包需要 Inno Setup。
+  - macOS：带 macOS SDK 的 Xcode。
+  - Linux：GTK 3、GL/EGL 和 ALSA/PulseAudio 开发包。
+
+## 初始化
+
+```bash
+git clone --recurse-submodules git@github.com:SSBContestRunner/ssb_runner.git
+cd ssb_contest_runner
+fvm install
+fvm flutter pub get
+```
+
+如果克隆时没有带子模块：
+
+```bash
+git submodule update --init --recursive
+```
+
+## 分析与测试
+
+```bash
+fvm flutter analyze --fatal-infos
+fvm flutter test
+```
+
+Info 级 lint 也会阻断 CI，因此 `--fatal-infos` 必须保持干净。
+
+## 运行
+
+```bash
+fvm flutter run -d macos
+fvm flutter run -d windows
+fvm flutter run -d linux
+fvm flutter run -d chrome
+```
+
+Web 构建从 v0.4.0 起是正式发布目标。桌面安装包由 macOS、Windows 和 Linux runner 构建。
+
+## 构建与打包
+
+- **Web 静态产物**：`dart run tool/web/build_web.dart`
+- **字体**：`python3 tool/build_fonts.py`
+- **语音素材**：`python3 tool/voice/transcode_voice.py`
+- **打包契约与 dry run**：`tool/packaging/`
+- **CI 工作流**：[.github/workflows/ci.yml](../.github/workflows/ci.yml)
+
+打包 dry run 会在合并前执行 Inno Setup、`dpkg-deb`、`appimagetool` 和 `appdmg`。只有构建了对应平台，才会产出该平台的包并运行 smoke test。
+
+## 文档地图
+
+- `docs/design/` —— 实现设计与状态机说明。
+- `docs/research/` —— 平台与打包调研。
+- `docs/release/` —— 中英文发布说明。
+- `docs/features/` —— 面向用户的功能文档。
+
+赛制、计分和重放行为分别位于 `lib/contest_type/`、`lib/training/` 和 `lib/contest_run/`。
+
+---
+
+[← 返回 README](../README.zh-CN.md)

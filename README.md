@@ -1,107 +1,112 @@
-# SSB Runner
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-![logo](img/logo_128.png)
+<p align="center">
+  <img src="img/logo_128.png" width="96" alt="SSB Runner logo">
+</p>
 
-SSB Contest Listening and Training Software
+<h1 align="center">SSB Runner</h1>
 
-inspired by [MorseRunner](https://github.com/w7sst/MorseRunner)
+<p align="center">SSB contest listening and training software</p>
 
-## Training capabilities
+<p align="center">
+  <a href="https://github.com/SSBContestRunner/ssb_runner/releases/latest"><img src="https://img.shields.io/github/v/release/SSBContestRunner/ssb_runner?label=release&color=0059BA" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-0059BA" alt="Supported platforms">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License"></a>
+</p>
 
-- Rule registry with CQ WPX SSB, CQ WW SSB, ARRL DX SSB, IARU HF SSB, and
-  JIDX SSB practice templates.
-- Run, Search & Pounce, and overlapping-caller Pile-up exercises.
-- Beginner, Standard, and Advanced audio profiles: playback speed, a constant
-  receiver noise bed, in-signal noise, and QSB fading.
-- Deterministic practice seeds. A session records a `questionSeed` (callsigns,
-  exchanges, pile-up candidates, phonic choices) and an `audioSeed` (noise bed,
-  in-signal noise, QSB phase) so a session can be reproduced or fully replayed
-  from its recorded answer log.
-- Post-session review with QSO count, accuracy, rate, score, error categories,
-  and a one-click replay of the same practice seed.
-- Configurable F1–F8 commands and incoming-station audio volume.
+<p align="center">
+  <a href="https://github.com/SSBContestRunner/ssb_runner/releases/latest"><strong>Download the latest release</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://ssbrunner.com/">Website</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/SSBContestRunner/ssb_runner/releases">All releases</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/SSBContestRunner/ssb_runner/issues/new">Report an issue</a>
+</p>
 
-The additional templates are explicitly **single-band training profiles**.
-They are not Cabrillo-log certification: official multi-band scoring also needs
-the event's category, band, date, and current rule revision.
+![SSB Runner main console](img/hero-main-en.png)
 
-## Downloads
+Inspired by [MorseRunner](https://github.com/w7sst/MorseRunner).
 
-Please visit our [website](https://ssbrunner.com/) 
+## Download
 
-or download release from [Releases Page](https://github.com/SSBContestRunner/ssb_runner/releases) in GitHub
+Desktop releases are available now. The browser build is a release target from
+**v0.4.0** and is not part of the current **0.3.x** downloads.
 
-### Supported platforms
+| Platform | Available | Package | Minimum |
+| --- | --- | --- | --- |
+| Windows x64 | Yes | `.exe` installer / `.zip` portable | Windows 10 version 1607 (build 14393) or later, or Windows 11 |
+| macOS universal | Yes | `.dmg` | macOS 13 Ventura or later |
+| Linux x86_64 | Yes | `.deb` / `.AppImage` / `.zip` | glibc 2.35 or later |
+| Web (Chromium) | Planned | — | v0.4.0 |
 
-Only the desktop platforms below are packaged and released; the Android, iOS,
-and Web scaffolds are not release targets.
+### Packages
 
-| Platform | Architecture | Minimum version |
-| --- | --- | --- |
-| Windows | x64 | Windows 10 version 1607 (build 14393) or later, or Windows 11 |
-| macOS | Universal — Apple Silicon, Intel (best-effort) | macOS 13 Ventura or later |
-| Linux | x86_64 | glibc 2.35+ — Ubuntu 22.04 / Debian 12 or newer |
+- **Windows** — the `.exe` is a single-file per-user installer. It installs
+  without an admin prompt to `%LOCALAPPDATA%\Programs\SSB_Runner` and adds
+  Start menu and uninstall entries. The `.zip` is portable. Both bundle the
+  MSVC runtime DLLs.
+- **macOS** — the `.dmg` contains a universal app for Apple Silicon and Intel.
+  Intel support is best-effort: the bundle contains an x86_64 slice, but
+  releases are not launched on Intel hardware.
+- **Linux** — the `.deb` installs with `apt` and pulls in the EGL/GLES runtime.
+  The `.AppImage` bundles libstdc++ and libgcc but not glibc. Mounting it needs
+  FUSE 2 (`libfuse2` / `fusermount`); otherwise run it with
+  `--appimage-extract-and-run`. The `.zip` is portable.
+- **Web** — a Chromium-only browser build is planned for v0.4.0.
 
-Windows 10 1507/1511 (build 10240/10586) is not supported: the window-manager
-plugin imports an API that only exists from build 14393. The installer refuses
-those versions, and the portable zip shows a message and exits before the app
-starts. On 1607 the process is DPI-unaware, so at 125%/150% the UI is
-bitmap-stretched; per-monitor scaling starts with 1703.
+### Platform notes
 
-macOS 12 is not supported even though Flutter itself allows it: Flutter 3.50
-builds native assets (sqlite3, cnativeapi, flutter_soloud, objective_c) with a
-fixed macOS 13 deployment target, and dyld refuses to load those binaries on an
-older system. The bundle therefore declares — and must keep — 13.0.
+- Windows 10 1507/1511 (build 10240/10586) is not supported. On 1607 the
+  process is DPI-unaware, so at 125%/150% the UI is bitmap-stretched;
+  per-monitor scaling starts with 1703.
+- macOS 12 is not supported. Flutter 3.50 builds native assets (sqlite3,
+  cnativeapi, flutter_soloud, objective_c) with a fixed macOS 13 deployment
+  target, and dyld refuses to load those binaries on an older system.
 
-#### Artifacts
-
-- **Windows** (x64)
-  - `.exe` — single-file installer; installs per-user without an admin prompt to
-    `%LOCALAPPDATA%\Programs\SSB Runner`, with Start menu and uninstall entries.
-    The MSVC runtime DLLs are bundled.
-  - `.zip` — portable; unzip and run `ssb_runner.exe`. The MSVC runtime DLLs are
-    bundled, so no separate VC++ Redistributable is needed.
-- **macOS** (universal; runs natively on both Apple Silicon and Intel Macs)
-  - `.dmg` — drag **SSB Runner.app** into *Applications*.
-  - Intel support is best-effort: the bundle is checked to contain an x86_64 slice, but
-    releases are not launched on Intel hardware. Apple ends Intel Mac support with macOS 26.
-- **Linux** (x86_64) — all three artifacts require glibc 2.35+.
-  - `.deb` — install with `apt`, which also pulls in the EGL/GLES runtime the
-    Flutter engine loads.
-  - `.AppImage` — mark it executable and run it. It bundles libstdc++ and
-    libgcc, but not glibc, so the 2.35 floor still applies. Mounting it needs
-    FUSE 2 (`libfuse2` / `fusermount`), which recent distributions no longer
-    install by default; without it, run the file with
-    `--appimage-extract-and-run`. GTK 3, GL/EGL and ALSA/PulseAudio always come
-    from the system.
-  - `.zip` — portable; unzip and run.
-
-#### Verifying downloads
+### Verify downloads
 
 Every release publishes a `SHA256SUMS.txt` asset and lists the same SHA-256
-fingerprints at the top of the release notes. Check them after downloading:
+fingerprints at the top of the release notes.
 
 - **Linux** — run `sha256sum -c SHA256SUMS.txt` in the download directory.
 - **macOS** — run `shasum -a 256 -c SHA256SUMS.txt` in the download directory.
 - **Windows** — run `Get-FileHash -Algorithm SHA256 <file>` (or
-  `certutil -hashfile <file> SHA256`) and compare the value with the release notes.
+  `certutil -hashfile <file> SHA256`) and compare the value with the release
+  notes.
 
 A matching fingerprint means the file arrived intact. It is not a code
 signature, so it does not prove who built the package.
 
-Releases are currently **unsigned**. On first launch:
+### First launch
+
+Releases are currently **unsigned**:
 
 - **Windows** — SmartScreen may warn about an unknown publisher; choose
   *More info → Run anyway*.
 - **macOS** — right-click the app and choose *Open*, or allow it under
   *System Settings → Privacy & Security*.
 
-## If you encounter crash
+## Explore the trainer
 
-<img src="img/crash_dialog.png" alt="Crash Dialog" width="1000"/>
+| Topic | Summary | Read |
+| --- | --- | --- |
+| Practice formats | Five contests, Run / S&P / Pile-up, three difficulties | [Open](docs/features/practice-formats.md) |
+| Receiver realism | Noise bed, QRN/QSB, interference, accents and phonetics | [Open](docs/features/receiver-realism.md) |
+| Console and controls | A Console, themes, languages, F1–F12, pause and resume | [Open](docs/features/console-and-controls.md) |
+| Review and replay | Session review, per-QSO replay, seed replay checks | [Open](docs/features/review-and-replay.md) |
+| Scoring and scope | Penalties, training limits, known limitations | [Open](docs/features/scoring-and-scope.md) |
 
-If you see the crash dialog, click **Accept**. Log files are written to the
-application data directory, under `log/`:
+## Troubleshooting
+
+![SSB Runner crash page](img/crash-page-en.png)
+
+If SSB Runner hits an unhandled error, it opens a full-screen error page. Use
+**Export logs** or **Copy diagnostics** to collect evidence. **Send report**
+appears when the build has a crash endpoint configured. **Close** returns to
+the app.
+
+Log files are written under the application data directory, in `log/`:
 
 - Windows: `%APPDATA%\com.ssbrunner\ssb_runner\log`
 - macOS (release builds run sandboxed):
@@ -110,8 +115,10 @@ application data directory, under `log/`:
   `~/Library/Application Support/com.ssbrunner.app/log`)
 - Linux: `~/.local/share/com.ssbrunner.app/log`
 
-You can also open **Diagnostics → Export logs** in the settings panel, which
-saves a zip of the logs into your Documents folder and copies its path to the
-clipboard; **Copy diagnostics** puts the summary straight on the clipboard.
+The same actions are available from **Settings → System → Diagnostics**.
+Please [open an issue](https://github.com/SSBContestRunner/ssb_runner/issues/new)
+and attach the exported zip or the relevant log.
 
-Please [open an issue](https://github.com/SSBContestRunner/ssb_runner/issues/new) and attach the log file (or the exported zip) to it.
+---
+
+[Feature documentation](docs/features/practice-formats.md) · [Development](docs/development.md) · [Design notes](docs/design) · [Release notes](docs/release) · [License](LICENSE) · [Website](https://ssbrunner.com/) · [Issues](https://github.com/SSBContestRunner/ssb_runner/issues)
