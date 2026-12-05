@@ -62,6 +62,23 @@ void main() {
     expect(settings.functionKeysRevision.value, before + 1);
   });
 
+  testWidgets('selecting pile-up shows the target cue', (tester) async {
+    final harness = await _pumpSheet(tester);
+    await _openTab(tester, 'Training');
+
+    await tester.tap(find.text('Pile-up'));
+    await tester.pump();
+
+    expect(
+      find.text(
+        'Multiple callers answer at once; pull any station by full or partial callsign.',
+      ),
+      findsOneWidget,
+    );
+
+    harness.dispose();
+  });
+
   testWidgets('Japanese labels fit inside the 480px drawer', (tester) async {
     final harness = await _pumpSheet(tester, locale: const Locale('ja'));
 
@@ -96,6 +113,7 @@ void main() {
     expect(find.text('Run'), findsOneWidget);
     expect(find.text('S&P'), findsOneWidget);
     expect(find.text('Pile-up'), findsOneWidget);
+    expect(find.text('Callers answer your CQ in sequence.'), findsOneWidget);
     expect(find.text('Duration'), findsOneWidget);
     expect(find.text('Difficulty'), findsOneWidget);
 

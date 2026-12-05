@@ -10,13 +10,25 @@ import 'package:ssb_runner/training/training_profile.dart';
 /// Run with `dart run tool/noise_bed_preview.dart` after changing the bed DSP.
 void main() {
   const seed = 20250930;
-  final bed = generateNoiseBedPcm(seed: seed, qrnPerSecond: 0.35);
+  const standard = TrainingDifficulty.standard;
+  final bed = generateNoiseBedPcm(
+    seed: seed,
+    qrnPerSecond: standard.qrnRate,
+    qrnPeakDb: standard.qrnPeakDb,
+    interference: standard.interference,
+  );
   _write('debug/noise_bed_raw.wav', bed);
 
   for (final difficulty in TrainingDifficulty.values) {
+    final difficultyBed = generateNoiseBedPcm(
+      seed: seed,
+      qrnPerSecond: difficulty.qrnRate,
+      qrnPeakDb: difficulty.qrnPeakDb,
+      interference: difficulty.interference,
+    );
     _write(
       'debug/noise_bed_${difficulty.id}.wav',
-      _scale(bed, difficulty.noiseBedLevel),
+      _scale(difficultyBed, difficulty.noiseBedGain),
     );
   }
 
@@ -26,7 +38,7 @@ void main() {
   // copyable, which is the point of the exercise.
   _write(
     'debug/noise_bed_with_weak_signal.wav',
-    _mix(_scale(voice, 0.5), bed, TrainingDifficulty.standard.noiseBedLevel),
+    _mix(_scale(voice, 0.5), bed, standard.noiseBedGain),
   );
 
   // Full receive chain: playback rate + QSB + band-limited in-signal SNR
@@ -40,7 +52,7 @@ void main() {
   final processed = AudioTrainingEffects(profile).apply(voice);
   _write(
     'debug/noise_bed_with_full_chain.wav',
-    _mix(processed, bed, TrainingDifficulty.standard.noiseBedLevel),
+    _mix(processed, bed, standard.noiseBedGain),
   );
   stdout.writeln('noise bed previews written to debug/');
 }

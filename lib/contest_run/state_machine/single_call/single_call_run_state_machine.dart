@@ -1,4 +1,5 @@
 import 'package:ssb_runner/common/calculate_list_diff.dart';
+import 'package:ssb_runner/contest_run/pileup_matcher.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
@@ -25,6 +26,8 @@ initSingleCallRunStateMachine({
             currentCallAnswer: currentCallAnswer,
             currentExchangeAnswer: currentExchangeAnswer,
             pileupCallsigns: eventVal.pileupCallsigns,
+            pileupExchanges: eventVal.pileupExchanges,
+            pileupAccents: eventVal.pileupAccents,
           ),
         );
       });
@@ -33,30 +36,57 @@ initSingleCallRunStateMachine({
         final stateVal = state as WaitingSubmitCall;
 
         // Rebuild from the answer rather than copying `audioPlayType`: a
-        // mis-copied or invalid submission may have left a silent state behind,
-        // and copying it would leave every CQ/AGN/timeout retry silent too.
+        // mis-copied or narrowed submission may have replaced the full mix,
+        // and CQ/AGN/timeout retries must restore every audible caller.
         return definition.transitionTo(
           WaitingSubmitCall(
             currentCallAnswer: stateVal.currentCallAnswer,
             currentExchangeAnswer: stateVal.currentExchangeAnswer,
             pileupCallsigns: stateVal.pileupCallsigns,
+            pileupExchanges: stateVal.pileupExchanges,
+            pileupAccents: stateVal.pileupAccents,
           ),
         );
       });
 
       definition.on(SubmitCallAndHisExchange, (state, event) {
         final stateVal = state as WaitingSubmitCall;
-        final currentCallAnswer = stateVal.currentCallAnswer;
-        final currentExchangeAnswer = stateVal.currentExchangeAnswer;
-
         final eventVal = event as SubmitCallAndHisExchange;
         final submitCall = eventVal.call;
         final myExchange = eventVal.myExchange;
 
+        final match = _matchWaitingCallsign(stateVal, submitCall);
+
+        if (match is PileupMatchAmbiguous) {
+          // Multiple callers match this partial copy: replay only the matching
+          // subset so the operator can disambiguate without locking onto the
+          // wrong station.
+          return definition.transitionTo(
+            WaitingSubmitCall(
+              currentCallAnswer: stateVal.currentCallAnswer,
+              currentExchangeAnswer: stateVal.currentExchangeAnswer,
+              pileupCallsigns: stateVal.pileupCallsigns,
+              pileupExchanges: stateVal.pileupExchanges,
+              pileupAccents: stateVal.pileupAccents,
+              narrowedCallsigns: match.candidates,
+              audioPlayType: PlayPileup(calls: match.candidates),
+            ),
+          );
+        }
+
+        final targetCall = switch (match) {
+          PileupMatchExact(:final callsign) => callsign,
+          PileupMatchPartial(:final callsign) => callsign,
+          PileupMatchNone() => stateVal.currentCallAnswer,
+          PileupMatchAmbiguous() => stateVal.currentCallAnswer,
+        };
+        final targetExchange = stateVal.exchangeFor(targetCall);
+        final targetAccent = stateVal.pileupAccents[targetCall];
+
         return definition.transitionTo(
           ReportMyExchange(
-            currentCallAnswer: currentCallAnswer,
-            currentExchangeAnswer: currentExchangeAnswer,
+            currentCallAnswer: targetCall,
+            currentExchangeAnswer: targetExchange,
             submitCall: submitCall,
             myExchange: myExchange,
             audioPlayType: PlayCallExchange(
@@ -65,6 +95,7 @@ initSingleCallRunStateMachine({
               isMe: true,
             ),
             isOperateInput: eventVal.isOperateInput,
+            accentDir: targetAccent,
           ),
         );
       });
@@ -79,6 +110,8 @@ initSingleCallRunStateMachine({
             currentCallAnswer: nextCallAnswer,
             currentExchangeAnswer: nextExchangeAnswer,
             pileupCallsigns: eventVal.pileupCallsigns,
+            pileupExchanges: eventVal.pileupExchanges,
+            pileupAccents: eventVal.pileupAccents,
           ),
         );
       });
@@ -86,43 +119,57 @@ initSingleCallRunStateMachine({
       definition.on(SubmitCall, (state, event) {
         final stateVal = state as WaitingSubmitCall;
         final submitCall = (event as SubmitCall).call;
-        final currentCallAnswer = stateVal.currentCallAnswer;
+        final match = _matchWaitingCallsign(stateVal, submitCall);
 
-        if (submitCall == currentCallAnswer) {
-          return definition.transitionTo(
-            HeAskForExchange(
-              currentCallAnswer: currentCallAnswer,
-              currentExchangeAnswer: stateVal.currentExchangeAnswer,
-              submitCall: submitCall,
-              isPlayMyCall: false,
-            ),
-          );
+        switch (match) {
+          case PileupMatchExact(:final callsign):
+            return definition.transitionTo(
+              HeAskForExchange(
+                currentCallAnswer: callsign,
+                currentExchangeAnswer: stateVal.exchangeFor(callsign),
+                submitCall: submitCall,
+                isPlayMyCall: false,
+                accentDir: stateVal.pileupAccents[callsign],
+              ),
+            );
+          case PileupMatchPartial(:final callsign):
+            return definition.transitionTo(
+              HeRepeatCorrectCallAnswer(
+                currentCallAnswer: callsign,
+                currentExchangeAnswer: stateVal.exchangeFor(callsign),
+                submitCall: submitCall,
+                pileupCallsigns: stateVal.pileupCallsigns,
+                pileupExchanges: stateVal.pileupExchanges,
+                pileupAccents: stateVal.pileupAccents,
+                accentDir: stateVal.pileupAccents[callsign],
+              ),
+            );
+          case PileupMatchAmbiguous(:final candidates):
+            return definition.transitionTo(
+              WaitingSubmitCall(
+                currentCallAnswer: stateVal.currentCallAnswer,
+                currentExchangeAnswer: stateVal.currentExchangeAnswer,
+                pileupCallsigns: stateVal.pileupCallsigns,
+                pileupExchanges: stateVal.pileupExchanges,
+                pileupAccents: stateVal.pileupAccents,
+                narrowedCallsigns: candidates,
+                audioPlayType: PlayPileup(calls: candidates),
+              ),
+            );
+          case PileupMatchNone():
+            // A wildly wrong copy keeps them calling: replay the pileup (or the
+            // single call) with the default audio for this answer instead of
+            // silencing the round.
+            return definition.transitionTo(
+              WaitingSubmitCall(
+                currentCallAnswer: stateVal.currentCallAnswer,
+                currentExchangeAnswer: stateVal.currentExchangeAnswer,
+                pileupCallsigns: stateVal.pileupCallsigns,
+                pileupExchanges: stateVal.pileupExchanges,
+                pileupAccents: stateVal.pileupAccents,
+              ),
+            );
         }
-
-        if (shouldRepeatCallsign(
-          answer: currentCallAnswer,
-          submit: submitCall,
-        )) {
-          return definition.transitionTo(
-            HeRepeatCorrectCallAnswer(
-              currentCallAnswer: currentCallAnswer,
-              currentExchangeAnswer: stateVal.currentExchangeAnswer,
-              submitCall: submitCall,
-              pileupCallsigns: stateVal.pileupCallsigns,
-            ),
-          );
-        }
-
-        // A wildly wrong copy keeps him calling: replay the pileup (or the
-        // single call) with the default audio for this answer instead of
-        // silencing the round.
-        return definition.transitionTo(
-          WaitingSubmitCall(
-            currentCallAnswer: currentCallAnswer,
-            currentExchangeAnswer: stateVal.currentExchangeAnswer,
-            pileupCallsigns: stateVal.pileupCallsigns,
-          ),
-        );
       });
     });
 
@@ -149,6 +196,7 @@ initSingleCallRunStateMachine({
               isMe: false,
             ),
             isOperateInput: false,
+            accentDir: state.accentDir,
           ),
         );
       });
@@ -174,41 +222,106 @@ initSingleCallRunStateMachine({
               currentExchangeAnswer: stateVal.currentExchangeAnswer,
               submitCall: submitCall,
               isPlayMyCall: false,
+              accentDir: stateVal.accentDir,
             ),
           );
         }
 
-        if (shouldRepeatCallsign(
-          answer: stateVal.currentCallAnswer,
+        final primaryCall = stateVal.pileupCallsigns.isNotEmpty
+            ? stateVal.pileupCallsigns.first
+            : stateVal.currentCallAnswer;
+        final match = matchPileupCallsign(
           submit: submitCall,
-        )) {
-          return definition.transitionTo(
-            HeRepeatCorrectCallAnswer(
-              currentCallAnswer: stateVal.currentCallAnswer,
-              currentExchangeAnswer: stateVal.currentExchangeAnswer,
-              submitCall: submitCall,
-              pileupCallsigns: stateVal.pileupCallsigns,
-            ),
-          );
-        }
-
-        return definition.transitionTo(
-          WaitingSubmitCall(
-            currentCallAnswer: stateVal.currentCallAnswer,
-            currentExchangeAnswer: stateVal.currentExchangeAnswer,
-            pileupCallsigns: stateVal.pileupCallsigns,
-          ),
+          pileupCallsigns: stateVal.switchablePileupCallsigns,
+          primaryCallsign: stateVal.currentCallAnswer,
         );
+
+        switch (match) {
+          case PileupMatchExact(:final callsign):
+            return definition.transitionTo(
+              HeAskForExchange(
+                currentCallAnswer: callsign,
+                currentExchangeAnswer: stateVal.exchangeFor(callsign),
+                submitCall: submitCall,
+                isPlayMyCall: false,
+                accentDir: _resolveRepeatAccent(stateVal, callsign),
+              ),
+            );
+          case PileupMatchPartial(:final callsign):
+            return definition.transitionTo(
+              HeRepeatCorrectCallAnswer(
+                currentCallAnswer: callsign,
+                currentExchangeAnswer: stateVal.exchangeFor(callsign),
+                submitCall: submitCall,
+                pileupCallsigns: stateVal.pileupCallsigns,
+                pileupExchanges: stateVal.pileupExchanges,
+                pileupAccents: stateVal.pileupAccents,
+                accentDir: _resolveRepeatAccent(stateVal, callsign),
+              ),
+            );
+          case PileupMatchAmbiguous(:final candidates):
+            return definition.transitionTo(
+              WaitingSubmitCall(
+                currentCallAnswer: primaryCall,
+                currentExchangeAnswer: stateVal.exchangeFor(primaryCall),
+                pileupCallsigns: stateVal.pileupCallsigns,
+                pileupExchanges: stateVal.pileupExchanges,
+                pileupAccents: stateVal.pileupAccents,
+                narrowedCallsigns: candidates,
+                audioPlayType: PlayPileup(calls: candidates),
+              ),
+            );
+          case PileupMatchNone():
+            return definition.transitionTo(
+              WaitingSubmitCall(
+                currentCallAnswer: primaryCall,
+                currentExchangeAnswer: stateVal.exchangeFor(primaryCall),
+                pileupCallsigns: stateVal.pileupCallsigns,
+                pileupExchanges: stateVal.pileupExchanges,
+                pileupAccents: stateVal.pileupAccents,
+              ),
+            );
+        }
       });
 
       definition.on(SubmitCallAndHisExchange, (state, event) {
         final stateVal = state as HeRepeatCorrectCallAnswer;
         final eventVal = event as SubmitCallAndHisExchange;
 
+        final primaryCall = stateVal.pileupCallsigns.isNotEmpty
+            ? stateVal.pileupCallsigns.first
+            : stateVal.currentCallAnswer;
+        final match = matchPileupCallsign(
+          submit: eventVal.call,
+          pileupCallsigns: stateVal.switchablePileupCallsigns,
+          primaryCallsign: stateVal.currentCallAnswer,
+        );
+
+        if (match is PileupMatchAmbiguous) {
+          return definition.transitionTo(
+            WaitingSubmitCall(
+              currentCallAnswer: primaryCall,
+              currentExchangeAnswer: stateVal.exchangeFor(primaryCall),
+              pileupCallsigns: stateVal.pileupCallsigns,
+              pileupExchanges: stateVal.pileupExchanges,
+              pileupAccents: stateVal.pileupAccents,
+              narrowedCallsigns: match.candidates,
+              audioPlayType: PlayPileup(calls: match.candidates),
+            ),
+          );
+        }
+
+        final targetCall = switch (match) {
+          PileupMatchExact(:final callsign) => callsign,
+          PileupMatchPartial(:final callsign) => callsign,
+          PileupMatchNone() => stateVal.currentCallAnswer,
+          PileupMatchAmbiguous() => stateVal.currentCallAnswer,
+        };
+
         return definition.transitionTo(
           ReportMyExchange(
-            currentCallAnswer: stateVal.currentCallAnswer,
-            currentExchangeAnswer: stateVal.currentExchangeAnswer,
+            currentCallAnswer: targetCall,
+            currentExchangeAnswer: stateVal.exchangeFor(targetCall),
             submitCall: eventVal.call,
             myExchange: eventVal.myExchange,
             audioPlayType: PlayCallExchange(
@@ -217,6 +330,7 @@ initSingleCallRunStateMachine({
               isMe: true,
             ),
             isOperateInput: eventVal.isOperateInput,
+            accentDir: _resolveRepeatAccent(stateVal, targetCall),
           ),
         );
       });
@@ -233,6 +347,7 @@ initSingleCallRunStateMachine({
               isMe: false,
             ),
             isOperateInput: false,
+            accentDir: state.accentDir,
           ),
         );
       });
@@ -257,6 +372,7 @@ initSingleCallRunStateMachine({
               state.currentExchangeAnswer,
             ),
             isOperateInput: state.isOperateInput,
+            accentDir: state.accentDir,
           ),
         );
       });
@@ -277,6 +393,7 @@ initSingleCallRunStateMachine({
             submitCall: stateVal.submitCall,
             audioPlayType: stateVal.audioPlayType,
             isOperateInput: stateVal.isOperateInput,
+            accentDir: stateVal.accentDir,
           ),
         );
       });
@@ -299,6 +416,7 @@ initSingleCallRunStateMachine({
             submitCall: stateVal.submitCall,
             submitExchange: eventVal.exchange,
             correctedCall: correctedCall,
+            accentDir: stateVal.accentDir,
           ),
         );
       });
@@ -313,6 +431,8 @@ initSingleCallRunStateMachine({
             currentCallAnswer: nextCallAnswer,
             currentExchangeAnswer: nextExchangeAnswer,
             pileupCallsigns: eventVal.pileupCallsigns,
+            pileupExchanges: eventVal.pileupExchanges,
+            pileupAccents: eventVal.pileupAccents,
           ),
         );
       });
@@ -327,6 +447,8 @@ initSingleCallRunStateMachine({
             currentCallAnswer: eventVal.callAnswer,
             currentExchangeAnswer: eventVal.exchangeAnswer,
             pileupCallsigns: eventVal.pileupCallsigns,
+            pileupExchanges: eventVal.pileupExchanges,
+            pileupAccents: eventVal.pileupAccents,
           ),
         );
       });
@@ -356,7 +478,47 @@ WaitingSubmitCall _abandonedRound(AbandonQso event) {
     currentCallAnswer: event.nextCallAnswer,
     currentExchangeAnswer: event.nextExchangeAnswer,
     pileupCallsigns: event.pileupCallsigns,
+    pileupExchanges: event.pileupExchanges,
+    pileupAccents: event.pileupAccents,
   );
+}
+
+/// Matches [submit] against the narrowed ambiguous subset first (when active)
+/// so silent callers cannot re-introduce ambiguity, falling back to the full
+/// switchable pile-up when the operator targets a caller outside the subset.
+PileupMatchResult _matchWaitingCallsign(
+  WaitingSubmitCall state,
+  String submit,
+) {
+  final narrowed = state.narrowedCallsigns;
+  if (narrowed != null && narrowed.length > 1) {
+    final subsetPrimary = narrowed.contains(state.currentCallAnswer)
+        ? state.currentCallAnswer
+        : narrowed.first;
+    final subsetMatch = matchPileupCallsign(
+      submit: submit,
+      pileupCallsigns: narrowed,
+      primaryCallsign: subsetPrimary,
+      isNarrowedSubset: true,
+    );
+    if (subsetMatch is! PileupMatchNone) {
+      return subsetMatch;
+    }
+  }
+
+  return matchPileupCallsign(
+    submit: submit,
+    pileupCallsigns: state.switchablePileupCallsigns,
+    primaryCallsign: state.currentCallAnswer,
+  );
+}
+
+String? _resolveRepeatAccent(
+  HeRepeatCorrectCallAnswer state,
+  String targetCall,
+) {
+  return state.pileupAccents[targetCall] ??
+      (targetCall == state.currentCallAnswer ? state.accentDir : null);
 }
 
 /// Copy carried into the transition log so a stuck round can be diagnosed

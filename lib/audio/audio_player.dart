@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:ssb_runner/audio/audio_engine.dart';
 import 'package:ssb_runner/audio/noise_bed.dart';
+import 'package:ssb_runner/audio/pcm_level.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
@@ -29,6 +30,7 @@ class AudioPlayer {
 
   final List<_PendingSegment> _pending = <_PendingSegment>[];
   _ActiveSegment? _active;
+  Completer<void>? _idleCompleter;
 
   /// Bumped whenever the current segment is superseded, so a late completion
   /// event from an already replaced segment is ignored.
@@ -51,18 +53,23 @@ class AudioPlayer {
   AudioTrainingEffects? _effects;
   Uint8List? _noiseBedPcm;
 
+  /// Actual volume sent to the bed.
+  ///
+  /// Run/S&P use the modelled gain. Pile-up divides the desired bed RMS by the
+  /// measured RMS of the generated bed, so QRN, whistles and babble cannot
+  /// silently push every competitor below the floor.
+  double _bedVolume = 0;
+
   /// A bed start that is still wanted but has not succeeded yet, for example
   /// because the engine was not initialized. It is retried on the next audio
   /// pump so a whole session cannot silently lose its floor.
   bool _bedWanted = false;
   bool _bedStarting = false;
 
-  /// AGC model: a received signal pulls the floor down, and the floor recovers
-  /// after the transmission ends. Transmitting mutes the receiver, so the
-  /// operator's own audio ducks the floor all the way down.
+  /// The receiver floor is constant while signals are received; only the
+  /// operator's own transmission mutes it (the receiver is switched off).
   static const Duration _bedDuckAttack = Duration(milliseconds: 30);
   static const Duration _bedDuckRelease = Duration(milliseconds: 350);
-  static const double _receivedSignalDuck = 0.45;
   static const double _ownSignalDuck = 0.0;
 
   bool get isStarted => !_stopped;
@@ -82,7 +89,11 @@ class AudioPlayer {
         : generateNoiseBedPcm(
             seed: profile.audioSeed,
             qrnPerSecond: profile.qrnRate,
+            qrnPeakDb: profile.qrnPeakDb,
+            interference: profile.interference,
+            adjacentBabbleDb: profile.adjacentBabbleDb,
           );
+    _bedVolume = _resolveBedVolume(profile);
 
     if (!isStarted) {
       _bedWanted = false;
@@ -102,6 +113,21 @@ class AudioPlayer {
     _engine.setNoiseBedVolume(volume);
   }
 
+  /// Resolves the bed volume for the current profile.
+  ///
+  /// Pile-up is calibrated against the real generated bed instead of the
+  /// hiss-only reference used by [AudioTrainingProfile.bedVolume].
+  double _resolveBedVolume(AudioTrainingProfile? profile) {
+    if (profile == null) return 0;
+    final pcm = _noiseBedPcm;
+    if (!profile.isPileup || pcm == null) {
+      return profile.bedVolume;
+    }
+    final measured = pcmRms(pcm);
+    if (measured <= 0) return 0;
+    return profile.pileupDesiredBedRms / measured * profile.volume;
+  }
+
   /// Starts the bed when one is wanted and the engine is ready.
   void _ensureNoiseBed() {
     if (_paused || !_bedWanted || _bedStarting || !_engine.isInitialized) {
@@ -119,10 +145,7 @@ class AudioPlayer {
     }
 
     _bedStarting = true;
-    final started = await _engine.startNoiseBed(
-      pcm,
-      volume: profile.noiseBedLevel,
-    );
+    final started = await _engine.startNoiseBed(pcm, volume: _bedVolume);
     _bedStarting = false;
 
     if (!_bedWanted) {
@@ -132,16 +155,22 @@ class AudioPlayer {
     _bedWanted = !started;
   }
 
-  /// Ducks the floor as if an AGC were reacting to the signal being played.
-  void _duckBedFor(bool isMyAudio) {
+  /// Applies the receiver state for a segment that is about to start.
+  ///
+  /// A received signal does *not* duck the floor: a real AGC reduces signal and
+  /// noise together, so the SNR stays put. It does restore the idle level,
+  /// which matters when the previous segment was our own transmission.
+  /// Transmitting mutes the receiver, so the operator's own audio still takes
+  /// the floor to zero.
+  void _applyBedFor(bool isMyAudio) {
     final profile = _trainingProfile;
     if (profile == null) {
       return;
     }
-    final target =
-        profile.noiseBedLevel *
-        (isMyAudio ? _ownSignalDuck : _receivedSignalDuck);
-    _engine.fadeNoiseBedVolume(target, _bedDuckAttack);
+    _engine.fadeNoiseBedVolume(
+      isMyAudio ? _ownSignalDuck : _bedVolume,
+      _bedDuckAttack,
+    );
   }
 
   /// Releases the floor back to the idle level after a transmission.
@@ -150,7 +179,7 @@ class AudioPlayer {
     if (profile == null) {
       return;
     }
-    _engine.fadeNoiseBedVolume(profile.noiseBedLevel, _bedDuckRelease);
+    _engine.fadeNoiseBedVolume(_bedVolume, _bedDuckRelease);
   }
 
   Future<void> startPlay() async {
@@ -229,12 +258,37 @@ class AudioPlayer {
 
   bool isPlaying() => _active != null || _pending.isNotEmpty;
 
+  /// Resolves immediately when nothing is playing or queued, otherwise waits
+  /// until the active segment and any queued segments drain (or are reset).
+  ///
+  /// Driven directly by [_onSegmentFinished] and [_reset] so callers do not
+  /// depend on periodic Dart timers to notice playback completion.
+  Future<void> waitUntilIdle() {
+    if (!isPlaying()) {
+      return Future<void>.value();
+    }
+    return (_idleCompleter ??= Completer<void>()).future;
+  }
+
+  void _notifyIdleIfNeeded() {
+    if (isPlaying()) {
+      return;
+    }
+    final completer = _idleCompleter;
+    _idleCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
+  }
+
   bool isMePlaying() => _active?.isMyAudio ?? false;
 
   void addAudioData(
     Uint8List pcmData, {
     bool isResetCurrentStream = false,
     bool isMyAudio = false,
+    bool isLevelNormalized = false,
+    bool isQsbApplied = false,
   }) {
     if (_stopped || pcmData.isEmpty) {
       return;
@@ -247,7 +301,11 @@ class AudioPlayer {
 
     final effects = _effects;
     final processed = !isMyAudio && effects != null
-        ? effects.apply(pcmData)
+        ? effects.apply(
+            pcmData,
+            normalize: !isLevelNormalized,
+            applyQsb: !isQsbApplied,
+          )
         : pcmData;
 
     _pending.add(_PendingSegment(processed, isMyAudio));
@@ -265,6 +323,7 @@ class AudioPlayer {
     if (!_stopped) {
       _releaseBed();
     }
+    _notifyIdleIfNeeded();
   }
 
   void _pump() {
@@ -285,6 +344,7 @@ class AudioPlayer {
         'audio engine not initialized, dropping segment',
         tag: 'audio.player',
       );
+      _notifyIdleIfNeeded();
       return;
     }
 
@@ -298,6 +358,7 @@ class AudioPlayer {
         error: error,
         stackTrace: stackTrace,
       );
+      _notifyIdleIfNeeded();
       return;
     }
 
@@ -306,6 +367,7 @@ class AudioPlayer {
         'audio engine could not create a segment, dropping it',
         tag: 'audio.player',
       );
+      _notifyIdleIfNeeded();
       return;
     }
 
@@ -321,7 +383,7 @@ class AudioPlayer {
       watchdogDuration: watchdogDuration,
     );
     _active = active;
-    _duckBedFor(segment.isMyAudio);
+    _applyBedFor(segment.isMyAudio);
 
     // Listen before start() so even a very short clip cannot be missed.
     active.finishedSubscription = audioSegment.finished.listen(
@@ -417,9 +479,10 @@ class AudioPlayer {
     _pump();
 
     // Restore the idle floor once the queue has drained; a segment started by
-    // `_pump()` already ducked it again.
+    // `_pump()` has already applied its own receiver state.
     if (_active == null) {
       _releaseBed();
+      _notifyIdleIfNeeded();
     }
   }
 }

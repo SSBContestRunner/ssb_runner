@@ -19,6 +19,19 @@ void main() {
       expect(disposed, isTrue);
     });
 
+    test('disposes workers between audio deinit and log flush', () async {
+      final steps = <String>[];
+
+      final disposed = await runBoundedExitCleanup(
+        deinitAudio: () async => steps.add('audio'),
+        disposeWorkers: () async => steps.add('workers'),
+        flushLogs: () async => steps.add('logs'),
+      );
+
+      expect(steps, <String>['audio', 'workers', 'logs']);
+      expect(disposed, isTrue);
+    });
+
     test('reports an unfinished deinit when the audio deinit hangs', () async {
       final steps = <String>[];
 

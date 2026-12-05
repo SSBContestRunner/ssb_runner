@@ -274,6 +274,62 @@ void main() {
     });
   });
 
+  group('Pile-up 持续队列（规则 4.B）与序列化', () {
+    test('通联非主音台后仅消费该台，原主音与其他未通联台保留原序号继续呼叫', () {
+      final source = _generator(_loader(), 19);
+      final first = source.generateAnswer();
+      expect(first.pileupCallsigns, hasLength(4));
+      expect(
+        first.pileupExchanges.keys.toSet(),
+        first.pileupCallsigns.toSet(),
+      );
+
+      final workedNonPrimary = first.pileupCallsigns[1];
+      final remainingFromFirst = [
+        for (final call in first.pileupCallsigns)
+          if (call != workedNonPrimary) call,
+      ];
+
+      final second = source.generateAnswer(workedCallsign: workedNonPrimary);
+      expect(second.pileupCallsigns, isNot(contains(workedNonPrimary)));
+      expect(second.pileupCallsigns.take(3), remainingFromFirst);
+      expect(second.pileupCallsigns, hasLength(4));
+      for (final call in remainingFromFirst) {
+        expect(
+          second.pileupExchanges[call],
+          first.pileupExchanges[call],
+          reason: 'unworked callers keep their original exchange across rounds',
+        );
+      }
+      expect(second.callSign, first.callSign);
+      expect(second.exchange, first.exchange);
+    });
+
+    test('TrainingRunEvent 序列化保留 pileupExchanges 且兼容无该字段的旧日志', () {
+      const event = TrainingRunEvent(
+        elapsedMs: 1200,
+        type: 'answer',
+        callsign: 'AB4LD',
+        exchange: '208',
+        pileupCallsigns: ['AB4LD', '2M0NZB'],
+        pileupExchanges: {'AB4LD': '208', '2M0NZB': '519'},
+        modeId: 'pileup',
+      );
+      final decoded = TrainingRunEvent.fromJson(event.toJson());
+      expect(decoded.pileupExchanges, {'AB4LD': '208', '2M0NZB': '519'});
+
+      final legacy = TrainingRunEvent.fromJson({
+        'elapsedMs': 0,
+        'type': 'answer',
+        'callsign': 'AB4LD',
+        'exchange': '208',
+        'pileupCallsigns': ['AB4LD', '2M0NZB'],
+        'modeId': 'pileup',
+      });
+      expect(legacy.pileupExchanges, isEmpty);
+    });
+  });
+
   test('legacy review json without dual seeds still decodes', () {
     final legacy = jsonEncode({
       'runId': 'run-1',

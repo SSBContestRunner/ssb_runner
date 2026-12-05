@@ -45,6 +45,7 @@ class TrainingRunEvent {
     required this.callsign,
     required this.exchange,
     this.pileupCallsigns = const [],
+    this.pileupExchanges = const {},
     this.modeId = '',
   });
 
@@ -55,6 +56,7 @@ class TrainingRunEvent {
   final String callsign;
   final String exchange;
   final List<String> pileupCallsigns;
+  final Map<String, String> pileupExchanges;
   final String modeId;
 
   Map<String, Object> toJson() => {
@@ -63,6 +65,7 @@ class TrainingRunEvent {
     'callsign': callsign,
     'exchange': exchange,
     'pileupCallsigns': pileupCallsigns,
+    if (pileupExchanges.isNotEmpty) 'pileupExchanges': pileupExchanges,
     'modeId': modeId,
   };
 
@@ -77,6 +80,11 @@ class TrainingRunEvent {
                 ?.map((item) => item as String)
                 .toList() ??
             const [],
+        pileupExchanges:
+            (json['pileupExchanges'] as Map<String, dynamic>?)?.map(
+              (key, value) => MapEntry(key, value as String),
+            ) ??
+            const {},
         modeId: json['modeId'] as String? ?? '',
       );
 }

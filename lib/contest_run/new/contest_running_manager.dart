@@ -118,10 +118,7 @@ class ContestRunningManager with WidgetsBindingObserver {
 
   late final KeyEventCallback _keyEventCallback = _onKeyEvent;
 
-  bool _onKeyEvent(KeyEvent event) {
-    _keyEventManager.onKeyEvent(event);
-    return false;
-  }
+  bool _onKeyEvent(KeyEvent event) => _keyEventManager.onKeyEvent(event);
 
   ContestRunningManager({
     required this.runId,
@@ -161,6 +158,12 @@ class ContestRunningManager with WidgetsBindingObserver {
         event: transition.event,
       );
 
+      if (transition.event is AbandonQso) {
+        // F1 abandons an in-flight round without clearing the text fields, so
+        // reset the auto-focus latch so the next round still jumps to exchange.
+        _inputHandler.isRstFilled = false;
+      }
+
       if (toState is WaitingSubmitMyExchange &&
           toState.isOperateInput &&
           !_inputHandler.isRstFilled) {
@@ -193,6 +196,12 @@ class ContestRunningManager with WidgetsBindingObserver {
       currentCallAnswer: contestAnswer.callSign,
       currentExchangeAnswer: contestAnswer.exchange,
       pileupCallsigns: contestAnswer.pileupCallsigns,
+      pileupExchanges: contestAnswer.pileupExchanges,
+      pileupAccents: resolvePileupAccentMap(
+        contestAnswer.pileupCallsigns,
+        accentPolicy: _accentPolicy,
+        dxccManager: _contestDataManager.dxccManager,
+      ),
     );
 
     _stateMachine = initSingleCallRunStateMachine(
@@ -215,7 +224,9 @@ class ContestRunningManager with WidgetsBindingObserver {
     });
 
     _keyEventManager.inputAreaEventStream.listen((event) {
-      contestOperationEventHandler.handleInputAreaEvent();
+      // Space toggles focus manually without setting the auto-focus latch;
+      // setting `isRstFilled` here used to suppress the later Enter -> exchange
+      // focus jump whenever the operator pressed Space while copying a call.
       _inputHandler.onSwitchCallsignAndExchange();
     });
 
@@ -264,6 +275,7 @@ class ContestRunningManager with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _ignoredShortcutController.close();
     _contestStateChangeHandler.dispose();
+    contestOperationEventHandler.dispose();
     _contestDataManager.audioLoader.setSessionRandom(null);
     _stateMachine.dispose();
     ServicesBinding.instance.keyboard.removeHandler(_keyEventCallback);

@@ -22,6 +22,7 @@ class ReplayAnswerSource implements AnswerSource {
             callSign: event.callsign,
             exchange: event.exchange,
             pileupCallsigns: event.pileupCallsigns,
+            pileupExchanges: event.pileupExchanges,
             mode: TrainingMode.fromId(event.modeId),
           ),
         )
@@ -30,9 +31,12 @@ class ReplayAnswerSource implements AnswerSource {
   }
 
   @override
-  ContestAnswer generateAnswer({String? requeueCallsign}) {
-    // The recording already reflects the requeue: the abandoned station was
-    // part of the pileup list when the answer was served live.
+  ContestAnswer generateAnswer({
+    String? requeueCallsign,
+    String? workedCallsign,
+  }) {
+    // The recording already reflects the requeue and worked caller: the served
+    // pileup list was recorded live for each round.
     if (_index < _answers.length) {
       return _answers[_index++];
     }
@@ -49,8 +53,14 @@ class RecordingAnswerSource implements AnswerSource {
   final void Function(ContestAnswer answer)? _onAnswer;
 
   @override
-  ContestAnswer generateAnswer({String? requeueCallsign}) {
-    final answer = _inner.generateAnswer(requeueCallsign: requeueCallsign);
+  ContestAnswer generateAnswer({
+    String? requeueCallsign,
+    String? workedCallsign,
+  }) {
+    final answer = _inner.generateAnswer(
+      requeueCallsign: requeueCallsign,
+      workedCallsign: workedCallsign,
+    );
     _onAnswer?.call(answer);
     return answer;
   }

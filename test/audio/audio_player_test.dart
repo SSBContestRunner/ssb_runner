@@ -142,6 +142,115 @@ void main() {
     expect(engine.segments, hasLength(2));
     expect(engine.segments[1].started, isTrue);
   });
+
+  group('waitUntilIdle', () {
+    test('resolves immediately when nothing is playing', () async {
+      var completed = false;
+      await player.waitUntilIdle().then((_) => completed = true);
+      expect(completed, isTrue);
+    });
+
+    test('resolves as soon as the active segment finishes', () async {
+      player.startPlay();
+      player.addAudioData(_pcm());
+
+      var completed = false;
+      final future = player.waitUntilIdle().then((_) => completed = true);
+      await pumpEventQueue();
+      expect(completed, isFalse);
+
+      engine.segments.single.finish();
+      await future;
+      expect(completed, isTrue);
+    });
+
+    test('waits for queued segments to drain before resolving', () async {
+      player.startPlay();
+      player.addAudioData(_pcm()); // A
+      player.addAudioData(_pcm()); // B
+
+      var completed = false;
+      final future = player.waitUntilIdle().then((_) => completed = true);
+
+      engine.segments[0].finish();
+      await pumpEventQueue();
+      expect(completed, isFalse);
+
+      engine.segments[1].finish();
+      await future;
+      expect(completed, isTrue);
+    });
+
+    test(
+      'stays pending across pause and resolves after resume finishes',
+      () async {
+        player.startPlay();
+        player.addAudioData(_pcm());
+
+        var completed = false;
+        final future = player.waitUntilIdle().then((_) => completed = true);
+
+        player.pause();
+        await pumpEventQueue();
+        expect(completed, isFalse);
+
+        player.resume();
+        await pumpEventQueue();
+        expect(completed, isFalse);
+
+        engine.segments.single.finish();
+        await future;
+        expect(completed, isTrue);
+      },
+    );
+
+    test('resolves on resetStream and stopPlay', () async {
+      player.startPlay();
+      player.addAudioData(_pcm());
+
+      var resetDone = false;
+      final resetFuture = player.waitUntilIdle().then((_) => resetDone = true);
+      player.resetStream();
+      await resetFuture;
+      expect(resetDone, isTrue);
+
+      player.addAudioData(_pcm());
+      var stopDone = false;
+      final stopFuture = player.waitUntilIdle().then((_) => stopDone = true);
+      player.stopPlay();
+      await stopFuture;
+      expect(stopDone, isTrue);
+    });
+
+    test(
+      'waiting after an interrupting addAudioData tracks the new segment',
+      () async {
+        player.startPlay();
+        player.addAudioData(_pcm()); // old segment
+        final oldWaiter = player.waitUntilIdle();
+
+        player.addAudioData(_pcm(), isResetCurrentStream: true); // new segment
+        await oldWaiter;
+
+        var newDone = false;
+        final newWaiter = player.waitUntilIdle().then((_) => newDone = true);
+        await pumpEventQueue();
+        expect(newDone, isFalse);
+
+        engine.segments[1].finish();
+        await newWaiter;
+        expect(newDone, isTrue);
+      },
+    );
+
+    test('resolves when an uninitialized engine drops a segment', () async {
+      engine.isInitialized = false;
+      player.startPlay();
+      player.addAudioData(_pcm());
+
+      await expectLater(player.waitUntilIdle(), completes);
+    });
+  });
 }
 
 class FakeAudioEngine implements AudioEngine {

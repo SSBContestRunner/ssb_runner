@@ -18,6 +18,14 @@ extension DomainL10n on AppLocalizations {
   String trainingModeLabelById(String? id) =>
       trainingModeLabel(TrainingMode.fromId(id));
 
+  /// One-line explanation of what the selected training mode asks the operator
+  /// to do. Pile-up users need the target cue: the first, strongest caller.
+  String trainingModeDescription(TrainingMode mode) => switch (mode) {
+    TrainingMode.run => modeRunDescription,
+    TrainingMode.searchAndPounce => modeSearchAndPounceDescription,
+    TrainingMode.pileup => modePileupDescription,
+  };
+
   String trainingDifficultyLabel(TrainingDifficulty difficulty) =>
       switch (difficulty) {
         TrainingDifficulty.beginner => difficultyBeginner,

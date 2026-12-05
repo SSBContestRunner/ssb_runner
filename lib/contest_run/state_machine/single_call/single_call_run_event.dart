@@ -4,11 +4,15 @@ class NoCopy extends SingleCallRunEvent {
   final String nextCallAnswer;
   final String nextExchangeAnswer;
   final List<String> pileupCallsigns;
+  final Map<String, String> pileupExchanges;
+  final Map<String, String> pileupAccents;
 
   NoCopy({
     required this.nextCallAnswer,
     required this.nextExchangeAnswer,
     this.pileupCallsigns = const [],
+    this.pileupExchanges = const {},
+    this.pileupAccents = const {},
   });
 }
 
@@ -16,11 +20,15 @@ class WorkedBefore extends SingleCallRunEvent {
   final String nextCallAnswer;
   final String nextExchangeAnswer;
   final List<String> pileupCallsigns;
+  final Map<String, String> pileupExchanges;
+  final Map<String, String> pileupAccents;
 
   WorkedBefore({
     required this.nextCallAnswer,
     required this.nextExchangeAnswer,
     this.pileupCallsigns = const [],
+    this.pileupExchanges = const {},
+    this.pileupAccents = const {},
   });
 }
 
@@ -65,10 +73,14 @@ class NextCall extends SingleCallRunEvent {
     required this.callAnswer,
     required this.exchangeAnswer,
     this.pileupCallsigns = const [],
+    this.pileupExchanges = const {},
+    this.pileupAccents = const {},
   });
   final String callAnswer;
   final String exchangeAnswer;
   final List<String> pileupCallsigns;
+  final Map<String, String> pileupExchanges;
+  final Map<String, String> pileupAccents;
 }
 
 /// The operator gives up the in-flight QSO (F1 in the middle of a QSO) and a
@@ -79,10 +91,14 @@ class AbandonQso extends SingleCallRunEvent {
     required this.nextCallAnswer,
     required this.nextExchangeAnswer,
     this.pileupCallsigns = const [],
+    this.pileupExchanges = const {},
+    this.pileupAccents = const {},
   });
   final String nextCallAnswer;
   final String nextExchangeAnswer;
   final List<String> pileupCallsigns;
+  final Map<String, String> pileupExchanges;
+  final Map<String, String> pileupAccents;
 }
 
 // region Search & Pounce events

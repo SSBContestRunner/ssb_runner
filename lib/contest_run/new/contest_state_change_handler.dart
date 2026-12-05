@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
@@ -6,6 +8,9 @@ import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/mix_pileup.dart';
 import 'package:ssb_runner/audio/payload_to_audio.dart';
+import 'package:ssb_runner/audio/pcm_level.dart';
+import 'package:ssb_runner/audio/ssb_frequency_shift.dart';
+import 'package:ssb_runner/audio/ssb_passband.dart';
 import 'package:ssb_runner/common/concat_bytes.dart';
 import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
@@ -21,6 +26,7 @@ import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state_machine/state_machine.dart';
+import 'package:ssb_runner/training/training_profile.dart';
 
 import '../../dxcc/dxcc_manager.dart';
 
@@ -58,6 +64,7 @@ class ContestStateChangeHandler {
   SingleCallRunEvent? _retryEvent;
   bool _isPaused = false;
   bool _isAbandoning = false;
+  Completer<void>? _resumeCompleter;
 
   ContestStateChangeHandler({
     required this._contestRunId,
@@ -74,8 +81,18 @@ class ContestStateChangeHandler {
     _inputHandler.onInputChanged = _resetRetryTimer;
   }
 
+  void _completeResumeWaiter() {
+    final completer = _resumeCompleter;
+    _resumeCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
+  }
+
   void dispose() {
     _disposed = true;
+    _isPaused = false;
+    _completeResumeWaiter();
     _retryTimer?.cancel();
     _inputHandler.onInputChanged = null;
   }
@@ -83,6 +100,7 @@ class ContestStateChangeHandler {
   /// Freezes the automatic follow-up timers for the training pause.
   void pause() {
     _isPaused = true;
+    _resumeCompleter ??= Completer<void>();
     _retryTimer?.cancel();
     _retryTimer = null;
   }
@@ -94,6 +112,7 @@ class ContestStateChangeHandler {
       return;
     }
     _isPaused = false;
+    _completeResumeWaiter();
     final state = _retryState;
     if (state != null) {
       _setupRetryTimer(state, _retryEvent);
@@ -138,6 +157,7 @@ class ContestStateChangeHandler {
           correctExchange: toState.currentExchangeAnswer,
           submitCall: toState.correctedCall ?? toState.submitCall,
           submitExchange: toState.submitExchange,
+          accentDirOverride: toState.accentDir,
         );
         break;
       case SpQsoEnd():
@@ -198,6 +218,12 @@ class ContestStateChangeHandler {
           nextCallAnswer: contestAnswer.callSign,
           nextExchangeAnswer: contestAnswer.exchange,
           pileupCallsigns: contestAnswer.pileupCallsigns,
+          pileupExchanges: contestAnswer.pileupExchanges,
+          pileupAccents: resolvePileupAccentMap(
+            contestAnswer.pileupCallsigns,
+            accentPolicy: _accentPolicy,
+            dxccManager: _dxccManager,
+          ),
         ),
       );
     } finally {
@@ -223,7 +249,13 @@ class ContestStateChangeHandler {
         final dxccId = _dxccManager.findCallsignDxccId(
           toState.currentCallAnswer,
         );
-        await _playAudioByPlayType(toState.audioPlayType, dxccId);
+        await _playAudioByPlayType(
+          toState.audioPlayType,
+          dxccId,
+          isResetAudioStream:
+              event is SubmitCallAndHisExchange && event.isOperateInput,
+          pileupAccents: toState.pileupAccents,
+        );
         break;
       case WaitingSubmitMyExchange():
         final dxccId = _dxccManager.findCallsignDxccId(
@@ -233,6 +265,7 @@ class ContestStateChangeHandler {
           toState.audioPlayType,
           dxccId,
           isResetAudioStream: event is SubmitCallAndHisExchange,
+          accentDirOverride: toState.accentDir,
         );
         break;
       case QsoEnd():
@@ -268,13 +301,16 @@ class ContestStateChangeHandler {
           toState.audioPlayType,
           dxccId,
           isResetAudioStream: true,
+          accentDirOverride: toState.accentDir,
         );
         break;
       case HeAskForExchange():
         final dxccId = _dxccManager.findCallsignDxccId(
           toState.currentCallAnswer,
         );
-        final accent = _accentPolicy.resolve(isMe: false, dxccId: dxccId);
+        final accent =
+            toState.accentDir ??
+            _accentPolicy.resolve(isMe: false, dxccId: dxccId);
         final list = [
           if (toState.isPlayMyCall)
             await _audioLoader.loadAudio(
@@ -301,7 +337,8 @@ class ContestStateChangeHandler {
         );
 
         final pcmData = await _audioLoader.loadAudio(
-          _accentPolicy.resolve(isMe: false, dxccId: dxccId),
+          toState.accentDir ??
+              _accentPolicy.resolve(isMe: false, dxccId: dxccId),
           CallsignPayload(
             callsign: toState.currentCallAnswer,
             phonicType: _appSettings.phonicType,
@@ -378,16 +415,22 @@ class ContestStateChangeHandler {
     AudioPlayType playType,
     int dxccId, {
     bool isResetAudioStream = false,
+    String? accentDirOverride,
+    Map<String, String> pileupAccents = const {},
   }) async {
+    String resolveAssetDir({required bool isMe}) {
+      if (!isMe && accentDirOverride != null) {
+        return accentDirOverride;
+      }
+      return _accentPolicy.resolve(isMe: isMe, dxccId: dxccId);
+    }
+
     switch (playType) {
       case NoPlay():
         // play nothing
         break;
       case PlayExchange():
-        final assetDir = _accentPolicy.resolve(
-          isMe: playType.isMe,
-          dxccId: dxccId,
-        );
+        final assetDir = resolveAssetDir(isMe: playType.isMe);
         final rstAudioFileName = obtainRstAudioFileName(playType.isMe);
 
         final rstPcmData = await _audioLoader.loadAudio(
@@ -414,10 +457,7 @@ class ContestStateChangeHandler {
         );
         break;
       case PlayCallExchange():
-        final assetDir = _accentPolicy.resolve(
-          isMe: playType.isMe,
-          dxccId: dxccId,
-        );
+        final assetDir = resolveAssetDir(isMe: playType.isMe);
         final callSignPcmData = await _audioLoader.loadAudio(
           assetDir,
           CallsignPayload(
@@ -460,7 +500,7 @@ class ContestStateChangeHandler {
         break;
       case PlayCall():
         final pcmData = await _audioLoader.loadAudio(
-          _accentPolicy.resolve(isMe: playType.isMe, dxccId: dxccId),
+          resolveAssetDir(isMe: playType.isMe),
           CallsignPayload(
             callsign: playType.callToPlay,
             phonicType: _appSettings.phonicType,
@@ -473,29 +513,158 @@ class ContestStateChangeHandler {
         );
         break;
       case PlayPileup():
-        final clips = await Future.wait(
-          playType.calls.map(
-            (callsign) => _audioLoader.loadAudio(
-              _accentPolicy.resolve(isMe: false, dxccId: dxccId),
+        // Every caller resolves its own DXCC and accent. In `auto` accent mode a
+        // deterministic rotation avoids two stations sharing a voice, which
+        // would otherwise collapse the pile-up into one timbre. When a subset
+        // is replayed after an ambiguous partial, reuse the round's locked
+        // accents so no caller suddenly changes voice.
+        final fallbackAccents = _resolvePileupAccents(playType.calls);
+        final accentDirs = [
+          for (var index = 0; index < playType.calls.length; index++)
+            pileupAccents[playType.calls[index]] ?? fallbackAccents[index],
+        ];
+        final pieces = await Future.wait([
+          for (var index = 0; index < playType.calls.length; index++)
+            _audioLoader.loadCallsignPieces(
+              accentDirs[index],
               CallsignPayload(
-                callsign: callsign,
+                callsign: playType.calls[index],
                 phonicType: _appSettings.phonicType,
               ),
             ),
-          ),
-        );
+        ]);
+        if (pieces.every((parts) => parts.every((part) => part.isEmpty))) {
+          break;
+        }
+
         final difficulty = _appSettings.difficulty;
-        final mixed = clips.length <= 1
-            ? clips.first
-            : mixPileup(
-                clips.first,
-                clips.skip(1).toList(),
-                interfererGain: 0.5,
-                offsetSamples: difficulty.pileupOffsetSamples,
-              );
+        final headroom = difficulty.pileupHeadroom;
+        log.debug(
+          'pile-up mix',
+          tag: 'audio.pileup',
+          fields: {
+            'stations': pieces.length,
+            'accents': accentDirs.join(','),
+            'gains': difficulty.pileupInterfererGains.join(','),
+            'headroom': difficulty.pileupHeadroom,
+            'staggerMs': difficulty.pileupStaggerSamples / 24,
+            'frequencyOffsetHz': difficulty.pileupFrequencyOffsetHz,
+          },
+        );
+
+        Uint8List stationPcm(
+          List<Uint8List> parts, {
+          required int hash,
+          required double rate,
+          required int shiftHz,
+          required double timbreDb,
+          required double qsbDepth,
+          required double qsbPhase,
+          required double targetRms,
+        }) {
+          var pcm = _joinPiecesWithGaps(
+            parts,
+            _letterGapFor(hash, difficulty.pileupLetterGapSamples),
+          );
+          if (rate != 1.0) {
+            pcm = resamplePcmLinear(pcm, rate);
+          }
+          if (shiftHz != 0) {
+            // Small offsets only: shifting an SSB voice by hundreds of hertz
+            // destroys intelligibility, and the passband filter then makes the
+            // down-shifted station several dB quieter.
+            pcm = frequencyShiftPcm(
+              pcm,
+              shiftHz: shiftHz.toDouble(),
+              bandLimit: false,
+            );
+          }
+          if (timbreDb != 0) {
+            pcm = applyTimbreTilt(pcm, gainDb: timbreDb);
+          }
+          if (qsbDepth > 0 && difficulty.qsbRate > 0) {
+            pcm = applyQsbEnvelope(
+              pcm,
+              depth: qsbDepth,
+              rate: difficulty.qsbRate,
+              phase: qsbPhase,
+            );
+          }
+          // Closed-loop level: normalise *after* every per-station effect, so a
+          // resample, shift or EQ can never turn the intended -2 dB into -8 dB.
+          return normalizeSpeechPcm(
+            pcm,
+            targetRms: targetRms,
+            peakCeiling: 0.95,
+          );
+        }
+
+        final targetHash = _pileupHash(playType.calls.first);
+        final targetPcm = stationPcm(
+          pieces.first,
+          hash: targetHash,
+          rate: 1.0,
+          shiftHz: 0,
+          timbreDb: 0,
+          qsbDepth: difficulty.qsbDepth * 0.5,
+          qsbPhase: 0,
+          targetRms: referenceSpeechRms * headroom,
+        );
+
+        if (pieces.length <= 1) {
+          _audioPlayer.addAudioData(
+            targetPcm,
+            isResetCurrentStream: isResetAudioStream,
+            isLevelNormalized: true,
+            isQsbApplied: true,
+          );
+          break;
+        }
+
+        final interferers = <PileupInterferer>[];
+        for (var index = 1; index < pieces.length; index++) {
+          final callsign = playType.calls[index];
+          final hash = _pileupHash(callsign);
+          final gain =
+              difficulty.pileupInterfererGains[(index - 1).clamp(
+                0,
+                difficulty.pileupInterfererGains.length - 1,
+              )];
+          final rate =
+              1 + _pileupRateJitter(hash, difficulty.pileupSpeedSpread);
+          final shift = index == 1 ? difficulty.pileupFrequencyOffsetHz : 0;
+          final timbre = difficulty.pileupTimbreDb * (hash.isEven ? 1 : -1);
+          final qsbPhase = (hash % 360) * pi / 180;
+          final pcm = stationPcm(
+            pieces[index],
+            hash: hash,
+            rate: rate,
+            shiftHz: shift,
+            timbreDb: timbre,
+            qsbDepth: difficulty.qsbDepth,
+            qsbPhase: qsbPhase,
+            targetRms: referenceSpeechRms * gain * headroom,
+          );
+          interferers.add(
+            PileupInterferer(
+              pcm: pcm,
+              gain: 1.0,
+              // Near-simultaneous callers: every station enters within a few
+              // hundred milliseconds, so the result is a pile-up rather than a
+              // queue of single voices.
+              offsetSamples:
+                  difficulty.pileupStaggerSamples * index + hash % 601,
+            ),
+          );
+        }
+
         _audioPlayer.addAudioData(
-          mixed,
+          mixPileup(targetPcm, interferers),
           isResetCurrentStream: isResetAudioStream,
+          isLevelNormalized: true,
+          // QSB was already applied per station; the player must not fade the
+          // whole mix a second time.
+          isQsbApplied: true,
         );
         break;
       case PlaySearchAndPounce():
@@ -517,6 +686,15 @@ class ContestStateChangeHandler {
         );
         break;
     }
+  }
+
+  List<String> _resolvePileupAccents(List<String> callsigns) {
+    final map = resolvePileupAccentMap(
+      callsigns,
+      accentPolicy: _accentPolicy,
+      dxccManager: _dxccManager,
+    );
+    return [for (final callsign in callsigns) map[callsign]!];
   }
 
   void _setupRetryTimer(SingleCallRunState toState, SingleCallRunEvent? event) {
@@ -591,15 +769,16 @@ class ContestStateChangeHandler {
   /// segment, so waiting here is what prevents a paused run from advancing.
   Future<void> _waitUntilResumed() async {
     while (!_disposed && _isPaused) {
-      await Future.delayed(Duration(milliseconds: 50));
+      final completer = _resumeCompleter ??= Completer<void>();
+      await completer.future;
     }
   }
 
   Future<void> _waitAudioNotPlaying() async {
     await _waitUntilResumed();
     while (!_disposed && _audioPlayer.isPlaying()) {
+      await _audioPlayer.waitUntilIdle();
       await _waitUntilResumed();
-      await Future.delayed(Duration(milliseconds: 100));
     }
   }
 
@@ -615,6 +794,7 @@ class ContestStateChangeHandler {
     required String correctExchange,
     required String submitCall,
     required String submitExchange,
+    String? accentDirOverride,
   }) async {
     if (submitCall.isEmpty || submitExchange.isEmpty) {
       log.warn(
@@ -627,10 +807,12 @@ class ContestStateChangeHandler {
       );
     } else {
       try {
-        final accentDir = _accentPolicy.resolve(
-          isMe: false,
-          dxccId: _dxccManager.findCallsignDxccId(correctCall),
-        );
+        final accentDir =
+            accentDirOverride ??
+            _accentPolicy.resolve(
+              isMe: false,
+              dxccId: _dxccManager.findCallsignDxccId(correctCall),
+            );
         final phonicType = _appSettings.phonicType;
         final callPhonicDirs = _audioLoader.resolvePhonicDirs(
           accentDir,
@@ -700,7 +882,9 @@ class ContestStateChangeHandler {
 
     if (_disposed) return;
     _inputHandler.clear();
-    final contestAnswer = await _generateNextAnswer();
+    final contestAnswer = await _generateNextAnswer(
+      workedCallsign: correctCall,
+    );
     if (contestAnswer == null) return;
     await _waitAudioNotPlaying();
     if (_disposed) return;
@@ -709,16 +893,30 @@ class ContestStateChangeHandler {
         callAnswer: contestAnswer.callSign,
         exchangeAnswer: contestAnswer.exchange,
         pileupCallsigns: contestAnswer.pileupCallsigns,
+        pileupExchanges: contestAnswer.pileupExchanges,
+        pileupAccents: resolvePileupAccentMap(
+          contestAnswer.pileupCallsigns,
+          accentPolicy: _accentPolicy,
+          dxccManager: _dxccManager,
+        ),
       ),
     );
   }
 
   /// Produces the next question, or `null` once the answer sequence is
   /// exhausted (in which case the run is finished and the review is shown).
-  /// [requeueCallsign] is passed only from the abandon path.
-  Future<ContestAnswer?> _generateNextAnswer({String? requeueCallsign}) async {
+  /// [requeueCallsign] is passed only from the abandon path; [workedCallsign]
+  /// is passed after completing a QSO so pile-up mode consumes the worked
+  /// caller and retains unworked callers for the next round.
+  Future<ContestAnswer?> _generateNextAnswer({
+    String? requeueCallsign,
+    String? workedCallsign,
+  }) async {
     try {
-      return _answerGenerator.generateAnswer(requeueCallsign: requeueCallsign);
+      return _answerGenerator.generateAnswer(
+        requeueCallsign: requeueCallsign,
+        workedCallsign: workedCallsign,
+      );
     } on AnswerSourceExhausted catch (end) {
       // Finish the final sign-off before stopping audio and saving the review.
       await _waitAudioNotPlaying();
@@ -734,4 +932,74 @@ class ContestStateChangeHandler {
   }
 
   // endregion
+}
+
+/// Resolves one accent directory per pile-up member.
+///
+/// In `auto` accent mode two callers are never allowed to share a voice: a
+/// deterministic rotation keeps every station timbrally distinct. A pinned
+/// accent is the operator's explicit choice and is left untouched.
+Map<String, String> resolvePileupAccentMap(
+  List<String> callsigns, {
+  required AccentPolicy accentPolicy,
+  required DxccManager dxccManager,
+}) {
+  final resolved = <String, String>{};
+  final used = <String>{};
+  final pinned = accentPolicy.accent.assetDir;
+  for (final callsign in callsigns) {
+    final dxccId = dxccManager.findCallsignDxccId(callsign);
+    var accent = accentPolicy.resolve(isMe: false, dxccId: dxccId);
+    if (pinned == null && used.contains(accent)) {
+      accent = _nextUnusedPileupAccent(accent, used);
+    }
+    used.add(accent);
+    resolved[callsign] = accent;
+  }
+  return resolved;
+}
+
+String _nextUnusedPileupAccent(String current, Set<String> used) {
+  const rotation = <String>['US', 'UK', 'JP', 'RU', 'IN'];
+  final start = max(0, rotation.indexOf(current));
+  for (var step = 1; step <= rotation.length; step++) {
+    final candidate = rotation[(start + step) % rotation.length];
+    if (!used.contains(candidate)) return candidate;
+  }
+  return current;
+}
+
+/// Joins per-character PCM clips with a deterministic silence gap.
+Uint8List _joinPiecesWithGaps(List<Uint8List> pieces, int gapSamples) {
+  final builder = BytesBuilder();
+  final silence = gapSamples > 0 ? Uint8List(gapSamples * 2) : null;
+  for (var index = 0; index < pieces.length; index++) {
+    builder.add(pieces[index]);
+    if (silence != null && index + 1 < pieces.length) {
+      builder.add(silence);
+    }
+  }
+  return builder.toBytes();
+}
+
+/// Adds a small per-station variation to the base letter gap.
+int _letterGapFor(int hash, int base) =>
+    base <= 0 ? 0 : base + (hash >> 9) % (base ~/ 2 + 1);
+
+/// Stable per-callsign hash used to derive pile-up parameters.
+///
+/// A small multiplier keeps the arithmetic inside 2^53, so the result is
+/// bit-identical on native and on the web (where `int` is a JS number).
+int _pileupHash(String value) {
+  var hash = 0;
+  for (final code in value.codeUnits) {
+    hash = (hash * 31 + code) & 0x7FFFFFFF;
+  }
+  return hash;
+}
+
+/// Deterministic relative speech-rate jitter in +/-[spread].
+double _pileupRateJitter(int hash, double spread) {
+  final unit = (((hash >> 7) % 1001) / 1000) * 2 - 1;
+  return unit * spread;
 }

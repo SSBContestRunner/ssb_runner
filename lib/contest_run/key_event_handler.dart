@@ -67,15 +67,41 @@ class KeyEventHandler {
     if (HardwareKeyboard.instance.isShiftPressed) 'shift',
   ].join('+');
 
-  void onKeyEvent(KeyEvent event) {
+  bool _isBareFunctionKey(LogicalKeyboardKey key) =>
+      !_hasModifierPressed && _actionByKey.containsKey(key);
+
+  bool _matchesSemicolon(KeyEvent event) =>
+      event.logicalKey == LogicalKeyboardKey.semicolon ||
+      event.physicalKey == PhysicalKeyboardKey.semicolon;
+
+  /// Handles [event] and returns whether the shortcut was consumed.
+  ///
+  /// Returning `true` tells Flutter's keyboard manager not to fall back to the
+  /// platform text input plugin. On macOS `FlutterTextInputPlugin` subclasses
+  /// `NSTextView`, where an unhandled bare `F5` maps to `complete:` and enters
+  /// a modal AppKit tracking loop whenever `NSSpellChecker` finds completions.
+  bool onKeyEvent(KeyEvent event) {
     if (event is KeyDownEvent) {
-      _handleKeyPressed(event);
-      return;
+      return _handleKeyPressed(event);
+    }
+
+    if (event is KeyRepeatEvent) {
+      if (_isBareFunctionKey(event.logicalKey)) {
+        return true;
+      }
+      if (!(isPaused?.call() ?? false) &&
+          !_hasModifierPressed &&
+          _matchesSemicolon(event)) {
+        return true;
+      }
+      return false;
     }
 
     if (event is KeyUpEvent) {
-      _handleFunctionKeyReleased(event.logicalKey);
+      return _handleFunctionKeyReleased(event.logicalKey);
     }
+
+    return false;
   }
 
   /// Drops the "a function key is still held" latch.
@@ -87,25 +113,29 @@ class KeyEventHandler {
     _isFunctionKeyPressed = false;
   }
 
-  /// [KeyRepeatEvent] is deliberately not handled: holding a shortcut down
+  /// [KeyRepeatEvent] is deliberately not dispatched: holding a shortcut down
   /// sends a key once, and auto-repeat must not storm the state machine.
-  void _handleKeyPressed(KeyEvent event) {
+  bool _handleKeyPressed(KeyEvent event) {
+    final key = event.logicalKey;
+
     // Swallow the key entirely rather than letting it fall through: an event
     // that reaches the manager could still surface as an ignored shortcut.
+    // Bare function keys are still reported as consumed so macOS does not open
+    // `NSTextView.complete:` on F5 while the run is paused.
     if (isPaused?.call() ?? false) {
       if (!_pausedKeyLogged) {
         _pausedKeyLogged = true;
         log.info(
           'key swallowed: run is paused',
           tag: 'key',
-          fields: {'key': event.logicalKey.debugName},
+          fields: {'key': key.debugName},
         );
       }
-      return;
+      return _isBareFunctionKey(key);
     }
     _pausedKeyLogged = false;
 
-    final key = event.logicalKey;
+    var consumed = false;
 
     if (_actionByKey.containsKey(key)) {
       if (_hasModifierPressed) {
@@ -116,6 +146,7 @@ class KeyEventHandler {
         );
       } else {
         _handleFunctionKeyPressed(key);
+        consumed = true;
       }
     }
 
@@ -130,16 +161,20 @@ class KeyEventHandler {
     // Only a bare `;` counts. The physical key is still accepted so a layout
     // that reports `:` for the same key keeps working, but Shift is treated as
     // a modifier like everywhere else and suppresses the shortcut.
-    _checkSingleKeyPressed(event, LogicalKeyboardKey.semicolon, () {
+    if (_checkSingleKeyPressed(event, LogicalKeyboardKey.semicolon, () {
       _operationEventController.add(OperationEvent.hisCallAndMyExchange);
-    }, referencePhysicalKey: PhysicalKeyboardKey.semicolon);
+    }, referencePhysicalKey: PhysicalKeyboardKey.semicolon)) {
+      consumed = true;
+    }
 
     _checkSingleKeyPressed(event, LogicalKeyboardKey.space, () {
       _inputAreaEventController.add(InputAreaEvent.switchCallsignAndExchange);
     });
+
+    return consumed;
   }
 
-  void _checkSingleKeyPressed(
+  bool _checkSingleKeyPressed(
     KeyEvent event,
     LogicalKeyboardKey referenceKey,
     void Function() block, {
@@ -150,7 +185,7 @@ class KeyEventHandler {
         (referencePhysicalKey != null &&
             event.physicalKey == referencePhysicalKey);
     if (!matches) {
-      return;
+      return false;
     }
 
     if (_hasModifierPressed) {
@@ -159,7 +194,7 @@ class KeyEventHandler {
         tag: 'key',
         fields: {'key': referenceKey.debugName, 'modifiers': _modifierLabel},
       );
-      return;
+      return false;
     }
 
     log.debug(
@@ -168,6 +203,7 @@ class KeyEventHandler {
       fields: {'key': referenceKey.debugName, 'modifiers': _modifierLabel},
     );
     block();
+    return true;
   }
 
   void _handleFunctionKeyPressed(LogicalKeyboardKey key) {
@@ -179,15 +215,26 @@ class KeyEventHandler {
 
     // Spare keys are recognised as function keys but dispatch nothing.
     final action = _actionByKey[key];
+    log.debug(
+      'function key',
+      tag: 'key',
+      fields: {
+        'key': key.debugName,
+        'action': action?.name ?? 'spare',
+        'consumed': true,
+      },
+    );
     if (action != null) {
       _operationEventController.add(operationEventFor(action));
     }
   }
 
-  void _handleFunctionKeyReleased(LogicalKeyboardKey key) {
-    if (_actionByKey.containsKey(key)) {
-      _isFunctionKeyPressed = false;
+  bool _handleFunctionKeyReleased(LogicalKeyboardKey key) {
+    if (!_actionByKey.containsKey(key)) {
+      return false;
     }
+    _isFunctionKeyPressed = false;
+    return !_hasModifierPressed;
   }
 }
 

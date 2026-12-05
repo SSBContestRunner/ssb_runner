@@ -133,6 +133,8 @@ class ContestManager {
         'call': answer.callSign,
         'exchange': answer.exchange,
         'pileupCallsigns': answer.pileupCallsigns,
+        if (answer.pileupExchanges.length > 1)
+          'pileupExchanges': answer.pileupExchanges,
       },
     );
     _eventLog.add(
@@ -142,6 +144,7 @@ class ContestManager {
         callsign: answer.callSign,
         exchange: answer.exchange,
         pileupCallsigns: answer.pileupCallsigns,
+        pileupExchanges: answer.pileupExchanges,
         modeId: answer.mode.id,
       ),
     );
@@ -354,6 +357,7 @@ class ContestManager {
         volume: settings.audioVolume,
         questionSeed: questionSeed,
         audioSeed: audioSeed,
+        mode: mode,
       ),
     );
     _audioPlayer.startPlay();

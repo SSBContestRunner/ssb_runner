@@ -957,6 +957,408 @@ void main() {
       expect(manager.isContestRunning, isFalse);
     });
   });
+
+  group('Pile-up 切台端到端与焦点回归', () {
+    test('输入非主音部分后缀按 Enter：切台、保留混音口音、正确落库并消费该台', () async {
+      final loader = _RecordingAccentAudioLoader();
+      final rig = await _rig(
+        initialState: WaitingSubmitCall(
+          currentCallAnswer: 'AB4LD',
+          currentExchangeAnswer: '208',
+          pileupCallsigns: const ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'],
+          pileupExchanges: const {
+            'AB4LD': '208',
+            '2M0NZB': '519',
+            'K7ZZ': '104',
+            'WW7XX': '882',
+          },
+          pileupAccents: const {
+            'AB4LD': 'US',
+            '2M0NZB': 'UK',
+            'K7ZZ': 'JP',
+            'WW7XX': 'RU',
+          },
+        ),
+        audioLoader: loader,
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('ZB');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      expect(rig.machine.currentState, isA<ReportMyExchange>());
+      final report = rig.machine.currentState as ReportMyExchange;
+      expect(report.currentCallAnswer, '2M0NZB');
+      expect(report.currentExchangeAnswer, '519');
+      expect(report.accentDir, 'UK');
+
+      await rig.handler.handleToState(report);
+      expect(rig.machine.currentState, isA<WaitingSubmitMyExchange>());
+      final waitingExch = rig.machine.currentState as WaitingSubmitMyExchange;
+      expect(waitingExch.currentCallAnswer, '2M0NZB');
+      expect(waitingExch.accentDir, 'UK');
+
+      loader.recorded.clear();
+      await rig.handler.handleToState(waitingExch);
+      expect(
+        loader.recorded.map((entry) => entry.accentDir).toSet(),
+        {'UK'},
+        reason: 'non-primary reply must keep the exact accent heard in pile-up',
+      );
+
+      rig.input.onCallEdit('2M0NZB');
+      rig.input.onExchangeEdit('519');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      expect(rig.machine.currentState, isA<QsoEnd>());
+
+      await rig.handler.handleToState(rig.machine.currentState);
+      final qsos = await rig.database.select(rig.database.qsoTable).get();
+      expect(qsos, hasLength(1));
+      expect(qsos.single.callsign, '2M0NZB');
+      expect(qsos.single.callsignCorrect, '2M0NZB');
+      expect(qsos.single.exchange, '519');
+      expect(qsos.single.exchangeCorrect, '519');
+      expect(qsos.single.accentDir, 'UK');
+      expect(
+        rig.answers.lastWorkedCallsign,
+        '2M0NZB',
+        reason: 'only the worked caller is consumed from the pile-up queue',
+      );
+    });
+
+    test('抄呼号期间按 Space 切框不会阻断回车后自动跳转到序号框', () async {
+      final rig = await _rig(initialState: _qsoEnd());
+      rig.dataManager.callsignLoader.callSigns.addAll([
+        'AB4LD',
+        '2M0NZB',
+        'K7ZZ',
+        'WW7XX',
+      ]);
+      rig.dataManager.appSettings
+        ..contestId = 'CQ-WPX'
+        ..contestModeId = TrainingMode.pileup.id
+        ..difficulty = TrainingDifficulty.advanced;
+
+      final controls = <int>[];
+      final controlSub = rig.input.inputControlStream.listen(controls.add);
+      final manager = ContestManager(contestDataManager: rig.dataManager);
+      addTearDown(() async {
+        await controlSub.cancel();
+        manager.stopContest();
+        await pumpEventQueue();
+        await rig.dispose();
+      });
+
+      await manager.startContest();
+      final running = manager.contestRunningManager!;
+      final initial = running.currentState as WaitingSubmitCall;
+      final nonPrimary = initial.pileupCallsigns[1];
+      final suffix = nonPrimary.substring(nonPrimary.length - 2);
+
+      // Pressing Space while copying a callsign toggles fields manually and
+      // must NOT latch `isRstFilled`.
+      rig.input.onSwitchCallsignAndExchange();
+      rig.input.onSwitchCallsignAndExchange();
+      expect(rig.input.isRstFilled, isFalse);
+
+      rig.input.onCallEdit(suffix);
+      await running.contestOperationEventHandler.handleOperationEvent(
+        OperationEvent.submit,
+      );
+
+      // Wait for ReportMyExchange -> WaitingSubmitMyExchange (~500 ms delay).
+      final reachedExchange = await running.stateStream
+          .firstWhere((state) => state is WaitingSubmitMyExchange)
+          .timeout(const Duration(seconds: 3));
+      await pumpEventQueue();
+
+      expect(
+        (reachedExchange as WaitingSubmitMyExchange).currentCallAnswer,
+        nonPrimary,
+        reason: 'partial suffix of non-primary caller switched the target',
+      );
+      expect(
+        controls,
+        contains(fillRst),
+        reason: 'Enter still moves focus to the received exchange field',
+      );
+    });
+  });
+
+  group('F5 hisCall 事件驱动等待与竞态防护', () {
+    test('hisCall 播完后立即触发 SubmitCall，不依赖轮询延时', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final transitions = <SingleCallRunEvent>[];
+      final rig = await _rig(
+        initialState: _waitingSubmitCall('YH7BAR'),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+        transitionListener: (t) {
+          if (t
+              is TransitionValid<
+                SingleCallRunState,
+                SingleCallRunEvent,
+                Null
+              >) {
+            transitions.add(t.event);
+          }
+        },
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      rig.input.onCallEdit('Y');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.hisCall);
+      await pumpEventQueue();
+
+      expect(engine.segments, hasLength(1));
+      expect(transitions, isEmpty);
+
+      engine.segments.single.finish();
+      await pumpEventQueue();
+
+      expect(transitions, hasLength(1));
+      expect(transitions.single, isA<SubmitCall>());
+      expect((transitions.single as SubmitCall).call, 'Y');
+      expect(rig.machine.currentState, isA<HeRepeatCorrectCallAnswer>());
+    });
+
+    test('hisCall 播放期间修改输入框，仍提交按下 F5 时的呼号快照', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final transitions = <SingleCallRunEvent>[];
+      final rig = await _rig(
+        initialState: _waitingSubmitCall('YH7BAR'),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+        transitionListener: (t) {
+          if (t
+              is TransitionValid<
+                SingleCallRunState,
+                SingleCallRunEvent,
+                Null
+              >) {
+            transitions.add(t.event);
+          }
+        },
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      rig.input.onCallEdit('Y');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.hisCall);
+
+      // 播报过程中操作员继续键入或清空，均不得篡改已发出的呼号。
+      rig.input.onCallEdit('YH7');
+      engine.segments.single.finish();
+      await pumpEventQueue();
+
+      expect(transitions, hasLength(1));
+      expect((transitions.single as SubmitCall).call, 'Y');
+    });
+
+    test('hisCall 播放期间按 Esc 取消，不再触发 SubmitCall', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final transitions = <SingleCallRunEvent>[];
+      final rig = await _rig(
+        initialState: _waitingSubmitCall('YH7BAR'),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+        transitionListener: (t) {
+          if (t
+              is TransitionValid<
+                SingleCallRunState,
+                SingleCallRunEvent,
+                Null
+              >) {
+            transitions.add(t.event);
+          }
+        },
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      rig.input.onCallEdit('Y');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.hisCall);
+      await rig.operationHandler.handleOperationEvent(OperationEvent.cancel);
+      await pumpEventQueue();
+
+      expect(player.isPlaying(), isFalse);
+      expect(transitions, isEmpty);
+      expect(rig.machine.currentState, isA<WaitingSubmitCall>());
+    });
+
+    test('hisCall 播放期间连按两次 F5，仅在第二次播完后触发一次 SubmitCall', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final transitions = <SingleCallRunEvent>[];
+      final rig = await _rig(
+        initialState: _waitingSubmitCall('YH7BAR'),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+        transitionListener: (t) {
+          if (t
+              is TransitionValid<
+                SingleCallRunState,
+                SingleCallRunEvent,
+                Null
+              >) {
+            transitions.add(t.event);
+          }
+        },
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      rig.input.onCallEdit('Y');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.hisCall);
+
+      rig.input.onCallEdit('YH7');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.hisCall);
+      await pumpEventQueue();
+
+      expect(engine.segments, hasLength(2));
+      expect(transitions, isEmpty);
+
+      engine.segments[1].finish();
+      await pumpEventQueue();
+
+      expect(transitions, hasLength(1));
+      expect((transitions.single as SubmitCall).call, 'YH7');
+    });
+
+    test('hisCall 播放期间按 Enter 提交，旧的 F5 等待失效不再补发 SubmitCall', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final transitions = <SingleCallRunEvent>[];
+      final rig = await _rig(
+        initialState: _waitingSubmitCall('YH7BAR'),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+        transitionListener: (t) {
+          if (t
+              is TransitionValid<
+                SingleCallRunState,
+                SingleCallRunEvent,
+                Null
+              >) {
+            transitions.add(t.event);
+          }
+        },
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      rig.input.onCallEdit('Y');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.hisCall);
+
+      rig.input.onCallEdit('YH7BAR');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      engine.segments.last.finish();
+      await pumpEventQueue();
+
+      expect(transitions.whereType<SubmitCall>(), isEmpty);
+      expect(transitions.whereType<SubmitCallAndHisExchange>(), hasLength(1));
+    });
+
+    test('hisCall 播放期间暂停再恢复，暂停期间不推进、恢复播完后立即推进', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final transitions = <SingleCallRunEvent>[];
+      final rig = await _rig(
+        initialState: _waitingSubmitCall('YH7BAR'),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+        transitionListener: (t) {
+          if (t
+              is TransitionValid<
+                SingleCallRunState,
+                SingleCallRunEvent,
+                Null
+              >) {
+            transitions.add(t.event);
+          }
+        },
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      rig.input.onCallEdit('Y');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.hisCall);
+
+      rig.operationHandler.pause();
+      player.pause();
+      await pumpEventQueue();
+      expect(transitions, isEmpty);
+
+      rig.operationHandler.resume();
+      player.resume();
+      await pumpEventQueue();
+      expect(transitions, isEmpty);
+
+      engine.segments.single.finish();
+      await pumpEventQueue();
+      expect(transitions, hasLength(1));
+      expect((transitions.single as SubmitCall).call, 'Y');
+    });
+
+    test('hisCall 播放期间 dispose 后不再触发状态迁移', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final transitions = <SingleCallRunEvent>[];
+      final rig = await _rig(
+        initialState: _waitingSubmitCall('YH7BAR'),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+        transitionListener: (t) {
+          if (t
+              is TransitionValid<
+                SingleCallRunState,
+                SingleCallRunEvent,
+                Null
+              >) {
+            transitions.add(t.event);
+          }
+        },
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      rig.input.onCallEdit('Y');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.hisCall);
+
+      rig.operationHandler.dispose();
+      player.stopPlay();
+      await pumpEventQueue();
+
+      expect(transitions, isEmpty);
+    });
+  });
 }
 
 Future<void> _insertHeader(
@@ -1169,6 +1571,7 @@ Future<_Rig> _rig({
   required SingleCallRunState initialState,
   bool searchAndPounce = false,
   AudioLoader? audioLoader,
+  AudioPlayer? audioPlayer,
   AppDatabase? database,
   AnswerSource? answerSource,
   CallsignLoader? callsignLoader,
@@ -1198,7 +1601,7 @@ Future<_Rig> _rig({
   final answers = _FixedAnswerSource(_answers());
   final dataManager = ContestDataManager(
     audioLoader: audioLoader ?? _SilentAudioLoader(),
-    audioPlayer: AudioPlayer(engine: _SilentAudioEngine()),
+    audioPlayer: audioPlayer ?? AudioPlayer(engine: _SilentAudioEngine()),
     appSettings: settings,
     appDatabase: db,
     callsignLoader: callsignLoader ?? CallsignLoader(),
@@ -1276,6 +1679,7 @@ class _Rig {
 
   Future<void> dispose() async {
     handler.dispose();
+    operationHandler.dispose();
     try {
       await database.close();
     } catch (_) {
@@ -1296,10 +1700,17 @@ class _FixedAnswerSource implements AnswerSource {
   /// The abandoned callsign handed over by the last call, if any.
   String? lastRequeueCallsign;
 
+  /// The worked callsign handed over by the last call, if any.
+  String? lastWorkedCallsign;
+
   @override
-  ContestAnswer generateAnswer({String? requeueCallsign}) {
+  ContestAnswer generateAnswer({
+    String? requeueCallsign,
+    String? workedCallsign,
+  }) {
     calls++;
     lastRequeueCallsign = requeueCallsign;
+    lastWorkedCallsign = workedCallsign;
     return _answers[calls];
   }
 }
@@ -1328,6 +1739,20 @@ class _CountingAudioLoader extends _SilentAudioLoader {
   }
 }
 
+/// Captures the accent directory passed to each audio load.
+class _RecordingAccentAudioLoader extends _SilentAudioLoader {
+  final List<({String accentDir, AudioPayload payload})> recorded = [];
+
+  @override
+  Future<Uint8List> loadAudio(
+    String accentDir,
+    AudioPayload audioPayload,
+  ) async {
+    recorded.add((accentDir: accentDir, payload: audioPayload));
+    return super.loadAudio(accentDir, audioPayload);
+  }
+}
+
 /// Holds every [AudioLoader.loadAudio] call until [release], which reproduces
 /// the window between entering `QsoEnd` and reading its input.
 class _GatedAudioLoader extends _SilentAudioLoader {
@@ -1348,6 +1773,80 @@ class _GatedAudioLoader extends _SilentAudioLoader {
       await _gate.future;
     }
     return super.loadAudio(accentDir, audioPayload);
+  }
+}
+
+class _FixedPcmAudioLoader extends AudioLoader {
+  @override
+  Future<Uint8List> loadAudio(
+    String accentDir,
+    AudioPayload audioPayload,
+  ) async => Uint8List.fromList(const [1, 2, 3, 4, 5, 6, 7, 8]);
+}
+
+class _ControllableAudioEngine implements AudioEngine {
+  final List<_ControllableAudioSegment> segments =
+      <_ControllableAudioSegment>[];
+
+  @override
+  bool get isInitialized => true;
+
+  @override
+  AudioSegment? createSegment(Uint8List pcm) {
+    final segment = _ControllableAudioSegment();
+    segments.add(segment);
+    return segment;
+  }
+
+  @override
+  Future<bool> startNoiseBed(Uint8List pcm, {double volume = 0.0}) async =>
+      true;
+
+  @override
+  void setNoiseBedVolume(double volume) {}
+
+  @override
+  void setNoiseBedPaused(bool paused) {}
+
+  @override
+  void fadeNoiseBedVolume(double volume, Duration time) {}
+
+  @override
+  Future<void> stopNoiseBed() async {}
+}
+
+class _ControllableAudioSegment implements AudioSegment {
+  final StreamController<void> _finished = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get finished => _finished.stream;
+
+  @override
+  bool get hasVoice => true;
+
+  @override
+  void start() {}
+
+  @override
+  void pause() {}
+
+  @override
+  void resume() {}
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<void> dispose() async {
+    if (!_finished.isClosed) {
+      await _finished.close();
+    }
+  }
+
+  void finish() {
+    if (!_finished.isClosed) {
+      _finished.add(null);
+    }
   }
 }
 

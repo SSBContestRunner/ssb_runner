@@ -303,9 +303,35 @@ class _QsoInputArea extends StatefulWidget {
 /// is gone, so it cannot be used to decide where the next character belongs.
 enum _QsoFieldSlot { callSign, exchange }
 
+final Set<LogicalKeyboardKey> _functionLogicalKeys = {
+  for (final key in FunctionKey.values) key.logicalKey,
+};
+
+/// Consumes bare F1–F12 while a QSO field is focused outside an active run.
+///
+/// During a run [ContestRunningManager] intercepts them first; on standby this
+/// keeps an accidental F5 from reaching macOS `NSTextView.complete:`.
+KeyEventResult _consumeBareFunctionKey(FocusNode _, KeyEvent event) {
+  final hasModifier =
+      HardwareKeyboard.instance.isShiftPressed ||
+      HardwareKeyboard.instance.isControlPressed ||
+      HardwareKeyboard.instance.isAltPressed ||
+      HardwareKeyboard.instance.isMetaPressed;
+  if (hasModifier || !_functionLogicalKeys.contains(event.logicalKey)) {
+    return KeyEventResult.ignored;
+  }
+  return KeyEventResult.handled;
+}
+
 class _QsoInputAreaState extends State<_QsoInputArea> {
-  final _exchangeFocusNode = FocusNode(debugLabel: 'exchangeField');
-  final _callSignFocusNode = FocusNode(debugLabel: 'callSignField');
+  final _exchangeFocusNode = FocusNode(
+    debugLabel: 'exchangeField',
+    onKeyEvent: _consumeBareFunctionKey,
+  );
+  final _callSignFocusNode = FocusNode(
+    debugLabel: 'callSignField',
+    onKeyEvent: _consumeBareFunctionKey,
+  );
 
   final _callSignEditorController = TextEditingController();
   // RST is always 59 in this app; it is shown greyed out instead of being
@@ -722,6 +748,8 @@ class _QsoField extends StatelessWidget {
           TextField(
             key: fieldKey,
             textInputAction: TextInputAction.none,
+            autocorrect: false,
+            enableSuggestions: false,
             controller: controller,
             focusNode: focusNode,
             readOnly: readOnly || locked,
