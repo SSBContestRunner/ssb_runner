@@ -9,6 +9,7 @@ import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_readiness.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_launcher.dart';
+import 'package:ssb_runner/ui/main_page/release_channel_controls.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
@@ -172,25 +173,23 @@ class _BrandMark extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'SSB Runner',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'SSB Runner',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (AppInfo.isNightly || AppInfo.channelSwitchUri != null) ...[
+                  const SizedBox(width: 6),
+                  const ReleaseChannelBadge(),
+                ],
+              ],
             ),
             const SizedBox(height: 1),
-            Text(
-              AppInfo.display,
-              key: const Key('appVersionLabel'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppDataText.style(
-                context,
-                fontSize: 12,
-                color: scheme.onSurfaceVariant,
-                letterSpacing: 0.4,
-              ),
-            ),
+            const AppVersionLabel(),
           ],
         ),
       ],

@@ -383,5 +383,15 @@
   "startupLoadingRules": "正在载入比赛规则…",
   "startupLoadingCallsigns": "正在加载呼号表…",
   "startupStartingAudio": "正在启动音频…",
-  "voicePackageLoading": "正在加载语音包…"
+  "voicePackageLoading": "正在加载语音包…",
+  "releaseChannelStable": "稳定版",
+  "releaseChannelNightly": "Nightly",
+  "openCommitOnGitHubTooltip": "在 GitHub 查看提交 {commit}",
+  "switchToNightly": "切换到 Nightly 测试版",
+  "switchToStable": "切换到稳定版",
+  "channelSwitchOriginNote": "稳定版与 Nightly 的本地历史和设置相互独立，可通过历史备份迁移。",
+  "channelSwitchRunningTitle": "切换版本频道？",
+  "channelSwitchRunningBody": "当前训练正在进行，切换频道将离开此页面。",
+  "channelSwitchConfirm": "切换",
+  "buildInfoSectionTitle": "构建与频道"
 }

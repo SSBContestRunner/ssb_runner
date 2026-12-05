@@ -674,5 +674,22 @@
   "startupLoadingRules": "Loading contest rules…",
   "startupLoadingCallsigns": "Loading callsigns…",
   "startupStartingAudio": "Starting audio…",
-  "voicePackageLoading": "Loading voice pack…"
+  "voicePackageLoading": "Loading voice pack…",
+  "releaseChannelStable": "Stable",
+  "releaseChannelNightly": "Nightly",
+  "openCommitOnGitHubTooltip": "View commit {commit} on GitHub",
+  "@openCommitOnGitHubTooltip": {
+    "placeholders": {
+      "commit": {
+        "type": "String"
+      }
+    }
+  },
+  "switchToNightly": "Switch to Nightly",
+  "switchToStable": "Switch to Stable",
+  "channelSwitchOriginNote": "Stable and Nightly use separate browser storage. Use history backup to move records.",
+  "channelSwitchRunningTitle": "Switch release channel?",
+  "channelSwitchRunningBody": "A practice session is currently running. Switching will leave this page.",
+  "channelSwitchConfirm": "Switch",
+  "buildInfoSectionTitle": "Build & channel"
 }

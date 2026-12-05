@@ -1,4 +1,4 @@
-# Cloudflare Pages response headers.
+# Cloudflare Workers Static Assets response headers.
 #
 # COOP/COEP put the page in a cross-origin isolated context, which is what
 # enables SharedArrayBuffer and the multi-threaded SoLoud AudioWorklet backend.
@@ -64,10 +64,18 @@
 /assets/packages/flutter_soloud/web/*
   Cache-Control: public, max-age=0, must-revalidate
 
+/assets/packages/flutter_soloud/web/libflutter_soloud_plugin_mt.wasm
+  Content-Type: application/wasm
+  Cache-Control: public, max-age=0, must-revalidate
+
 # CanvasKit is versioned with the Flutter SDK and is not content-hashed when
 # bundled locally (--no-web-resources-cdn). A week keeps repeat visits fast
 # without pinning a stale engine for long.
 /canvaskit/*
+  Cache-Control: public, max-age=604800
+
+/canvaskit/chromium/canvaskit.wasm
+  Content-Type: application/wasm
   Cache-Control: public, max-age=604800
 
 /icons/*

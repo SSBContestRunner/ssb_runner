@@ -383,5 +383,15 @@
   "startupLoadingRules": "正在載入比賽規則…",
   "startupLoadingCallsigns": "正在載入呼號表…",
   "startupStartingAudio": "正在啟動音訊…",
-  "voicePackageLoading": "正在載入語音包…"
+  "voicePackageLoading": "正在載入語音包…",
+  "releaseChannelStable": "穩定版",
+  "releaseChannelNightly": "Nightly",
+  "openCommitOnGitHubTooltip": "在 GitHub 檢視提交 {commit}",
+  "switchToNightly": "切換至 Nightly 測試版",
+  "switchToStable": "切換至穩定版",
+  "channelSwitchOriginNote": "穩定版與 Nightly 的本機歷史與設定相互獨立，可透過歷史備份遷移。",
+  "channelSwitchRunningTitle": "切換版本頻道？",
+  "channelSwitchRunningBody": "目前訓練正在進行，切換頻道將離開此頁面。",
+  "channelSwitchConfirm": "切換",
+  "buildInfoSectionTitle": "建置與頻道"
 }

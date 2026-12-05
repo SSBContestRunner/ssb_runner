@@ -1,3 +1,4 @@
+import 'package:ssb_runner/common/app_info.dart';
 import 'package:web/web.dart' as web;
 
 import '../web/browser_storage.dart';
@@ -17,10 +18,14 @@ Future<EnvironmentSnapshot> captureEnvironment() async {
   final processors = navigator.hardwareConcurrency;
   final language = navigator.language;
   final isolated = isCrossOriginIsolated;
+  final channel = AppInfo.channel.name;
+  final commit = AppInfo.gitCommitShort;
 
   return EnvironmentSnapshot(
     headerLines: <String>[
       'runtime=web',
+      'channel=$channel',
+      if (commit != null) 'commit=$commit',
       'browser=${navigator.userAgent}',
       if (language.isNotEmpty) 'language=$language',
       'tz=$timezone',
@@ -31,6 +36,8 @@ Future<EnvironmentSnapshot> captureEnvironment() async {
     ],
     fields: <String, Object?>{
       'runtime': 'web',
+      'channel': channel,
+      'commit': ?commit,
       'browser': navigator.userAgent,
       'language': language,
       'timezone': timezone,
