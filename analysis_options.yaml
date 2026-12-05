@@ -16,6 +16,11 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+    # Independent Dart package with its own pubspec.yaml (archive ^3 vs app's ^4).
+    # Analyzed directly in its own directory (`cd tool/packaging/dry_run && dart analyze`).
+    - tool/packaging/dry_run/**
+    # Local scratch/debug directory (gitignored).
+    - debug/**
 include: package:flutter_lints/flutter.yaml
 
 linter:

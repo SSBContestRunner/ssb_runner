@@ -2,7 +2,8 @@
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "ssb-runner-crash-proxy",
   "main": "src/index.ts",
-  "compatibility_date": "2026-12-06",
+  // Always use a date <= today in UTC (Cloudflare API rejects future UTC dates with code 10021).
+  "compatibility_date": "2026-12-05",
   "upload_source_maps": true,
   "workers_dev": false,
   "preview_urls": false,

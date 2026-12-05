@@ -1,7 +1,8 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "ssb-runner-web",
-  "compatibility_date": "2026-12-06",
+  // Always use a date <= today in UTC (Cloudflare API rejects future UTC dates with code 10021).
+  "compatibility_date": "2026-12-05",
   "workers_dev": true,
   "preview_urls": true,
   "assets": {
