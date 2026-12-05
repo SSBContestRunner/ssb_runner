@@ -342,8 +342,9 @@ class AudioTrainingProfile {
 /// Input/output is mono 16-bit little-endian PCM at the project's 24 kHz rate.
 /// One instance is created per session so the QSB phase is continuous across
 /// clips instead of restarting from the loudest point every transmission.
-/// The in-signal SNR noise is shaped by the same 300–2700 Hz SSB passband as
-/// the receiver noise bed, so both layers share one colour.
+/// The in-signal SNR noise, the receiver noise bed, and incoming contest
+/// speech all share the same 8th-order elliptic 300–2700 Hz SSB IF filter, so
+/// every receive layer has one cohesive transceiver timbre.
 class AudioTrainingEffects {
   AudioTrainingEffects(this.profile)
     : _random = SessionRandom(profile.audioSeed),
@@ -378,10 +379,13 @@ class AudioTrainingEffects {
   /// (pile-up normalises each station before mixing, then mixes linearly).
   /// Set [applyQsb] to false when the caller already applied a per-station QSB
   /// envelope before mixing, so the whole mix is not faded a second time.
+  /// Set [applyVolume] to false when the caller applies user volume after a
+  /// downstream level envelope (such as [SsbChannelSession]).
   Uint8List apply(
     Uint8List pcm, {
     bool normalize = true,
     bool applyQsb = true,
+    bool applyVolume = true,
   }) {
     if (pcm.isEmpty) return pcm;
 
@@ -392,6 +396,7 @@ class AudioTrainingEffects {
     const sampleRate = 24000.0;
     final startPhase = _phase;
     final angularRate = 2 * pi * profile.qsbRate;
+    final volume = applyVolume ? profile.volume : 1.0;
 
     for (var offset = 0; offset + 1 < bytes.length; offset += 2) {
       final sample = data.getInt16(offset, Endian.little) / 32768.0;
@@ -405,7 +410,7 @@ class AudioTrainingEffects {
           ? 0.0
           : _noiseShaper!.process(_random.nextAudioUnit() * 2 - 1) *
                 _noiseScale;
-      final adjusted = (sample * fade + noise) * profile.volume;
+      final adjusted = (sample * fade + noise) * volume;
       data.setInt16(
         offset,
         (adjusted * 32767).round().clamp(-32768, 32767),

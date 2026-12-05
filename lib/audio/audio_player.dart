@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:ssb_runner/audio/audio_engine.dart';
-import 'package:ssb_runner/audio/noise_bed.dart';
-import 'package:ssb_runner/audio/pcm_level.dart';
+import 'package:ssb_runner/audio/channel_sim/app_integration.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
@@ -21,12 +20,17 @@ class AudioPlayer {
     AudioEngine? engine,
     Duration Function(int byteLength)? estimateDuration,
     this._watchdogMargin = const Duration(seconds: 3),
+    SsbChannelSession Function(AudioTrainingProfile profile)?
+    channelSessionFactory,
   }) : _engine = engine ?? SoLoudAudioEngine(),
-       _estimateDuration = estimateDuration ?? _defaultEstimateDuration;
+       _estimateDuration = estimateDuration ?? _defaultEstimateDuration,
+       _channelSessionFactory = channelSessionFactory ?? SsbChannelSession.new;
 
   final AudioEngine _engine;
   final Duration Function(int byteLength) _estimateDuration;
   final Duration _watchdogMargin;
+  final SsbChannelSession Function(AudioTrainingProfile profile)
+  _channelSessionFactory;
 
   final List<_PendingSegment> _pending = <_PendingSegment>[];
   _ActiveSegment? _active;
@@ -50,14 +54,14 @@ class AudioPlayer {
   bool _paused = false;
 
   AudioTrainingProfile? _trainingProfile;
-  AudioTrainingEffects? _effects;
+  SsbChannelSession? _channelSession;
   Uint8List? _noiseBedPcm;
 
-  /// Actual volume sent to the bed.
+  /// Actual volume sent to the looping receiver bed.
   ///
-  /// Run/S&P use the modelled gain. Pile-up divides the desired bed RMS by the
-  /// measured RMS of the generated bed, so QRN, whistles and babble cannot
-  /// silently push every competitor below the floor.
+  /// Run/S&P use the calibrated hiss-floor gain from [SsbChannelSession];
+  /// pile-up calibrates against the bed's measured RMS so the weakest
+  /// competitor keeps its configured SNR margin.
   double _bedVolume = 0;
 
   /// A bed start that is still wanted but has not succeeded yet, for example
@@ -65,6 +69,11 @@ class AudioPlayer {
   /// pump so a whole session cannot silently lose its floor.
   bool _bedWanted = false;
   bool _bedStarting = false;
+  bool _bedRunning = false;
+
+  /// Tracks playback time elapsed on the looping bed so incoming signals share
+  /// the exact noise-floor schedule phase, pausing in sync with the bed.
+  final Stopwatch _bedClock = Stopwatch();
 
   /// The receiver floor is constant while signals are received; only the
   /// operator's own transmission mutes it (the receiver is switched off).
@@ -83,17 +92,13 @@ class AudioPlayer {
   /// started or stopped here so it never disturbs [isPlaying].
   void setTrainingProfile(AudioTrainingProfile? profile) {
     _trainingProfile = profile;
-    _effects = profile == null ? null : AudioTrainingEffects(profile);
-    _noiseBedPcm = profile == null
-        ? null
-        : generateNoiseBedPcm(
-            seed: profile.audioSeed,
-            qrnPerSecond: profile.qrnRate,
-            qrnPeakDb: profile.qrnPeakDb,
-            interference: profile.interference,
-            adjacentBabbleDb: profile.adjacentBabbleDb,
-          );
-    _bedVolume = _resolveBedVolume(profile);
+    _channelSession = profile == null ? null : _channelSessionFactory(profile);
+    _noiseBedPcm = _channelSession?.bedPcm();
+    _bedVolume = _channelSession?.resolvedBedVolume() ?? 0;
+    _bedRunning = false;
+    _bedClock
+      ..stop()
+      ..reset();
 
     if (!isStarted) {
       _bedWanted = false;
@@ -113,20 +118,8 @@ class AudioPlayer {
     _engine.setNoiseBedVolume(volume);
   }
 
-  /// Resolves the bed volume for the current profile.
-  ///
-  /// Pile-up is calibrated against the real generated bed instead of the
-  /// hiss-only reference used by [AudioTrainingProfile.bedVolume].
-  double _resolveBedVolume(AudioTrainingProfile? profile) {
-    if (profile == null) return 0;
-    final pcm = _noiseBedPcm;
-    if (!profile.isPileup || pcm == null) {
-      return profile.bedVolume;
-    }
-    final measured = pcmRms(pcm);
-    if (measured <= 0) return 0;
-    return profile.pileupDesiredBedRms / measured * profile.volume;
-  }
+  double _elapsedSecondsSinceBedStart() =>
+      _bedClock.elapsedMicroseconds / 1000000.0;
 
   /// Starts the bed when one is wanted and the engine is ready.
   void _ensureNoiseBed() {
@@ -148,11 +141,25 @@ class AudioPlayer {
     final started = await _engine.startNoiseBed(pcm, volume: _bedVolume);
     _bedStarting = false;
 
-    if (!_bedWanted) {
+    if (!_bedWanted || _stopped || _trainingProfile != profile) {
+      if (started && (_stopped || _trainingProfile == null)) {
+        _engine.stopNoiseBed().catchError((_) {});
+      }
       return;
     }
     // On failure keep `_bedWanted` set and retry on the next pump.
     _bedWanted = !started;
+    if (started) {
+      _bedRunning = true;
+      _bedClock
+        ..stop()
+        ..reset();
+      if (_paused) {
+        _engine.setNoiseBedPaused(true);
+      } else {
+        _bedClock.start();
+      }
+    }
   }
 
   /// Applies the receiver state for a segment that is about to start.
@@ -186,6 +193,10 @@ class AudioPlayer {
     _reset();
     _stopped = false;
     _paused = false;
+    _bedRunning = false;
+    _bedClock
+      ..stop()
+      ..reset();
     _playStartedAt = DateTime.now();
     _lastFinishedAt = null;
     _firstSegmentLogged = false;
@@ -200,6 +211,10 @@ class AudioPlayer {
     _reset();
     _stopped = true;
     _bedWanted = false;
+    _bedRunning = false;
+    _bedClock
+      ..stop()
+      ..reset();
     _engine.setNoiseBedPaused(false);
     _engine.stopNoiseBed().catchError((_) {});
   }
@@ -214,6 +229,7 @@ class AudioPlayer {
       return;
     }
     _paused = true;
+    _bedClock.stop();
 
     final active = _active;
     active?.watchdog?.cancel();
@@ -248,6 +264,9 @@ class AudioPlayer {
     }
 
     _engine.setNoiseBedPaused(false);
+    if (_bedRunning) {
+      _bedClock.start();
+    }
     _pump();
   }
 
@@ -299,12 +318,13 @@ class AudioPlayer {
       _reset();
     }
 
-    final effects = _effects;
-    final processed = !isMyAudio && effects != null
-        ? effects.apply(
+    final session = _channelSession;
+    final processed = !isMyAudio && session != null
+        ? session.processIncoming(
             pcmData,
+            sessionSeconds: _elapsedSecondsSinceBedStart(),
             normalize: !isLevelNormalized,
-            applyQsb: !isQsbApplied,
+            applySignalPlan: !isQsbApplied,
           )
         : pcmData;
 

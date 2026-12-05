@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:ssb_runner/audio/ssb_if_filter.dart';
+
 /// Direct-form-I RBJ biquad.
 ///
 /// Shared by the receiver noise bed and the in-signal SNR noise so both are
@@ -78,16 +80,58 @@ class Biquad {
     );
   }
 
-  final double _b0;
-  final double _b1;
-  final double _b2;
-  final double _a1;
-  final double _a2;
+  double _b0;
+  double _b1;
+  double _b2;
+  double _a1;
+  double _a2;
 
   double _x1 = 0;
   double _x2 = 0;
   double _y1 = 0;
   double _y2 = 0;
+
+  /// Retunes a low-pass in place, keeping the filter state.
+  ///
+  /// Used by the noise bed for slowly drifting bands: resetting the state every
+  /// block would turn the drift into a train of clicks.
+  void setLowPass(int sampleRate, double frequency, double q) {
+    final omega = 2 * pi * frequency / sampleRate;
+    final cosOmega = cos(omega);
+    final alpha = sin(omega) / (2 * q);
+    final a0 = 1 + alpha;
+    _b0 = (1 - cosOmega) / 2 / a0;
+    _b1 = (1 - cosOmega) / a0;
+    _b2 = _b0;
+    _a1 = -2 * cosOmega / a0;
+    _a2 = (1 - alpha) / a0;
+  }
+
+  /// Retunes a high-pass in place, keeping the filter state.
+  void setHighPass(int sampleRate, double frequency, double q) {
+    final omega = 2 * pi * frequency / sampleRate;
+    final cosOmega = cos(omega);
+    final alpha = sin(omega) / (2 * q);
+    final a0 = 1 + alpha;
+    _b0 = (1 + cosOmega) / 2 / a0;
+    _b1 = -(1 + cosOmega) / a0;
+    _b2 = _b0;
+    _a1 = -2 * cosOmega / a0;
+    _a2 = (1 - alpha) / a0;
+  }
+
+  /// Retunes a constant-peak-gain band-pass in place, keeping the filter state.
+  void setBandPass(int sampleRate, double frequency, double q) {
+    final omega = 2 * pi * frequency / sampleRate;
+    final cosOmega = cos(omega);
+    final alpha = sin(omega) / (2 * q);
+    final a0 = 1 + alpha;
+    _b0 = alpha / a0;
+    _b1 = 0;
+    _b2 = -alpha / a0;
+    _a1 = -2 * cosOmega / a0;
+    _a2 = (1 - alpha) / a0;
+  }
 
   double process(double input) {
     final output = _b0 * input + _b1 * _x1 + _b2 * _x2 - _a1 * _y1 - _a2 * _y2;
@@ -106,38 +150,32 @@ class Biquad {
   }
 }
 
-/// The 300–2700 Hz audio passband of an SSB receiver.
+/// The 300–2700 Hz audio passband of an SSB receiver (8th-order elliptic IF).
 ///
 /// Unlike [SsbNoiseShaper] this filter has unity passband gain and no noise
-/// calibration, so it can band-limit an arbitrary signal (for example a
-/// frequency-shifted pile-up voice) without changing its level.
+/// calibration, so it can band-limit an arbitrary signal (for example incoming
+/// speech or a frequency-shifted pile-up voice) without changing its level.
 class SsbPassbandFilter {
   SsbPassbandFilter({this.sampleRate = 24000})
-    : _highPass = Biquad.highPass(sampleRate, SsbNoiseShaper.lowHz, 0.70710678),
-      _lowPassA = Biquad.lowPass(sampleRate, SsbNoiseShaper.highHz, 0.54119610),
-      _lowPassB = Biquad.lowPass(sampleRate, SsbNoiseShaper.highHz, 1.30656296);
+    : _ifFilter = SsbEllipticIfFilter(
+        sampleRate: sampleRate,
+        lowHz: SsbNoiseShaper.lowHz,
+        highHz: SsbNoiseShaper.highHz,
+      );
 
   final int sampleRate;
-  final Biquad _highPass;
-  final Biquad _lowPassA;
-  final Biquad _lowPassB;
+  final SsbEllipticIfFilter _ifFilter;
 
-  double process(double input) =>
-      _lowPassB.process(_lowPassA.process(_highPass.process(input)));
+  double process(double input) => _ifFilter.process(input);
 
-  void reset() {
-    _highPass.reset();
-    _lowPassA.reset();
-    _lowPassB.reset();
-  }
+  void reset() => _ifFilter.reset();
 }
 
-/// Shapes uniform white noise into the audio passband of an SSB receiver.
+/// Shapes uniform white noise into the 300–2700 Hz elliptic IF passband of an
+/// SSB receiver.
 ///
-/// The cascade is a 2nd-order high-pass at 300 Hz plus a 4th-order Butterworth
-/// low-pass at 2700 Hz — the same passband as the receiver noise bed, so the
-/// in-signal SNR noise has exactly the colour of the floor instead of being
-/// full-band white.
+/// Shares the exact same 8th-order elliptic bandpass filter as the receiver
+/// noise bed so in-signal SNR noise has the identical crystal/DSP colour.
 ///
 /// The output is normalised so that its RMS equals the RMS that the in-band
 /// part of the same full-band white noise had (flat spectrum, uniform on
@@ -145,9 +183,11 @@ class SsbPassbandFilter {
 /// passband even though the out-of-band hiss is gone.
 class SsbNoiseShaper {
   SsbNoiseShaper({this.sampleRate = 24000})
-    : _highPass = Biquad.highPass(sampleRate, lowHz, 0.70710678),
-      _lowPassA = Biquad.lowPass(sampleRate, highHz, 0.54119610),
-      _lowPassB = Biquad.lowPass(sampleRate, highHz, 1.30656296) {
+    : _ifFilter = SsbEllipticIfFilter(
+        sampleRate: sampleRate,
+        lowHz: lowHz,
+        highHz: highHz,
+      ) {
     // RMS of uniform white on [-1, 1], reduced by the fraction of its power
     // that lies inside the passband.
     _inBandWhiteRms =
@@ -160,9 +200,7 @@ class SsbNoiseShaper {
   static const double highHz = 2700;
 
   final int sampleRate;
-  final Biquad _highPass;
-  final Biquad _lowPassA;
-  final Biquad _lowPassB;
+  final SsbEllipticIfFilter _ifFilter;
   late final double _gain;
   late final double _inBandWhiteRms;
 
@@ -177,14 +215,9 @@ class SsbNoiseShaper {
 
   /// Clears the filter state; the caller normally keeps the state running so
   /// the shaped noise is continuous across clips.
-  void reset() {
-    _highPass.reset();
-    _lowPassA.reset();
-    _lowPassB.reset();
-  }
+  void reset() => _ifFilter.reset();
 
-  double _filter(double white) =>
-      _lowPassB.process(_lowPassA.process(_highPass.process(white)));
+  double _filter(double white) => _ifFilter.process(white);
 
   /// Measures the cascade's noise gain and returns the scale that restores the
   /// in-band RMS of full-band white noise. Uses its own fixed-seed generator so
@@ -192,13 +225,14 @@ class SsbNoiseShaper {
   double _calibrate() {
     const warmup = 2048;
     const samples = 24000;
+    final probe = _ifFilter.clone();
     final random = Random(_calibrationSeed);
     for (var index = 0; index < warmup; index++) {
-      _filter(random.nextDouble() * 2 - 1);
+      probe.process(random.nextDouble() * 2 - 1);
     }
     var sumSquares = 0.0;
     for (var index = 0; index < samples; index++) {
-      final value = _filter(random.nextDouble() * 2 - 1);
+      final value = probe.process(random.nextDouble() * 2 - 1);
       sumSquares += value * value;
     }
     final rms = sqrt(sumSquares / samples);

@@ -168,6 +168,8 @@ voice MP3(32 kHz) ─► mp3ToPcm ─► 24 kHz/16-bit/mono PCM
 
 ### 5.2 底噪起伏（解决 Issue 2）
 
+> 2026-12-05 更新：底噪的音色、包络深度与速率、循环长度和接缝以 [noise_bed_character_fix_design.md](./noise_bed_character_fix_design.md) §4.1–4.2 为准；本节保留电平模型与问题背景，其中旧的 12 s 循环与 0.2–3 s 慢包络参数已被取代。
+
 在生成器内完成，保持确定性，不增加运行时定时器：
 
 1. **更长的循环**：8 s → 12–16 s，降低精确重复感；内存约 0.6–0.8 MB PCM，仍在可接受范围。
@@ -179,6 +181,8 @@ voice MP3(32 kHz) ─► mp3ToPcm ─► 24 kHz/16-bit/mono PCM
 备选方案（不推荐）：用定时器实时调用 `fadeNoiseBedVolume` 制造起伏。缺点是会与 AGC duck、暂停/恢复、用户音量、SnR 计算相互耦合，且 Web 上定时器抖动会带来不可控的听感差异。
 
 ### 5.3 QRN 与其他干扰（解决 Issue 3）
+
+> 2026-12-05 更新：QRN 脉冲长度与 600 Hz 高通、mainsHum 的无音高带限噪声合成、babble 的 450–900 Hz 低频侧与不规则停顿，均以 [noise_bed_character_fix_design.md](./noise_bed_character_fix_design.md) §4.3–4.6 为准；本节只保留电平顺序与干扰分层的原则。
 
 把底噪生成拆成"hiss 层 + 事件层"，并修正电平顺序：
 
