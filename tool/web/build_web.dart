@@ -13,9 +13,14 @@
 //   dart run tool/web/build_web.dart [--base-href=/] [--output=build/web]
 //                                      [--flutter=/path/to/flutter]
 //                                      [--crash-proxy-url=/api/crash]
+//                                      [--release-channel=stable|nightly|local]
+//                                      [--channel-switch-url=https://...]
+//                                      [--git-commit=<40-char-sha>]
+//                                      [--repo-url=https://github.com/...]
 //
-// CRASH_PROXY_URL is also read from the environment. Leaving it empty (the
-// default) matches a purely static deployment, where /api/crash would 404.
+// CRASH_PROXY_URL, APP_RELEASE_CHANNEL, APP_CHANNEL_SWITCH_URL, APP_REPO_URL,
+// and GITHUB_SHA are also read from the environment. Leaving CRASH_PROXY_URL
+// empty matches a purely static deployment, where /api/crash would 404.
 
 import 'dart:convert';
 import 'dart:io';
@@ -43,8 +48,9 @@ Future<void> main(List<String> args) async {
   final mainJs = _renameMainEntrypoint(out);
 
   _writeIndexPreloads(out, mainJs: mainJs, sqliteName: sqlite, driftName: drift);
-  _writeVersionJson(out);
+  _writeVersionJson(out, options);
   _writeServiceWorker(out, mainJs: mainJs, sqliteName: sqlite, driftName: drift);
+  _writeAssetsIgnore(out);
 
   _validate(
     out,
@@ -61,25 +67,43 @@ class _Options {
     required this.output,
     required this.flutter,
     required this.crashProxyUrl,
+    required this.releaseChannel,
+    required this.channelSwitchUrl,
+    required this.gitCommit,
+    required this.repoUrl,
   });
 
   final String baseHref;
   final String output;
   final String flutter;
   final String crashProxyUrl;
+  final String releaseChannel;
+  final String channelSwitchUrl;
+  final String gitCommit;
+  final String repoUrl;
 
   static _Options parse(List<String> args) {
     var baseHref = '/';
     var output = 'build/web';
     var flutter = _defaultFlutter();
     var crashProxyUrl = Platform.environment['CRASH_PROXY_URL'] ?? '';
+    var releaseChannel = Platform.environment['APP_RELEASE_CHANNEL'] ?? 'local';
+    var channelSwitchUrl = Platform.environment['APP_CHANNEL_SWITCH_URL'] ?? '';
+    var gitCommit = Platform.environment['APP_GIT_COMMIT'] ??
+        Platform.environment['GITHUB_SHA'] ??
+        '';
+    var repoUrl = Platform.environment['APP_REPO_URL'] ??
+        'https://github.com/SSBContestRunner/ssb_runner';
 
     for (final arg in args) {
       if (arg == '--help' || arg == '-h') {
         stdout.writeln(
           'Usage: dart run tool/web/build_web.dart '
           '[--base-href=/] [--output=build/web] [--flutter=flutter] '
-          '[--crash-proxy-url=/api/crash]',
+          '[--crash-proxy-url=/api/crash] '
+          '[--release-channel=stable|nightly|local] '
+          '[--channel-switch-url=https://...] '
+          '[--git-commit=<sha>] [--repo-url=https://github.com/...]',
         );
         exit(0);
       }
@@ -92,6 +116,14 @@ class _Options {
         flutter = value;
       } else if (arg.startsWith('--crash-proxy-url=')) {
         crashProxyUrl = value;
+      } else if (arg.startsWith('--release-channel=')) {
+        releaseChannel = value;
+      } else if (arg.startsWith('--channel-switch-url=')) {
+        channelSwitchUrl = value;
+      } else if (arg.startsWith('--git-commit=')) {
+        gitCommit = value;
+      } else if (arg.startsWith('--repo-url=')) {
+        repoUrl = value;
       } else {
         _fail('unknown argument: $arg');
       }
@@ -101,12 +133,47 @@ class _Options {
       _fail('--base-href must start and end with "/": $baseHref');
     }
 
+    const allowedChannels = <String>{'stable', 'nightly', 'local'};
+    if (!allowedChannels.contains(releaseChannel)) {
+      _fail(
+        '--release-channel must be one of ${allowedChannels.join(', ')}: '
+        '$releaseChannel',
+      );
+    }
+
+    if (gitCommit.isEmpty) {
+      gitCommit = _detectGitCommit();
+    }
+    if (gitCommit.isNotEmpty &&
+        !RegExp(r'^[0-9a-f]{7,40}$', caseSensitive: false).hasMatch(gitCommit)) {
+      _fail('--git-commit must be a 7-40 character hex SHA: $gitCommit');
+    }
+
     return _Options(
       baseHref: baseHref,
       output: output,
       flutter: flutter,
       crashProxyUrl: crashProxyUrl,
+      releaseChannel: releaseChannel,
+      channelSwitchUrl: channelSwitchUrl,
+      gitCommit: gitCommit.toLowerCase(),
+      repoUrl: repoUrl,
     );
+  }
+
+  static String _detectGitCommit() {
+    try {
+      final result = Process.runSync('git', <String>['rev-parse', 'HEAD']);
+      if (result.exitCode == 0) {
+        final sha = (result.stdout as String).trim();
+        if (RegExp(r'^[0-9a-f]{7,40}$', caseSensitive: false).hasMatch(sha)) {
+          return sha;
+        }
+      }
+    } on ProcessException {
+      // Git is unavailable; leave commit empty.
+    }
+    return '';
   }
 
   static String _valueOf(String arg) {
@@ -158,10 +225,20 @@ Future<void> _runBuild(
     '--base-href=${options.baseHref}',
     '--dart-define=SQLITE3_WASM_URL=$sqliteName',
     '--dart-define=DRIFT_WORKER_URL=$driftName',
+    '--dart-define=APP_RELEASE_CHANNEL=${options.releaseChannel}',
+    '--dart-define=APP_REPO_URL=${options.repoUrl}',
     '--output=${options.output}',
   ];
   if (options.crashProxyUrl.isNotEmpty) {
     command.add('--dart-define=CRASH_PROXY_URL=${options.crashProxyUrl}');
+  }
+  if (options.gitCommit.isNotEmpty) {
+    command.add('--dart-define=APP_GIT_COMMIT=${options.gitCommit}');
+  }
+  if (options.channelSwitchUrl.isNotEmpty) {
+    command.add(
+      '--dart-define=APP_CHANNEL_SWITCH_URL=${options.channelSwitchUrl}',
+    );
   }
 
   stdout.writeln('> ${command.join(' ')}');
@@ -295,7 +372,7 @@ void _writeIndexPreloads(
   index.writeAsStringSync(html);
 }
 
-void _writeVersionJson(Directory out) {
+void _writeVersionJson(Directory out, _Options options) {
   final file = File(p.join(out.path, 'version.json'));
   Map<String, dynamic> version = <String, dynamic>{};
   if (file.existsSync()) {
@@ -308,6 +385,13 @@ void _writeVersionJson(Directory out) {
   final buildId = _buildId(out);
   version['build_id'] = buildId;
   version['built_at_utc'] = DateTime.now().toUtc().toIso8601String();
+  version['channel'] = options.releaseChannel;
+  if (options.gitCommit.isNotEmpty) {
+    version['git_commit'] = options.gitCommit;
+    version['git_commit_short'] = options.gitCommit.length > 7
+        ? options.gitCommit.substring(0, 7)
+        : options.gitCommit;
+  }
   file.writeAsStringSync(
     const JsonEncoder.withIndent('  ').convert(version),
   );
@@ -338,6 +422,16 @@ void _writeServiceWorker(
       .replaceAll('__SSB_BUILD_ID__', _buildId(out))
       .replaceAll('__SSB_SHELL__', const JsonEncoder.withIndent('  ').convert(shell));
   File(p.join(out.path, 'sw.js')).writeAsStringSync(rendered);
+}
+
+/// Excludes internal build metadata from Cloudflare Workers Static Assets uploads.
+void _writeAssetsIgnore(Directory out) {
+  File(p.join(out.path, '.assetsignore')).writeAsStringSync(
+    '# Generated by tool/web/build_web.dart\n'
+    '.last_build_id\n'
+    '**/.DS_Store\n'
+    '**/*.map\n',
+  );
 }
 
 /// Shell resources are copied into CacheStorage during install. Voice clips and
@@ -426,6 +520,7 @@ void _validate(
   requireFile('version.json');
   requireFile('sw.js');
   requireFile('_headers');
+  requireFile('.assetsignore');
   requireFile(mainJs);
   requireFile(sqliteName);
   requireFile(driftName);

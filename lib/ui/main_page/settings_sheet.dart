@@ -28,6 +28,7 @@ import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/diagnostics_actions.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_dialog.dart';
+import 'package:ssb_runner/ui/main_page/release_channel_controls.dart';
 import 'package:ssb_runner/ui/main_page/replay_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_settings/contest_rules_dialog.dart';
@@ -901,6 +902,36 @@ class _SystemPanelState extends State<_SystemPanel> {
               ),
             ],
           ),
+          if (AppInfo.commitUri != null || AppInfo.channelSwitchUri != null) ...[
+            const SizedBox(height: 12),
+            Divider(color: scheme.outlineVariant),
+            const SizedBox(height: 8),
+            if (AppInfo.commitUri != null && AppInfo.gitCommitShort != null)
+              _ListRow(
+                icon: Icons.commit,
+                title: l10n.buildInfoSectionTitle,
+                subtitle:
+                    '${AppInfo.display} · ${AppInfo.gitCommitShort!} · '
+                    '${AppInfo.isNightly ? l10n.releaseChannelNightly : l10n.releaseChannelStable}',
+                onTap: () => openBuildCommitUrl(AppInfo.commitUri!),
+              ),
+            if (AppInfo.channelSwitchUri != null)
+              _ListRow(
+                icon: AppInfo.isNightly
+                    ? Icons.verified_outlined
+                    : Icons.science_outlined,
+                title: AppInfo.isNightly
+                    ? l10n.switchToStable
+                    : l10n.switchToNightly,
+                subtitle:
+                    '${AppInfo.channelSwitchUri!.host} — '
+                    '${l10n.channelSwitchOriginNote}',
+                onTap: () => confirmAndSwitchChannel(
+                  context,
+                  targetUri: AppInfo.channelSwitchUri!,
+                ),
+              ),
+          ],
           const SizedBox(height: 16),
           _PanelNote(
             icon: Icons.check_circle_outline,

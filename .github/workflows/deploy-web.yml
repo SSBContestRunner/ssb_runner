@@ -1,0 +1,335 @@
+name: Deploy Web (Cloudflare)
+
+# Automated & manual Cloudflare Workers deployment for the Web target:
+#   - Push to `main`        -> Nightly (`https://nightly.ssbrunner.com`),
+#                              skipped on [skip web] / [skip nightly] or when
+#                              only docs / native-platform paths changed.
+#   - Push to `vX.Y.Z` tag  -> Stable (`https://app.ssbrunner.com`);
+#                              prerelease tags containing `-` (e.g. v0.4.0-alpha01)
+#                              are skipped.
+#   - workflow_dispatch     -> Manual deploy for either channel and target.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel to deploy
+        type: choice
+        default: nightly
+        options:
+          - nightly
+          - stable
+      target:
+        description: Which Worker(s) to deploy
+        type: choice
+        default: both
+        options:
+          - both
+          - web
+          - crash-proxy
+      enable_crash_proxy_url:
+        description: Inject CRASH_PROXY_URL=/api/crash into the web bundle
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # Serialize deployments per channel and never cancel an in-flight Cloudflare upload.
+  group: >-
+    deploy-web-${{
+      github.event_name == 'workflow_dispatch'
+        && inputs.channel
+        || (startsWith(github.ref, 'refs/tags/') && 'stable' || 'nightly')
+    }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve deployment plan
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.plan.outputs.channel }}
+      wrangler_env: ${{ steps.plan.outputs.wrangler_env }}
+      switch_url: ${{ steps.plan.outputs.switch_url }}
+      enable_crash_proxy_url: ${{ steps.plan.outputs.enable_crash_proxy_url }}
+      deploy_web: ${{ steps.plan.outputs.deploy_web }}
+      deploy_crash_proxy: ${{ steps.plan.outputs.deploy_crash_proxy }}
+      reason: ${{ steps.plan.outputs.reason }}
+    steps:
+      - name: Checkout (shallow history for path diff)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Decide channel and targets
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+          BEFORE_SHA: ${{ github.event.before }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_ENABLE_PROXY: ${{ inputs.enable_crash_proxy_url }}
+        run: |
+          set -euo pipefail
+
+          deploy_web=false
+          deploy_crash_proxy=false
+          channel=nightly
+          wrangler_env=nightly
+          switch_url="https://app.ssbrunner.com"
+          enable_crash_proxy_url=true
+          reason=""
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            channel="$INPUT_CHANNEL"
+            enable_crash_proxy_url="$INPUT_ENABLE_PROXY"
+            if [ "$channel" = "stable" ]; then
+              wrangler_env=""
+              switch_url="https://nightly.ssbrunner.com"
+            else
+              wrangler_env="nightly"
+              switch_url="https://app.ssbrunner.com"
+            fi
+            if [ "$INPUT_TARGET" = "both" ] || [ "$INPUT_TARGET" = "web" ]; then
+              deploy_web=true
+            fi
+            if [ "$INPUT_TARGET" = "both" ] || [ "$INPUT_TARGET" = "crash-proxy" ]; then
+              deploy_crash_proxy=true
+            fi
+            reason="manual dispatch ($channel / $INPUT_TARGET)"
+
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              channel="stable"
+              wrangler_env=""
+              switch_url="https://nightly.ssbrunner.com"
+              deploy_web=true
+              deploy_crash_proxy=true
+              reason="stable tag $GITHUB_REF"
+            else
+              channel="stable"
+              wrangler_env=""
+              switch_url="https://nightly.ssbrunner.com"
+              reason="prerelease tag $GITHUB_REF skipped for stable web"
+            fi
+
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            channel="nightly"
+            wrangler_env="nightly"
+            switch_url="https://app.ssbrunner.com"
+
+            if printf '%s' "$HEAD_MESSAGE" | grep -qiE '\[(skip web|skip nightly|web skip|nightly skip)\]'; then
+              reason="commit message requested skipping web nightly"
+            else
+              if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+                changed_files=$(git diff --name-only "$BEFORE_SHA" HEAD)
+              else
+                changed_files=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "__all__")
+              fi
+
+              if [ "$changed_files" = "__all__" ]; then
+                deploy_web=true
+                deploy_crash_proxy=true
+                reason="initial or shallow commit on main"
+              else
+                while IFS= read -r file; do
+                  [ -z "$file" ] && continue
+                  case "$file" in
+                    deploy/cloudflare/crash-proxy/*|deploy/cloudflare/package.json|deploy/cloudflare/package-lock.json)
+                      deploy_crash_proxy=true
+                      ;;
+                  esac
+                  case "$file" in
+                    docs/*|README*.md|img/*|LICENSE|windows/*|macos/*|linux/*|android/*|ios/*|tool/packaging/*|deploy/cloudflare/crash-proxy/*)
+                      ;;
+                    *)
+                      deploy_web=true
+                      ;;
+                  esac
+                done <<< "$changed_files"
+
+                if [ "$deploy_web" = "true" ] || [ "$deploy_crash_proxy" = "true" ]; then
+                  reason="main push affected web=$deploy_web crash-proxy=$deploy_crash_proxy"
+                else
+                  reason="only ignored docs/native paths changed on main"
+                fi
+              fi
+            fi
+          fi
+
+          {
+            echo "channel=$channel"
+            echo "wrangler_env=$wrangler_env"
+            echo "switch_url=$switch_url"
+            echo "enable_crash_proxy_url=$enable_crash_proxy_url"
+            echo "deploy_web=$deploy_web"
+            echo "deploy_crash_proxy=$deploy_crash_proxy"
+            echo "reason=$reason"
+          } >> "$GITHUB_OUTPUT"
+          echo "Deployment plan: $reason"
+
+  deploy-crash-proxy:
+    name: Deploy crash-proxy (${{ needs.resolve.outputs.channel }})
+    needs: resolve
+    if: needs.resolve.outputs.deploy_crash_proxy == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: deploy/cloudflare/package-lock.json
+
+      - name: Install Cloudflare tooling
+        working-directory: deploy/cloudflare
+        run: npm ci
+
+      - name: Typecheck and test crash-proxy
+        working-directory: deploy/cloudflare
+        run: |
+          npm run typecheck
+          npm run test:crash-proxy
+
+      - name: Deploy crash-proxy Worker
+        working-directory: deploy/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_ENV: ${{ needs.resolve.outputs.wrangler_env }}
+          CRASH_GITHUB_TOKEN: ${{ secrets.WEB_CRASH_GITHUB_TOKEN || secrets.CRASH_ISSUE_TOKEN }}
+        run: |
+          set -euo pipefail
+          deploy_args=(-c crash-proxy/wrangler.jsonc)
+          if [ -n "$WRANGLER_ENV" ]; then
+            deploy_args+=(--env "$WRANGLER_ENV")
+          else
+            deploy_args+=(--env="")
+          fi
+
+          secrets_dir=""
+          cleanup() {
+            if [ -n "$secrets_dir" ]; then
+              rm -rf "$secrets_dir"
+            fi
+          }
+          trap cleanup EXIT
+
+          if [ -n "$CRASH_GITHUB_TOKEN" ]; then
+            secrets_dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/crash-proxy-secrets.XXXXXX")
+            chmod 700 "$secrets_dir"
+            secrets_file="$secrets_dir/secrets.json"
+            touch "$secrets_file"
+            chmod 600 "$secrets_file"
+            node -e 'const fs = require("node:fs"); fs.writeFileSync(process.argv[1], JSON.stringify({ GITHUB_TOKEN: process.env.CRASH_GITHUB_TOKEN }), { mode: 0o600 });' "$secrets_file"
+            deploy_args+=(--secrets-file "$secrets_file")
+          else
+            echo "::warning::Neither WEB_CRASH_GITHUB_TOKEN nor CRASH_ISSUE_TOKEN is set; deploying without updating GITHUB_TOKEN."
+          fi
+
+          npx wrangler deploy "${deploy_args[@]}"
+
+  deploy-web:
+    name: Build & deploy web (${{ needs.resolve.outputs.channel }})
+    needs: resolve
+    if: needs.resolve.outputs.deploy_web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone submodules over HTTPS
+        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+
+      - name: Install Dart/Flutter dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart sources
+        run: flutter analyze --fatal-infos
+
+      - name: Install Linux native dependencies
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          apt_opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+          for attempt in 1 2 3; do
+            timeout 120 sudo apt-get "${apt_opts[@]}" update ||
+              echo "::warning::apt-get update failed on attempt $attempt/3"
+            timeout 180 sudo apt-get "${apt_opts[@]}" install -y libgtk-3-dev libx11-dev libxi-dev ||
+              echo "::warning::apt-get install failed on attempt $attempt/3"
+            if pkg-config --exists gtk+-3.0 x11 xi; then
+              exit 0
+            fi
+            sleep $((attempt * 15))
+          done
+          echo "::error::could not install Linux native dependencies after 3 attempts"
+          exit 1
+
+      - name: Build and validate static web bundle
+        env:
+          RELEASE_CHANNEL: ${{ needs.resolve.outputs.channel }}
+          CHANNEL_SWITCH_URL: ${{ needs.resolve.outputs.switch_url }}
+          ENABLE_CRASH_PROXY_URL: ${{ needs.resolve.outputs.enable_crash_proxy_url }}
+        run: |
+          args=(
+            --output=build/web
+            --base-href=/
+            --release-channel="$RELEASE_CHANNEL"
+            --channel-switch-url="$CHANNEL_SWITCH_URL"
+            --git-commit="$GITHUB_SHA"
+            --repo-url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          )
+          if [ "$ENABLE_CRASH_PROXY_URL" = "true" ]; then
+            args+=(--crash-proxy-url=/api/crash)
+          fi
+          dart run tool/web/build_web.dart "${args[@]}"
+
+      - name: Verify no tokens leaked into build/web
+        run: |
+          if grep -rnE '(ghp_|github_pat_|cfat_)' build/web; then
+            echo "::error::Secret token pattern detected in build/web"
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: deploy/cloudflare/package-lock.json
+
+      - name: Install Cloudflare tooling
+        working-directory: deploy/cloudflare
+        run: npm ci
+
+      - name: Deploy static web Worker
+        working-directory: deploy/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_ENV: ${{ needs.resolve.outputs.wrangler_env }}
+        run: |
+          if [ -n "$WRANGLER_ENV" ]; then
+            npm run deploy:web:nightly
+          else
+            npm run deploy:web
+          fi

@@ -1,0 +1,28 @@
+{
+  "name": "ssb-runner-cloudflare-deploy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "types:crash-proxy": "wrangler types -c crash-proxy/wrangler.jsonc crash-proxy/worker-configuration.d.ts",
+    "typecheck": "tsc --noEmit -p crash-proxy/tsconfig.json",
+    "test:crash-proxy": "node --test crash-proxy/test/index.test.ts",
+    "dev:web": "wrangler dev -c web/wrangler.jsonc",
+    "dev:crash-proxy": "wrangler dev -c crash-proxy/wrangler.jsonc",
+    "dry-run:web": "wrangler deploy -c web/wrangler.jsonc --env=\"\" --dry-run",
+    "dry-run:web:nightly": "wrangler deploy -c web/wrangler.jsonc --env nightly --dry-run",
+    "dry-run:crash-proxy": "wrangler deploy -c crash-proxy/wrangler.jsonc --env=\"\" --dry-run",
+    "dry-run:crash-proxy:nightly": "wrangler deploy -c crash-proxy/wrangler.jsonc --env nightly --dry-run",
+    "deploy:web": "wrangler deploy -c web/wrangler.jsonc --env=\"\"",
+    "deploy:web:nightly": "wrangler deploy -c web/wrangler.jsonc --env nightly",
+    "deploy:crash-proxy": "wrangler deploy -c crash-proxy/wrangler.jsonc --env=\"\"",
+    "deploy:crash-proxy:nightly": "wrangler deploy -c crash-proxy/wrangler.jsonc --env nightly"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "wrangler": "^4.0.0"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "workerd": true
+  }
+}

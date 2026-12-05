@@ -383,5 +383,15 @@
   "startupLoadingRules": "コンテストルールを読み込んでいます…",
   "startupLoadingCallsigns": "コールサインを読み込んでいます…",
   "startupStartingAudio": "オーディオを起動しています…",
-  "voicePackageLoading": "音声パックを読み込んでいます…"
+  "voicePackageLoading": "音声パックを読み込んでいます…",
+  "releaseChannelStable": "安定版",
+  "releaseChannelNightly": "Nightly",
+  "openCommitOnGitHubTooltip": "GitHub でコミット {commit} を表示",
+  "switchToNightly": "Nightly 版へ切り替え",
+  "switchToStable": "安定版へ切り替え",
+  "channelSwitchOriginNote": "安定版と Nightly のローカル履歴・設定は独立しています。履歴バックアップで移行できます。",
+  "channelSwitchRunningTitle": "リリースチャンネルを切り替えますか？",
+  "channelSwitchRunningBody": "現在トレーニングが進行中です。切り替えるとこのページから移動します。",
+  "channelSwitchConfirm": "切り替える",
+  "buildInfoSectionTitle": "ビルドとチャンネル"
 }
