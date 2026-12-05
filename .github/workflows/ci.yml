@@ -58,17 +58,12 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Install dry-run tool dependencies
-        # tool/packaging/dry_run is its own package (the packager pins archive
-        # ^3.6.1, the app needs ^4.0.7), so the root `flutter pub get` leaves it
-        # without a package_config.json. The analyzer still walks into it, so every
-        # package: import there would fail in the next step (run 43710059911).
-        working-directory: tool/packaging/dry_run
-        run: dart pub get
-
       - name: Analyze
         # Info-level lints are gating too, so analyzer debt cannot pile up again
-        # (see docs/design/analyzer_infos_cleanup.md).
+        # (see docs/design/analyzer_infos_cleanup.md). tool/packaging/dry_run/**
+        # is excluded in root analysis_options.yaml because it is an independent
+        # Dart package (archive ^3 vs app's ^4) and is analyzed by the
+        # packaging-contract job below.
         run: flutter analyze --fatal-infos
 
       - name: Install Linux test dependencies
@@ -172,9 +167,9 @@ jobs:
         run: dart tool/packaging/validate_packaging.dart
 
       - name: Analyze the dry-run tool
-        # The analyze job resolves this package's dependencies, so the root
-        # `flutter analyze` covers it as well. Keep this as an independent gate:
-        # the packaging contract must not depend on another job's result.
+        # Root analysis_options.yaml excludes tool/packaging/dry_run/** because
+        # it resolves an independent archive ^3 dependency graph, so this step
+        # is the dedicated analyzer gate for the dry-run package.
         working-directory: tool/packaging/dry_run
         run: |
           dart pub get
@@ -243,6 +238,24 @@ jobs:
         # CanvasKit/Skwasm/SoLoud files, renames the database assets, renders
         # sw.js and fails on any missing or leftover file.
         run: dart run tool/web/build_web.dart --output=build/web --base-href=/
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: deploy/cloudflare/package-lock.json
+
+      - name: Validate Cloudflare Workers configs and dry-run deploys
+        working-directory: deploy/cloudflare
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run dry-run:web
+          npm run dry-run:web:nightly
+          npm run dry-run:crash-proxy
+          npm run dry-run:crash-proxy:nightly
 
       - name: Upload the deployable bundle
         uses: actions/upload-artifact@v7

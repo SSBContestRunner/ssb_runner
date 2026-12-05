@@ -5,6 +5,8 @@
   "scripts": {
     "types:crash-proxy": "wrangler types -c crash-proxy/wrangler.jsonc crash-proxy/worker-configuration.d.ts",
     "typecheck": "tsc --noEmit -p crash-proxy/tsconfig.json",
+    "test": "npm run test:config && npm run test:crash-proxy",
+    "test:config": "node --test test/wrangler-config.test.ts",
     "test:crash-proxy": "node --test crash-proxy/test/index.test.ts",
     "dev:web": "wrangler dev -c web/wrangler.jsonc",
     "dev:crash-proxy": "wrangler dev -c crash-proxy/wrangler.jsonc",

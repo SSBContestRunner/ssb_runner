@@ -44,11 +44,11 @@ dart run tool/web/build_web.dart \
   --release-channel=nightly \
   --channel-switch-url=https://app.ssbrunner.com
 
-# 2. Typecheck, test crash-proxy, and dry-run all four Workers
+# 2. Typecheck, test configs + crash-proxy, and dry-run all four Workers
 cd deploy/cloudflare
 npm ci
 npm run typecheck
-npm run test:crash-proxy
+npm test
 npm run dry-run:web
 npm run dry-run:web:nightly
 npm run dry-run:crash-proxy
