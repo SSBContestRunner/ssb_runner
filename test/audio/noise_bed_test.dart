@@ -26,7 +26,7 @@ void main() {
   test('noise bed sits in the bright SSB audio passband', () {
     final pcm = generateNoiseBedPcm(
       seed: 7,
-      duration: const Duration(seconds: 2),
+      duration: const Duration(seconds: 24),
       qrnPerSecond: 0,
     );
     final low = _bandPower(pcm, 80, 200);
@@ -34,12 +34,23 @@ void main() {
     final upper = _bandPower(pcm, 1800, 2600);
     final high = _bandPower(pcm, 6000, 9000);
 
-    // 2nd-order high-pass removes the rumble the old one-pole low-pass left.
+    // The 4th-order 400 Hz high-pass removes the old low rumble.
     expect(mid, greaterThan(low * 2));
-    // 4th-order low-pass removes the hiss above the SSB filter.
+    // The final 4th-order 2.7 kHz low-pass removes the out-of-band hiss.
     expect(mid, greaterThan(high * 4));
     // The passband stays broad and bright up to ~2700 Hz.
     expect(upper, greaterThan(mid / 6));
+
+    final passband = _bandEnergy(pcm, 300, 2700);
+    // 150–300 Hz leakage and the 2.7–3.5 kHz skirt stay well below the core.
+    expect(_energyDb(pcm, 150, 300, passband), lessThan(-26.0));
+    expect(_energyDb(pcm, 2700, 3500, passband), lessThan(-10.0));
+    // Energy is centred on the 800–1800 Hz speech region rather than the old
+    // 300–900 Hz carriage rumble.
+    expect(
+      _energyDb(pcm, 800, 1800, passband),
+      greaterThan(_energyDb(pcm, 300, 500, passband) + 4.0),
+    );
   });
 
   test('noise bed loop seam is continuous', () {
@@ -85,24 +96,24 @@ void main() {
     expect(peakDb - floor, greaterThan(12.0));
   });
 
-  test('difficulty events keep the total floor within a few dB', () {
-    final quiet = pcmRms(
-      generateNoiseBedPcm(
-        seed: 41,
-        duration: const Duration(seconds: 8),
-        qrnPerSecond: 0,
-      ),
+  test('difficulty events keep the steady floor within a few dB', () {
+    const duration = Duration(seconds: 24);
+    final quietFloor = _medianWindowRmsDb(
+      generateNoiseBedPcm(seed: 41, duration: duration, qrnPerSecond: 0),
     );
     for (final difficulty in TrainingDifficulty.values) {
       final bed = generateNoiseBedPcm(
         seed: 41,
-        duration: const Duration(seconds: 8),
+        duration: duration,
         qrnPerSecond: difficulty.qrnRate,
         qrnPeakDb: difficulty.qrnPeakDb,
         interference: difficulty.interference,
         adjacentBabbleDb: difficulty.adjacentBabbleDb,
       );
-      final increaseDb = 20 * log(pcmRms(bed) / quiet) / ln10;
+      // The mean RMS is dominated by transient whistles, so the guard uses the
+      // median 100 ms floor: that is what sets the usable SNR. The QRN/babble
+      // energy caps still bound the long-term contribution.
+      final increaseDb = (_medianWindowRmsDb(bed) - quietFloor).abs();
       expect(
         increaseDb,
         lessThan(3.0),
@@ -112,7 +123,7 @@ void main() {
   });
 
   test('adjacent-channel babble adds a controlled layer', () {
-    const duration = Duration(seconds: 4);
+    const duration = Duration(seconds: 24);
     final quiet = generateNoiseBedPcm(
       seed: 71,
       duration: duration,
@@ -130,19 +141,33 @@ void main() {
     expect(increaseDb, lessThan(1.1));
 
     // The layer itself must sit at the requested level below the hiss and stay
-    // below the speech reference, so it can never be copied as a station.
+    // below the speech reference, so it can never be copied as a station. The
+    // 0.008 tolerance covers the final soft limiter, which trims the peakier
+    // one-to-two-stream babble by a few tenths of a dB.
     final babbleOnly = sqrt(
       max(0, pcmRms(babbled) * pcmRms(babbled) - pcmRms(quiet) * pcmRms(quiet)),
     );
-    expect(babbleOnly, closeTo(noiseBedReferenceRms * pow(10, -6 / 20), 0.004));
+    expect(babbleOnly, closeTo(noiseBedReferenceRms * pow(10, -6 / 20), 0.008));
     expect(babbleOnly, lessThan(referenceSpeechRms));
 
     // It has to sit at the passband edges, where an adjacent QSO would land.
-    final lowRatio =
-        _bandPower(babbled, 250, 500) / _bandPower(quiet, 250, 500);
-    final midRatio =
-        _bandPower(babbled, 900, 1500) / _bandPower(quiet, 900, 1500);
-    expect(lowRatio, greaterThan(midRatio));
+    // A louder copy makes the spectral shape easy to measure without changing
+    // the production level. The low-side formants moved to 450–900 Hz, away
+    // from the old 250–500 Hz engine-rumble region, and 1200–1900 Hz stays
+    // much quieter than that edge.
+    final loudBabbled = generateNoiseBedPcm(
+      seed: 71,
+      duration: duration,
+      qrnPerSecond: 0,
+      interference: const {NoiseInterference.adjacentChannelBabble},
+      adjacentBabbleDb: 6,
+    );
+    final lowEdge =
+        _bandPower(loudBabbled, 450, 900) - _bandPower(quiet, 450, 900);
+    final centre =
+        _bandPower(loudBabbled, 1200, 1900) - _bandPower(quiet, 1200, 1900);
+    expect(lowEdge, greaterThan(0));
+    expect(lowEdge, greaterThan(centre * 5));
   });
 
   test('adjacent-channel babble is deterministic for a seed', () {
@@ -216,17 +241,104 @@ void main() {
     );
   });
 
-  test('the hiss breathes by at least 3 dB across 100 ms windows', () {
+  test('the hiss stays steady with organic drift and no rhythmic chugging', () {
     final pcm = generateNoiseBedPcm(
-      seed: 8,
-      duration: const Duration(seconds: 8),
+      seed: 7,
+      duration: const Duration(seconds: 24),
       qrnPerSecond: 0,
     );
     final windows = _windowRmsDb(pcm);
     final trough = windows.reduce(min);
     final crest = windows.reduce(max);
-    // Design target: 4–6 dB peak-to-trough over 100 ms windows.
-    expect(crest - trough, greaterThan(4.0));
+    // Real HF SSB hiss has subtle organic drift rather than a dead flat tone
+    // or a 6 dB rhythmic pump.
+    expect(crest - trough, greaterThan(0.8));
+    expect(crest - trough, lessThan(4.5));
+
+    // A one-second envelope must stay tight to prevent slow carriage sway.
+    final longWindows = _windowRmsDb(pcm, windowMs: 1000);
+    expect(longWindows.reduce(max) - longWindows.reduce(min), lessThan(3.0));
+
+    // No periodic chugging (such as the old 3/6 Hz shared-phase LFO) may sit
+    // in the 0.5–8 Hz modulation band.
+    expect(_peakModulationDb(pcm, 0.5, 8.0), lessThan(0.5));
+  });
+
+  test('heterodyne carriers are audible and pitch-stable without whistling', () {
+    final pcm = generateNoiseBedPcm(
+      seed: 7,
+      duration: const Duration(seconds: 24),
+      qrnPerSecond: 0,
+      interference: const {NoiseInterference.heterodyneWhistle},
+    );
+    final slices = _strongToneSlices(pcm);
+    // Multiple active 0.5 s carrier slices across a 24 s loop keep the HF
+    // "哔~" presence clear instead of diluted to a single rare tone.
+    expect(slices.length, greaterThanOrEqualTo(4));
+
+    // Consecutive active slices belonging to the same carrier must hold a
+    // rock-steady electronic pitch (no +/-10-20 Hz human-whistling vibrato).
+    var consecutivePairs = 0;
+    for (var i = 1; i < slices.length; i++) {
+      if (slices[i].sliceIndex == slices[i - 1].sliceIndex + 1) {
+        consecutivePairs++;
+        expect(
+          (slices[i].peakHz - slices[i - 1].peakHz).abs(),
+          lessThanOrEqualTo(4.0),
+          reason:
+              'carrier at slice ${slices[i].sliceIndex} drifted from '
+              '${slices[i - 1].peakHz} Hz to ${slices[i].peakHz} Hz',
+        );
+      }
+    }
+    expect(consecutivePairs, greaterThanOrEqualTo(2));
+  });
+
+  test('adjacent-channel babble has no narrowband whistling peaks', () {
+    final pcm = generateNoiseBedPcm(
+      seed: 7,
+      duration: const Duration(seconds: 24),
+      qrnPerSecond: 0,
+      interference: const {NoiseInterference.adjacentChannelBabble},
+      adjacentBabbleDb: -8,
+    );
+    expect(_narrowPeakDb(pcm, 250, 2700), lessThan(6.0));
+  });
+
+  test('electrical hum has no stable narrowband pitch', () {
+    final pcm = generateNoiseBedPcm(
+      seed: 7,
+      duration: const Duration(seconds: 24),
+      qrnPerSecond: 0,
+      interference: const {NoiseInterference.mainsHum},
+    );
+    // The old 100/120 Hz harmonic ladder showed as evenly spaced, high-Q
+    // peaks. The replacement is band-limited noise, so no 20 Hz bin in the
+    // passband may stand more than 8 dB above its local median.
+    expect(_narrowPeakDb(pcm, 250, 2700), lessThan(8.0));
+  });
+
+  test('QRN events arrive irregularly', () {
+    final pcm = generateNoiseBedPcm(
+      seed: 7,
+      duration: const Duration(seconds: 48),
+      qrnPerSecond: 2.5,
+      qrnPeakDb: 24,
+    );
+    final result = _interArrivalCv(pcm);
+    expect(result.count, greaterThan(40));
+    // A Poisson storm has a coefficient of variation near 1; a 48 s sample
+    // reduces finite-sample variance while still proving irregularity.
+    expect(result.cv, greaterThan(0.9));
+  });
+
+  test('24 s bed generation stays within the preview budget', () {
+    final watch = Stopwatch()..start();
+    generateNoiseBedPcm(seed: 99);
+    watch.stop();
+    // Generous VM/JIT guard. The design's ~200 ms Web target is recorded by
+    // tool/noise_bed_preview.dart, which cannot run inside the test harness.
+    expect(watch.elapsedMilliseconds, lessThan(5000));
   });
 
   test('startPlay starts the bed and stopPlay stops it', () async {
@@ -243,11 +355,8 @@ void main() {
     await player.startPlay();
 
     expect(engine.startNoiseBedCalls, 1);
-    expect(
-      engine.noiseBedVolume,
-      closeTo(TrainingDifficulty.standard.noiseBedGain * profile.volume, 1e-9),
-    );
     expect(engine.noiseBedPcm, isNotNull);
+    expect(engine.noiseBedVolume, closeTo(profile.bedVolume, 1e-6));
 
     player.stopPlay();
     expect(engine.stopNoiseBedCalls, greaterThanOrEqualTo(1));
@@ -307,16 +416,19 @@ void main() {
     player.setTrainingProfile(profile);
     await player.startPlay();
 
+    final expectedBedVolume = engine.noiseBedVolume;
+    expect(expectedBedVolume, greaterThan(0));
+
     player.addAudioData(Uint8List(16));
     // No AGC ducking on receive: signal and noise are reduced together in a
     // real receiver, so the SNR must not jump when a station speaks. The bed
     // is explicitly restored in case our own transmission had muted it.
     expect(engine.bedFades, isNotEmpty);
-    expect(engine.bedFades.last.volume, closeTo(profile.bedVolume, 1e-9));
+    expect(engine.bedFades.last.volume, closeTo(expectedBedVolume, 1e-9));
 
     engine.segments.single.finish();
     await pumpEventQueue();
-    expect(engine.bedFades.last.volume, closeTo(profile.bedVolume, 1e-9));
+    expect(engine.bedFades.last.volume, closeTo(expectedBedVolume, 1e-9));
   });
 
   test('an own transmission mutes the bed', () async {
@@ -394,6 +506,168 @@ double _goertzel(ByteData data, int count, double normalizedFrequency) {
     s1 = s0;
   }
   return s1 * s1 + s2 * s2 - coefficient * s1 * s2;
+}
+
+/// Integrated energy in a band: average PSD times bandwidth.
+double _bandEnergy(Uint8List pcm, double lowHz, double highHz) =>
+    _bandPower(pcm, lowHz, highHz) * (highHz - lowHz);
+
+double _energyDb(
+  Uint8List pcm,
+  double lowHz,
+  double highHz,
+  double reference,
+) => 10 * log(_bandEnergy(pcm, lowHz, highHz) / reference) / ln10;
+
+/// Peak sinusoidal modulation amplitude (in dB) of the 50 ms RMS envelope
+/// across `[lowHz, highHz]`. Used to assert there is no periodic chugging.
+double _peakModulationDb(Uint8List pcm, double lowHz, double highHz) {
+  const windowMs = 50;
+  final count = pcm.length ~/ 2;
+  final window = _sampleRate * windowMs ~/ 1000;
+  final data = ByteData.sublistView(pcm);
+  final series = <double>[];
+  for (var start = 0; start + window <= count; start += window) {
+    var sumSquares = 0.0;
+    for (var index = start; index < start + window; index++) {
+      final value = data.getInt16(index * 2, Endian.little) / 32768.0;
+      sumSquares += value * value;
+    }
+    series.add(10 * log(max(sumSquares / window, 1e-18)) / ln10);
+  }
+  final mean = series.reduce((a, b) => a + b) / series.length;
+  final detrended = series.map((value) => value - mean).toList();
+  final seriesRate = _sampleRate / window;
+  final n = detrended.length;
+  var peakAmplitudeDb = 0.0;
+  for (var freq = lowHz; freq <= highHz + 1e-9; freq += 0.25) {
+    final power = _seriesGoertzel(detrended, freq / seriesRate);
+    final amplitudeDb = 2 * sqrt(max(0.0, power)) / n;
+    if (amplitudeDb > peakAmplitudeDb) peakAmplitudeDb = amplitudeDb;
+  }
+  return peakAmplitudeDb;
+}
+
+/// Scans 0.5 s slices for strong narrowband heterodyne tones (> 18 dB above
+/// local passband noise) and returns each active slice's index and refined peak
+/// frequency to 1 Hz resolution.
+List<({int sliceIndex, double peakHz})> _strongToneSlices(Uint8List pcm) {
+  const sliceSamples = _sampleRate ~/ 2;
+  final totalSamples = pcm.length ~/ 2;
+  final sliceCount = totalSamples ~/ sliceSamples;
+  final results = <({int sliceIndex, double peakHz})>[];
+
+  for (var slice = 0; slice < sliceCount; slice++) {
+    final byteStart = slice * sliceSamples * 2;
+    final sub = ByteData.sublistView(
+      pcm,
+      byteStart,
+      byteStart + sliceSamples * 2,
+    );
+    // Coarse 20 Hz scan across 600–2200 Hz.
+    final powers = <double>[];
+    final freqs = <double>[];
+    for (var hz = 600.0; hz <= 2200.0; hz += 20.0) {
+      freqs.add(hz);
+      powers.add(_goertzel(sub, sliceSamples, hz / _sampleRate));
+    }
+    final sorted = List<double>.from(powers)..sort();
+    final median = sorted[sorted.length ~/ 2];
+    var bestIdx = 0;
+    for (var i = 1; i < powers.length; i++) {
+      if (powers[i] > powers[bestIdx]) bestIdx = i;
+    }
+    // Fine 2 Hz refinement around the coarse winner.
+    final coarseHz = freqs[bestIdx];
+    var bestHz = coarseHz;
+    var bestPower = powers[bestIdx];
+    for (var hz = coarseHz - 20.0; hz <= coarseHz + 20.0; hz += 2.0) {
+      final p = _goertzel(sub, sliceSamples, hz / _sampleRate);
+      if (p > bestPower) {
+        bestPower = p;
+        bestHz = hz;
+      }
+    }
+    final prominenceDb = 10 * log(bestPower / max(median, 1e-18)) / ln10;
+    if (prominenceDb > 18.0) {
+      results.add((sliceIndex: slice, peakHz: bestHz));
+    }
+  }
+  return results;
+}
+
+double _seriesGoertzel(List<double> values, double normalizedFrequency) {
+  final omega = 2 * pi * normalizedFrequency;
+  final coefficient = 2 * cos(omega);
+  var s1 = 0.0;
+  var s2 = 0.0;
+  for (final value in values) {
+    final s0 = value + coefficient * s1 - s2;
+    s2 = s1;
+    s1 = s0;
+  }
+  return s1 * s1 + s2 * s2 - coefficient * s1 * s2;
+}
+
+/// Largest 20 Hz bin above its local (±160 Hz) median, in dB.
+double _narrowPeakDb(Uint8List pcm, double lowHz, double highHz) {
+  const binHz = 20.0;
+  final bins = <double>[];
+  for (var start = lowHz; start + binHz <= highHz; start += binHz) {
+    bins.add(_bandPower(pcm, start, start + binHz));
+  }
+  var maxRatio = 0.0;
+  const halfBins = 8;
+  for (var index = 0; index < bins.length; index++) {
+    final from = max(0, index - halfBins);
+    final to = min(bins.length, index + halfBins + 1);
+    final neighbours = bins.sublist(from, to)..sort();
+    final median = neighbours[neighbours.length ~/ 2];
+    final ratio = bins[index] / median;
+    if (ratio > maxRatio) maxRatio = ratio;
+  }
+  return 10 * log(maxRatio) / ln10;
+}
+
+/// Coefficient of variation of burst start intervals, using 5 ms windows and
+/// a Schmitt-style peak picker so one storm cluster still yields one event per
+/// crash.
+({double cv, int count}) _interArrivalCv(
+  Uint8List pcm, {
+  int windowMs = 5,
+  double thresholdDb = 6,
+  int minDistanceWindows = 5,
+}) {
+  final values = _windowRmsDb(pcm, windowMs: windowMs);
+  final sorted = List<double>.from(values)..sort();
+  final floor = sorted[sorted.length ~/ 2];
+  final peaks = <int>[];
+  for (var index = 1; index < values.length - 1; index++) {
+    if (values[index] - floor < thresholdDb) continue;
+    if (values[index] < values[index - 1] ||
+        values[index] < values[index + 1]) {
+      continue;
+    }
+    if (peaks.isNotEmpty && index - peaks.last < minDistanceWindows) {
+      if (values[index] > values[peaks.last]) {
+        peaks[peaks.length - 1] = index;
+      }
+      continue;
+    }
+    peaks.add(index);
+  }
+  if (peaks.length < 3) return (cv: 0, count: peaks.length);
+  final intervals = <double>[
+    for (var index = 1; index < peaks.length; index++)
+      (peaks[index] - peaks[index - 1]).toDouble(),
+  ];
+  final mean = intervals.reduce((a, b) => a + b) / intervals.length;
+  var variance = 0.0;
+  for (final value in intervals) {
+    variance += (value - mean) * (value - mean);
+  }
+  variance /= intervals.length;
+  return (cv: sqrt(variance) / mean, count: peaks.length);
 }
 
 class _FakeNoiseEngine implements AudioEngine {

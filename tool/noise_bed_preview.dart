@@ -11,13 +11,62 @@ import 'package:ssb_runner/training/training_profile.dart';
 void main() {
   const seed = 20250930;
   const standard = TrainingDifficulty.standard;
+  final watch = Stopwatch()..start();
   final bed = generateNoiseBedPcm(
     seed: seed,
     qrnPerSecond: standard.qrnRate,
     qrnPeakDb: standard.qrnPeakDb,
     interference: standard.interference,
+    adjacentBabbleDb: standard.adjacentBabbleDb,
   );
+  watch.stop();
+  stdout.writeln('24 s bed generated in ${watch.elapsedMilliseconds} ms');
   _write('debug/noise_bed_raw.wav', bed);
+
+  // Isolated layers, so a blind-listening session can attribute any remaining
+  // character to hiss, QRN, heterodynes, electrical buzz, babble or digital
+  // hash instead of guessing.
+  _write(
+    'debug/noise_bed_layer_hiss.wav',
+    generateNoiseBedPcm(seed: seed, qrnPerSecond: 0),
+  );
+  _write(
+    'debug/noise_bed_layer_qrn.wav',
+    generateNoiseBedPcm(seed: seed, qrnPerSecond: 2.5, qrnPeakDb: 24),
+  );
+  _write(
+    'debug/noise_bed_layer_whistles.wav',
+    generateNoiseBedPcm(
+      seed: seed,
+      qrnPerSecond: 0,
+      interference: const {NoiseInterference.heterodyneWhistle},
+    ),
+  );
+  _write(
+    'debug/noise_bed_layer_hum.wav',
+    generateNoiseBedPcm(
+      seed: seed,
+      qrnPerSecond: 0,
+      interference: const {NoiseInterference.mainsHum},
+    ),
+  );
+  _write(
+    'debug/noise_bed_layer_babble.wav',
+    generateNoiseBedPcm(
+      seed: seed,
+      qrnPerSecond: 0,
+      interference: const {NoiseInterference.adjacentChannelBabble},
+      adjacentBabbleDb: -8,
+    ),
+  );
+  _write(
+    'debug/noise_bed_layer_digital_hash.wav',
+    generateNoiseBedPcm(
+      seed: seed,
+      qrnPerSecond: 0,
+      interference: const {NoiseInterference.digitalHash},
+    ),
+  );
 
   for (final difficulty in TrainingDifficulty.values) {
     final difficultyBed = generateNoiseBedPcm(
@@ -25,6 +74,7 @@ void main() {
       qrnPerSecond: difficulty.qrnRate,
       qrnPeakDb: difficulty.qrnPeakDb,
       interference: difficulty.interference,
+      adjacentBabbleDb: difficulty.adjacentBabbleDb,
     );
     _write(
       'debug/noise_bed_${difficulty.id}.wav',
@@ -32,7 +82,15 @@ void main() {
     );
   }
 
-  final voice = _readWavPcm('assets/voice/JP/Common/ROGER_YOU_ARE_59.wav');
+  const voicePath = 'assets/voice/JP/Common/ROGER_YOU_ARE_59.wav';
+  if (!File(voicePath).existsSync()) {
+    // The shipped voice library is MP3 now; the mixed examples need a WAV
+    // audition copy. The noise-bed layers above are still written.
+    stdout.writeln('voice audition WAV not found; skipping mixed previews');
+    stdout.writeln('noise bed previews written to debug/');
+    return;
+  }
+  final voice = _readWavPcm(voicePath);
   // A weak DX signal at ~50% of the local voice level, heard through the
   // Standard floor (roughly +6 dB in-band SNR). The callsign should stay
   // copyable, which is the point of the exercise.
