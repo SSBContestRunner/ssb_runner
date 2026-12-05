@@ -38,7 +38,9 @@ Future<bool> runBoundedExitStep({
 Future<bool> runBoundedExitCleanup({
   required AsyncAction deinitAudio,
   required AsyncAction flushLogs,
+  AsyncAction? disposeWorkers,
   Duration deinitTimeout = const Duration(seconds: 2),
+  Duration workersTimeout = const Duration(milliseconds: 500),
   Duration flushTimeout = const Duration(milliseconds: 1500),
   ExitCleanupErrorHandler? onError,
 }) async {
@@ -48,6 +50,15 @@ Future<bool> runBoundedExitCleanup({
     timeout: deinitTimeout,
     onError: onError,
   );
+
+  if (disposeWorkers != null) {
+    await runBoundedExitStep(
+      step: 'worker dispose',
+      action: disposeWorkers,
+      timeout: workersTimeout,
+      onError: onError,
+    );
+  }
 
   await runBoundedExitStep(
     step: 'log flush',

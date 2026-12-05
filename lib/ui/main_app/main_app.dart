@@ -143,6 +143,7 @@ class _MainAppState extends State<MainApp> {
       audio: _audio,
       stopAudioMonitor: () async => stopAudioMonitor(),
       deinitAudio: deinitializeAudioForExit,
+      disposeWorkers: workerManager.dispose,
       flushLogs: flushLogs,
       onError: (step, error, stackTrace) => log.warn(
         '$step failed',
@@ -491,9 +492,14 @@ class _MainAppCubit extends Cubit<_AppState> {
       // Apply the persisted verbosity choice as early as possible.
       log.setVerbose(settings.verboseLogging);
 
+      // Fixed warm pool (`dynamicSpawning: false`): worker_manager 7.2.9 has a
+      // microtask spin-loop deadlock in `_ensureWorkersInitialized`/`_schedule`
+      // under `dynamicSpawning: true` when concurrent warm-up and pile-up MP3
+      // decodes saturate initializing workers, freezing the UI isolate at 100%
+      // CPU. The fixed pool is disposed in `_handleExitRequest`.
       await boot.step(
         'worker_manager_init',
-        () => workerManager.init(dynamicSpawning: true),
+        () => workerManager.init(isolatesCount: 4, dynamicSpawning: false),
       );
       if (aborted()) {
         return;

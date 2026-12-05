@@ -16,12 +16,14 @@ Future<AppExitResponse> handlePlatformExitRequest({
   required AudioInitTracker audio,
   required AsyncAction stopAudioMonitor,
   required AsyncAction deinitAudio,
+  AsyncAction? disposeWorkers,
   required AsyncAction flushLogs,
   required ExitCleanupErrorHandler onError,
 }) async {
   await stopAudioMonitor();
   await runBoundedExitCleanup(
     deinitAudio: deinitAudio,
+    disposeWorkers: disposeWorkers,
     flushLogs: flushLogs,
     onError: onError,
   );
