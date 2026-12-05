@@ -300,6 +300,12 @@ jobs:
         # warnings-as-errors setting in windows/CMakeLists.txt); only packaging is skipped.
         run: flutter build windows --release
 
+      - name: Check bundled binaries stay within the Windows 10 1607 floor
+        # Mirrors the gate in package-windows so dependency upgrades that add new
+        # static Win32 imports fail on PRs instead of waiting for a tag or manual
+        # package run.
+        run: dart run tool/check_windows_imports.dart build/windows/x64/runner/Release
+
   compile-linux:
     name: Compile (linux)
     needs: analyze

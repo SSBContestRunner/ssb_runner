@@ -55,13 +55,21 @@ const Map<String, String> _newerApis = <String, String>{
 
 /// [_newerApis] entries that a shipped binary is allowed to import anyway.
 ///
-/// cnativeapi imports both DPI calls; they are the only reason Windows 10 1607
-/// is the floor. The native pre-check in windows/runner/main.cpp refuses older
-/// systems before Dart starts, so a new entry here must come with a matching
-/// pre-check (or a fix in the dependency).
+/// cnativeapi statically imports these 1607+ user32 DPI calls (`GetDpiForWindow`
+/// from `Window::Dock` / `PositionDock`, and `SetProcessDpiAwarenessContext`
+/// from `EnsureProcessDpiAwareness` since cnativeapi 0.6.2); they are the only
+/// reason Windows 10 1607 (build 14393) is the floor. Although Microsoft Learn
+/// lists 1703 as the minimum client for `SetProcessDpiAwarenessContext`
+/// (because `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` arrived in 1703),
+/// `user32.dll` in 10.0.14393.0 already exports the symbol and cnativeapi
+/// ignores its FALSE return on 1607. The native pre-check in
+/// windows/runner/main.cpp refuses older systems before Dart starts and probes
+/// `LoadLibraryW(L"cnativeapi.dll")`, so a new entry here must come with a
+/// matching pre-check (or a fix in the dependency).
 const Set<String> _allowedImports = <String>{
   'GetDpiForWindow',
   'AdjustWindowRectExForDpi',
+  'SetProcessDpiAwarenessContext',
 };
 
 const String _defaultDirectory = 'build/windows/x64/runner/Release';
