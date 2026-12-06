@@ -3,12 +3,12 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/audio/mp3_to_pcm.dart';
-import 'package:worker_manager/worker_manager.dart';
+import 'package:ssb_runner/platform/compute/compute_pool.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  tearDownAll(() => workerManager.dispose());
+  tearDownAll(() => computePool.dispose());
 
   test('decodes a voice MP3 to 24 kHz mono 16-bit PCM', () async {
     final mp3 = Uint8List.sublistView(
@@ -33,24 +33,27 @@ void main() {
     expect(peak, greaterThan(1000), reason: 'decoded clip must not be silent');
   });
 
-  test('handles concurrent decode bursts on a fixed worker pool', () async {
-    await workerManager.dispose();
-    await workerManager.init(isolatesCount: 4, dynamicSpawning: false);
+  for (final maxWorkers in const <int>[1, 3]) {
+    test('handles concurrent decode bursts with maxWorkers=$maxWorkers', () async {
+      await computePool.dispose();
+      await computePool.init(maxWorkers: maxWorkers);
 
-    final mp3 = Uint8List.sublistView(
-      await rootBundle.load('assets/voice/Global/Common/CQ.mp3'),
-    );
+      final mp3 = Uint8List.sublistView(
+        await rootBundle.load('assets/voice/Global/Common/CQ.mp3'),
+      );
 
-    Future<void> chain() async {
-      for (var step = 0; step < 6; step++) {
-        final pcm = await mp3ToPcm(mp3);
-        expect(pcm, isNotEmpty);
+      Future<void> chain() async {
+        for (var step = 0; step < 6; step++) {
+          final pcm = await mp3ToPcm(mp3);
+          expect(pcm, isNotEmpty);
+        }
       }
-    }
 
-    // Mirrors warm-up plus a 4-station pile-up submitting overlapping decodes.
-    await Future.wait([
-      for (var index = 0; index < 5; index++) chain(),
-    ]).timeout(const Duration(seconds: 15));
-  });
+      // Mirrors warm-up plus a 4-station pile-up submitting overlapping decodes
+      // (including 3-worker 4-core hosts such as i5-7300U).
+      await Future.wait([
+        for (var index = 0; index < 5; index++) chain(),
+      ]).timeout(const Duration(seconds: 15));
+    });
+  }
 }

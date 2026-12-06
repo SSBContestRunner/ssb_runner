@@ -1,40 +1,31 @@
-import 'package:flutter/foundation.dart';
-import 'package:worker_manager/worker_manager.dart';
+import 'dart:typed_data';
 
-Future<Uint8List> wavToPcm(Uint8List wav) async {
-  return workerManager.execute(() {
-    return _wavToPcm(wav);
-  });
-}
+/// Extracts the raw PCM payload from a RIFF/WAVE buffer without dispatching to
+/// a worker isolate; header scanning is sub-millisecond in-memory work.
+Future<Uint8List> wavToPcm(Uint8List wav) async => _wavToPcm(wav);
 
 Uint8List _wavToPcm(Uint8List wavData) {
-  // 最小WAV文件头长度检查
   if (wavData.lengthInBytes < 44) {
     throw const FormatException("Invalid WAV: File too small");
   }
 
-  // 创建字节数据视图以便读取多字节值
   final byteData = ByteData.sublistView(wavData);
   int offset = 0;
 
-  // 验证RIFF头
   if (String.fromCharCodes(wavData.sublist(0, 4)) != "RIFF") {
     throw const FormatException("Invalid WAV: Missing RIFF header");
   }
 
-  // 验证WAVE格式标识
   if (String.fromCharCodes(wavData.sublist(8, 12)) != "WAVE") {
     throw const FormatException("Invalid WAV: Missing WAVE header");
   }
 
-  offset = 12; // 跳过RIFF头 (12字节)
+  offset = 12;
 
-  // 遍历所有数据块
   while (offset + 8 <= wavData.length) {
     final chunkId = String.fromCharCodes(wavData.sublist(offset, offset + 4));
     final chunkSize = byteData.getUint32(offset + 4, Endian.little);
 
-    // 找到"data"块
     if (chunkId == "data") {
       final dataStart = offset + 8;
       final dataEnd = dataStart + chunkSize;
@@ -46,7 +37,6 @@ Uint8List _wavToPcm(Uint8List wavData) {
       return wavData.sublist(dataStart, dataEnd);
     }
 
-    // 跳过当前块并继续查找
     offset += 8 + chunkSize;
   }
 

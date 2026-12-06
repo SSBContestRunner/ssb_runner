@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:glint_audio_pure/glint_audio_pure.dart';
-import 'package:worker_manager/worker_manager.dart';
+import 'package:ssb_runner/platform/compute/compute_pool.dart';
 
 /// Decodes a voice MP3 to the 24 kHz mono 16-bit PCM the mixer expects.
 ///
@@ -10,7 +10,7 @@ import 'package:worker_manager/worker_manager.dart';
 /// correctly. A short linear resample brings them back to the pipeline's fixed
 /// 24 kHz rate.
 Future<Uint8List> mp3ToPcm(Uint8List mp3) {
-  return workerManager.execute(() => _mp3ToPcm(mp3));
+  return computePool.execute(() => _mp3ToPcm(mp3));
 }
 
 const int _targetSampleRate = 24000;
