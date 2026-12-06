@@ -91,12 +91,21 @@ class AppLogger {
   }) {
     final primaryFilter = ProductionFilter()..level = _defaultLevel;
     final ring = MemoryOutput(bufferSize: _contextBufferSize);
+    // Flush lifecycle milestones (`BOOT`, `Training started`, `Answer served`,
+    // `QSO logged`, `exit requested`) immediately so a subsequent main-thread
+    // stall never drops them in the 2-second buffer; keep DEBUG/TRACE buffered.
     final file = AdvancedFileOutput(
       path: directory,
       maxFileSizeKB: _maxLogFileSizeKb,
       maxRotatedFilesCount: _maxRotatedFileCount,
       latestFileName: _latestLogFileName,
       fileHeader: header,
+      writeImmediately: const <Level>[
+        Level.info,
+        Level.warning,
+        Level.error,
+        Level.fatal,
+      ],
     );
 
     final primary = Logger(

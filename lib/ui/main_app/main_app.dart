@@ -24,6 +24,7 @@ import 'package:ssb_runner/platform/audio/audio_bootstrap.dart';
 import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/platform/audio/voice_pack.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
+import 'package:ssb_runner/platform/compute/compute_pool.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
 import 'package:ssb_runner/platform/exit/exit_port.dart';
 import 'package:ssb_runner/platform/multi_tab/multi_tab_monitor.dart';
@@ -39,7 +40,6 @@ import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 import 'package:ssb_runner/ui/theme/app_fonts.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
-import 'package:worker_manager/worker_manager.dart';
 
 class MainApp extends StatefulWidget {
   const MainApp({super.key});
@@ -144,7 +144,7 @@ class _MainAppState extends State<MainApp> {
       audio: _audio,
       stopAudioMonitor: () async => stopAudioMonitor(),
       deinitAudio: deinitializeAudioForExit,
-      disposeWorkers: workerManager.dispose,
+      disposeWorkers: computePool.dispose,
       flushLogs: flushLogs,
       onError: (step, error, stackTrace) => log.warn(
         '$step failed',
@@ -498,14 +498,14 @@ class _MainAppCubit extends Cubit<_AppState> {
       // Apply the persisted verbosity choice as early as possible.
       log.setVerbose(settings.verboseLogging);
 
-      // Fixed warm pool (`dynamicSpawning: false`): worker_manager 7.2.9 has a
-      // microtask spin-loop deadlock in `_ensureWorkersInitialized`/`_schedule`
-      // under `dynamicSpawning: true` when concurrent warm-up and pile-up MP3
-      // decodes saturate initializing workers, freezing the UI isolate at 100%
-      // CPU. The fixed pool is disposed in `_handleExitRequest`.
+      // Fixed warm pool (`computePool`): replaces `worker_manager` 7.2.9, whose
+      // `dynamicSpawning: true` mode entered a microtask spin-loop deadlock
+      // when concurrent warm-up and pile-up decodes saturated initializing
+      // workers, and whose `numberOfProcessors - 1` formula yielded 0 workers
+      // on single-core VMs. The fixed pool is disposed in `_handleExitRequest`.
       await boot.step(
         'worker_manager_init',
-        () => workerManager.init(isolatesCount: 4, dynamicSpawning: false),
+        () => computePool.init(maxWorkers: 4),
       );
       if (aborted()) {
         return;
