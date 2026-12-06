@@ -472,8 +472,12 @@ String _renameMainEntrypoint(Directory out) {
   return name;
 }
 
-/// Adds preload hints for the first-frame critical path. `main.dart.js` can
-/// only be named after the build, so this runs on the generated index.html.
+/// Seeds the support gate with the first-frame critical path.
+///
+/// `main.dart.js` can only be named after the build, so this runs on the
+/// generated index.html. The gate in `<head>` reads [window.__ssbPreloads] and
+/// only then creates the `<link rel="preload">` tags, so blocked phones never
+/// download WASM/JS assets. See docs/design/web_phone_unsupported_design.md.
 void _writeIndexPreloads(
   Directory out, {
   required String mainJs,
@@ -483,22 +487,34 @@ void _writeIndexPreloads(
   final index = File(p.join(out.path, 'index.html'));
   var html = index.readAsStringSync();
 
-  final links = <String>[
-    '<link rel="preload" href="$mainJs" as="script" fetchpriority="high">',
-    '<link rel="preload" href="canvaskit/chromium/canvaskit.js" as="script" fetchpriority="high">',
-    '<link rel="preload" href="canvaskit/chromium/canvaskit.wasm" as="fetch" fetchpriority="high">',
-    '<link rel="preload" href="$sqliteName" as="fetch" fetchpriority="low">',
-    '<link rel="preload" href="$driftName" as="fetch" fetchpriority="low">',
-    '<link rel="preload" '
-        'href="assets/packages/flutter_soloud/web/libflutter_soloud_plugin_mt.wasm" '
-        'as="fetch" fetchpriority="low">',
-  ].join('\n  ');
+  final manifest = <Map<String, String>>[
+    {'href': mainJs, 'as': 'script', 'fetchPriority': 'high'},
+    {
+      'href': 'canvaskit/chromium/canvaskit.js',
+      'as': 'script',
+      'fetchPriority': 'high',
+    },
+    {
+      'href': 'canvaskit/chromium/canvaskit.wasm',
+      'as': 'fetch',
+      'fetchPriority': 'high',
+    },
+    {'href': sqliteName, 'as': 'fetch', 'fetchPriority': 'low'},
+    {'href': driftName, 'as': 'fetch', 'fetchPriority': 'low'},
+    {
+      'href': 'assets/packages/flutter_soloud/web/'
+          'libflutter_soloud_plugin_mt.wasm',
+      'as': 'fetch',
+      'fetchPriority': 'low',
+    },
+  ];
+  final script = '<script>\n  window.__ssbPreloads = '
+      '${const JsonEncoder.withIndent('  ').convert(manifest)};\n</script>';
 
-  if (html.contains('<!--SSB_PRELOADS-->')) {
-    html = html.replaceFirst('<!--SSB_PRELOADS-->', links);
-  } else {
-    html = html.replaceFirst('</head>', '  $links\n</head>');
+  if (!html.contains('<!--SSB_PRELOADS-->')) {
+    _fail('index.html lost the <!--SSB_PRELOADS--> marker');
   }
+  html = html.replaceFirst('<!--SSB_PRELOADS-->', script);
   index.writeAsStringSync(html);
 }
 
@@ -707,8 +723,24 @@ void _validate(
   if (!index.contains('id="ssb-loader"')) {
     _fail('index.html lost the inline loader');
   }
-  if (!index.contains('href="$mainJs"')) {
-    _fail('index.html does not preload $mainJs');
+  if (!index.contains('window.__ssbPreloads')) {
+    _fail('index.html lost the preload manifest');
+  }
+  for (final asset in <String>[mainJs, sqliteName, driftName]) {
+    if (!index.contains(asset)) {
+      _fail('index.html preload manifest is missing $asset');
+    }
+  }
+  if (RegExp(r'<link\s+rel="preload"\s+href=').hasMatch(index)) {
+    _fail('index.html must not contain static <link rel="preload"> tags');
+  }
+  if (index.contains('<script src="flutter_bootstrap.js"')) {
+    _fail('index.html must inject flutter_bootstrap.js dynamically');
+  }
+  if (index.contains(
+    '<script src="assets/packages/flutter_soloud/web/init_soloud.js"',
+  )) {
+    _fail('index.html must inject init_soloud.js dynamically');
   }
   if (index.contains('main.dart.js')) {
     _fail('index.html still references the unhashed entrypoint');

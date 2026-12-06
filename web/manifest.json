@@ -6,7 +6,6 @@
     "background_color": "#0B2A4A",
     "theme_color": "#0B2A4A",
     "description": "SSB contest training client with CQ, S&P and pile-up drills.",
-    "orientation": "landscape",
     "prefer_related_applications": false,
     "icons": [
         {

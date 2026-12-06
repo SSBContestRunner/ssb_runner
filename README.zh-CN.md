@@ -37,7 +37,7 @@
 | Windows x64 | 是 | `.exe` 安装包 / `.zip` 便携包 | Windows 10 1607（build 14393）及以上，或 Windows 11 |
 | macOS 通用 | 是 | `.dmg` | macOS 13 Ventura 及以上 |
 | Linux x86_64 | 是 | `.deb` / `.AppImage` / `.zip` | glibc 2.35 及以上 |
-| Web（Chromium） | 计划中 | — | v0.4.0 |
+| Web（Chromium） | 计划中 | — | v0.4.0（桌面 Chrome/Edge 100+；不支持手机） |
 
 ### 产物说明
 
@@ -49,7 +49,9 @@
 - **Linux** —— `.deb` 可用 `apt` 安装，并自动拉取 EGL/GLES 运行库。`.AppImage`
   内含 libstdc++ 和 libgcc，但不含 glibc；挂载需要 FUSE 2（`libfuse2` /
   `fusermount`），否则请使用 `--appimage-extract-and-run` 运行。`.zip` 为便携包。
-- **Web** —— 仅支持 Chromium 的浏览器版计划于 v0.4.0 发布。
+- **Web** —— 仅支持 Chromium 的浏览器版计划于 v0.4.0 发布，面向桌面端
+  Chrome/Edge 100+ 与 Android 平板；手机端会在加载时被拦截，因为训练控制台依赖
+  F1–F12 物理键盘。
 
 ### 平台说明
 

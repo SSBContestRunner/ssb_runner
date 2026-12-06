@@ -5,6 +5,10 @@
 // docs/design/web_static_deployment_design.md. It keeps the inline loader in
 // web/index.html alive through engine start-up, reports stage changes, and
 // registers the hand-written service worker (web/sw.js) after the first frame.
+//
+// The device/browser decision lives in the inline support gate in
+// web/index.html (window.__ssb.evaluateSupport). This file only re-runs it as
+// defence in depth, in case the loader is reached through an unexpected path.
 (function () {
   'use strict';
 
@@ -13,25 +17,13 @@
   var slowTimer = null;
   var serviceWorkerRegistered = false;
 
-  function chromiumVersion() {
-    var brands = navigator.userAgentData && navigator.userAgentData.brands;
-    if (brands && brands.length) {
-      for (var i = 0; i < brands.length; i++) {
-        if (/Chromium/i.test(brands[i].brand)) {
-          return parseInt(brands[i].version, 10) || 0;
-        }
+  function supportResult() {
+    try {
+      if (ssb && typeof ssb.evaluateSupport === 'function') {
+        return ssb.evaluateSupport();
       }
-    }
-    var match = /(?:Chrome|Chromium|Edg)\/(\d+)/.exec(navigator.userAgent);
-    return match ? parseInt(match[1], 10) : 0;
-  }
-
-  function isUnsupportedBrowser() {
-    var ua = navigator.userAgent;
-    if (/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)) return true;
-    if (/Firefox\//.test(ua)) return true;
-    if (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\//.test(ua)) return true;
-    return chromiumVersion() < 100;
+    } catch (_) {}
+    return { supported: true, reason: null };
   }
 
   window.addEventListener('flutter-first-frame', function () {
@@ -48,8 +40,13 @@
     return;
   }
 
-  if (isUnsupportedBrowser()) {
-    ssb.unsupported();
+  var gate = supportResult();
+  if (!gate.supported) {
+    if (typeof ssb.block === 'function') {
+      ssb.block(gate.reason);
+    } else if (typeof ssb.unsupported === 'function') {
+      ssb.unsupported();
+    }
     return;
   }
 

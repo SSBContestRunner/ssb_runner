@@ -5,9 +5,10 @@
   "scripts": {
     "types:crash-proxy": "wrangler types -c crash-proxy/wrangler.jsonc crash-proxy/worker-configuration.d.ts",
     "typecheck": "tsc --noEmit -p crash-proxy/tsconfig.json",
-    "test": "npm run test:config && npm run test:waf && npm run test:crash-proxy",
+    "test": "npm run test:config && npm run test:waf && npm run test:web-gate && npm run test:crash-proxy",
     "test:config": "node --test test/wrangler-config.test.ts",
     "test:waf": "node --test test/waf-rules.test.ts",
+    "test:web-gate": "node --test test/web-support-gate.test.ts",
     "test:crash-proxy": "node --test crash-proxy/test/index.test.ts",
     "waf:dry-run": "node scripts/apply-waf-rules.mjs --dry-run",
     "waf:apply": "node scripts/apply-waf-rules.mjs --apply",
