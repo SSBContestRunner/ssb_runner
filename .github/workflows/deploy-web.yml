@@ -147,7 +147,7 @@ jobs:
                       ;;
                   esac
                   case "$file" in
-                    docs/*|README*.md|img/*|LICENSE|windows/*|macos/*|linux/*|android/*|ios/*|tool/packaging/*|deploy/cloudflare/crash-proxy/*|deploy/cloudflare/test/*)
+                    docs/*|README*.md|img/*|LICENSE|windows/*|macos/*|linux/*|android/*|ios/*|tool/packaging/*|deploy/cloudflare/crash-proxy/*|deploy/cloudflare/test/*|deploy/cloudflare/waf/*|deploy/cloudflare/scripts/*)
                       ;;
                     *)
                       deploy_web=true
@@ -208,6 +208,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_ENV: ${{ needs.resolve.outputs.wrangler_env }}
           CRASH_GITHUB_TOKEN: ${{ secrets.WEB_CRASH_GITHUB_TOKEN || secrets.CRASH_ISSUE_TOKEN }}
+          CRASH_TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
         run: |
           set -euo pipefail
           deploy_args=(-c crash-proxy/wrangler.jsonc)
@@ -225,16 +226,27 @@ jobs:
           }
           trap cleanup EXIT
 
-          if [ -n "$CRASH_GITHUB_TOKEN" ]; then
+          if [ -z "$CRASH_GITHUB_TOKEN" ]; then
+            echo "::warning::Neither WEB_CRASH_GITHUB_TOKEN nor CRASH_ISSUE_TOKEN is set; deploying without updating GITHUB_TOKEN."
+          fi
+          if [ -z "$CRASH_TURNSTILE_SECRET" ]; then
+            echo "::warning::TURNSTILE_SECRET is not set; crash-proxy fails closed (503) until TURNSTILE_SECRET is configured."
+          fi
+
+          if [ -n "$CRASH_GITHUB_TOKEN" ] || [ -n "$CRASH_TURNSTILE_SECRET" ]; then
             secrets_dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/crash-proxy-secrets.XXXXXX")
             chmod 700 "$secrets_dir"
             secrets_file="$secrets_dir/secrets.json"
             touch "$secrets_file"
             chmod 600 "$secrets_file"
-            node -e 'const fs = require("node:fs"); fs.writeFileSync(process.argv[1], JSON.stringify({ GITHUB_TOKEN: process.env.CRASH_GITHUB_TOKEN }), { mode: 0o600 });' "$secrets_file"
+            node -e '
+              const fs = require("node:fs");
+              const secrets = {};
+              if (process.env.CRASH_GITHUB_TOKEN) secrets.GITHUB_TOKEN = process.env.CRASH_GITHUB_TOKEN;
+              if (process.env.CRASH_TURNSTILE_SECRET) secrets.TURNSTILE_SECRET = process.env.CRASH_TURNSTILE_SECRET;
+              fs.writeFileSync(process.argv[1], JSON.stringify(secrets), { mode: 0o600 });
+            ' "$secrets_file"
             deploy_args+=(--secrets-file "$secrets_file")
-          else
-            echo "::warning::Neither WEB_CRASH_GITHUB_TOKEN nor CRASH_ISSUE_TOKEN is set; deploying without updating GITHUB_TOKEN."
           fi
 
           npx wrangler deploy "${deploy_args[@]}"
@@ -289,6 +301,7 @@ jobs:
           RELEASE_CHANNEL: ${{ needs.resolve.outputs.channel }}
           CHANNEL_SWITCH_URL: ${{ needs.resolve.outputs.switch_url }}
           ENABLE_CRASH_PROXY_URL: ${{ needs.resolve.outputs.enable_crash_proxy_url }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY || secrets.TURNSTILE_SITE_KEY }}
         run: |
           args=(
             --output=build/web
@@ -300,6 +313,11 @@ jobs:
           )
           if [ "$ENABLE_CRASH_PROXY_URL" = "true" ]; then
             args+=(--crash-proxy-url=/api/crash)
+            if [ -n "$TURNSTILE_SITE_KEY" ]; then
+              args+=(--turnstile-site-key="$TURNSTILE_SITE_KEY")
+            else
+              echo "::warning::TURNSTILE_SITE_KEY is not configured; web crash submissions will be rejected by crash-proxy until set."
+            fi
           fi
           dart run tool/web/build_web.dart "${args[@]}"
 
@@ -321,9 +339,11 @@ jobs:
         working-directory: deploy/cloudflare
         run: npm ci
 
-      - name: Validate Wrangler configuration
+      - name: Validate Wrangler and WAF configuration
         working-directory: deploy/cloudflare
-        run: npm run test:config
+        run: |
+          npm run test:config
+          npm run test:waf
 
       - name: Deploy static web Worker
         working-directory: deploy/cloudflare

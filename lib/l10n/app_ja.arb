@@ -85,6 +85,7 @@
   "crashReportDuplicate": "クラッシュレポートを既存の問題に追加しました",
   "crashReportFailed": "クラッシュレポートを送信できませんでした",
   "crashReportManualLogs": "設定からログをエクスポートし、手動で添付してください。",
+  "crashVerificationFailed": "認証を読み込めませんでした。再試行するかログをエクスポートしてください。",
   "language": "言語",
   "languageAuto": "自動",
   "languageEnglish": "English",

@@ -85,6 +85,7 @@
   "crashReportDuplicate": "崩潰報告已加入現有問題",
   "crashReportFailed": "崩潰報告傳送失敗",
   "crashReportManualLogs": "請從設定中匯出日誌並手動附加。",
+  "crashVerificationFailed": "驗證載入失敗，請重試或匯出日誌。",
   "language": "語言",
   "languageAuto": "自動",
   "languageEnglish": "English",

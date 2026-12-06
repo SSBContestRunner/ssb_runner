@@ -17,7 +17,10 @@
     "GITHUB_REPO": "SSBContestRunner/ssb_runner",
     "ALLOWED_ORIGINS": "https://app.ssbrunner.com",
     "ISSUE_LABELS": "web-crash",
-    "INCLUDE_VERSION_LABEL": "true"
+    "INCLUDE_VERSION_LABEL": "true",
+    "TURNSTILE_REQUIRED": "true",
+    "TURNSTILE_ACTION": "crash_report",
+    "TURNSTILE_HOSTNAMES": "app.ssbrunner.com"
   },
   "ratelimits": [
     {
@@ -50,7 +53,7 @@
     "enabled": true,
     "traces": {
       "enabled": true,
-      "head_sampling_rate": 1
+      "head_sampling_rate": 0.1
     }
   },
   "env": {
@@ -67,7 +70,10 @@
         "GITHUB_REPO": "SSBContestRunner/ssb_runner",
         "ALLOWED_ORIGINS": "https://nightly.ssbrunner.com",
         "ISSUE_LABELS": "web-crash,nightly",
-        "INCLUDE_VERSION_LABEL": "true"
+        "INCLUDE_VERSION_LABEL": "true",
+        "TURNSTILE_REQUIRED": "true",
+        "TURNSTILE_ACTION": "crash_report",
+        "TURNSTILE_HOSTNAMES": "nightly.ssbrunner.com"
       },
       "ratelimits": [
         {
@@ -91,7 +97,7 @@
         "enabled": true,
         "traces": {
           "enabled": true,
-          "head_sampling_rate": 1
+          "head_sampling_rate": 0.25
         }
       }
     }

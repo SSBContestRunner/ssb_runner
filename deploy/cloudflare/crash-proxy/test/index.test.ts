@@ -36,6 +36,7 @@ function makeRequest(
     contentType?: string | null;
     ip?: string;
     rawBody?: string;
+    turnstileToken?: string | null;
   } = {},
 ): Request {
   const headers = new Headers();
@@ -50,6 +51,12 @@ function makeRequest(
   }
   if (init.ip) {
     headers.set('cf-connecting-ip', init.ip);
+  }
+  if (init.turnstileToken !== null) {
+    headers.set(
+      'x-turnstile-token',
+      init.turnstileToken ?? 'valid_test_turnstile_token_1234567890',
+    );
   }
 
   const method = init.method ?? 'POST';
@@ -70,8 +77,26 @@ function baseEnv(overrides: Partial<CrashProxyEnv> = {}): CrashProxyEnv {
     ALLOWED_ORIGINS: 'https://app.ssbrunner.com',
     ISSUE_LABELS: 'web-crash',
     INCLUDE_VERSION_LABEL: 'true',
+    TURNSTILE_REQUIRED: 'true',
+    TURNSTILE_SECRET: '0x4_test_turnstile_secret',
+    TURNSTILE_ACTION: 'crash_report',
+    TURNSTILE_HOSTNAMES: 'app.ssbrunner.com',
     ...overrides,
   };
+}
+
+function makeTurnstileOkResponse(
+  overrides: Record<string, unknown> = {},
+): Response {
+  return new Response(
+    JSON.stringify({
+      success: true,
+      action: 'crash_report',
+      hostname: 'app.ssbrunner.com',
+      ...overrides,
+    }),
+    { status: 200, headers: { 'content-type': 'application/json' } },
+  );
 }
 
 test('rejects non-POST methods with 405', async () => {
@@ -172,8 +197,16 @@ test('creates GitHub issue and writes KV dedup entry', async () => {
 
   let capturedUrl = '';
   let capturedBody = '';
+  let siteverifyCalls = 0;
+  let capturedSiteverifyParams: URLSearchParams | null = null;
   const fakeFetch: typeof fetch = async (input, init) => {
-    capturedUrl = String(input);
+    const url = String(input);
+    if (url.includes('turnstile/v0/siteverify')) {
+      siteverifyCalls++;
+      capturedSiteverifyParams = new URLSearchParams(String(init?.body ?? ''));
+      return makeTurnstileOkResponse();
+    }
+    capturedUrl = url;
     capturedBody = String(init?.body ?? '');
     return new Response(
       JSON.stringify({
@@ -184,11 +217,21 @@ test('creates GitHub issue and writes KV dedup entry', async () => {
   };
 
   const res = await handleCrashRequest(
-    makeRequest(validPayload()),
+    makeRequest(validPayload(), { ip: '198.51.100.7' }),
     baseEnv({ CRASH_DEDUP_KV: kv }),
     fakeFetch,
   );
   assert.equal(res.status, 201);
+  assert.equal(siteverifyCalls, 1);
+  assert.equal(
+    capturedSiteverifyParams?.get('secret'),
+    '0x4_test_turnstile_secret',
+  );
+  assert.equal(
+    capturedSiteverifyParams?.get('response'),
+    'valid_test_turnstile_token_1234567890',
+  );
+  assert.equal(capturedSiteverifyParams?.get('remoteip'), '198.51.100.7');
   assert.deepEqual(await res.json(), {
     duplicate: false,
     issueUrl: 'https://github.com/SSBContestRunner/ssb_runner/issues/999',
@@ -204,17 +247,20 @@ test('creates GitHub issue and writes KV dedup entry', async () => {
   );
 
   // Second request with same fingerprint returns duplicate without calling GitHub.
-  let secondFetchCalled = false;
+  let secondGithubCalled = false;
   const dupRes = await handleCrashRequest(
     makeRequest(validPayload()),
     baseEnv({ CRASH_DEDUP_KV: kv }),
-    async () => {
-      secondFetchCalled = true;
+    async (input) => {
+      if (String(input).includes('turnstile/v0/siteverify')) {
+        return makeTurnstileOkResponse();
+      }
+      secondGithubCalled = true;
       return new Response('', { status: 500 });
     },
   );
   assert.equal(dupRes.status, 200);
-  assert.equal(secondFetchCalled, false);
+  assert.equal(secondGithubCalled, false);
   assert.deepEqual(await dupRes.json(), {
     duplicate: true,
     issueUrl: 'https://github.com/SSBContestRunner/ssb_runner/issues/999',
@@ -231,13 +277,17 @@ test('degrades gracefully when KV throws on read or write', async () => {
     },
   } as unknown as KVNamespace;
 
-  const fakeFetch: typeof fetch = async () =>
-    new Response(
+  const fakeFetch: typeof fetch = async (input) => {
+    if (String(input).includes('turnstile/v0/siteverify')) {
+      return makeTurnstileOkResponse();
+    }
+    return new Response(
       JSON.stringify({
         html_url: 'https://github.com/SSBContestRunner/ssb_runner/issues/1000',
       }),
       { status: 201, headers: { 'content-type': 'application/json' } },
     );
+  };
 
   const res = await handleCrashRequest(
     makeRequest(validPayload()),
@@ -252,8 +302,12 @@ test('degrades gracefully when KV throws on read or write', async () => {
 });
 
 test('returns 502 when GitHub API rejects or fails', async () => {
-  const fakeFetch: typeof fetch = async () =>
-    new Response('rate limit', { status: 403 });
+  const fakeFetch: typeof fetch = async (input) => {
+    if (String(input).includes('turnstile/v0/siteverify')) {
+      return makeTurnstileOkResponse();
+    }
+    return new Response('rate limit', { status: 403 });
+  };
 
   const res = await handleCrashRequest(
     makeRequest(validPayload()),
@@ -261,4 +315,154 @@ test('returns 502 when GitHub API rejects or fails', async () => {
     fakeFetch,
   );
   assert.equal(res.status, 502);
+});
+
+test('rejects missing or oversized Turnstile token with 403 without calling upstream', async () => {
+  let fetchCalled = false;
+  const fakeFetch: typeof fetch = async () => {
+    fetchCalled = true;
+    return new Response('', { status: 500 });
+  };
+
+  const missing = await handleCrashRequest(
+    makeRequest(validPayload(), { turnstileToken: null }),
+    baseEnv(),
+    fakeFetch,
+  );
+  assert.equal(missing.status, 403);
+  assert.equal(fetchCalled, false);
+
+  const oversized = await handleCrashRequest(
+    makeRequest(validPayload(), { turnstileToken: 'x'.repeat(2049) }),
+    baseEnv(),
+    fakeFetch,
+  );
+  assert.equal(oversized.status, 403);
+  assert.equal(fetchCalled, false);
+});
+
+test('accepts Turnstile token from cf-turnstile-response body fallback', async () => {
+  let receivedToken = '';
+  const fakeFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes('turnstile/v0/siteverify')) {
+      receivedToken =
+        new URLSearchParams(String(init?.body ?? '')).get('response') ?? '';
+      return makeTurnstileOkResponse();
+    }
+    return new Response(
+      JSON.stringify({
+        html_url: 'https://github.com/SSBContestRunner/ssb_runner/issues/1001',
+      }),
+      { status: 201, headers: { 'content-type': 'application/json' } },
+    );
+  };
+
+  const res = await handleCrashRequest(
+    makeRequest(
+      validPayload({ 'cf-turnstile-response': 'body_turnstile_token_abc' }),
+      { turnstileToken: null },
+    ),
+    baseEnv(),
+    fakeFetch,
+  );
+  assert.equal(res.status, 201);
+  assert.equal(receivedToken, 'body_turnstile_token_abc');
+});
+
+test('fails closed with 503 when Turnstile secret or hostnames are missing', async () => {
+  let fetchCalled = false;
+  const fakeFetch: typeof fetch = async () => {
+    fetchCalled = true;
+    return new Response('', { status: 200 });
+  };
+
+  const noSecret = await handleCrashRequest(
+    makeRequest(validPayload()),
+    baseEnv({ TURNSTILE_SECRET: '' }),
+    fakeFetch,
+  );
+  assert.equal(noSecret.status, 503);
+  assert.equal(fetchCalled, false);
+
+  const noHostnames = await handleCrashRequest(
+    makeRequest(validPayload()),
+    baseEnv({ TURNSTILE_HOSTNAMES: '' }),
+    fakeFetch,
+  );
+  assert.equal(noHostnames.status, 503);
+  assert.equal(fetchCalled, false);
+});
+
+test('fails closed with 403 on Turnstile rejection, mismatch, or network error', async () => {
+  const cases: Array<{
+    name: string;
+    responder: () => Promise<Response>;
+  }> = [
+    {
+      name: 'success=false',
+      responder: async () =>
+        makeTurnstileOkResponse({
+          success: false,
+          'error-codes': ['timeout-or-duplicate'],
+        }),
+    },
+    {
+      name: 'action mismatch',
+      responder: async () => makeTurnstileOkResponse({ action: 'other_action' }),
+    },
+    {
+      name: 'hostname mismatch',
+      responder: async () =>
+        makeTurnstileOkResponse({ hostname: 'evil.example' }),
+    },
+    {
+      name: 'siteverify non-2xx',
+      responder: async () => new Response('upstream error', { status: 500 }),
+    },
+    {
+      name: 'siteverify network error',
+      responder: async () => {
+        throw new Error('network timeout');
+      },
+    },
+  ];
+
+  for (const tc of cases) {
+    let githubCalled = false;
+    const res = await handleCrashRequest(
+      makeRequest(validPayload()),
+      baseEnv(),
+      async (input) => {
+        if (String(input).includes('turnstile/v0/siteverify')) {
+          return tc.responder();
+        }
+        githubCalled = true;
+        return new Response('', { status: 201 });
+      },
+    );
+    assert.equal(res.status, 403, `expected 403 for ${tc.name}`);
+    assert.equal(githubCalled, false, `GitHub must not be called for ${tc.name}`);
+  }
+});
+
+test('allows bypassing Turnstile only when TURNSTILE_REQUIRED is explicitly false', async () => {
+  let siteverifyCalled = false;
+  const res = await handleCrashRequest(
+    makeRequest(validPayload(), { turnstileToken: null }),
+    baseEnv({ TURNSTILE_REQUIRED: 'false', TURNSTILE_SECRET: '' }),
+    async (input) => {
+      if (String(input).includes('turnstile/v0/siteverify')) {
+        siteverifyCalled = true;
+      }
+      return new Response(
+        JSON.stringify({
+          html_url: 'https://github.com/SSBContestRunner/ssb_runner/issues/1002',
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } },
+      );
+    },
+  );
+  assert.equal(res.status, 201);
+  assert.equal(siteverifyCalled, false);
 });

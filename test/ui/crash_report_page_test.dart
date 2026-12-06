@@ -7,6 +7,7 @@ import 'package:ssb_runner/error_handling.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/logging/crash_issue_reporter.dart';
+import 'package:ssb_runner/platform/crash/crash_verification_token.dart';
 import 'package:ssb_runner/ui/crash_report_page.dart';
 
 void main() {
@@ -153,11 +154,120 @@ void main() {
     expect(action.rejected, 0);
     expect(find.text('main'), findsOneWidget);
   });
+
+  test('pending crash verification token is single-use and trimmed', () {
+    clearPendingCrashVerificationToken();
+    expect(takePendingCrashVerificationToken(), isNull);
+
+    setPendingCrashVerificationToken('   ');
+    expect(takePendingCrashVerificationToken(), isNull);
+
+    setPendingCrashVerificationToken('  turnstile-token-123  ');
+    expect(takePendingCrashVerificationToken(), 'turnstile-token-123');
+    // Second read must return null so tokens are never replayed.
+    expect(takePendingCrashVerificationToken(), isNull);
+
+    setPendingCrashVerificationToken('turnstile-token-456');
+    clearPendingCrashVerificationToken();
+    expect(takePendingCrashVerificationToken(), isNull);
+  });
+
+  testWidgets('gates Send report behind verification token when required', (
+    tester,
+  ) async {
+    clearPendingCrashVerificationToken();
+    var sent = 0;
+    String? capturedToken;
+    late ValueChanged<String?> emitToken;
+
+    await _openPage(
+      tester,
+      verificationRequired: true,
+      verificationBuilder: (context, onTokenChanged) {
+        emitToken = onTokenChanged;
+        return const Text('turnstile-placeholder');
+      },
+      onSendReport: () {
+        sent++;
+        capturedToken = takePendingCrashVerificationToken();
+      },
+    );
+
+    expect(find.text('turnstile-placeholder'), findsOneWidget);
+
+    // Button is disabled before verification completes.
+    await tester.tap(find.text('Send report'));
+    await tester.pumpAndSettle();
+    expect(sent, 0);
+    expect(find.text('SSB Runner hit an unexpected error'), findsOneWidget);
+
+    // Emitting a token enables submission; expiring disables it again.
+    emitToken('fresh-token-1');
+    await tester.pump();
+    emitToken(null);
+    await tester.pump();
+
+    await tester.tap(find.text('Send report'));
+    await tester.pumpAndSettle();
+    expect(sent, 0);
+
+    // Fresh token allows submitting once and hands the token to the reporter.
+    emitToken('fresh-token-2');
+    await tester.pump();
+
+    await tester.tap(find.text('Send report'));
+    await tester.pumpAndSettle();
+
+    expect(sent, 1);
+    expect(capturedToken, 'fresh-token-2');
+    expect(takePendingCrashVerificationToken(), isNull);
+    expect(find.text('SSB Runner hit an unexpected error'), findsNothing);
+  });
+
+  testWidgets('closing the page clears any unused verification token', (
+    tester,
+  ) async {
+    setPendingCrashVerificationToken('stale-token');
+    late ValueChanged<String?> emitToken;
+
+    await _openPage(
+      tester,
+      verificationRequired: true,
+      verificationBuilder: (context, onTokenChanged) {
+        emitToken = onTokenChanged;
+        return const SizedBox.shrink();
+      },
+    );
+
+    emitToken('unused-token');
+    await tester.pump();
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    expect(takePendingCrashVerificationToken(), isNull);
+  });
+
+  testWidgets('hides verification widget when build cannot send reports', (
+    tester,
+  ) async {
+    await _openPage(
+      tester,
+      canSendReport: false,
+      verificationRequired: true,
+      verificationBuilder: (context, onTokenChanged) =>
+          const Text('turnstile-placeholder'),
+    );
+
+    expect(find.text('turnstile-placeholder'), findsNothing);
+    expect(find.text('Send report'), findsNothing);
+  });
 }
 
 Future<void> _openPage(
   WidgetTester tester, {
   bool canSendReport = true,
+  bool? verificationRequired,
+  CrashVerificationBuilder? verificationBuilder,
   VoidCallback? onSendReport,
   VoidCallback? onClose,
 }) async {
@@ -174,6 +284,8 @@ Future<void> _openPage(
                   builder: (context) => CrashReportPage(
                     report: _report(),
                     canSendReport: canSendReport,
+                    verificationRequired: verificationRequired,
+                    verificationBuilder: verificationBuilder,
                     onSendReport: onSendReport ?? () {},
                     onClose: onClose ?? () {},
                   ),
