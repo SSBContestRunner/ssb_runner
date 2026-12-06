@@ -70,16 +70,35 @@
     }
     #ssb-error.ssb-visible { display: block; }
     #ssb-update {
-      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
-      display: none; align-items: center; gap: 12px; z-index: 10000;
-      padding: 10px 14px; border-radius: 10px;
-      background: #16283F; color: #E4ECF9; box-shadow: 0 8px 24px rgba(0,0,0,.4);
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px;
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+      display: none; align-items: center; gap: 10px; z-index: 10000;
+      max-width: calc(100vw - 24px); box-sizing: border-box;
+      padding: 6px 8px 6px 14px; border-radius: 999px;
+      background: #16283F; color: #E4ECF9;
+      border: 1px solid rgba(255,255,255,.12);
+      box-shadow: 0 6px 20px rgba(0,0,0,.28);
+      font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+      font-size: 13px; line-height: 1.2; white-space: nowrap;
     }
     #ssb-update.ssb-visible { display: flex; }
-    #ssb-update button {
-      border: 0; border-radius: 6px; padding: 6px 14px; cursor: pointer;
-      background: #0059BA; color: #fff; font-weight: 600;
+    #ssb-update-text { overflow: hidden; text-overflow: ellipsis; }
+    #ssb-reload {
+      border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer;
+      background: #0059BA; color: #fff; font-size: 12.5px; font-weight: 600;
+      line-height: 1.2; flex-shrink: 0;
+    }
+    #ssb-reload:hover { background: #1B6FD0; }
+    #ssb-reload:focus-visible,
+    #ssb-update-close:focus-visible { outline: 2px solid #4C9AFF; outline-offset: 2px; }
+    #ssb-update-close {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 24px; height: 24px; padding: 0; border: 0; border-radius: 999px;
+      background: transparent; color: #9FB4CE; font-size: 16px; line-height: 1;
+      cursor: pointer; flex-shrink: 0;
+    }
+    #ssb-update-close:hover { background: rgba(255,255,255,.12); color: #E4ECF9; }
+    @media (max-width: 860px) {
+      #ssb-update { top: 68px; }
     }
   </style>
 </head>
@@ -104,9 +123,10 @@
       <pre id="ssb-error"></pre>
     </div>
   </div>
-  <div id="ssb-update" role="status">
+  <div id="ssb-update" role="status" aria-live="polite">
     <span id="ssb-update-text"></span>
     <button id="ssb-reload" type="button"></button>
+    <button id="ssb-update-close" type="button">&times;</button>
   </div>
   <noscript>
     SSB Runner requires JavaScript and Chrome or Edge 100 or newer.
@@ -125,7 +145,8 @@
           retry: 'Retry',
           unsupported: 'SSB Runner needs Chrome or Edge 100 or newer. Please use the desktop app on this device.',
           update: 'A new version is ready.',
-          reload: 'Reload'
+          reload: 'Reload',
+          dismiss: 'Dismiss'
         },
         zhHans: {
           loading: '正在加载…',
@@ -137,7 +158,8 @@
           retry: '重试',
           unsupported: 'SSB Runner 需要 Chrome 或 Edge 100 以上版本。请在本机使用桌面版。',
           update: '新版本已就绪。',
-          reload: '刷新'
+          reload: '刷新',
+          dismiss: '关闭'
         },
         zhHant: {
           loading: '正在載入…',
@@ -149,7 +171,8 @@
           retry: '重試',
           unsupported: 'SSB Runner 需要 Chrome 或 Edge 100 以上版本。請在本機使用桌面版。',
           update: '新版本已就緒。',
-          reload: '重新整理'
+          reload: '重新整理',
+          dismiss: '關閉'
         },
         ja: {
           loading: '読み込み中…',
@@ -161,7 +184,8 @@
           retry: '再試行',
           unsupported: 'SSB Runner には Chrome または Edge 100 以降が必要です。この端末ではデスクトップ版をご利用ください。',
           update: '新しいバージョンを利用できます。',
-          reload: '再読み込み'
+          reload: '再読み込み',
+          dismiss: '閉じる'
         }
       };
 
@@ -246,7 +270,13 @@
           document.getElementById('ssb-update-text').textContent = strings.update;
           var button = document.getElementById('ssb-reload');
           button.textContent = strings.reload;
-          button.addEventListener('click', reload);
+          button.onclick = reload;
+          var close = document.getElementById('ssb-update-close');
+          close.setAttribute('aria-label', strings.dismiss);
+          close.title = strings.dismiss;
+          close.onclick = function () {
+            update.classList.remove('ssb-visible');
+          };
           update.classList.add('ssb-visible');
         }
       };
