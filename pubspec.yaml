@@ -131,7 +131,9 @@ flutter:
   # back to main.
   assets:
     - assets/callsign/
-    - assets/logo/
+    # Bundle only the runtime monochrome mark; LOGO.svg and logo.png in
+    # assets/logo/ are master sources for platform/web icon generation.
+    - assets/logo/logo_mark.png
     - assets/voice/Global/ICAO/
     - assets/voice/Global/Number/
     - assets/voice/Global/Common/
