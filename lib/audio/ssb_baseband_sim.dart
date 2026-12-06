@@ -188,6 +188,89 @@ class SsbSimConfig {
     peakCeiling: peakCeiling ?? this.peakCeiling,
     enableAgc: enableAgc ?? this.enableAgc,
   );
+
+  /// Serialised form used by the web noise-bed worker.
+  Map<String, Object?> toJson() => <String, Object?>{
+    'sampleRate': sampleRate,
+    'blockSize': blockSize,
+    'sideband': sideband.name,
+    'lowHz': lowHz,
+    'bandwidthHz': bandwidthHz,
+    'noiseFloorRms': noiseFloorRms,
+    'qrnDb': qrnDb,
+    'qrnRate': qrnRate,
+    'qrnSigma': qrnSigma,
+    'qrnTauFast': qrnTauFast,
+    'qrnTauSlow': qrnTauSlow,
+    'qrnSlowWeight': qrnSlowWeight,
+    'cwDb': cwDb,
+    'cwFreqHz': cwFreqHz,
+    'cwWpm': cwWpm,
+    'cwIntermittent': cwIntermittent,
+    'hetDb': hetDb,
+    'hetFreqHz': hetFreqHz,
+    'rttyDb': rttyDb,
+    'rttyMarkHz': rttyMarkHz,
+    'rttySpaceHz': rttySpaceHz,
+    'rttyIntermittent': rttyIntermittent,
+    'voiceDb': voiceDb,
+    'voiceOffsetHz': voiceOffsetHz,
+    'voiceTurnPauses': voiceTurnPauses,
+    'adjDb': adjDb,
+    'adjOffsetHz': adjOffsetHz,
+    'adjLeakDb': adjLeakDb,
+    'adjLeakOffsetHz': adjLeakOffsetHz,
+    'splatterDb': splatterDb,
+    'seed': seed,
+    'seamFadeMs': seamFadeMs,
+    'peakCeiling': peakCeiling,
+    'enableAgc': enableAgc,
+  };
+
+  factory SsbSimConfig.fromJson(Map<String, dynamic> json) {
+    double d(String key) => (json[key] as num).toDouble();
+    int i(String key) => (json[key] as num).toInt();
+    bool b(String key) => json[key] as bool;
+    return SsbSimConfig(
+      sampleRate: i('sampleRate'),
+      blockSize: i('blockSize'),
+      sideband: SsbSideband.values.firstWhere(
+        (value) => value.name == json['sideband'],
+        orElse: () => SsbSideband.usb,
+      ),
+      lowHz: d('lowHz'),
+      bandwidthHz: d('bandwidthHz'),
+      noiseFloorRms: d('noiseFloorRms'),
+      qrnDb: d('qrnDb'),
+      qrnRate: d('qrnRate'),
+      qrnSigma: d('qrnSigma'),
+      qrnTauFast: d('qrnTauFast'),
+      qrnTauSlow: d('qrnTauSlow'),
+      qrnSlowWeight: d('qrnSlowWeight'),
+      cwDb: d('cwDb'),
+      cwFreqHz: d('cwFreqHz'),
+      cwWpm: d('cwWpm'),
+      cwIntermittent: b('cwIntermittent'),
+      hetDb: d('hetDb'),
+      hetFreqHz: d('hetFreqHz'),
+      rttyDb: d('rttyDb'),
+      rttyMarkHz: d('rttyMarkHz'),
+      rttySpaceHz: d('rttySpaceHz'),
+      rttyIntermittent: b('rttyIntermittent'),
+      voiceDb: d('voiceDb'),
+      voiceOffsetHz: d('voiceOffsetHz'),
+      voiceTurnPauses: b('voiceTurnPauses'),
+      adjDb: d('adjDb'),
+      adjOffsetHz: d('adjOffsetHz'),
+      adjLeakDb: d('adjLeakDb'),
+      adjLeakOffsetHz: d('adjLeakOffsetHz'),
+      splatterDb: d('splatterDb'),
+      seed: i('seed'),
+      seamFadeMs: i('seamFadeMs'),
+      peakCeiling: d('peakCeiling'),
+      enableAgc: b('enableAgc'),
+    );
+  }
 }
 
 /// Complex-baseband HF SSB receiver noise & interference simulator.
@@ -268,6 +351,7 @@ class SsbBasebandSimulator {
         rng: _GaussianRng(config.seed ^ 0x41A9),
         f0: 112.0 + (_rng.nextDouble() - 0.5) * 24.0,
         turnPauses: config.voiceTurnPauses,
+        maxHarmonicHz: config.highHz,
       );
       _voiceGain = config.noiseFloorRms * _db2lin(config.voiceDb) / _voiceBeta;
     }
@@ -278,6 +362,7 @@ class SsbBasebandSimulator {
         rng: _GaussianRng(config.seed ^ 0x51C7),
         f0: 125.0 + (_rng.nextDouble() - 0.5) * 30.0,
         turnPauses: config.voiceTurnPauses,
+        maxHarmonicHz: config.highHz,
       );
       _adjGain = config.noiseFloorRms * _db2lin(config.adjDb) / _voiceBeta;
       _adjLeakGain = _adjGain * _db2lin(-config.adjLeakDb);
@@ -465,6 +550,78 @@ class SsbBasebandSimulator {
     return bytes;
   }
 
+  /// Asynchronous, cooperatively yielding variant of [renderLoopPcm].
+  ///
+  /// The web fallback path uses it when a dedicated worker is unavailable: the
+  /// 30 s bed is rendered in 1 s slices with the event loop yielded between
+  /// them, so the RUN tap still paints instead of freezing for ~400 ms.
+  Future<Uint8List> renderLoopPcmAsync(
+    Duration duration, {
+    int sliceSamples = 24000,
+  }) async {
+    final loopSamples = _fs * duration.inMilliseconds ~/ 1000;
+    if (loopSamples <= 0) return Uint8List(0);
+
+    final requestedFade = math.max(1, _fs * config.seamFadeMs ~/ 1000);
+    final fadeSamples = math.min(requestedFade, math.max(1, loopSamples ~/ 4));
+    final totalSamples = loopSamples + fadeSamples;
+
+    final warmupSamples = (_fs * 0.35).round();
+    var warmed = 0;
+    while (warmed < warmupSamples) {
+      final take = math.min(config.blockSize, warmupSamples - warmed);
+      generateBlock(take);
+      warmed += take;
+    }
+
+    final raw = Float64List(totalSamples);
+    var offset = 0;
+    var sinceYield = 0;
+    while (offset < totalSamples) {
+      final take = math.min(config.blockSize, totalSamples - offset);
+      final block = generateBlock(take);
+      raw.setRange(offset, offset + take, block);
+      offset += take;
+      sinceYield += take;
+      if (sinceYield >= sliceSamples) {
+        sinceYield = 0;
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    final loop = Float64List(loopSamples);
+    for (var i = 0; i < loopSamples; i++) {
+      if (i < fadeSamples) {
+        final theta = (math.pi / 2.0) * i / fadeSamples;
+        loop[i] =
+            raw[i] * math.sin(theta) +
+            raw[loopSamples + i] * math.cos(theta);
+      } else {
+        loop[i] = raw[i];
+      }
+      if (i % sliceSamples == sliceSamples - 1) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    _limitPeaksLookAhead(loop, config.peakCeiling, _fs);
+
+    final bytes = Uint8List(loopSamples * 2);
+    final out = ByteData.sublistView(bytes);
+    for (var i = 0; i < loopSamples; i++) {
+      final v = loop[i].clamp(-1.0, 1.0);
+      out.setInt16(
+        i * 2,
+        (v * 32767.0).round().clamp(-32768, 32767),
+        Endian.little,
+      );
+      if (i % sliceSamples == sliceSamples - 1) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+    return bytes;
+  }
+
   /// Places an analytic voice `v = vRe + j*vIm` at RF offset [fOffHz] and adds
   /// the real part `Re(v * exp(j*2*pi*fOff*t))` (USB) or
   /// `Re(conj(v) * exp(-j*2*pi*fOff*t))` (LSB) into [dst].
@@ -494,11 +651,25 @@ class SsbBasebandSimulator {
   }
 
   double _measureSfericBeta() {
+    final key = '$_fs|${config.lowHz.toStringAsFixed(2)}|'
+        '${config.highHz.toStringAsFixed(2)}|'
+        '${config.qrnRate.toStringAsFixed(4)}|'
+        '${config.qrnTauFast.toStringAsFixed(6)}|'
+        '${config.qrnTauSlow.toStringAsFixed(6)}|'
+        '${config.qrnSlowWeight.toStringAsFixed(4)}|'
+        '${config.qrnSigma.toStringAsFixed(4)}';
+    final cached = _sfericBetaCache[key];
+    if (cached != null) {
+      return cached;
+    }
+
     final chain = _ifChain.clone();
     final src = _SfericSource(
       fs: _fs,
       rate: config.qrnRate,
-      seed: config.seed ^ 0x6F11,
+      // Fixed calibration seed: the measured gain is a property of the
+      // source parameters, not of the session, so every session can share it.
+      seed: _sfericCalibrationSeed,
       tauFast: config.qrnTauFast,
       tauSlow: config.qrnTauSlow,
       slowWeight: config.qrnSlowWeight,
@@ -518,16 +689,28 @@ class SsbBasebandSimulator {
       }
       count += config.blockSize;
     }
-    return count > 0 ? math.sqrt(totalSq / count) : 1.0;
+    final beta = count > 0 ? math.sqrt(totalSq / count) : 1.0;
+    _sfericBetaCache[key] = beta;
+    return beta;
   }
 
   (double, double) _measureVoiceBeta() {
+    final key =
+        '$_fs|${config.lowHz.toStringAsFixed(2)}|'
+        '${config.highHz.toStringAsFixed(2)}';
+    final cached = _voiceBetaCache[key];
+    if (cached != null) {
+      return cached;
+    }
+
     final chain = _ifChain.clone();
     final vs = _VoiceSynthSource(
       fs: _fs,
-      rng: _GaussianRng(config.seed ^ 0x8D41),
+      // Fixed calibration seed, shared by every session with this passband.
+      rng: _GaussianRng(_voiceCalibrationSeed),
       f0: 115.0,
       turnPauses: false,
+      maxHarmonicHz: config.highHz,
     );
     const seconds = 2.5;
     final blocks = (seconds * _fs / config.blockSize).round();
@@ -550,12 +733,22 @@ class SsbBasebandSimulator {
       count += config.blockSize;
       t0 += config.blockSize;
     }
-    return (
+    final result = (
       count > 0 ? math.sqrt(totalSq / count) : 1.0,
       count > 0 ? math.sqrt(unitSq / count) : 1.0,
     );
+    _voiceBetaCache[key] = result;
+    return result;
   }
 }
+
+const int _sfericCalibrationSeed = 0x6F11;
+const int _voiceCalibrationSeed = 0x8D06;
+
+final Map<String, double> _sfericBetaCache = <String, double>{};
+final Map<String, (double, double)> _voiceBetaCache =
+    <String, (double, double)>{};
+
 
 final Map<String, double> _noiseGainCache = <String, double>{};
 
@@ -714,13 +907,27 @@ class _HeterodyneSource {
   final double _phase0;
 
   void addRealTo(Float64List dst, int n, int t0, double amp) {
+    // The ionospheric wander and slow fade are evaluated once per block
+    // (~10 ms at the default size): they are sub-hertz, so a block-rate update
+    // is inaudible and removes three `sin` reaches per sample. The carrier
+    // itself is advanced with a complex phasor recurrence.
+    final midSeconds = (t0 + n / 2.0) / fs;
+    final pm =
+        1.6 * math.sin(_twoPi * 0.21 * midSeconds) +
+        0.4 * math.sin(_twoPi * 0.53 * midSeconds + 1.1);
+    final fade = 1.0 + 0.08 * math.sin(_twoPi * 0.37 * midSeconds);
+    final theta = _twoPi * freqHz * t0 / fs + pm + _phase0;
+    final dCos = math.cos(_twoPi * freqHz / fs);
+    final dSin = math.sin(_twoPi * freqHz / fs);
+    var cosT = math.cos(theta);
+    var sinT = math.sin(theta);
+    final scaled = amp * fade;
+
     for (var i = 0; i < n; i++) {
-      final tt = (t0 + i) / fs;
-      final pm =
-          1.6 * math.sin(_twoPi * 0.21 * tt) +
-          0.4 * math.sin(_twoPi * 0.53 * tt + 1.1);
-      final fade = 1.0 + 0.08 * math.sin(_twoPi * 0.37 * tt);
-      dst[i] += amp * fade * math.cos(_twoPi * freqHz * tt + pm + _phase0);
+      dst[i] += scaled * cosT;
+      final nextCos = cosT * dCos - sinT * dSin;
+      sinT = sinT * dCos + cosT * dSin;
+      cosT = nextCos;
     }
   }
 }
@@ -866,27 +1073,35 @@ class _RttyQrmSource {
     }
 
     final targetEnv = _burstActive ? 1.0 : 0.0;
+    final step = _twoPi / fs;
     var env = _env;
     var left = _left;
     var freq = _freq;
     var phase = _phase;
+    var cosP = math.cos(phase);
+    var sinP = math.sin(phase);
+    var dCos = math.cos(step * freq);
+    var dSin = math.sin(step * freq);
 
     for (var i = 0; i < n; i++) {
       if (left <= 0.0) {
         left += _sps;
         freq = rng.nextDouble() < 0.5 ? markHz : spaceHz;
+        dCos = math.cos(step * freq);
+        dSin = math.sin(step * freq);
       }
       left -= 1.0;
-      phase += _twoPi * freq / fs;
-      if (phase >= _twoPi) phase -= _twoPi;
       env = targetEnv + (env - targetEnv) * _edgeDecay;
-      dst[i] += amp * env * math.cos(phase);
+      dst[i] += amp * env * cosP;
+      final nextCos = cosP * dCos - sinP * dSin;
+      sinP = sinP * dCos + cosP * dSin;
+      cosP = nextCos;
     }
 
     _env = env;
     _left = left;
     _freq = freq;
-    _phase = phase;
+    _phase = math.atan2(sinP, cosP);
   }
 }
 
@@ -900,6 +1115,7 @@ class _VoiceSynthSource {
     required this.rng,
     this.f0 = 115.0,
     this.turnPauses = true,
+    this.maxHarmonicHz = double.infinity,
   }) : _f0Cur = f0,
        _f0Target = f0 {
     // 32 harmonics (115 Hz * 32 = 3680 Hz, well inside 24 kHz Nyquist).
@@ -948,6 +1164,10 @@ class _VoiceSynthSource {
   final _GaussianRng rng;
   final double f0;
   final bool turnPauses;
+
+  /// Harmonics above this frequency are cut by the 8th-order IF filter's
+  /// >60 dB stopband anyway, so rendering them only burns CPU.
+  final double maxHarmonicHz;
 
   double _f0Cur;
   double _f0Target;
@@ -1009,8 +1229,11 @@ class _VoiceSynthSource {
     final srcRe = Float64List(n);
     final srcIm = Float64List(n);
     final baseOmega = _twoPi * _f0Cur / fs;
+    final harmonicLimit = maxHarmonicHz.isFinite
+        ? (maxHarmonicHz / _f0Cur).floor().clamp(1, _nh)
+        : _nh;
 
-    for (var k = 0; k < _nh; k++) {
+    for (var k = 0; k < harmonicLimit; k++) {
       final amp = _hamp[k];
       final w = baseOmega * (k + 1);
       final dCos = math.cos(w);

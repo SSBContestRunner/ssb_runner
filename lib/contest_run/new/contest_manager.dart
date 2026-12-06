@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
+import 'package:ssb_runner/audio/payload_to_audio.dart';
 import 'package:ssb_runner/common/app_info.dart';
 import 'package:ssb_runner/common/normalize_callsign.dart';
 import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
@@ -121,6 +122,10 @@ class ContestManager {
   final List<TrainingRunEvent> _eventLog = [];
   String _answerSourceName = 'live';
 
+  /// The run-start header write, kept out of the audio start path but awaited
+  /// before any later event is inserted so the log order never changes.
+  Future<void>? _pendingRunStartWrite;
+
   void _recordAnswer(ContestAnswer answer) {
     log.info(
       'Answer served',
@@ -151,6 +156,9 @@ class ContestManager {
   }
 
   Future<RunStartResult> startContest() async {
+    final requestedAt = DateTime.now();
+    _audioPlayer.setLatencyOrigin(requestedAt);
+    resetAudioLoadStats();
     final runId = Uuid().v4();
 
     _contestInputHandler.clear();
@@ -336,7 +344,11 @@ class ContestManager {
       },
     );
 
-    await _persistRunStartHeader(
+    // The run-start header is the first event of the log, but it must not delay
+    // the first question. Keep it pending and await it before any event write
+    // so ordering is preserved.
+    final headerWatch = Stopwatch()..start();
+    _pendingRunStartWrite = _persistRunStartHeader(
       runId,
       RecordedRunHeader(
         contestId: definition.id,
@@ -349,7 +361,17 @@ class ContestManager {
         appVersion: AppInfo.version ?? '',
         replayOfRunId: plan.replayRunId,
       ),
-    );
+    ).then((_) {
+      final elapsed = headerWatch.elapsedMilliseconds;
+      if (_activeRun?.runId == runId) {
+        _audioPlayer.recordDbHeaderMs(elapsed);
+      }
+      log.info(
+        'run-start header persisted',
+        tag: 'audio.latency',
+        fields: <String, Object?>{'runId': runId, 'dbHeaderMs': elapsed},
+      );
+    });
 
     _audioPlayer.setTrainingProfile(
       AudioTrainingProfile.fromDifficulty(
@@ -363,14 +385,13 @@ class ContestManager {
     _audioPlayer.startPlay();
 
     // Warm the clips this session is most likely to need without delaying the
-    // first question. Always include Global (neutral/common clips); a pinned
-    // accent adds its own set, auto falls back to US for the most common
-    // stations.
+    // first question. Auto accent can draw any of the six voices, so cover all
+    // of them; a pinned accent only needs Global plus its own set.
     final pinnedAccent = settings.incomingAccent.assetDir;
     unawaited(
       _contestDataManager.audioLoader.warmUp(
         accentDirs: pinnedAccent == null
-            ? const <String>['Global', 'US']
+            ? const <String>['Global', 'US', 'UK', 'JP', 'IN', 'RU']
             : pinnedAccent == 'Global'
             ? const <String>['Global']
             : <String>['Global', pinnedAccent],
@@ -404,6 +425,15 @@ class ContestManager {
     _isContestRunning = true;
     _isContestRunningStreamController.sink.add(true);
     _setSessionPhase(ContestSessionPhase.running);
+
+    // Audio and the first question no longer wait for the header, but the run
+    // is not reported as started until the row is in place: later event writes
+    // then keep their original order without a hidden race.
+    final pendingHeader = _pendingRunStartWrite;
+    if (pendingHeader != null) {
+      await pendingHeader;
+      _pendingRunStartWrite = null;
+    }
 
     return RunStartResult(
       started: true,
@@ -540,18 +570,38 @@ class ContestManager {
     _setSessionPhase(ContestSessionPhase.idle);
 
     if (run != null && contestType != null) {
-      _saveReview(run, contestType, endReason: reason);
-      _persistEventLog(run.runId);
+      // Snapshot and clear now, then persist before announcing the review: the
+      // review stream is what callers and tests treat as "run fully saved".
+      final events = List<TrainingRunEvent>.of(_eventLog);
       _eventLog.clear();
+      unawaited(_finishRun(run, contestType, reason, events));
     }
   }
 
-  Future<void> _persistEventLog(String runId) async {
-    if (_eventLog.isEmpty) {
+  Future<void> _finishRun(
+    TrainingRunMetadata run,
+    ContestType contestType,
+    String endReason,
+    List<TrainingRunEvent> events,
+  ) async {
+    await _persistEventLog(run.runId, events);
+    await _saveReview(run, contestType, endReason: endReason);
+  }
+
+  Future<void> _persistEventLog(
+    String runId,
+    List<TrainingRunEvent> events,
+  ) async {
+    if (events.isEmpty) {
       return;
     }
+    // Preserve the original ordering: run-start is always the first row.
+    final pending = _pendingRunStartWrite;
+    if (pending != null) {
+      await pending;
+      _pendingRunStartWrite = null;
+    }
     final createdAtUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
-    final events = List<TrainingRunEvent>.of(_eventLog);
     try {
       await _appDatabase.transaction(() async {
         for (final event in events) {

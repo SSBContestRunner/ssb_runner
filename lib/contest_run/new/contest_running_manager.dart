@@ -141,6 +141,8 @@ class ContestRunningManager with WidgetsBindingObserver {
   }
 
   void _setupStateMachine() {
+    // First question starts a fresh phonic-lock round.
+    _contestDataManager.audioLoader.beginRound();
     final contestAnswer = _answerGenerator.generateAnswer();
 
     void transitionListener(

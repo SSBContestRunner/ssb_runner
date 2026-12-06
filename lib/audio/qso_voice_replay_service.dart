@@ -49,19 +49,21 @@ class QsoVoiceReplayService {
 
   /// Callsign → `59` → serial, with the RST fallback chain of D-04.
   Future<Uint8List> compose(QsoVoiceReplayRequest request) async {
-    final callPcm = await _audioLoader.loadCallsignWithDirs(
-      request.accentDir,
-      request.callsign,
-      request.callPhonicDirs,
-    );
-    final rstPcm = await _audioLoader.loadReplayRstAudio(request.accentDir);
-    final exchangePcm = await _audioLoader.loadCallsignWithDirs(
-      request.accentDir,
-      request.exchangeAudioText,
-      request.exchangePhonicDirs,
-    );
+    final pieces = await Future.wait(<Future<Uint8List>>[
+      _audioLoader.loadCallsignWithDirs(
+        request.accentDir,
+        request.callsign,
+        request.callPhonicDirs,
+      ),
+      _audioLoader.loadReplayRstAudio(request.accentDir),
+      _audioLoader.loadCallsignWithDirs(
+        request.accentDir,
+        request.exchangeAudioText,
+        request.exchangePhonicDirs,
+      ),
+    ]);
 
-    return concatUint8ListSync([callPcm, rstPcm, exchangePcm]);
+    return concatUint8ListSync(pieces);
   }
 
   /// Installs the replay audio environment (noise bed + QSB, volume from the

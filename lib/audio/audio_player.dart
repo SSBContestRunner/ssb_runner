@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:ssb_runner/audio/audio_engine.dart';
 import 'package:ssb_runner/audio/channel_sim/app_integration.dart';
+import 'package:ssb_runner/audio/payload_to_audio.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/platform/audio/noise_bed_renderer.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 /// Plays short PCM segments sequentially.
@@ -22,19 +24,27 @@ class AudioPlayer {
     this._watchdogMargin = const Duration(seconds: 3),
     SsbChannelSession Function(AudioTrainingProfile profile)?
     channelSessionFactory,
+    NoiseBedRenderer? noiseBedRenderer,
   }) : _engine = engine ?? SoLoudAudioEngine(),
        _estimateDuration = estimateDuration ?? _defaultEstimateDuration,
-       _channelSessionFactory = channelSessionFactory ?? SsbChannelSession.new;
+       _channelSessionFactory = channelSessionFactory ?? SsbChannelSession.new,
+       _noiseBedRenderer = noiseBedRenderer ?? createNoiseBedRenderer();
 
   final AudioEngine _engine;
   final Duration Function(int byteLength) _estimateDuration;
   final Duration _watchdogMargin;
   final SsbChannelSession Function(AudioTrainingProfile profile)
   _channelSessionFactory;
+  final NoiseBedRenderer _noiseBedRenderer;
 
   final List<_PendingSegment> _pending = <_PendingSegment>[];
   _ActiveSegment? _active;
   Completer<void>? _idleCompleter;
+
+  /// One pre-synthesised segment for the next question, produced while the
+  /// previous sign-off is still audible. The key (callsigns + voice dirs +
+  /// mode) is validated at playback time so a stale slot is never played.
+  _PreparedSegment? _prepared;
 
   /// Bumped whenever the current segment is superseded, so a late completion
   /// event from an already replaced segment is ignored.
@@ -43,8 +53,16 @@ class AudioPlayer {
   /// Latency instrumentation: when the run started, when the previous segment
   /// finished, and whether the first segment was already logged.
   DateTime? _playStartedAt;
+  DateTime? _requestStartedAt;
   DateTime? _lastFinishedAt;
   bool _firstSegmentLogged = false;
+  int _bedInitMs = 0;
+  int _bedRenderMs = 0;
+  int _dbHeaderMs = 0;
+  int _lastDspMs = 0;
+  int _preparedDspMs = 0;
+  int _fadeInMs = 0;
+  bool _bedOffMainThread = false;
 
   bool _stopped = true;
 
@@ -71,6 +89,13 @@ class AudioPlayer {
   bool _bedStarting = false;
   bool _bedRunning = false;
 
+  /// Monotonic build identity: an asynchronous render that finishes after a
+  /// new profile, a stop or a pause must be discarded instead of playing.
+  int _bedBuildGeneration = 0;
+
+  /// Fade-in applied when the bed first becomes audible, instead of a step.
+  static const Duration _bedFadeIn = Duration(milliseconds: 150);
+
   /// Tracks playback time elapsed on the looping bed so incoming signals share
   /// the exact noise-floor schedule phase, pausing in sync with the bed.
   final Stopwatch _bedClock = Stopwatch();
@@ -91,14 +116,26 @@ class AudioPlayer {
   /// untouched. The receiver noise bed lives outside the segment queue and is
   /// started or stopped here so it never disturbs [isPlaying].
   void setTrainingProfile(AudioTrainingProfile? profile) {
+    final stopwatch = Stopwatch()..start();
+    _prepared = null;
     _trainingProfile = profile;
     _channelSession = profile == null ? null : _channelSessionFactory(profile);
-    _noiseBedPcm = _channelSession?.bedPcm();
-    _bedVolume = _channelSession?.resolvedBedVolume() ?? 0;
+    // The bed itself is rendered asynchronously: constructing the session is
+    // now cheap because the noise-shaper calibration is cached, and blocking
+    // the RUN tap for ~410 ms just to synthesise a floor no longer applies.
+    _noiseBedPcm = null;
+    _bedVolume = 0;
+    _bedBuildGeneration++;
     _bedRunning = false;
+    _bedRenderMs = 0;
+    _fadeInMs = 0;
+    _bedOffMainThread = false;
+    _lastDspMs = 0;
+    _preparedDspMs = 0;
     _bedClock
       ..stop()
       ..reset();
+    _bedInitMs = stopwatch.elapsedMilliseconds;
 
     if (!isStarted) {
       _bedWanted = false;
@@ -113,6 +150,21 @@ class AudioPlayer {
     }
   }
 
+  /// Marks the user-visible start of a run so the first-segment latency log
+  /// includes the preflight work that happens before [startPlay].
+  void setLatencyOrigin(DateTime at) {
+    _requestStartedAt = at;
+    _dbHeaderMs = 0;
+    _lastDspMs = 0;
+    _preparedDspMs = 0;
+  }
+
+  /// Records how long the run-start header write took, for the first-audio
+  /// latency breakdown. The write runs off the audio path.
+  void recordDbHeaderMs(int milliseconds) {
+    _dbHeaderMs = milliseconds;
+  }
+
   /// Realtime bed gain adjustment from the settings page.
   void setNoiseBedVolume(double volume) {
     _engine.setNoiseBedVolume(volume);
@@ -122,28 +174,92 @@ class AudioPlayer {
       _bedClock.elapsedMicroseconds / 1000000.0;
 
   /// Starts the bed when one is wanted and the engine is ready.
+  ///
+  /// Renders lazily: the first call kicks the off-thread render, later calls
+  /// start the already-rendered buffer (or retry a failed engine start).
   void _ensureNoiseBed() {
     if (_paused || !_bedWanted || _bedStarting || !_engine.isInitialized) {
+      return;
+    }
+    if (_bedRunning) {
       return;
     }
     unawaited(_startNoiseBed());
   }
 
   Future<void> _startNoiseBed() async {
-    final pcm = _noiseBedPcm;
     final profile = _trainingProfile;
-    if (pcm == null || profile == null) {
+    final session = _channelSession;
+    if (profile == null || session == null) {
       _bedWanted = false;
       return;
     }
 
     _bedStarting = true;
-    final started = await _engine.startNoiseBed(pcm, volume: _bedVolume);
+    final generation = _bedBuildGeneration;
+
+    var pcm = _noiseBedPcm;
+    var bedVolume = _bedVolume;
+    if (pcm == null) {
+      final stopwatch = Stopwatch()..start();
+      NoiseBedRenderResult rendered;
+      try {
+        rendered = await _noiseBedRenderer.render(
+          session.simConfig,
+          session.bedDuration,
+        );
+      } catch (error, stackTrace) {
+        _bedStarting = false;
+        // Keep the session running without a floor instead of failing all
+        // audio; the next pump retries the render.
+        log.warn(
+          'noise bed render failed',
+          tag: 'audio.bed',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        _bedWanted = false;
+        return;
+      }
+      stopwatch.stop();
+      if (generation != _bedBuildGeneration ||
+          _stopped ||
+          _trainingProfile != profile) {
+        _bedStarting = false;
+        // A profile switch arrived while this render was running; the newer
+        // profile still wants a bed, so start its render instead of leaving
+        // the session without a floor.
+        if (_bedWanted && !_stopped && _trainingProfile != null) {
+          _ensureNoiseBed();
+        }
+        return;
+      }
+      pcm = rendered.pcm;
+      bedVolume = session.resolvedBedVolumeWith(rendered.rms);
+      _noiseBedPcm = pcm;
+      _bedVolume = bedVolume;
+      _bedRenderMs = stopwatch.elapsedMilliseconds;
+      _bedOffMainThread = rendered.offMainThread;
+    }
+
+    if (!_bedWanted || _stopped || _trainingProfile != profile) {
+      _bedStarting = false;
+      return;
+    }
+
+    // Start silent: a received signal may have begun during the render, and an
+    // abrupt hiss step is audible. The fade-in below lands on the calibrated
+    // level unless our own transmission is active, in which case the bed stays
+    // muted until [_releaseBed].
+    final started = await _engine.startNoiseBed(pcm, volume: 0.0);
     _bedStarting = false;
 
     if (!_bedWanted || _stopped || _trainingProfile != profile) {
       if (started && (_stopped || _trainingProfile == null)) {
         _engine.stopNoiseBed().catchError((_) {});
+      }
+      if (!_stopped && _bedWanted && _trainingProfile != null) {
+        _ensureNoiseBed();
       }
       return;
     }
@@ -158,7 +274,22 @@ class AudioPlayer {
         _engine.setNoiseBedPaused(true);
       } else {
         _bedClock.start();
+        if (!isMePlaying()) {
+          _fadeInMs = _bedFadeIn.inMilliseconds;
+          _engine.fadeNoiseBedVolume(bedVolume, _bedFadeIn);
+        }
       }
+      log.info(
+        'noise bed ready',
+        tag: 'audio.latency',
+        fields: <String, Object?>{
+          'bedRenderMs': _bedRenderMs,
+          'worker': _bedOffMainThread,
+          'bedInitMs': _bedInitMs,
+          'fadeInMs': _fadeInMs,
+          'bytes': pcm.lengthInBytes,
+        },
+      );
     }
   }
 
@@ -210,6 +341,8 @@ class AudioPlayer {
     _paused = false;
     _reset();
     _stopped = true;
+    _prepared = null;
+    _bedBuildGeneration++;
     _bedWanted = false;
     _bedRunning = false;
     _bedClock
@@ -302,12 +435,110 @@ class AudioPlayer {
 
   bool isMePlaying() => _active?.isMyAudio ?? false;
 
+  /// Applies the receive chain once, so live queueing and the pre-synthesised
+  /// next question share the exact same processing.
+  Uint8List _processForQueue(
+    Uint8List pcmData, {
+    required bool isMyAudio,
+    required bool isLevelNormalized,
+    required bool isQsbApplied,
+  }) {
+    final session = _channelSession;
+    if (isMyAudio || session == null) {
+      return pcmData;
+    }
+    return session.processIncoming(
+      pcmData,
+      sessionSeconds: _elapsedSecondsSinceBedStart(),
+      normalize: !isLevelNormalized,
+      applySignalPlan: !isQsbApplied,
+    );
+  }
+
+  /// Pre-synthesises the next question while the current one finishes.
+  ///
+  /// The result is a single slot: only a playback whose [key] matches is
+  /// allowed to consume it, and a profile change, stop, reset or abandon
+  /// clears it. Returns false when the player was stopped or the input empty.
+  bool prepareNextAudio(
+    Uint8List pcmData, {
+    required Object key,
+    bool isMyAudio = false,
+    bool isLevelNormalized = false,
+    bool isQsbApplied = false,
+  }) {
+    if (_stopped || pcmData.isEmpty) {
+      return false;
+    }
+    final stopwatch = Stopwatch()..start();
+    final processed = _processForQueue(
+      pcmData,
+      isMyAudio: isMyAudio,
+      isLevelNormalized: isLevelNormalized,
+      isQsbApplied: isQsbApplied,
+    );
+    stopwatch.stop();
+    _preparedDspMs = stopwatch.elapsedMilliseconds;
+    _prepared = _PreparedSegment(
+      key: key,
+      pcm: processed,
+      isMyAudio: isMyAudio,
+    );
+    log.debug(
+      'next audio prepared',
+      tag: 'audio.latency',
+      fields: <String, Object?>{
+        'key': '$key',
+        'dspMs': stopwatch.elapsedMilliseconds,
+        'bytes': pcmData.lengthInBytes,
+      },
+    );
+    return true;
+  }
+
+  /// Enqueues the pre-synthesised next question when [key] still matches.
+  ///
+  /// Returns false when there is no valid slot, in which case the caller
+  /// composes and queues the audio normally.
+  bool addPreparedAudio(Object key) {
+    final prepared = _prepared;
+    if (prepared == null || prepared.key != key || _stopped) {
+      return false;
+    }
+    _prepared = null;
+    _ensureNoiseBed();
+    _lastDspMs = _preparedDspMs;
+
+    final stopwatch = Stopwatch()..start();
+    _pending.add(_PendingSegment(prepared.pcm, prepared.isMyAudio));
+    _pump();
+    stopwatch.stop();
+    log.debug(
+      'prepared next audio used',
+      tag: 'audio.latency',
+      fields: <String, Object?>{
+        'key': '$key',
+        'queueMs': stopwatch.elapsedMilliseconds,
+        'bytes': prepared.pcm.lengthInBytes,
+      },
+    );
+    return true;
+  }
+
+  /// Drops the prepared slot, optionally only when it belongs to [key].
+  void clearPreparedAudio([Object? key]) {
+    if (key == null || _prepared?.key == key) {
+      _prepared = null;
+    }
+  }
+
   void addAudioData(
     Uint8List pcmData, {
     bool isResetCurrentStream = false,
     bool isMyAudio = false,
     bool isLevelNormalized = false,
     bool isQsbApplied = false,
+    int? loadMs,
   }) {
     if (_stopped || pcmData.isEmpty) {
       return;
@@ -318,15 +549,26 @@ class AudioPlayer {
       _reset();
     }
 
-    final session = _channelSession;
-    final processed = !isMyAudio && session != null
-        ? session.processIncoming(
-            pcmData,
-            sessionSeconds: _elapsedSecondsSinceBedStart(),
-            normalize: !isLevelNormalized,
-            applySignalPlan: !isQsbApplied,
-          )
-        : pcmData;
+    final stopwatch = Stopwatch()..start();
+    final processed = _processForQueue(
+      pcmData,
+      isMyAudio: isMyAudio,
+      isLevelNormalized: isLevelNormalized,
+      isQsbApplied: isQsbApplied,
+    );
+    stopwatch.stop();
+    _lastDspMs = stopwatch.elapsedMilliseconds;
+
+    log.debug(
+      'audio segment queued',
+      tag: 'audio.latency',
+      fields: <String, Object?>{
+        'loadMs': ?loadMs,
+        'dspMs': stopwatch.elapsedMilliseconds,
+        'bytes': pcmData.lengthInBytes,
+        'isMyAudio': isMyAudio,
+      },
+    );
 
     _pending.add(_PendingSegment(processed, isMyAudio));
     _pump();
@@ -369,6 +611,7 @@ class AudioPlayer {
     }
 
     AudioSegment? audioSegment;
+    final queueWatch = Stopwatch()..start();
     try {
       audioSegment = _engine.createSegment(segment.pcm);
     } catch (error, stackTrace) {
@@ -381,6 +624,7 @@ class AudioPlayer {
       _notifyIdleIfNeeded();
       return;
     }
+    queueWatch.stop();
 
     if (audioSegment == null) {
       log.warn(
@@ -391,7 +635,10 @@ class AudioPlayer {
       return;
     }
 
-    _logSegmentTiming(segment);
+    _logSegmentTiming(
+      segment,
+      soloudQueueMs: queueWatch.elapsedMilliseconds,
+    );
 
     final generation = ++_generation;
     final watchdogDuration =
@@ -444,18 +691,33 @@ class AudioPlayer {
   /// Records how long the first segment took and any audible gap between
   /// consecutive segments, so a slow device shows up in the log before users
   /// report choppy audio.
-  void _logSegmentTiming(_PendingSegment segment) {
+  void _logSegmentTiming(
+    _PendingSegment segment, {
+    required int soloudQueueMs,
+  }) {
     final now = DateTime.now();
 
     if (!_firstSegmentLogged) {
       _firstSegmentLogged = true;
       final started = _playStartedAt;
+      final requested = _requestStartedAt;
+      final stats = audioLoadStats();
       log.info(
         'first audio segment ready',
         tag: 'audio.latency',
         fields: <String, Object?>{
           if (started != null)
             'sinceStartMs': now.difference(started).inMilliseconds,
+          if (requested != null)
+            'totalMs': now.difference(requested).inMilliseconds,
+          'dbHeaderMs': _dbHeaderMs,
+          'bedInitMs': _bedInitMs,
+          'bedRenderMs': _bedRenderMs,
+          'assetFetchMs': stats.fetchMs,
+          'decodeMs': stats.decodeMs,
+          'cacheHitRate': stats.cacheHitRate,
+          'dspMixMs': _lastDspMs,
+          'soloudQueueMs': soloudQueueMs,
           'bytes': segment.pcm.lengthInBytes,
         },
       );
@@ -516,6 +778,18 @@ Duration _defaultEstimateDuration(int byteLength) {
 class _PendingSegment {
   const _PendingSegment(this.pcm, this.isMyAudio);
 
+  final Uint8List pcm;
+  final bool isMyAudio;
+}
+
+class _PreparedSegment {
+  const _PreparedSegment({
+    required this.key,
+    required this.pcm,
+    required this.isMyAudio,
+  });
+
+  final Object key;
   final Uint8List pcm;
   final bool isMyAudio;
 }

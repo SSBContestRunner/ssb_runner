@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:ssb_runner/audio/payload_to_audio.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/training/session_random.dart';
 
 // 日本区域实体代码
@@ -100,7 +102,32 @@ String obtainAccentByDxccId(int dxccId) {
 const myAudioAccentDir = 'Global';
 
 class AudioLoader {
+  AudioLoader() {
+    // The asset index is shared with the load path; warming it at construction
+    // removes the first `AssetManifest` await from the first question.
+    unawaited(_primeAssetIndex());
+  }
+
   SessionRandom? _sessionRandom;
+
+  /// Alphabet clips actually present per accent, learned from the asset
+  /// manifest. Used to avoid drawing a phonic that would 404 (RU has no `H`).
+  final Map<String, Set<String>> _alphabetLetters = <String, Set<String>>{};
+
+  Future<void> _primeAssetIndex() async {
+    final available = await availableVoiceAssetPaths();
+    if (available == null) {
+      return;
+    }
+    for (final path in available) {
+      final parts = path.split('/');
+      if (parts.length != 3 || parts[1] != 'Alphabet') {
+        continue;
+      }
+      final letter = parts[2].split('.').first.toUpperCase();
+      (_alphabetLetters[parts.first] ??= <String>{}).add(letter);
+    }
+  }
 
   /// True while [warmUp] is downloading/decoding clips that were not cached.
   ///
@@ -148,9 +175,10 @@ class AudioLoader {
   /// Loads a callsign as one PCM clip per character.
   ///
   /// Pile-up uses the pieces to insert a deterministic gap between letters,
-  /// which gives each station its own reading rhythm. The resolved phonic
-  /// directories are cached exactly as in the joined path, so replay keeps the
-  /// same letters.
+  /// which gives each station its own reading rhythm. The phonic directories
+  /// are resolved synchronously before any await, so concurrent loads cannot
+  /// reorder the `SessionRandom._phonic` sequence, and then all clips are
+  /// fetched in parallel instead of one RTT per character.
   Future<List<Uint8List>> loadCallsignPieces(
     String accentDir,
     CallsignPayload callsignPayload,
@@ -158,19 +186,15 @@ class AudioLoader {
     final callsign = callsignPayload.callsign;
     final phonicType = callsignPayload.phonicType;
 
-    final pieces = <Uint8List>[];
-    final dirs = <String>[];
-
-    for (final char in callsign.characters) {
-      final dir = _charToPhonicDir(accentDir, phonicType, char);
-      dirs.add(dir);
-      final filePath = _audioPathForDir(dir, char);
-      final audioPath = '$accentDir/$filePath';
-      pieces.add(await loadAssetsPcmData(audioPath));
-    }
+    final dirs = _resolveDirsForRound(accentDir, phonicType, callsign);
+    final chars = callsign.characters.toList();
+    final audioPaths = <String>[
+      for (var index = 0; index < chars.length; index++)
+        '$accentDir/${_audioPathForDir(dirs[index], chars[index])}',
+    ];
 
     _resolvedPhonicDirs[_phonicDirsKey(accentDir, callsign, phonicType)] = dirs;
-    return pieces;
+    return Future.wait(audioPaths.map(loadAssetsPcmData));
   }
 
   /// Plays [callsign] with the per-character directories captured during the
@@ -180,41 +204,73 @@ class AudioLoader {
     String callsign,
     List<String> dirs,
   ) async {
-    final byteBuilder = BytesBuilder();
     final chars = callsign.characters.toList();
-
-    for (var index = 0; index < chars.length; index++) {
-      final char = chars[index];
-      final dir = index < dirs.length ? dirs[index] : 'ICAO';
-      final filePath = _audioPathForDir(dir, char);
-      final pcmData = await loadAssetsPcmData('$accentDir/$filePath');
-      byteBuilder.add(pcmData);
-    }
-
-    return byteBuilder.toBytes();
+    final pieces = await Future.wait(<Future<Uint8List>>[
+      for (var index = 0; index < chars.length; index++)
+        loadAssetsPcmData(
+          '$accentDir/${_audioPathForDir(
+            index < dirs.length ? dirs[index] : 'ICAO',
+            chars[index],
+          )}',
+        ),
+    ]);
+    return _concatPieces(pieces);
   }
 
-  /// Resolves (and caches) the per-character phonic directories for [text].
   /// A cache hit returns exactly what was played; a miss resolves now instead
-  /// of guessing.
+  /// of guessing. Within one question the resolution is locked, so F5/AGN and
+  /// partial pile-up replays repeat the same letters instead of re-drawing.
   List<String> resolvePhonicDirs(
     String accentDir,
     String text,
     PhonicType phonicType,
   ) {
     final key = _phonicDirsKey(accentDir, text, phonicType);
+    final locked = _roundLockedDirs[key];
+    if (locked != null) {
+      return locked;
+    }
     final cached = _resolvedPhonicDirs[key];
     if (cached != null) {
       return cached;
     }
 
-    final dirs = [
-      for (final char in text.characters)
-        _charToPhonicDir(accentDir, phonicType, char),
-    ];
+    final dirs = _resolveDirsNow(accentDir, text, phonicType);
     _resolvedPhonicDirs[key] = dirs;
     return dirs;
   }
+
+  /// Starts a new question. The next resolution draws fresh phonic types and
+  /// locks them for the whole round.
+  void beginRound() {
+    _roundLockedDirs.clear();
+  }
+
+  final Map<String, List<String>> _roundLockedDirs = <String, List<String>>{};
+
+  List<String> _resolveDirsForRound(
+    String accentDir,
+    PhonicType phonicType,
+    String text,
+  ) {
+    final key = _phonicDirsKey(accentDir, text, phonicType);
+    final locked = _roundLockedDirs[key];
+    if (locked != null) {
+      return locked;
+    }
+    final dirs = _resolveDirsNow(accentDir, text, phonicType);
+    _roundLockedDirs[key] = dirs;
+    return dirs;
+  }
+
+  List<String> _resolveDirsNow(
+    String accentDir,
+    String text,
+    PhonicType phonicType,
+  ) => [
+    for (final char in text.characters)
+      _charToPhonicDir(accentDir, phonicType, char),
+  ];
 
   /// Loads the RST clip for a replay.
   ///
@@ -253,25 +309,42 @@ class AudioLoader {
     required PhonicType phonicType,
   }) async {
     final stopwatch = Stopwatch()..start();
+    final accents = accentDirs.toList();
     final paths = <String>{};
 
-    for (final accentDir in accentDirs) {
+    for (final accentDir in accents) {
       for (final char in _warmUpCharacters.split('')) {
         for (final dir in _warmUpDirs(accentDir, phonicType, char)) {
+          if (dir == 'Alphabet' && !_supportsAlphabet(accentDir, char)) {
+            continue;
+          }
           paths.add('$accentDir/${_audioPathForDir(dir, char)}');
         }
       }
     }
 
-    final missing = paths.where((path) => !isPcmCached(path)).toList();
-    if (missing.isEmpty) {
+    // The (Voice Pack or AssetManifest) index filters paths that do not exist,
+    // replacing the old per-accent burst of 17 guaranteed 404s.
+    final available = await availableVoiceAssetPaths();
+    final canonical = <String>{};
+    for (final path in paths) {
+      if (available != null && !available.contains(path)) {
+        continue;
+      }
+      if (!isPcmCached(path)) {
+        canonical.add(path);
+      }
+    }
+
+    if (canonical.isEmpty) {
       return;
     }
 
     final generation = ++_warmUpGeneration;
     warmingUp.value = true;
+    final concurrency = PlatformCapabilities.isWeb ? 8 : 4;
     try {
-      for (final path in missing) {
+      await _forEachConcurrent(canonical.toList(), concurrency, (path) async {
         try {
           await loadAssetsPcmData(path);
         } catch (error, stackTrace) {
@@ -283,7 +356,7 @@ class AudioLoader {
             stackTrace: stackTrace,
           );
         }
-      }
+      });
     } finally {
       if (_warmUpGeneration == generation) {
         warmingUp.value = false;
@@ -294,11 +367,31 @@ class AudioLoader {
       'audio warm-up finished',
       tag: 'audio',
       fields: <String, Object?>{
-        'accents': accentDirs.join(','),
-        'clips': paths.length,
+        'accents': accents.join(','),
+        'clips': canonical.length,
         'durMs': stopwatch.elapsedMilliseconds,
       },
     );
+  }
+
+  static Future<void> _forEachConcurrent(
+    List<String> paths,
+    int concurrency,
+    Future<void> Function(String path) action,
+  ) async {
+    var next = 0;
+    Future<void> worker() async {
+      while (true) {
+        final index = next++;
+        if (index >= paths.length) {
+          return;
+        }
+        await action(paths[index]);
+      }
+    }
+
+    final workers = min(concurrency, paths.length);
+    await Future.wait(List.generate(workers, (_) => worker()));
   }
 
   List<String> _warmUpDirs(
@@ -344,6 +437,14 @@ class AudioLoader {
     return '$dir/${char.toUpperCase()}.mp3';
   }
 
+  Uint8List _concatPieces(List<Uint8List> pieces) {
+    final builder = BytesBuilder(copy: false);
+    for (final piece in pieces) {
+      builder.add(piece);
+    }
+    return builder.toBytes();
+  }
+
   String _obtainPhonicDirByType(
     String assetDir,
     PhonicType phonicType,
@@ -359,12 +460,24 @@ class AudioLoader {
       case PhonicType.location:
         return 'Location';
       case PhonicType.mixed:
-        return _obtainRandomPhonicType(char);
+        return _obtainRandomPhonicType(assetDir, char);
     }
   }
 
-  String _obtainRandomPhonicType(String char) {
-    final max = (_alphabetPhonicLetters.contains(char)) ? 3 : 2;
+  /// Whether [accentDir] ships an `Alphabet/<char>.mp3` clip.
+  ///
+  /// The manifest is authoritative; before it loads (or in tests without one)
+  /// the static letter table is used.
+  bool _supportsAlphabet(String accentDir, String char) {
+    final letters = _alphabetLetters[accentDir];
+    if (letters != null) {
+      return letters.contains(char.toUpperCase());
+    }
+    return _alphabetPhonicLetters.contains(char);
+  }
+
+  String _obtainRandomPhonicType(String assetDir, String char) {
+    final max = _supportsAlphabet(assetDir, char) ? 3 : 2;
     final random = _sessionRandom;
     final type = random != null
         ? random.nextPhonicType(max)

@@ -211,6 +211,33 @@ void main() {
       await rig.dispose();
     });
 
+    test('下一题使用预合成音频，不再重复拉取', () async {
+      final engine = _NoVoiceRecordingEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _CountingNonEmptyAudioLoader();
+      final rig = await _rig(
+        initialState: _qsoEnd(),
+        audioLoader: loader,
+        audioPlayer: player,
+      );
+
+      await rig.handler.handleToState(rig.machine.currentState);
+      // This rig wires no transition listener, so drive the next state's
+      // playback explicitly; it must consume the prepared slot.
+      await rig.handler.handleToState(rig.machine.currentState);
+      await pumpEventQueue();
+      await player.waitUntilIdle();
+
+      // QsoEnd sign-off + the next question prefetch. The transition consumes
+      // the prepared bytes instead of loading the callsign a third time.
+      expect(loader.calls, 2);
+      expect(engine.createdPcm, hasLength(2));
+
+      await rig.dispose();
+      player.stopPlay();
+    });
+
     test('录入序号时更正过呼号：按更正后的呼号落库', () async {
       final rig = await _rig(
         initialState: _qsoEnd(submitCall: 'B10', correctedCall: 'B100IARU'),
@@ -1723,6 +1750,77 @@ class _SilentAudioLoader extends AudioLoader {
     String accentDir,
     AudioPayload audioPayload,
   ) async => Uint8List(0);
+}
+
+class _CountingNonEmptyAudioLoader extends AudioLoader {
+  int calls = 0;
+
+  @override
+  Future<Uint8List> loadAudio(
+    String accentDir,
+    AudioPayload audioPayload,
+  ) async {
+    calls++;
+    return Uint8List(8);
+  }
+}
+
+class _NoVoiceRecordingEngine implements AudioEngine {
+  final List<Uint8List> createdPcm = <Uint8List>[];
+
+  @override
+  bool get isInitialized => true;
+
+  @override
+  AudioSegment? createSegment(Uint8List pcm) {
+    createdPcm.add(pcm);
+    return _NoVoiceSegment();
+  }
+
+  @override
+  Future<bool> startNoiseBed(Uint8List pcm, {double volume = 0.0}) async =>
+      false;
+
+  @override
+  void setNoiseBedVolume(double volume) {}
+
+  @override
+  void setNoiseBedPaused(bool paused) {}
+
+  @override
+  void fadeNoiseBedVolume(double volume, Duration time) {}
+
+  @override
+  Future<void> stopNoiseBed() async {}
+}
+
+class _NoVoiceSegment implements AudioSegment {
+  final StreamController<void> _finished = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get finished => _finished.stream;
+
+  @override
+  bool get hasVoice => false;
+
+  @override
+  void start() {}
+
+  @override
+  void pause() {}
+
+  @override
+  void resume() {}
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<void> dispose() async {
+    if (!_finished.isClosed) {
+      await _finished.close();
+    }
+  }
 }
 
 /// Proves that an operation event (e.g. Wipe) never even asks for audio.

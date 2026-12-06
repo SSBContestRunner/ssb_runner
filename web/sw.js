@@ -39,9 +39,43 @@ self.addEventListener('activate', (event) => {
         .filter((key) => key.startsWith('ssb-shell-') && key !== SHELL_CACHE)
         .map((key) => caches.delete(key)),
     );
+    // Hashed Voice Packs are immutable, but an old deployment's packs must not
+    // accumulate forever in the stable runtime cache.
+    await pruneVoicePacks();
     await self.clients.claim();
   })());
 });
+
+async function pruneVoicePacks() {
+  try {
+    const cache = await caches.open(RUNTIME_CACHE);
+    const manifestUrl = new URL(
+      'assets/voice_packs/manifest.json',
+      self.registration.scope,
+    );
+    const response = await fetch(manifestUrl, { cache: 'no-store' });
+    if (!response.ok) return;
+    const manifest = await response.json();
+    const keep = new Set();
+    for (const pack of Object.values(manifest.packs || {})) {
+      if (pack && pack.file) {
+        keep.add(
+          new URL('assets/voice_packs/' + pack.file, self.registration.scope)
+            .href,
+        );
+      }
+    }
+    for (const request of await cache.keys()) {
+      if (request.url.includes('/assets/voice_packs/') &&
+          !request.url.endsWith('/manifest.json') &&
+          !keep.has(request.url)) {
+        await cache.delete(request);
+      }
+    }
+  } catch (error) {
+    console.warn('[sw] voice pack prune failed', error);
+  }
+}
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
@@ -67,7 +101,16 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.pathname.includes('/assets/assets/voice/')) {
-    event.respondWith(cacheFirst(request, RUNTIME_CACHE, true));
+    event.respondWith(cacheFirst(request, RUNTIME_CACHE, true, event));
+    return;
+  }
+
+  if (url.pathname.includes('/assets/voice_packs/')) {
+    if (url.pathname.endsWith('/manifest.json')) {
+      event.respondWith(networkFirst(request, RUNTIME_CACHE));
+    } else {
+      event.respondWith(cacheFirst(request, RUNTIME_CACHE, true, event));
+    }
     return;
   }
 
@@ -77,7 +120,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (isShell(url.pathname)) {
-    event.respondWith(cacheFirst(request, SHELL_CACHE, false));
+    event.respondWith(cacheFirst(request, SHELL_CACHE, false, event));
     return;
   }
 
@@ -145,25 +188,36 @@ async function navigationResponse(request) {
   }
 }
 
-async function cacheFirst(request, cacheName, trim) {
+async function cacheFirst(request, cacheName, trim, event) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request, { ignoreSearch: true });
   if (cached) {
-    if (trim) {
-      // Re-insert on a hit so eviction is roughly least-recently-used.
-      await cache.delete(request, { ignoreSearch: true });
-      await cache.put(request, cached.clone());
-    }
+    // A hit must stay a pure read: re-putting on every hit turned a cached
+    // voice clip into two blocking disk writes, which showed up as lag on the
+    // high-RTT deployment. The runtime cache is large enough (700 entries vs
+    // 559 clips) that pseudo-LRU refresh is unnecessary.
     return cached;
   }
 
   const response = await fetch(request);
   if (response && response.ok) {
-    try {
-      await cache.put(request, response.clone());
-      if (trim) await trimCache(cache, MAX_RUNTIME_ENTRIES);
-    } catch (error) {
-      console.warn('[sw] could not cache', request.url, error);
+    if (trim && event) {
+      // Write the new entry after the response is handed to the page.
+      event.waitUntil((async () => {
+        try {
+          await cache.put(request, response.clone());
+          await trimCache(cache, MAX_RUNTIME_ENTRIES);
+        } catch (error) {
+          console.warn('[sw] could not cache', request.url, error);
+        }
+      })());
+    } else {
+      try {
+        await cache.put(request, response.clone());
+        if (trim) await trimCache(cache, MAX_RUNTIME_ENTRIES);
+      } catch (error) {
+        console.warn('[sw] could not cache', request.url, error);
+      }
     }
   }
   return response;

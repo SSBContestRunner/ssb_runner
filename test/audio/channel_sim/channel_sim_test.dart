@@ -82,6 +82,23 @@ void main() {
       expect(pcmRms(pcm), closeTo(noiseBedReferenceRms, 0.008));
     });
 
+    test('cached calibration is deterministic across simulators', () {
+      const cfg = SsbSimConfig(
+        seed: 7,
+        noiseFloorRms: noiseBedReferenceRms,
+        qrnDb: ssbLayerOffDb,
+      );
+      final first = SsbBasebandSimulator(
+        cfg,
+      ).renderLoopPcm(const Duration(seconds: 2));
+      final second = SsbBasebandSimulator(
+        cfg,
+      ).renderLoopPcm(const Duration(seconds: 2));
+
+      expect(second, orderedEquals(first));
+      expect(pcmRms(second), closeTo(noiseBedReferenceRms, 0.015));
+    });
+
     test('QRN produces crisp crash peaks well above the steady noise floor', () {
       const quietCfg = SsbSimConfig(seed: 19, qrnDb: ssbLayerOffDb);
       const qrnCfg = SsbSimConfig(seed: 19, qrnDb: 2.0, qrnRate: 5.0);

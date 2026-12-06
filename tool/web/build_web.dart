@@ -24,6 +24,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -34,6 +35,7 @@ Future<void> main(List<String> args) async {
 
   final sqlite = _hashRootAsset('sqlite3.wasm');
   final drift = _hashRootAsset('drift_worker.js');
+  final noiseWorker = await _compileNoiseBedWorker();
 
   // Flutter overwrites files but does not remove stale hashed entrypoints from
   // a previous build, which would inflate the bundle and the SW shell scan.
@@ -41,15 +43,28 @@ Future<void> main(List<String> args) async {
     out.deleteSync(recursive: true);
   }
 
-  await _runBuild(options, sqliteName: sqlite, driftName: drift);
+  await _runBuild(
+    options,
+    sqliteName: sqlite,
+    driftName: drift,
+    noiseWorkerName: noiseWorker.name,
+  );
 
   _prune(out);
   _renameRootDatabaseAssets(out, sqliteName: sqlite, driftName: drift);
   final mainJs = _renameMainEntrypoint(out);
+  _writeNoiseBedWorker(out, noiseWorker);
+  _buildVoicePacks(out);
 
   _writeIndexPreloads(out, mainJs: mainJs, sqliteName: sqlite, driftName: drift);
   _writeVersionJson(out, options);
-  _writeServiceWorker(out, mainJs: mainJs, sqliteName: sqlite, driftName: drift);
+  _writeServiceWorker(
+    out,
+    mainJs: mainJs,
+    sqliteName: sqlite,
+    driftName: drift,
+    noiseWorkerName: noiseWorker.name,
+  );
   _writeAssetsIgnore(out);
 
   _validate(
@@ -57,6 +72,7 @@ Future<void> main(List<String> args) async {
     mainJs: mainJs,
     sqliteName: sqlite,
     driftName: drift,
+    noiseWorkerName: noiseWorker.name,
   );
   _printSummary(out);
 }
@@ -210,10 +226,109 @@ String _hashRootAsset(String name) {
   return '$stem.$hash$extension';
 }
 
+class _NoiseBedWorker {
+  const _NoiseBedWorker(this.name, this.file);
+
+  final String name;
+  final File file;
+}
+
+/// Compiles the noise-bed worker entry with dart2js and content-hashes the
+/// result, mirroring how drift_worker.js is handled.
+Future<_NoiseBedWorker> _compileNoiseBedWorker() async {
+  final output = File(p.join('.dart_tool', 'ssb', 'noise_bed_worker.js'));
+  output.parent.createSync(recursive: true);
+  if (output.existsSync()) {
+    output.deleteSync();
+  }
+
+  final result = await Process.run(Platform.resolvedExecutable, <String>[
+    'compile',
+    'js',
+    '-O4',
+    '-o',
+    output.path,
+    p.join('tool', 'web', 'noise_bed_worker_entry.dart'),
+  ]);
+  if (result.exitCode != 0) {
+    _fail(
+      'dart compile js failed for the noise-bed worker:\n'
+      '${result.stdout}\n${result.stderr}',
+    );
+  }
+  if (!output.existsSync()) {
+    _fail('dart compile js did not emit ${output.path}');
+  }
+
+  final hash = sha256
+      .convert(output.readAsBytesSync())
+      .toString()
+      .substring(0, 8);
+  return _NoiseBedWorker('noise_bed_worker.$hash.js', output);
+}
+
+void _writeNoiseBedWorker(Directory out, _NoiseBedWorker worker) {
+  worker.file.copySync(p.join(out.path, worker.name));
+}
+
+/// Aggregates the per-file voice library into one binary pack per accent plus a
+/// small index. A cold page then needs one request per accent instead of one
+/// RTT per 3 KB clip, and the manifest is the authoritative existence table.
+void _buildVoicePacks(Directory out) {
+  final source = Directory(p.join(out.path, 'assets', 'assets', 'voice'));
+  _requireDirectory(source);
+  final target = Directory(p.join(out.path, 'assets', 'voice_packs'));
+  target.createSync(recursive: true);
+
+  final packs = <String, Map<String, Object?>>{};
+  final accents = source.listSync().whereType<Directory>().toList()
+    ..sort((a, b) => p.basename(a.path).compareTo(p.basename(b.path)));
+
+  for (final accentDirectory in accents) {
+    final accent = p.basename(accentDirectory.path);
+    final files = accentDirectory
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((file) => file.path.toLowerCase().endsWith('.mp3'))
+        .toList()
+      ..sort((a, b) {
+        final left = p.relative(a.path, from: accentDirectory.path);
+        final right = p.relative(b.path, from: accentDirectory.path);
+        return left.compareTo(right);
+      });
+
+    final builder = BytesBuilder(copy: false);
+    final entries = <String, List<int>>{};
+    for (final file in files) {
+      final relative = p.posix.joinAll(
+        p.split(p.relative(file.path, from: accentDirectory.path)),
+      );
+      final bytes = file.readAsBytesSync();
+      entries[relative] = <int>[builder.length, bytes.length];
+      builder.add(bytes);
+    }
+
+    final bytes = builder.toBytes();
+    final hash = sha256.convert(bytes).toString().substring(0, 8);
+    final name = '$accent.$hash.bin';
+    File(p.join(target.path, name)).writeAsBytesSync(bytes);
+    packs[accent] = <String, Object?>{
+      'file': name,
+      'size': bytes.length,
+      'entries': entries,
+    };
+  }
+
+  File(p.join(target.path, 'manifest.json')).writeAsStringSync(
+    jsonEncode(<String, Object?>{'version': 1, 'packs': packs}),
+  );
+}
+
 Future<void> _runBuild(
   _Options options, {
   required String sqliteName,
   required String driftName,
+  required String noiseWorkerName,
 }) async {
   final command = <String>[
     options.flutter,
@@ -225,6 +340,7 @@ Future<void> _runBuild(
     '--base-href=${options.baseHref}',
     '--dart-define=SQLITE3_WASM_URL=$sqliteName',
     '--dart-define=DRIFT_WORKER_URL=$driftName',
+    '--dart-define=NOISE_BED_WORKER_URL=$noiseWorkerName',
     '--dart-define=APP_RELEASE_CHANNEL=${options.releaseChannel}',
     '--dart-define=APP_REPO_URL=${options.repoUrl}',
     '--output=${options.output}',
@@ -414,9 +530,16 @@ void _writeServiceWorker(
   required String mainJs,
   required String sqliteName,
   required String driftName,
+  required String noiseWorkerName,
 }) {
   final template = File(p.join('web', 'sw.js')).readAsStringSync();
-  final shell = _shellUrls(out, mainJs: mainJs, sqliteName: sqliteName, driftName: driftName);
+  final shell = _shellUrls(
+    out,
+    mainJs: mainJs,
+    sqliteName: sqliteName,
+    driftName: driftName,
+    noiseWorkerName: noiseWorkerName,
+  );
 
   final rendered = template
       .replaceAll('__SSB_BUILD_ID__', _buildId(out))
@@ -442,6 +565,7 @@ List<String> _shellUrls(
   required String mainJs,
   required String sqliteName,
   required String driftName,
+  required String noiseWorkerName,
 }) {
   final urls = <String>[
     'index.html',
@@ -451,6 +575,7 @@ List<String> _shellUrls(
     'favicon.png',
     'version.json',
     mainJs,
+    noiseWorkerName,
     'canvaskit/chromium/canvaskit.js',
     'canvaskit/chromium/canvaskit.wasm',
     sqliteName,
@@ -501,6 +626,7 @@ void _validate(
   required String mainJs,
   required String sqliteName,
   required String driftName,
+  required String noiseWorkerName,
 }) {
   void requireFile(String relative) {
     if (!File(p.join(out.path, relative)).existsSync()) {
@@ -526,6 +652,8 @@ void _validate(
   requireFile(driftName);
   requireFile('assets/AssetManifest.bin');
   requireFile('assets/assets/voice/Global/Common/CQ.mp3');
+  requireFile(noiseWorkerName);
+  requireFile('assets/voice_packs/manifest.json');
   requireFile('assets/fonts/noto/NotoSansSC-ja-Regular-sub.otf');
   requireFile('assets/fonts/noto/NotoSansSC-zhHans-Regular-sub.otf');
   requireFile('assets/fonts/noto/NotoSansSC-zhHant-Regular-sub.otf');
@@ -604,6 +732,9 @@ void _validate(
   if (shell.any((url) => url.contains('voice'))) {
     _fail('sw.js must not precache the voice library');
   }
+  if (!shell.contains(noiseWorkerName)) {
+    _fail('sw.js shell list must precache $noiseWorkerName');
+  }
   if (!shell.contains('index.html')) {
     _fail('sw.js shell list has no index.html');
   }
@@ -614,6 +745,56 @@ void _validate(
   }
   if (shell.any((url) => url.contains('fonts/noto'))) {
     _fail('sw.js must not precache every per-language CJK font');
+  }
+
+  final packManifestFile = File(
+    p.join(out.path, 'assets', 'voice_packs', 'manifest.json'),
+  );
+  final packManifest = jsonDecode(packManifestFile.readAsStringSync());
+  if (packManifest is! Map<String, dynamic> ||
+      packManifest['version'] != 1 ||
+      packManifest['packs'] is! Map<String, dynamic>) {
+    _fail('assets/voice_packs/manifest.json is malformed');
+  }
+  final packs = packManifest['packs'] as Map<String, dynamic>;
+  for (final entry in packs.entries) {
+    final pack = entry.value as Map<String, dynamic>;
+    final file = pack['file'] as String;
+    final size = pack['size'] as num;
+    final packFile = File(
+      p.join(out.path, 'assets', 'voice_packs', file),
+    );
+    if (!packFile.existsSync()) {
+      _fail('voice pack missing: ${packFile.path}');
+    }
+    if (packFile.lengthSync() != size.toInt()) {
+      _fail('voice pack size mismatch: $file');
+    }
+    final expectedHash = file.split('.').length >= 2
+        ? file.split('.')[file.split('.').length - 2]
+        : '';
+    final actualHash = sha256
+        .convert(packFile.readAsBytesSync())
+        .toString()
+        .substring(0, 8);
+    if (expectedHash != actualHash) {
+      _fail('voice pack content hash mismatch: $file');
+    }
+    final entries = pack['entries'];
+    if (entries is! Map<String, dynamic> || entries.isEmpty) {
+      _fail('voice pack has no entries: $file');
+    }
+    for (final clip in entries.entries) {
+      final range = clip.value;
+      if (range is! List || range.length != 2) {
+        _fail('voice pack entry is not [offset, length]: $file/${clip.key}');
+      }
+      final offset = (range[0] as num).toInt();
+      final length = (range[1] as num).toInt();
+      if (offset < 0 || length <= 0 || offset + length > size) {
+        _fail('voice pack entry out of range: $file/${clip.key}');
+      }
+    }
   }
 
   final version = jsonDecode(File(p.join(out.path, 'version.json')).readAsStringSync());
