@@ -13,14 +13,16 @@
 //   dart run tool/web/build_web.dart [--base-href=/] [--output=build/web]
 //                                      [--flutter=/path/to/flutter]
 //                                      [--crash-proxy-url=/api/crash]
+//                                      [--turnstile-site-key=0x4...]
 //                                      [--release-channel=stable|nightly|local]
 //                                      [--channel-switch-url=https://...]
 //                                      [--git-commit=<40-char-sha>]
 //                                      [--repo-url=https://github.com/...]
 //
-// CRASH_PROXY_URL, APP_RELEASE_CHANNEL, APP_CHANNEL_SWITCH_URL, APP_REPO_URL,
-// and GITHUB_SHA are also read from the environment. Leaving CRASH_PROXY_URL
-// empty matches a purely static deployment, where /api/crash would 404.
+// CRASH_PROXY_URL, TURNSTILE_SITE_KEY, APP_RELEASE_CHANNEL,
+// APP_CHANNEL_SWITCH_URL, APP_REPO_URL, and GITHUB_SHA are also read from the
+// environment. Leaving CRASH_PROXY_URL empty matches a purely static
+// deployment, where /api/crash would 404.
 
 import 'dart:convert';
 import 'dart:io';
@@ -83,6 +85,7 @@ class _Options {
     required this.output,
     required this.flutter,
     required this.crashProxyUrl,
+    required this.turnstileSiteKey,
     required this.releaseChannel,
     required this.channelSwitchUrl,
     required this.gitCommit,
@@ -93,6 +96,7 @@ class _Options {
   final String output;
   final String flutter;
   final String crashProxyUrl;
+  final String turnstileSiteKey;
   final String releaseChannel;
   final String channelSwitchUrl;
   final String gitCommit;
@@ -103,6 +107,7 @@ class _Options {
     var output = 'build/web';
     var flutter = _defaultFlutter();
     var crashProxyUrl = Platform.environment['CRASH_PROXY_URL'] ?? '';
+    var turnstileSiteKey = Platform.environment['TURNSTILE_SITE_KEY'] ?? '';
     var releaseChannel = Platform.environment['APP_RELEASE_CHANNEL'] ?? 'local';
     var channelSwitchUrl = Platform.environment['APP_CHANNEL_SWITCH_URL'] ?? '';
     var gitCommit = Platform.environment['APP_GIT_COMMIT'] ??
@@ -117,6 +122,7 @@ class _Options {
           'Usage: dart run tool/web/build_web.dart '
           '[--base-href=/] [--output=build/web] [--flutter=flutter] '
           '[--crash-proxy-url=/api/crash] '
+          '[--turnstile-site-key=0x4...] '
           '[--release-channel=stable|nightly|local] '
           '[--channel-switch-url=https://...] '
           '[--git-commit=<sha>] [--repo-url=https://github.com/...]',
@@ -132,6 +138,8 @@ class _Options {
         flutter = value;
       } else if (arg.startsWith('--crash-proxy-url=')) {
         crashProxyUrl = value;
+      } else if (arg.startsWith('--turnstile-site-key=')) {
+        turnstileSiteKey = value;
       } else if (arg.startsWith('--release-channel=')) {
         releaseChannel = value;
       } else if (arg.startsWith('--channel-switch-url=')) {
@@ -170,6 +178,7 @@ class _Options {
       output: output,
       flutter: flutter,
       crashProxyUrl: crashProxyUrl,
+      turnstileSiteKey: turnstileSiteKey.trim(),
       releaseChannel: releaseChannel,
       channelSwitchUrl: channelSwitchUrl,
       gitCommit: gitCommit.toLowerCase(),
@@ -347,6 +356,11 @@ Future<void> _runBuild(
   ];
   if (options.crashProxyUrl.isNotEmpty) {
     command.add('--dart-define=CRASH_PROXY_URL=${options.crashProxyUrl}');
+  }
+  if (options.turnstileSiteKey.isNotEmpty) {
+    command.add(
+      '--dart-define=TURNSTILE_SITE_KEY=${options.turnstileSiteKey}',
+    );
   }
   if (options.gitCommit.isNotEmpty) {
     command.add('--dart-define=APP_GIT_COMMIT=${options.gitCommit}');
@@ -800,6 +814,15 @@ void _validate(
   final version = jsonDecode(File(p.join(out.path, 'version.json')).readAsStringSync());
   if (version is! Map<String, dynamic> || version['build_id'] is! String) {
     _fail('version.json has no build_id');
+  }
+
+  final headers = File(p.join(out.path, '_headers')).readAsStringSync();
+  if (!headers.contains('Cross-Origin-Opener-Policy: same-origin') ||
+      !headers.contains('Cross-Origin-Embedder-Policy: credentialless')) {
+    _fail(
+      '_headers must set COOP: same-origin and COEP: credentialless '
+      '(required for SharedArrayBuffer + Turnstile compatibility)',
+    );
   }
 }
 

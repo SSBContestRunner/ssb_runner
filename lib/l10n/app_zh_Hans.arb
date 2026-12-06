@@ -85,6 +85,7 @@
   "crashReportDuplicate": "崩溃报告已添加到现有问题",
   "crashReportFailed": "崩溃报告发送失败",
   "crashReportManualLogs": "请从设置中导出日志并手动附加。",
+  "crashVerificationFailed": "验证加载失败，请重试或导出日志。",
   "language": "语言",
   "languageAuto": "自动",
   "languageEnglish": "English",

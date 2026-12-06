@@ -1,13 +1,15 @@
 # Cloudflare Workers Static Assets response headers.
 #
-# COOP/COEP put the page in a cross-origin isolated context, which is what
-# enables SharedArrayBuffer and the multi-threaded SoLoud AudioWorklet backend.
-# Every static response keeps them, including the Service Worker's document
-# responses, otherwise the isolation state is lost on navigation.
+# COOP + COEP (credentialless) put the page in a cross-origin isolated context
+# on Chrome/Edge 100+, enabling SharedArrayBuffer and the multi-threaded SoLoud
+# AudioWorklet backend while still allowing Cloudflare Turnstile's cross-origin
+# challenge iframe to load on the crash report page. Every static response keeps
+# them, including the Service Worker's document responses, otherwise isolation
+# is lost on navigation.
 
 /*
   Cross-Origin-Opener-Policy: same-origin
-  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Embedder-Policy: credentialless
   X-Content-Type-Options: nosniff
   Cache-Control: public, max-age=0, must-revalidate
 

@@ -4,6 +4,10 @@ export interface CrashProxyEnv {
   ALLOWED_ORIGINS: string;
   ISSUE_LABELS?: string;
   INCLUDE_VERSION_LABEL?: string;
+  TURNSTILE_SECRET?: string;
+  TURNSTILE_REQUIRED?: string;
+  TURNSTILE_ACTION?: string;
+  TURNSTILE_HOSTNAMES?: string;
   CRASH_LIMIT_BURST?: RateLimit;
   CRASH_LIMIT_MINUTE?: RateLimit;
   CRASH_DEDUP_KV?: KVNamespace;
@@ -34,6 +38,11 @@ const MAX_TITLE_CHARS = 240;
 const DEDUP_TTL_SECONDS = 24 * 60 * 60;
 const GITHUB_API_VERSION = '2022-11-28';
 const GITHUB_TIMEOUT_MS = 10_000;
+const TURNSTILE_SITEVERIFY_URL =
+  'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+const TURNSTILE_TIMEOUT_MS = 10_000;
+const MAX_TURNSTILE_TOKEN_CHARS = 2048;
+const DEFAULT_TURNSTILE_ACTION = 'crash_report';
 
 const SECURITY_HEADERS: Record<string, string> = {
   'cache-control': 'no-store',
@@ -73,6 +82,164 @@ function parseAllowedOrigins(raw: string | undefined): Set<string> {
     if (trimmed) result.add(trimmed);
   }
   return result;
+}
+
+function parseAllowedHostnames(raw: string | undefined): Set<string> {
+  const result = new Set<string>();
+  if (!raw) return result;
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim().toLowerCase();
+    if (trimmed) result.add(trimmed);
+  }
+  return result;
+}
+
+function getClientIp(request: Request): string | null {
+  const ip =
+    request.headers.get('cf-connecting-ip')?.trim() ||
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    '';
+  return ip || null;
+}
+
+function extractTurnstileToken(
+  request: Request,
+  parsedBody: unknown,
+): string | null {
+  const headerToken = request.headers.get('x-turnstile-token')?.trim();
+  if (headerToken) {
+    return headerToken;
+  }
+  if (
+    typeof parsedBody === 'object' &&
+    parsedBody !== null &&
+    !Array.isArray(parsedBody)
+  ) {
+    const bodyToken = (parsedBody as Record<string, unknown>)[
+      'cf-turnstile-response'
+    ];
+    if (typeof bodyToken === 'string' && bodyToken.trim()) {
+      return bodyToken.trim();
+    }
+  }
+  return null;
+}
+
+interface TurnstileVerifyResponse {
+  success?: unknown;
+  action?: unknown;
+  hostname?: unknown;
+  'error-codes'?: unknown;
+}
+
+async function verifyTurnstileToken(
+  token: string,
+  remoteIp: string | null,
+  env: CrashProxyEnv,
+  fetchImpl: typeof fetch,
+): Promise<
+  | { ok: true }
+  | { ok: false; status: 403 | 503; outcome: string; errorCodes?: string[] }
+> {
+  const secret = env.TURNSTILE_SECRET?.trim() ?? '';
+  const expectedAction =
+    env.TURNSTILE_ACTION?.trim() || DEFAULT_TURNSTILE_ACTION;
+  const expectedHostnames = parseAllowedHostnames(env.TURNSTILE_HOSTNAMES);
+
+  if (!secret || expectedHostnames.size === 0) {
+    return {
+      ok: false,
+      status: 503,
+      outcome: 'turnstile_misconfigured',
+    };
+  }
+
+  if (token.length === 0 || token.length > MAX_TURNSTILE_TOKEN_CHARS) {
+    return {
+      ok: false,
+      status: 403,
+      outcome: 'turnstile_invalid_token',
+    };
+  }
+
+  const form = new URLSearchParams({
+    secret,
+    response: token,
+  });
+  if (remoteIp) {
+    form.set('remoteip', remoteIp);
+  }
+
+  let verifyResult: TurnstileVerifyResponse;
+  try {
+    const response = await fetchImpl(TURNSTILE_SITEVERIFY_URL, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: form,
+      signal: AbortSignal.timeout(TURNSTILE_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: 403,
+        outcome: 'turnstile_upstream_error',
+      };
+    }
+    const parsed = (await response.json()) as unknown;
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return {
+        ok: false,
+        status: 403,
+        outcome: 'turnstile_invalid_response',
+      };
+    }
+    verifyResult = parsed as TurnstileVerifyResponse;
+  } catch {
+    return {
+      ok: false,
+      status: 403,
+      outcome: 'turnstile_network_error',
+    };
+  }
+
+  const errorCodes = Array.isArray(verifyResult['error-codes'])
+    ? verifyResult['error-codes'].filter(
+        (code): code is string => typeof code === 'string',
+      )
+    : undefined;
+
+  if (verifyResult.success !== true) {
+    return {
+      ok: false,
+      status: 403,
+      outcome: 'turnstile_rejected',
+      errorCodes,
+    };
+  }
+
+  if (verifyResult.action !== expectedAction) {
+    return {
+      ok: false,
+      status: 403,
+      outcome: 'turnstile_action_mismatch',
+    };
+  }
+
+  const hostname =
+    typeof verifyResult.hostname === 'string'
+      ? verifyResult.hostname.trim().toLowerCase()
+      : '';
+  if (!hostname || !expectedHostnames.has(hostname)) {
+    return {
+      ok: false,
+      status: 403,
+      outcome: 'turnstile_hostname_mismatch',
+    };
+  }
+
+  return { ok: true };
 }
 
 async function readBodyWithLimit(
@@ -356,10 +523,7 @@ async function checkRateLimits(
     return true;
   }
 
-  const rawIp =
-    request.headers.get('cf-connecting-ip') ??
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-    'unknown';
+  const rawIp = getClientIp(request) ?? 'unknown';
   const key = await hashClientKey(rawIp);
 
   if (env.CRASH_LIMIT_BURST) {
@@ -435,6 +599,40 @@ export async function handleCrashRequest(
   if (!validation.ok) {
     logEvent({ outcome: 'invalid_payload', status: 400 });
     return jsonResponse({ error: validation.error }, 400);
+  }
+
+  const turnstileRequired = env.TURNSTILE_REQUIRED?.trim().toLowerCase() !== 'false';
+  if (turnstileRequired) {
+    const turnstileToken = extractTurnstileToken(request, parsed);
+    if (!turnstileToken) {
+      logEvent({ outcome: 'turnstile_missing', status: 403 });
+      return jsonResponse({ error: 'turnstile_required' }, 403);
+    }
+
+    const turnstileCheck = await verifyTurnstileToken(
+      turnstileToken,
+      getClientIp(request),
+      env,
+      fetchImpl,
+    );
+    if (!turnstileCheck.ok) {
+      logEvent({
+        outcome: turnstileCheck.outcome,
+        status: turnstileCheck.status,
+        ...(turnstileCheck.errorCodes && turnstileCheck.errorCodes.length > 0
+          ? { turnstileErrors: turnstileCheck.errorCodes }
+          : {}),
+      });
+      return jsonResponse(
+        {
+          error:
+            turnstileCheck.status === 503
+              ? 'service_unavailable'
+              : 'turnstile_failed',
+        },
+        turnstileCheck.status,
+      );
+    }
   }
 
   const { report } = validation;

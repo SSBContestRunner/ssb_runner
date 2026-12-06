@@ -5,6 +5,8 @@ import 'package:catcher_2/model/report.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/crash_payload.dart';
 import 'package:ssb_runner/logging/crash_result.dart';
+import 'package:ssb_runner/platform/crash/crash_verification.dart';
+import 'package:ssb_runner/platform/crash/crash_verification_token.dart';
 import 'package:web/web.dart' as web;
 
 /// Worker route used by web builds. It is same-origin, so there is no CORS
@@ -20,6 +22,10 @@ bool get crashIssueReportingEnabled => _proxyUrl.isNotEmpty;
 
 /// Sends the accepted report to the Cloudflare Worker.
 Future<CrashSubmission> submitCrashReport(Report report) async {
+  // Always consume any pending single-use token upfront so it can never be
+  // replayed across calls even if reporting is disabled or fails.
+  final turnstileToken = takePendingCrashVerificationToken();
+
   if (_proxyUrl.isEmpty) {
     log.info(
       'crash issue reporting disabled: no proxy url configured',
@@ -28,9 +34,23 @@ Future<CrashSubmission> submitCrashReport(Report report) async {
     return const CrashSubmission(outcome: CrashReportOutcome.disabled);
   }
 
+  if (crashVerificationRequired &&
+      (turnstileToken == null || turnstileToken.isEmpty)) {
+    log.warn(
+      'crash report blocked: missing Turnstile verification token',
+      tag: 'crash',
+    );
+    return const CrashSubmission(outcome: CrashReportOutcome.failed);
+  }
+
   try {
     final payload = await buildWebCrashPayload(report);
     final headers = web.Headers()..set('content-type', 'application/json');
+    if (turnstileToken != null && turnstileToken.isNotEmpty) {
+      headers.set('x-turnstile-token', turnstileToken);
+      payload['cf-turnstile-response'] = turnstileToken;
+    }
+
     final request = web.Request(
       _proxyUrl.toJS,
       web.RequestInit(
@@ -45,6 +65,10 @@ Future<CrashSubmission> submitCrashReport(Report report) async {
 
     if (response.status == 429) {
       log.warn('crash proxy rate limited', tag: 'crash');
+      return const CrashSubmission(outcome: CrashReportOutcome.failed);
+    }
+    if (response.status == 403) {
+      log.warn('crash proxy rejected verification', tag: 'crash');
       return const CrashSubmission(outcome: CrashReportOutcome.failed);
     }
     if (!response.ok) {

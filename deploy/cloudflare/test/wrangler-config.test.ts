@@ -236,7 +236,32 @@ test('web and crash-proxy configs stay aligned across stable and nightly channel
       `https://${expectedHost}`,
       `crash-proxy (${name}) ALLOWED_ORIGINS must match web host`,
     );
+    assert.equal(
+      proxyCfg.vars?.TURNSTILE_REQUIRED,
+      'true',
+      `crash-proxy (${name}) must enforce Turnstile verification`,
+    );
+    assert.equal(
+      proxyCfg.vars?.TURNSTILE_ACTION,
+      'crash_report',
+      `crash-proxy (${name}) TURNSTILE_ACTION must match frontend action`,
+    );
+    assert.equal(
+      proxyCfg.vars?.TURNSTILE_HOSTNAMES,
+      expectedHost,
+      `crash-proxy (${name}) TURNSTILE_HOSTNAMES must match exact deployment host`,
+    );
+    assert.ok(
+      !proxyCfg.vars?.TURNSTILE_HOSTNAMES?.includes('localhost') &&
+        !proxyCfg.vars?.TURNSTILE_HOSTNAMES?.includes('127.0.0.1'),
+      `crash-proxy (${name}) TURNSTILE_HOSTNAMES must never allow localhost or 127.0.0.1`,
+    );
     assertObservabilityEnabled(proxyCfg.observability, `crash-proxy (${name})`);
+    const traceRate = proxyCfg.observability?.traces?.head_sampling_rate ?? 1;
+    assert.ok(
+      traceRate > 0 && traceRate <= 0.25,
+      `crash-proxy (${name}) trace head_sampling_rate (${traceRate}) must stay <= 0.25 to protect observability quota`,
+    );
 
     assert.ok(
       (proxyCfg.ratelimits?.length ?? 0) >= 2,

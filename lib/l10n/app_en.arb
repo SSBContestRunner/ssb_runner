@@ -92,6 +92,7 @@
   "crashReportDuplicate": "Crash report added to an existing issue",
   "crashReportFailed": "Crash report could not be sent",
   "crashReportManualLogs": "Export logs from Settings and attach them manually.",
+  "crashVerificationFailed": "Verification could not load. Please retry or export logs.",
   "language": "Language",
   "languageAuto": "Auto",
   "languageEnglish": "English",

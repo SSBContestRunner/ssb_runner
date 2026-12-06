@@ -1,0 +1,47 @@
+{
+  "zone_name": "ssbrunner.com",
+  "plan": "free",
+  "notes": "Evaluated at Cloudflare edge BEFORE Worker invocation. Blocked requests consume 0 Worker requests and 0 Observability quota.",
+  "phases": {
+    "http_request_firewall_custom": {
+      "free_plan_max_rules": 5,
+      "rules": [
+        {
+          "ref": "ssb_crash_proxy_edge_filter",
+          "stage": "P0",
+          "enabled": true,
+          "description": "SSB Runner crash-proxy: block invalid method, content-type, sec-fetch-site, or origin before Worker",
+          "action": "block",
+          "expression": "(http.host in {\"app.ssbrunner.com\" \"nightly.ssbrunner.com\"} and http.request.uri.path eq \"/api/crash\") and (http.request.method ne \"POST\" or not starts_with(lower(http.request.headers[\"content-type\"][0]), \"application/json\") or not (http.request.headers[\"sec-fetch-site\"][0] eq \"same-origin\") or not ((http.host eq \"app.ssbrunner.com\" and http.request.headers[\"origin\"][0] eq \"https://app.ssbrunner.com\") or (http.host eq \"nightly.ssbrunner.com\" and http.request.headers[\"origin\"][0] eq \"https://nightly.ssbrunner.com\")))"
+        },
+        {
+          "ref": "ssb_crash_proxy_require_turnstile_header",
+          "stage": "P1",
+          "enabled": true,
+          "description": "SSB Runner crash-proxy: require X-Turnstile-Token header before Worker",
+          "action": "block",
+          "expression": "(http.host in {\"app.ssbrunner.com\" \"nightly.ssbrunner.com\"} and http.request.uri.path eq \"/api/crash\") and not (len(http.request.headers[\"x-turnstile-token\"][0]) ge 20 and len(http.request.headers[\"x-turnstile-token\"][0]) le 2048)"
+        }
+      ]
+    },
+    "http_ratelimit": {
+      "free_plan_max_rules": 1,
+      "rules": [
+        {
+          "ref": "ssb_crash_proxy_ip_rate_limit",
+          "stage": "P0",
+          "enabled": true,
+          "description": "SSB Runner crash-proxy: edge IP rate limit before Worker (3 req / 10s)",
+          "action": "block",
+          "expression": "http.host in {\"app.ssbrunner.com\" \"nightly.ssbrunner.com\"} and http.request.uri.path eq \"/api/crash\"",
+          "ratelimit": {
+            "characteristics": ["cf.colo.id", "ip.src"],
+            "period": 10,
+            "requests_per_period": 3,
+            "mitigation_timeout": 10
+          }
+        }
+      ]
+    }
+  }
+}
