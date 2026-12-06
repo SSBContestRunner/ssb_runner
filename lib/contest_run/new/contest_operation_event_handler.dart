@@ -15,6 +15,11 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state_machine/state_machine.dart';
 
+/// Why the current round is being skipped. F1 (`cq`) and F8 (`nil` / `NO
+/// COPY`) share the same round-skipping machinery but transmit different
+/// audio and dispatch different state-machine events.
+enum AbandonReason { cq, noCopy }
+
 class ContestOperationEventHandler {
   final String _contestRunId;
   final ContestDataManager _contestDataManager;
@@ -22,7 +27,11 @@ class ContestOperationEventHandler {
   final StateMachine<SingleCallRunState, SingleCallRunEvent, Null>
   _stateMachine;
   final ContestInputHandler _inputHandler;
-  final Future<void> Function()? _onAbandonRound;
+  final Future<void> Function(AbandonReason reason)? _onAbandonRound;
+
+  /// Cancels a round skip that is still waiting for our own CQ / `NO_COPY`
+  /// clip to finish, so Esc or a newer key cannot be overtaken by it.
+  final void Function()? _onCancelPendingAbandon;
 
   String get _hisCall => _inputHandler.hisCall;
 
@@ -44,7 +53,12 @@ class ContestOperationEventHandler {
     required this._stateMachine,
     required this._inputHandler,
     this._onAbandonRound,
-  });
+    void Function()? onCancelPendingAbandon,
+  })
+    // A private field cannot be a named initializing formal, so the callback
+    // keeps its public parameter name and is assigned explicitly.
+    // ignore: prefer_initializing_formals
+    : _onCancelPendingAbandon = onCancelPendingAbandon;
 
   // region operation event handler
   /// Runs an operation event and reports whether it did anything.
@@ -64,6 +78,14 @@ class ContestOperationEventHandler {
     // audio resets can wake the old waiter.
     if (event != OperationEvent.wipe) {
       _invalidatePendingHisCall();
+    }
+
+    // Any key other than Wipe / CQ / NIL means the operator changed their
+    // mind: a round skip still waiting for our clip must not fire afterwards.
+    if (event != OperationEvent.wipe &&
+        event != OperationEvent.cq &&
+        event != OperationEvent.nil) {
+      _onCancelPendingAbandon?.call();
     }
 
     // The combined "his call + my serial" clip is part of the dispatch: it may
@@ -237,6 +259,9 @@ class ContestOperationEventHandler {
       case OperationEvent.cq:
         await _handleCq();
         break;
+      case OperationEvent.nil:
+        await _handleNoCopy();
+        break;
       case OperationEvent.agn:
         transition(Retry());
         break;
@@ -267,9 +292,11 @@ class ContestOperationEventHandler {
     }
   }
 
-  /// States of a QSO that has started but not been committed yet. F1 there
-  /// means "give up this round", not "call CQ again".
-  bool get _isInFlightQso => switch (_stateMachine.currentState) {
+  /// States in which F1 means "give up this round". `WaitingSubmitCall` is
+  /// included so F1 no longer duplicates F7 (AGN): F1 skips the whole question,
+  /// F7 replays it.
+  bool _canAbandonByCq(SingleCallRunState state) => switch (state) {
+    WaitingSubmitCall() ||
     HeRepeatCorrectCallAnswer() ||
     HeAskForExchange() ||
     WaitingSubmitMyExchange() ||
@@ -277,13 +304,41 @@ class ContestOperationEventHandler {
     _ => false,
   };
 
+  /// States in which F8 (`NO COPY`) skips the round. S&P skips too (switch to
+  /// the next CQ caller); the two sign-off states have already committed the
+  /// QSO and only play the clip.
+  bool _canSkipByNoCopy(SingleCallRunState state) => switch (state) {
+    WaitingSubmitCall() ||
+    HeRepeatCorrectCallAnswer() ||
+    HeAskForExchange() ||
+    WaitingSubmitMyExchange() ||
+    ReportMyExchange() ||
+    SpListeningCq() ||
+    SpWaitingHisExchange() => true,
+    _ => false,
+  };
+
   Future<void> _handleCq() async {
-    if (_isInFlightQso) {
-      await _onAbandonRound?.call();
+    final currentState = _stateMachine.currentState;
+    if (_canAbandonByCq(currentState)) {
+      await _onAbandonRound?.call(AbandonReason.cq);
       return;
     }
 
-    transition(Retry());
+    // S&P keeps its existing CQ-as-repeat behaviour. The sign-off states handle
+    // no `Retry`, so they are left untouched instead of logging a dropped
+    // event.
+    if (currentState is SpListeningCq || currentState is SpWaitingHisExchange) {
+      transition(Retry());
+    }
+  }
+
+  /// F8: nothing was copied, so play `NO COPY` (already done by the audio
+  /// dispatcher) and skip the whole round without logging it.
+  Future<void> _handleNoCopy() async {
+    if (_canSkipByNoCopy(_stateMachine.currentState)) {
+      await _onAbandonRound?.call(AbandonReason.noCopy);
+    }
   }
 
   Future<void> _handleSubmit({bool isOperateInput = true}) async {
@@ -393,9 +448,11 @@ class ContestOperationEventHandler {
 
   /// Esc stops whatever is being sent, in Run and S&P alike: it drops the
   /// playing or queued audio immediately, as N1MM's "stop sending" does. It
-  /// leaves the state machine and the operator's input untouched.
+  /// leaves the state machine and the operator's input untouched, and it also
+  /// cancels a round skip that was waiting for that same clip to finish.
   void _handleCancel() {
     _invalidatePendingHisCall();
+    _onCancelPendingAbandon?.call();
     _audioPlayer.resetStream();
   }
 

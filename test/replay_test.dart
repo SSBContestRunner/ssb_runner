@@ -274,6 +274,143 @@ void main() {
     });
   });
 
+  group('F1 / F8 整批换新人（replacePileup）', () {
+    CallsignLoader pool(int count) => CallsignLoader()
+      ..callSigns.addAll([
+        for (var index = 0; index < count; index++) 'T${index}ABC',
+      ]);
+
+    test('正常池：整批换新与上一批无重叠，且旧批全部回池', () {
+      final source = _generator(pool(8), 11);
+      final first = source.generateAnswer();
+      expect(first.pileupCallsigns, hasLength(4));
+
+      final next = source.generateAnswer(
+        requeueCallsign: first.callSign,
+        replacePileup: true,
+      );
+
+      expect(next.pileupCallsigns, hasLength(4));
+      expect(
+        next.pileupCallsigns.toSet().intersection(
+          first.pileupCallsigns.toSet(),
+        ),
+        isEmpty,
+        reason: 'a whole-batch replacement must not reuse anyone audible now',
+      );
+      expect(next.callSign, next.pileupCallsigns.first);
+
+      // The abandoned batch went back into the pool, so later rounds can serve
+      // it again instead of ending the run.
+      final later = [
+        for (var index = 0; index < 4; index++) source.generateAnswer(),
+      ];
+      final served = <String>{
+        for (final answer in later) ...answer.pileupCallsigns,
+      };
+      expect(served.intersection(first.pileupCallsigns.toSet()), isNotEmpty);
+    });
+
+    test('小池：先抽全新台排在最前（主叫必新），再用回池的旧台补足', () {
+      final source = _generator(pool(6), 5);
+      final first = source.generateAnswer();
+      expect(first.pileupCallsigns, hasLength(4));
+
+      final next = source.generateAnswer(replacePileup: true);
+
+      expect(next.pileupCallsigns, hasLength(4));
+      expect(
+        next.pileupCallsigns.toSet().length,
+        next.pileupCallsigns.length,
+        reason: 'no duplicates in the mixed small-pool batch',
+      );
+      final freshPrefix = next.pileupCallsigns.take(2);
+      expect(
+        freshPrefix.toSet().intersection(first.pileupCallsigns.toSet()),
+        isEmpty,
+        reason: 'the newly drawn callers lead, so the primary is always new',
+      );
+      expect(
+        next.pileupCallsigns.skip(2).toSet(),
+        first.pileupCallsigns.toSet().intersection(
+          next.pileupCallsigns.skip(2).toSet(),
+        ),
+        reason: 'the tail is filled from the abandoned batch returned to the pool',
+      );
+    });
+
+    test('池完全耗尽：轮换旧批主叫，不抛 AnswerSourceExhausted', () {
+      final source = _generator(pool(4), 3);
+      final first = source.generateAnswer();
+      expect(first.pileupCallsigns, hasLength(4));
+
+      final next = source.generateAnswer(replacePileup: true);
+
+      expect(next.callSign, isNot(first.callSign));
+      expect(
+        next.pileupCallsigns.toSet(),
+        first.pileupCallsigns.toSet(),
+        reason: 'with no pool left the batch is rotated instead of ending',
+      );
+      expect(next.pileupCallsigns.toSet().length, next.pileupCallsigns.length);
+    });
+
+    test('单台池：降级保留该台，不结束序列', () {
+      final source = _generator(pool(1), 3);
+      final first = source.generateAnswer();
+      expect(first.pileupCallsigns, ['T0ABC']);
+
+      final next = source.generateAnswer(replacePileup: true);
+
+      expect(next.callSign, 'T0ABC');
+      expect(next.pileupCallsigns, ['T0ABC']);
+    });
+
+    test('在途放弃：每次抽全新主叫，被放弃台固定在索引 1，不再乒乓', () {
+      final source = _generator(pool(12), 9);
+      final first = source.generateAnswer();
+      final primaries = <String>{first.callSign};
+
+      var previousPrimary = first.callSign;
+      for (var index = 0; index < 3; index++) {
+        final next = source.generateAnswer(requeueCallsign: previousPrimary);
+        expect(
+          next.callSign,
+          isNot(previousPrimary),
+          reason: 'repeated F1 must not ping-pong between two callers',
+        );
+        expect(
+          next.pileupCallsigns[1],
+          previousPrimary,
+          reason: 'the abandoned caller stays audible in slot 1',
+        );
+        expect(
+          next.pileupCallsigns.toSet().length,
+          next.pileupCallsigns.length,
+        );
+        primaries.add(next.callSign);
+        previousPrimary = next.callSign;
+      }
+
+      expect(primaries, hasLength(4), reason: 'every abandon brings a new lead');
+    });
+
+    test('回放忽略 replacePileup，按录制内容原样播放', () {
+      final recorded = ContestAnswer(
+        callSign: 'A1AAA',
+        exchange: '12',
+        pileupCallsigns: const ['A1AAA', 'B2BBB'],
+        mode: TrainingMode.pileup,
+      );
+      final source = ReplayAnswerSource([recorded]);
+
+      final served = source.generateAnswer(replacePileup: true);
+
+      expect(served.callSign, 'A1AAA');
+      expect(served.pileupCallsigns, ['A1AAA', 'B2BBB']);
+    });
+  });
+
   group('Pile-up 持续队列（规则 4.B）与序列化', () {
     test('通联非主音台后仅消费该台，原主音与其他未通联台保留原序号继续呼叫', () {
       final source = _generator(_loader(), 19);

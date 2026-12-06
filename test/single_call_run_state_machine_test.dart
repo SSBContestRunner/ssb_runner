@@ -571,6 +571,140 @@ void main() {
       expect(toState, isA<WaitingSubmitCall>());
       expect((toState as WaitingSubmitCall).currentCallAnswer, 'C3CCC');
     });
+
+    test('WaitingSubmitCall 收到 AbandonQso：整批换题并清除收敛', () {
+      final machine = initSingleCallRunStateMachine(
+        initialState: WaitingSubmitCall(
+          currentCallAnswer: 'AB4LD',
+          currentExchangeAnswer: '208',
+          pileupCallsigns: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
+          pileupExchanges: const {
+            'AB4LD': '208',
+            'K7ZZ': '104',
+            'W7ZZ': '305',
+            'WW7XX': '882',
+          },
+        ),
+        transitionListener: (_) {},
+      );
+      machine.transition(SubmitCall(call: 'ZZ'));
+      final narrowed = machine.currentState as WaitingSubmitCall;
+      expect(narrowed.narrowedCallsigns, isNotNull);
+
+      final toState = machine.transition(
+        AbandonQso(
+          nextCallAnswer: 'C3CCC',
+          nextExchangeAnswer: '59 002',
+          pileupCallsigns: const ['C3CCC', 'D4DDD'],
+        ),
+      );
+
+      expect(toState, isA<WaitingSubmitCall>());
+      final replaced = toState as WaitingSubmitCall;
+      expect(replaced.currentCallAnswer, 'C3CCC');
+      expect(replaced.pileupCallsigns, ['C3CCC', 'D4DDD']);
+      expect(replaced.narrowedCallsigns, isNull);
+      expect(replaced.audioPlayType, isA<PlayPileup>());
+    });
+  });
+
+  group('F8 NO COPY 换题', () {
+    test('WaitingSubmitCall 收到 NoCopy：换题并回到等待提交呼号', () {
+      final machine = _machineInWaitingSubmitCall(pileupCallsigns: _pileup);
+
+      final toState = machine.transition(
+        NoCopy(nextCallAnswer: 'C3CCC', nextExchangeAnswer: '59 002'),
+      );
+
+      expect(toState, isA<WaitingSubmitCall>());
+      final waiting = toState as WaitingSubmitCall;
+      expect(waiting.currentCallAnswer, 'C3CCC');
+      expect(waiting.currentExchangeAnswer, '59 002');
+      expect(waiting.pileupCallsigns, isEmpty);
+    });
+
+    test('五个 Run/Pile-up 活跃状态都处理 NoCopy', () {
+      final machines = [
+        (
+          'WaitingSubmitCall',
+          _machineInWaitingSubmitCall(pileupCallsigns: _pileup),
+        ),
+        (
+          'HeRepeatCorrectCallAnswer',
+          _machineInRepeatState('B100IARU', submitCall: 'B10'),
+        ),
+        ('HeAskForExchange', _machineInHeAskForExchange()),
+        (
+          'WaitingSubmitMyExchange',
+          _machineInSubmitExchangeState(submitCall: 'B100IARU'),
+        ),
+        ('ReportMyExchange', _machineInReportMyExchange()),
+      ];
+
+      for (final (label, machine) in machines) {
+        final toState = machine.transition(
+          NoCopy(nextCallAnswer: 'C3CCC', nextExchangeAnswer: '59 002'),
+        );
+        expect(toState, isA<WaitingSubmitCall>(), reason: label);
+        expect(
+          (toState as WaitingSubmitCall).currentCallAnswer,
+          'C3CCC',
+          reason: label,
+        );
+      }
+    });
+
+    test('QsoEnd 不处理 NoCopy，已提交的 QSO 不受影响', () {
+      final machine = initSingleCallRunStateMachine(
+        initialState: QsoEnd(
+          currentCallAnswer: 'B100IARU',
+          currentExchangeAnswer: '59 001',
+          submitCall: 'B100IARU',
+          submitExchange: '59 001',
+        ),
+        transitionListener: (_) {},
+      );
+      final before = machine.currentState;
+
+      final toState = machine.transition(
+        NoCopy(nextCallAnswer: 'C3CCC', nextExchangeAnswer: '59 002'),
+      );
+
+      expect(toState, isNull);
+      expect(machine.currentState, same(before));
+    });
+
+    test('S&P 两个活跃状态收到 NoCopy：切换到下一位 CQ 主叫台', () {
+      for (final machine
+          in <StateMachine<SingleCallRunState, SingleCallRunEvent, Null>>[
+            _spMachine(),
+            _spMachine()..transition(SpPounce()),
+          ]) {
+        final toState = machine.transition(
+          NoCopy(nextCallAnswer: 'B2BBB', nextExchangeAnswer: '002'),
+        );
+        expect(toState, isA<SpListeningCq>());
+        final listening = toState as SpListeningCq;
+        expect(listening.currentCallAnswer, 'B2BBB');
+        expect(listening.currentExchangeAnswer, '002');
+      }
+    });
+
+    test('SpQsoEnd 不处理 NoCopy', () {
+      final machine = _spMachine();
+      machine.transition(SpPounce());
+      machine.transition(
+        SpSubmitHisExchange(exchange: '007', myExchange: '001'),
+      );
+      final before = machine.currentState;
+
+      final toState = machine.transition(
+        NoCopy(nextCallAnswer: 'B2BBB', nextExchangeAnswer: '002'),
+      );
+
+      expect(toState, isNull);
+      expect(machine.currentState, same(before));
+    });
   });
 
   group('S&P 状态机', () {

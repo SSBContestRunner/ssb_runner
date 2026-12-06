@@ -35,6 +35,16 @@ initSearchAndPounceRunStateMachine({
         return definition.transitionTo(state);
       });
 
+      definition.on(NoCopy, (state, event) {
+        final eventVal = event as NoCopy;
+        return definition.transitionTo(
+          SpListeningCq(
+            currentCallAnswer: eventVal.nextCallAnswer,
+            currentExchangeAnswer: eventVal.nextExchangeAnswer,
+          ),
+        );
+      });
+
       definition.on(NextCall, (state, event) {
         final eventVal = event as NextCall;
         return definition.transitionTo(
@@ -61,6 +71,16 @@ initSearchAndPounceRunStateMachine({
 
       definition.on(Retry, (state, event) {
         return definition.transitionTo(state);
+      });
+
+      definition.on(NoCopy, (state, event) {
+        final eventVal = event as NoCopy;
+        return definition.transitionTo(
+          SpListeningCq(
+            currentCallAnswer: eventVal.nextCallAnswer,
+            currentExchangeAnswer: eventVal.nextExchangeAnswer,
+          ),
+        );
       });
 
       definition.on(NextCall, (state, event) {

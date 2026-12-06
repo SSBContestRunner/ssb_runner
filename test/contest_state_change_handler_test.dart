@@ -498,8 +498,9 @@ void main() {
       await rig.dispose();
     });
 
-    test('非 in-flight 状态按 F1 仍为重播 CQ 的 Retry', () async {
+    test('WaitingSubmitCall 按 F1：放弃本轮并整批换题（Run/Pile-up 统一）', () async {
       var abandonCalls = 0;
+      AbandonReason? reason;
       final rig = await _rig(initialState: _waitingSubmitCall('B100IARU'));
       final handler = ContestOperationEventHandler(
         contestRunId: 'run-1',
@@ -507,7 +508,68 @@ void main() {
         contestType: _FixedContestType(),
         stateMachine: rig.machine,
         inputHandler: rig.input,
-        onAbandonRound: () async {
+        onAbandonRound: (value) async {
+          abandonCalls++;
+          reason = value;
+          await rig.handler.abandonRound(reason: value);
+        },
+      );
+
+      await handler.handleOperationEvent(OperationEvent.cq);
+
+      expect(abandonCalls, 1);
+      expect(reason, AbandonReason.cq);
+      expect(rig.machine.currentState, isA<WaitingSubmitCall>());
+      expect(
+        (rig.machine.currentState as WaitingSubmitCall).currentCallAnswer,
+        'C3CCC',
+        reason: 'F1 must serve a new question instead of replaying the old one',
+      );
+      expect(rig.answers.lastRequeueCallsign, 'B100IARU');
+      expect(
+        rig.answers.lastReplacePileup,
+        isTrue,
+        reason: 'WaitingSubmitCall replaces the whole pile-up batch',
+      );
+      await rig.dispose();
+    });
+
+    test('QsoEnd 按 F1 不放弃已提交的 QSO', () async {
+      var abandonCalls = 0;
+      final rig = await _rig(initialState: _qsoEnd());
+      final handler = ContestOperationEventHandler(
+        contestRunId: 'run-1',
+        contestDataManager: rig.dataManager,
+        contestType: _FixedContestType(),
+        stateMachine: rig.machine,
+        inputHandler: rig.input,
+        onAbandonRound: (value) async {
+          abandonCalls++;
+        },
+      );
+      final before = rig.machine.currentState;
+
+      await handler.handleOperationEvent(OperationEvent.cq);
+
+      expect(abandonCalls, 0);
+      expect(rig.machine.currentState, same(before));
+      expect(rig.answers.calls, 0);
+      await rig.dispose();
+    });
+
+    test('S&P 按 F1：保持既有 Retry 重听，不触发放弃', () async {
+      var abandonCalls = 0;
+      final rig = await _rig(
+        initialState: _spListeningCq(),
+        searchAndPounce: true,
+      );
+      final handler = ContestOperationEventHandler(
+        contestRunId: 'run-1',
+        contestDataManager: rig.dataManager,
+        contestType: _FixedContestType(),
+        stateMachine: rig.machine,
+        inputHandler: rig.input,
+        onAbandonRound: (value) async {
           abandonCalls++;
         },
       );
@@ -515,8 +577,248 @@ void main() {
       await handler.handleOperationEvent(OperationEvent.cq);
 
       expect(abandonCalls, 0);
-      expect(rig.machine.currentState, isA<WaitingSubmitCall>());
+      expect(rig.machine.currentState, isA<SpListeningCq>());
+      expect(
+        (rig.machine.currentState as SpListeningCq).currentCallAnswer,
+        'A1AAA',
+      );
+      expect(rig.answers.calls, 0);
       await rig.dispose();
+    });
+
+    test('F7（AGN）在 WaitingSubmitCall 仍原地重听，不换题', () async {
+      final rig = await _rig(initialState: _waitingSubmitCall('B100IARU'));
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+
+      expect(rig.machine.currentState, isA<WaitingSubmitCall>());
+      expect(
+        (rig.machine.currentState as WaitingSubmitCall).currentCallAnswer,
+        'B100IARU',
+      );
+      expect(rig.answers.calls, 0, reason: 'AGN must not draw a new question');
+      await rig.dispose();
+    });
+
+    test('WaitingSubmitCall 按 F8：播完 NO COPY 后整批换题', () async {
+      AbandonReason? reason;
+      final loader = _CountingAudioLoader();
+      final rig = await _rig(
+        initialState: _waitingSubmitCall('B100IARU'),
+        audioLoader: loader,
+      );
+      final handler = ContestOperationEventHandler(
+        contestRunId: 'run-1',
+        contestDataManager: rig.dataManager,
+        contestType: _FixedContestType(),
+        stateMachine: rig.machine,
+        inputHandler: rig.input,
+        onAbandonRound: (value) async {
+          reason = value;
+          await rig.handler.abandonRound(reason: value);
+        },
+      );
+
+      await handler.handleOperationEvent(OperationEvent.nil);
+
+      expect(loader.calls, 1, reason: 'NO_COPY.mp3 is transmitted first');
+      expect(reason, AbandonReason.noCopy);
+      expect(
+        (rig.machine.currentState as WaitingSubmitCall).currentCallAnswer,
+        'C3CCC',
+      );
+      expect(rig.answers.lastReplacePileup, isTrue);
+      await rig.dispose();
+    });
+
+    test('S&P 按 F8：切换到下一位 CQ 主叫台', () async {
+      final rig = await _rig(
+        initialState: _spListeningCq(),
+        searchAndPounce: true,
+      );
+      final handler = ContestOperationEventHandler(
+        contestRunId: 'run-1',
+        contestDataManager: rig.dataManager,
+        contestType: _FixedContestType(),
+        stateMachine: rig.machine,
+        inputHandler: rig.input,
+        onAbandonRound: (value) => rig.handler.abandonRound(reason: value),
+      );
+
+      await handler.handleOperationEvent(OperationEvent.nil);
+
+      final next = rig.machine.currentState;
+      expect(next, isA<SpListeningCq>());
+      expect((next as SpListeningCq).currentCallAnswer, 'C3CCC');
+      expect(rig.answers.lastRequeueCallsign, 'A1AAA');
+      expect(rig.answers.lastReplacePileup, isFalse);
+      await rig.dispose();
+    });
+
+    test('QsoEnd / SpQsoEnd 按 F8 只播音，不放弃已提交的 QSO', () async {
+      for (final sp in [false, true]) {
+        final loader = _CountingAudioLoader();
+        final rig = await _rig(
+          initialState: sp ? _spListeningCq() : _qsoEnd(),
+          searchAndPounce: sp,
+          audioLoader: loader,
+        );
+        if (sp) _advanceToSpQsoEnd(rig.machine);
+        final before = rig.machine.currentState;
+        var abandonCalls = 0;
+        final handler = ContestOperationEventHandler(
+          contestRunId: 'run-1',
+          contestDataManager: rig.dataManager,
+          contestType: _FixedContestType(),
+          stateMachine: rig.machine,
+          inputHandler: rig.input,
+          onAbandonRound: (value) async {
+            abandonCalls++;
+          },
+        );
+
+        await handler.handleOperationEvent(OperationEvent.nil);
+
+        expect(loader.calls, 1);
+        expect(abandonCalls, 0);
+        expect(rig.machine.currentState, same(before));
+        expect(rig.answers.calls, 0);
+        await rig.dispose();
+      }
+    });
+
+    test('Esc 在 CQ 播放期间取消挂起的换题，状态保持不变', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final transitions =
+          <Transition<SingleCallRunState, SingleCallRunEvent, Null>>[];
+      final rig = await _rig(
+        initialState: _waitingSubmitCall('B100IARU'),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+        transitionListener: transitions.add,
+      );
+      final handler = ContestOperationEventHandler(
+        contestRunId: 'run-1',
+        contestDataManager: rig.dataManager,
+        contestType: _FixedContestType(),
+        stateMachine: rig.machine,
+        inputHandler: rig.input,
+        onAbandonRound: (value) => rig.handler.abandonRound(reason: value),
+        onCancelPendingAbandon: rig.handler.invalidatePendingAbandon,
+      );
+      final before = rig.machine.currentState;
+
+      final pending = handler.handleOperationEvent(OperationEvent.cq);
+      await pumpEventQueue();
+      expect(engine.segments, hasLength(1));
+
+      await handler.handleOperationEvent(OperationEvent.cancel);
+      await pending;
+      await pumpEventQueue();
+
+      expect(transitions, isEmpty);
+      expect(rig.machine.currentState, same(before));
+      expect(rig.answers.calls, 0);
+      await rig.dispose();
+      player.stopPlay();
+    });
+
+    test('F1 后立刻改按 F8：只有最新一次按键生效且派发 NoCopy', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final events = <SingleCallRunEvent>[];
+      final rig = await _rig(
+        initialState: _waitingSubmitCall('B100IARU'),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+        transitionListener: (transition) {
+          if (transition
+              is TransitionValid<
+                SingleCallRunState,
+                SingleCallRunEvent,
+                Null
+              >) {
+            events.add(transition.event);
+          }
+        },
+      );
+      final handler = ContestOperationEventHandler(
+        contestRunId: 'run-1',
+        contestDataManager: rig.dataManager,
+        contestType: _FixedContestType(),
+        stateMachine: rig.machine,
+        inputHandler: rig.input,
+        onAbandonRound: (value) => rig.handler.abandonRound(reason: value),
+        onCancelPendingAbandon: rig.handler.invalidatePendingAbandon,
+      );
+
+      final first = handler.handleOperationEvent(OperationEvent.cq);
+      await pumpEventQueue();
+      final second = handler.handleOperationEvent(OperationEvent.nil);
+      await pumpEventQueue();
+
+      engine.segments.last.finish();
+      await first;
+      await second;
+      await pumpEventQueue();
+
+      expect(events.whereType<AbandonQso>(), isEmpty);
+      expect(events.whereType<NoCopy>(), hasLength(1));
+      expect(
+        (rig.machine.currentState as WaitingSubmitCall).currentCallAnswer,
+        'C3CCC',
+      );
+      await rig.dispose();
+      player.stopPlay();
+    });
+
+    test('CQ 播放期间编辑输入不会重挂超时定时器打断本次换题', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final transitions =
+          <Transition<SingleCallRunState, SingleCallRunEvent, Null>>[];
+      final rig = await _rig(
+        initialState: _waitingSubmitCall('B100IARU'),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+        retryTimeout: const Duration(milliseconds: 50),
+        transitionListener: transitions.add,
+      );
+      final handler = ContestOperationEventHandler(
+        contestRunId: 'run-1',
+        contestDataManager: rig.dataManager,
+        contestType: _FixedContestType(),
+        stateMachine: rig.machine,
+        inputHandler: rig.input,
+        onAbandonRound: (value) => rig.handler.abandonRound(reason: value),
+        onCancelPendingAbandon: rig.handler.invalidatePendingAbandon,
+      );
+
+      final pending = handler.handleOperationEvent(OperationEvent.cq);
+      await pumpEventQueue();
+      rig.input.onCallEdit('B100');
+      // A guard miss would arm a retry that fires during this window.
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await pumpEventQueue();
+      final midTransitions = List.of(transitions);
+
+      engine.segments.single.finish();
+      await pending;
+      await pumpEventQueue();
+
+      expect(midTransitions, isEmpty, reason: 'typing must not auto-retry');
+      expect(transitions.map((t) => t.event).whereType<Retry>(), isEmpty);
+      expect(
+        transitions.map((t) => t.event).whereType<AbandonQso>(),
+        hasLength(1),
+      );
+      expect(rig.input.hisCall, 'B100', reason: 'input is not cleared by F1');
+      await rig.dispose();
+      player.stopPlay();
     });
 
     test('F12 Wipe 在 Run 的每个在途状态下都只清空输入', () async {
@@ -1605,6 +1907,7 @@ Future<_Rig> _rig({
   void Function(String reason)? onAnswersExhausted,
   TransitionListener<SingleCallRunState, SingleCallRunEvent, Null>?
   transitionListener,
+  Duration retryTimeout = const Duration(seconds: 10),
 }) async {
   final db = database ?? AppDatabase(NativeDatabase.memory());
   final input = ContestInputHandler();
@@ -1651,6 +1954,7 @@ Future<_Rig> _rig({
     contestAnswerGenerator: answerSource ?? answers,
     onAnswersExhausted: onAnswersExhausted,
     accentPolicy: const AccentPolicy(IncomingAccent.auto),
+    retryTimeout: retryTimeout,
   );
 
   return _Rig(
@@ -1730,14 +2034,19 @@ class _FixedAnswerSource implements AnswerSource {
   /// The worked callsign handed over by the last call, if any.
   String? lastWorkedCallsign;
 
+  /// Whether the last call asked for a whole-batch pile-up replacement.
+  bool lastReplacePileup = false;
+
   @override
   ContestAnswer generateAnswer({
     String? requeueCallsign,
     String? workedCallsign,
+    bool replacePileup = false,
   }) {
     calls++;
     lastRequeueCallsign = requeueCallsign;
     lastWorkedCallsign = workedCallsign;
+    lastReplacePileup = replacePileup;
     return _answers[calls];
   }
 }

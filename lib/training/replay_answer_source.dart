@@ -34,9 +34,11 @@ class ReplayAnswerSource implements AnswerSource {
   ContestAnswer generateAnswer({
     String? requeueCallsign,
     String? workedCallsign,
+    bool replacePileup = false,
   }) {
-    // The recording already reflects the requeue and worked caller: the served
-    // pileup list was recorded live for each round.
+    // The recording already reflects the requeue, worked caller and any
+    // whole-batch replacement: the served pileup list was recorded live for
+    // each round, so replay returns it verbatim.
     if (_index < _answers.length) {
       return _answers[_index++];
     }
@@ -56,10 +58,12 @@ class RecordingAnswerSource implements AnswerSource {
   ContestAnswer generateAnswer({
     String? requeueCallsign,
     String? workedCallsign,
+    bool replacePileup = false,
   }) {
     final answer = _inner.generateAnswer(
       requeueCallsign: requeueCallsign,
       workedCallsign: workedCallsign,
+      replacePileup: replacePileup,
     );
     _onAnswer?.call(answer);
     return answer;
