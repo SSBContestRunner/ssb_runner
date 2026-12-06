@@ -251,6 +251,8 @@ jobs:
         run: |
           npm ci
           npm run typecheck
+          # npm test includes test/web-support-gate.test.ts, which loads the
+          # inline gate from web/index.html and checks the phone/browser matrix.
           npm test
           npm run dry-run:web
           npm run dry-run:web:nightly

@@ -22,9 +22,9 @@
   <meta name="description" content="SSB contest training client with CQ, S&amp;P and pile-up drills.">
   <meta name="theme-color" content="#0B2A4A">
 
-  <!-- iOS meta tags & icons -->
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <!-- iOS meta tags & icons. The mobile-web-app-capable and status bar style
+       hints are intentionally omitted: Web Target only supports desktop class
+       devices, see docs/design/web_phone_unsupported_design.md. -->
   <meta name="apple-mobile-web-app-title" content="SSB Runner">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
@@ -36,7 +36,10 @@
 
   <!--
     Hashed entrypoint and database assets cannot be named in the source file.
-    tool/web/build_web.dart replaces this marker after `flutter build web`.
+    tool/web/build_web.dart replaces this marker after `flutter build web` with
+    window.__ssbPreloads, a JSON manifest consumed by the support gate below.
+    Never put static preload hints here: the HTML preload scanner would
+    download them even on blocked phones.
   -->
   <!--SSB_PRELOADS-->
 
@@ -45,13 +48,14 @@
     #ssb-loader {
       position: fixed; inset: 0; z-index: 9999;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 16px; background: #0B2A4A; color: #E4ECF9;
+      gap: 16px; padding: 24px; box-sizing: border-box;
+      background: #0B2A4A; color: #E4ECF9;
       font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
       transition: opacity .25s ease;
     }
     #ssb-loader.ssb-loader--out { opacity: 0; pointer-events: none; }
     .ssb-title { font-size: 20px; font-weight: 600; letter-spacing: .04em; }
-    #ssb-stage { min-height: 1.4em; font-size: 14px; color: #B6C7DD; text-align: center; }
+    #ssb-stage { min-height: 1.4em; width: calc(100vw - 48px); max-width: 420px; box-sizing: border-box; font-size: 14px; color: #B6C7DD; text-align: center; line-height: 1.6; }
     .ssb-bar { width: min(320px, 64vw); height: 4px; border-radius: 2px; background: rgba(255,255,255,.14); overflow: hidden; }
     #ssb-bar-fill { height: 100%; width: 0; border-radius: 2px; background: #4C9AFF; transition: width .25s ease; }
     .ssb-bar--indeterminate #ssb-bar-fill { width: 35%; animation: ssb-slide 1.1s ease-in-out infinite; }
@@ -69,6 +73,29 @@
       color: #FFD08A; text-align: center; white-space: pre-wrap; word-break: break-word;
     }
     #ssb-error.ssb-visible { display: block; }
+    #ssb-blocked {
+      display: none; flex-direction: column; align-items: center; gap: 14px;
+      width: calc(100vw - 48px); max-width: 420px; box-sizing: border-box; text-align: center;
+    }
+    #ssb-blocked.ssb-visible { display: flex; }
+    .ssb-blocked-title { font-size: 18px; font-weight: 600; color: #E4ECF9; }
+    #ssb-blocked-body { font-size: 14px; line-height: 1.6; color: #B6C7DD; }
+    .ssb-blocked-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+    .ssb-blocked-actions button,
+    .ssb-blocked-actions a {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 44px; padding: 10px 20px; box-sizing: border-box;
+      border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    #ssb-copy { border: 0; background: #0059BA; color: #fff; }
+    #ssb-copy:hover { background: #1B6FD0; }
+    .ssb-ghost { border: 1px solid rgba(255,255,255,.24); color: #E4ECF9; text-decoration: none; }
+    .ssb-ghost:hover { background: rgba(255,255,255,.08); }
+    #ssb-copy-fallback {
+      width: 100%; box-sizing: border-box; min-height: 44px; padding: 8px 10px;
+      border-radius: 8px; border: 1px solid rgba(255,255,255,.24);
+      background: #16283F; color: #E4ECF9; font-size: 13px;
+    }
     #ssb-update {
       position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
       display: none; align-items: center; gap: 10px; z-index: 10000;
@@ -101,6 +128,223 @@
       #ssb-update { top: 68px; }
     }
   </style>
+
+  <!--
+    Support gate. Runs synchronously in <head> before any external asset is
+    requested. It deliberately loads nothing: when the device is blocked (phone
+    or unsupported browser) the preload manifest below is ignored and the
+    blocked screen costs only the HTML document. See
+    docs/design/web_phone_unsupported_design.md for the signal rationale.
+  -->
+  <script id="ssb-support-gate">
+    (function () {
+      'use strict';
+
+      var dictionary = {
+        en: {
+          loading: 'Loading…',
+          app: 'Downloading the application…',
+          engine: 'Preparing the rendering engine…',
+          start: 'Starting SSB Runner…',
+          slow: 'Still loading — the network seems slow.',
+          failed: 'SSB Runner could not start.',
+          retry: 'Retry',
+          unsupported: 'SSB Runner Web requires Chrome or Edge 100 or newer on a supported device. Visit our website to get the desktop app.',
+          update: 'A new version is ready.',
+          reload: 'Reload',
+          dismiss: 'Dismiss',
+          phoneTitle: 'Desktop Browser Required',
+          phoneBody: 'SSB Runner Web requires a physical keyboard (F1–F12) and a desktop screen, and is not supported on phones. Please open this page in Chrome or Edge 100+ on a computer.',
+          copyLink: 'Copy Link',
+          copied: 'Copied',
+          visitWebsite: 'Visit Official Website'
+        },
+        zhHans: {
+          loading: '正在加载…',
+          app: '正在下载应用…',
+          engine: '正在准备渲染引擎…',
+          start: '正在启动 SSB Runner…',
+          slow: '仍在加载，网络似乎较慢。',
+          failed: 'SSB Runner 启动失败。',
+          retry: '重试',
+          unsupported: 'SSB Runner Web 需要受支持设备上的 Chrome 或 Edge 100 以上版本，或前往官网下载桌面版。',
+          update: '新版本已就绪。',
+          reload: '刷新',
+          dismiss: '关闭',
+          phoneTitle: '请在电脑端打开',
+          phoneBody: 'SSB Runner Web 依赖 F1–F12 物理键盘与桌面控制台布局，暂不支持手机端。请复制链接并在电脑端使用 Chrome 或 Edge 100 以上版本打开。',
+          copyLink: '复制链接',
+          copied: '已复制',
+          visitWebsite: '访问官网'
+        },
+        zhHant: {
+          loading: '正在載入…',
+          app: '正在下載應用程式…',
+          engine: '正在準備渲染引擎…',
+          start: '正在啟動 SSB Runner…',
+          slow: '仍在載入，網路似乎較慢。',
+          failed: 'SSB Runner 啟動失敗。',
+          retry: '重試',
+          unsupported: 'SSB Runner Web 需要受支援裝置上的 Chrome 或 Edge 100 以上版本，或前往官網下載桌面版。',
+          update: '新版本已就緒。',
+          reload: '重新整理',
+          dismiss: '關閉',
+          phoneTitle: '請在電腦端開啟',
+          phoneBody: 'SSB Runner Web 依賴 F1–F12 實體鍵盤與桌面控制台版面，暫不支援手機端。請複製連結並在電腦端使用 Chrome 或 Edge 100 以上版本開啟。',
+          copyLink: '複製連結',
+          copied: '已複製',
+          visitWebsite: '造訪官網'
+        },
+        ja: {
+          loading: '読み込み中…',
+          app: 'アプリをダウンロードしています…',
+          engine: 'レンダリングエンジンを準備しています…',
+          start: 'SSB Runner を起動しています…',
+          slow: '読み込み中です。回線が遅いようです。',
+          failed: 'SSB Runner を起動できませんでした。',
+          retry: '再試行',
+          unsupported: 'SSB Runner Web には対応端末上の Chrome または Edge 100 以降が必要です。公式サイトからデスクトップ版もご利用いただけます。',
+          update: '新しいバージョンを利用できます。',
+          reload: '再読み込み',
+          dismiss: '閉じる',
+          phoneTitle: 'PC ブラウザでご利用ください',
+          phoneBody: 'SSB Runner Web は F1〜F12 の物理キーボードとデスクトップ画面が必要なため、スマートフォンには対応していません。リンクをコピーして PC の Chrome または Edge 100 以降で開いてください。',
+          copyLink: 'リンクをコピー',
+          copied: 'コピーしました',
+          visitWebsite: '公式サイトを見る'
+        }
+      };
+
+      function resolveStrings(nav) {
+        var language = (nav && nav.languages && nav.languages[0]) ||
+          (nav && nav.language) || 'en';
+        if (/^zh-(hant|tw|hk|mo)/i.test(language)) return dictionary.zhHant;
+        if (/^zh/i.test(language)) return dictionary.zhHans;
+        if (/^ja/i.test(language)) return dictionary.ja;
+        return dictionary.en;
+      }
+
+      function chromiumVersion(ua, uaData) {
+        var brands = uaData && uaData.brands;
+        if (brands && brands.length) {
+          for (var i = 0; i < brands.length; i++) {
+            if (/Chromium/i.test(brands[i].brand)) {
+              return parseInt(brands[i].version, 10) || 0;
+            }
+          }
+        }
+        var match = /(?:Chrome|Chromium|Edg)\/(\d+)/.exec(ua);
+        return match ? parseInt(match[1], 10) : 0;
+      }
+
+      function isUnsupportedBrowser(ua, uaData) {
+        ua = String(ua || '');
+        if (/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)) return true;
+        if (/Firefox\//.test(ua)) return true;
+        if (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\//.test(ua)) return true;
+        return chromiumVersion(ua, uaData) < 100;
+      }
+
+      function evaluateSupport(env) {
+        env = env || readEnv();
+        var ua = String(env.userAgent || '');
+        var uaData = env.userAgentData || null;
+        var maxTouchPoints = Number(env.maxTouchPoints || 0);
+        var screen = env.screen || {};
+        var sw = Number(screen.width || 0);
+        var sh = Number(screen.height || 0);
+        var shortSide = sw > 0 && sh > 0 ? Math.min(sw, sh) : Infinity;
+
+        function mediaMatches(query) {
+          if (typeof env.matchMedia !== 'function') return false;
+          try {
+            return !!env.matchMedia(query).matches;
+          } catch (_) {
+            return false;
+          }
+        }
+
+        var isWindows =
+          /\bWindows\b|Win32|Win64/i.test(ua) ||
+          (uaData && uaData.platform === 'Windows');
+
+        var isPhone =
+          !!(uaData && uaData.mobile === true) ||
+          /\b(?:iPhone|iPod|Windows Phone|IEMobile|Opera Mini|BlackBerry|BB10|webOS)\b/i.test(ua) ||
+          (/\bAndroid\b/i.test(ua) && /\bMobile\b/i.test(ua)) ||
+          (/\b(?:HarmonyOS|OpenHarmony)\b/i.test(ua) && /\bPhone\b/i.test(ua)) ||
+          (!isWindows &&
+            maxTouchPoints > 0 &&
+            shortSide <= 600 &&
+            mediaMatches('(hover: none) and (pointer: coarse)') &&
+            !mediaMatches('(any-pointer: fine)'));
+
+        if (isPhone) {
+          return { supported: false, reason: 'phone' };
+        }
+
+        if (isUnsupportedBrowser(ua, uaData)) {
+          return { supported: false, reason: 'browser' };
+        }
+
+        return { supported: true, reason: null };
+      }
+
+      function readEnv() {
+        var nav = typeof navigator !== 'undefined' ? navigator : {};
+        var win = typeof window !== 'undefined' ? window : {};
+        var screen = win.screen || {};
+        return {
+          userAgent: nav.userAgent || '',
+          userAgentData: nav.userAgentData || null,
+          platform: nav.platform || '',
+          maxTouchPoints: nav.maxTouchPoints || 0,
+          screen: { width: screen.width || 0, height: screen.height || 0 },
+          matchMedia: typeof win.matchMedia === 'function'
+            ? win.matchMedia.bind(win)
+            : null
+        };
+      }
+
+      var ssb = window.__ssb = window.__ssb || {};
+      ssb.dictionary = dictionary;
+      ssb.strings = resolveStrings(typeof navigator !== 'undefined' ? navigator : null);
+      ssb.evaluateSupport = evaluateSupport;
+      ssb.isUnsupportedBrowser = isUnsupportedBrowser;
+      ssb.chromiumVersion = chromiumVersion;
+
+      var result = evaluateSupport(readEnv());
+      ssb.gateResult = result;
+
+      if (!result.supported) {
+        return;
+      }
+
+      // The preload manifest only exists in built artifacts. `flutter run`
+      // serves the source index.html without build_web.dart, so the gate has
+      // to tolerate a missing manifest and still boot the app.
+      if (!Array.isArray(window.__ssbPreloads) || !window.__ssbPreloads.length) {
+        return;
+      }
+
+      try {
+        for (var i = 0; i < window.__ssbPreloads.length; i++) {
+          var item = window.__ssbPreloads[i] || {};
+          if (!item.href) continue;
+          var link = document.createElement('link');
+          link.rel = 'preload';
+          link.href = item.href;
+          if (item.as) link.as = item.as;
+          if (item.fetchPriority) {
+            link.setAttribute('fetchpriority', item.fetchPriority);
+          }
+          document.head.appendChild(link);
+        }
+      } catch (_) {
+        // Preload hints are an optimisation; never block start-up on them.
+      }
+    })();
+  </script>
 </head>
 <body>
   <div id="ssb-loader" role="status" aria-live="polite">
@@ -122,6 +366,16 @@
       <button id="ssb-retry" type="button"></button>
       <pre id="ssb-error"></pre>
     </div>
+    <div id="ssb-blocked">
+      <div class="ssb-blocked-title" id="ssb-blocked-title"></div>
+      <div id="ssb-blocked-body"></div>
+      <div class="ssb-blocked-actions">
+        <button id="ssb-copy" type="button"></button>
+        <a class="ssb-ghost" id="ssb-visit" href="https://ssbrunner.com/"
+           target="_blank" rel="noopener noreferrer"></a>
+      </div>
+      <textarea id="ssb-copy-fallback" readonly hidden></textarea>
+    </div>
   </div>
   <div id="ssb-update" role="status" aria-live="polite">
     <span id="ssb-update-text"></span>
@@ -129,75 +383,35 @@
     <button id="ssb-update-close" type="button">&times;</button>
   </div>
   <noscript>
-    SSB Runner requires JavaScript and Chrome or Edge 100 or newer.
+    SSB Runner requires JavaScript and a desktop Chrome or Edge 100 or newer.
+    Phones are not supported.
   </noscript>
 
   <script>
     (function () {
-      var dictionary = {
-        en: {
-          loading: 'Loading…',
-          app: 'Downloading the application…',
-          engine: 'Preparing the rendering engine…',
-          start: 'Starting SSB Runner…',
-          slow: 'Still loading — the network seems slow.',
-          failed: 'SSB Runner could not start.',
-          retry: 'Retry',
-          unsupported: 'SSB Runner needs Chrome or Edge 100 or newer. Please use the desktop app on this device.',
-          update: 'A new version is ready.',
-          reload: 'Reload',
-          dismiss: 'Dismiss'
-        },
-        zhHans: {
-          loading: '正在加载…',
-          app: '正在下载应用…',
-          engine: '正在准备渲染引擎…',
-          start: '正在启动 SSB Runner…',
-          slow: '仍在加载，网络似乎较慢。',
-          failed: 'SSB Runner 启动失败。',
-          retry: '重试',
-          unsupported: 'SSB Runner 需要 Chrome 或 Edge 100 以上版本。请在本机使用桌面版。',
-          update: '新版本已就绪。',
-          reload: '刷新',
-          dismiss: '关闭'
-        },
-        zhHant: {
-          loading: '正在載入…',
-          app: '正在下載應用程式…',
-          engine: '正在準備渲染引擎…',
-          start: '正在啟動 SSB Runner…',
-          slow: '仍在載入，網路似乎較慢。',
-          failed: 'SSB Runner 啟動失敗。',
-          retry: '重試',
-          unsupported: 'SSB Runner 需要 Chrome 或 Edge 100 以上版本。請在本機使用桌面版。',
-          update: '新版本已就緒。',
-          reload: '重新整理',
-          dismiss: '關閉'
-        },
-        ja: {
-          loading: '読み込み中…',
-          app: 'アプリをダウンロードしています…',
-          engine: 'レンダリングエンジンを準備しています…',
-          start: 'SSB Runner を起動しています…',
-          slow: '読み込み中です。回線が遅いようです。',
-          failed: 'SSB Runner を起動できませんでした。',
-          retry: '再試行',
-          unsupported: 'SSB Runner には Chrome または Edge 100 以降が必要です。この端末ではデスクトップ版をご利用ください。',
-          update: '新しいバージョンを利用できます。',
-          reload: '再読み込み',
-          dismiss: '閉じる'
-        }
-      };
+      'use strict';
 
-      var language = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
-      var strings = dictionary.en;
-      if (/^zh-(hant|tw|hk|mo)/i.test(language)) {
-        strings = dictionary.zhHant;
-      } else if (/^zh/i.test(language)) {
-        strings = dictionary.zhHans;
-      } else if (/^ja/i.test(language)) {
-        strings = dictionary.ja;
-      }
+      var ssb = window.__ssb = window.__ssb || {};
+      var fallback = {
+        loading: 'Loading…',
+        app: 'Downloading the application…',
+        engine: 'Preparing the rendering engine…',
+        start: 'Starting SSB Runner…',
+        slow: 'Still loading — the network seems slow.',
+        failed: 'SSB Runner could not start.',
+        retry: 'Retry',
+        unsupported: 'SSB Runner Web requires Chrome or Edge 100 or newer on a supported device. Visit our website to get the desktop app.',
+        update: 'A new version is ready.',
+        reload: 'Reload',
+        dismiss: 'Dismiss',
+        phoneTitle: 'Desktop Browser Required',
+        phoneBody: 'SSB Runner Web requires a physical keyboard (F1–F12) and a desktop screen, and is not supported on phones. Please open this page in Chrome or Edge 100+ on a computer.',
+        copyLink: 'Copy Link',
+        copied: 'Copied',
+        visitWebsite: 'Visit Official Website'
+      };
+      var strings = ssb.strings || fallback;
+      ssb.strings = strings;
 
       var loader = document.getElementById('ssb-loader');
       var stage = document.getElementById('ssb-stage');
@@ -206,6 +420,12 @@
       var actions = document.getElementById('ssb-actions');
       var retry = document.getElementById('ssb-retry');
       var errorBox = document.getElementById('ssb-error');
+      var blocked = document.getElementById('ssb-blocked');
+      var blockedTitle = document.getElementById('ssb-blocked-title');
+      var blockedBody = document.getElementById('ssb-blocked-body');
+      var copyButton = document.getElementById('ssb-copy');
+      var visitLink = document.getElementById('ssb-visit');
+      var copyFallback = document.getElementById('ssb-copy-fallback');
       var startedAt = Date.now();
       var finished = false;
 
@@ -221,77 +441,183 @@
 
       retry.addEventListener('click', function () { location.reload(); });
 
-      window.__ssb = {
-        strings: strings,
-        stage: function (name, ratio) {
-          if (finished) return;
-          setStage(strings[name] || strings.loading);
-          if (ratio == null) {
-            bar.classList.add('ssb-bar--indeterminate');
-            fill.style.width = '';
-          } else {
-            bar.classList.remove('ssb-bar--indeterminate');
-            fill.style.width = Math.max(0, Math.min(1, ratio)) * 100 + '%';
-          }
-        },
-        fail: function (error) {
-          if (finished) return;
-          finished = true;
-          setStage(strings.failed);
-          var detail = '';
-          if (error) {
-            detail = String(error && error.message ? error.message : error);
-            detail = detail.split('\n')[0].slice(0, 240);
-          }
-          errorBox.textContent = detail;
-          errorBox.classList.toggle('ssb-visible', detail.length > 0);
-          showActions();
-        },
-        unsupported: function () {
-          if (finished) return;
-          finished = true;
-          setStage(strings.unsupported);
-          bar.style.display = 'none';
-          actions.classList.remove('ssb-visible');
-        },
-        done: function () {
-          if (finished) return;
-          finished = true;
-          var wait = Math.max(0, 450 - (Date.now() - startedAt));
+      function copyToClipboard() {
+        var url = location.href;
+
+        function markCopied() {
+          copyButton.textContent = strings.copied;
           setTimeout(function () {
-            loader.classList.add('ssb-loader--out');
-            setTimeout(function () {
-              if (loader.parentNode) loader.parentNode.removeChild(loader);
-            }, 300);
-          }, wait);
-        },
-        updateReady: function (reload) {
-          var update = document.getElementById('ssb-update');
-          document.getElementById('ssb-update-text').textContent = strings.update;
-          var button = document.getElementById('ssb-reload');
-          button.textContent = strings.reload;
-          button.onclick = reload;
-          var close = document.getElementById('ssb-update-close');
-          close.setAttribute('aria-label', strings.dismiss);
-          close.title = strings.dismiss;
-          close.onclick = function () {
-            update.classList.remove('ssb-visible');
-          };
-          update.classList.add('ssb-visible');
+            copyButton.textContent = strings.copyLink;
+          }, 2000);
+        }
+
+        function showManualFallback() {
+          copyFallback.value = url;
+          copyFallback.hidden = false;
+          copyFallback.focus();
+          copyFallback.select();
+        }
+
+        function execCommandCopy() {
+          var area = null;
+          try {
+            area = document.createElement('textarea');
+            area.value = url;
+            area.setAttribute('readonly', '');
+            area.style.position = 'fixed';
+            area.style.top = '-1000px';
+            area.style.opacity = '0';
+            document.body.appendChild(area);
+            area.select();
+            var ok = document.execCommand && document.execCommand('copy');
+            return !!ok;
+          } catch (_) {
+            return false;
+          } finally {
+            if (area && area.parentNode) area.parentNode.removeChild(area);
+          }
+        }
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(markCopied, function () {
+            if (execCommandCopy()) {
+              markCopied();
+            } else {
+              showManualFallback();
+            }
+          });
+        } else if (execCommandCopy()) {
+          markCopied();
+        } else {
+          showManualFallback();
+        }
+      }
+
+      copyButton.addEventListener('click', copyToClipboard);
+
+      function renderBlocked(reason) {
+        if (finished) return;
+        finished = true;
+        var phone = reason === 'phone';
+        setStage('');
+        bar.style.display = 'none';
+        actions.classList.remove('ssb-visible');
+        blockedTitle.textContent = strings.phoneTitle;
+        blockedBody.textContent = phone ? strings.phoneBody : strings.unsupported;
+        copyButton.textContent = strings.copyLink;
+        copyButton.style.display = phone ? '' : 'none';
+        visitLink.textContent = strings.visitWebsite;
+        copyFallback.hidden = true;
+        blocked.classList.add('ssb-visible');
+      }
+
+      window.__ssb = ssb;
+      ssb.stage = function (name, ratio) {
+        if (finished) return;
+        setStage(strings[name] || strings.loading);
+        if (ratio == null) {
+          bar.classList.add('ssb-bar--indeterminate');
+          fill.style.width = '';
+        } else {
+          bar.classList.remove('ssb-bar--indeterminate');
+          fill.style.width = Math.max(0, Math.min(1, ratio)) * 100 + '%';
         }
       };
+      ssb.fail = function (error) {
+        if (finished) return;
+        finished = true;
+        setStage(strings.failed);
+        var detail = '';
+        if (error) {
+          detail = String(error && error.message ? error.message : error);
+          detail = detail.split('\n')[0].slice(0, 240);
+        }
+        errorBox.textContent = detail;
+        errorBox.classList.toggle('ssb-visible', detail.length > 0);
+        showActions();
+      };
+      ssb.block = renderBlocked;
+      ssb.unsupported = function () {
+        renderBlocked('browser');
+      };
+      ssb.done = function () {
+        if (finished) return;
+        finished = true;
+        var wait = Math.max(0, 450 - (Date.now() - startedAt));
+        setTimeout(function () {
+          loader.classList.add('ssb-loader--out');
+          setTimeout(function () {
+            if (loader.parentNode) loader.parentNode.removeChild(loader);
+          }, 300);
+        }, wait);
+      };
+      ssb.updateReady = function (reload) {
+        var update = document.getElementById('ssb-update');
+        document.getElementById('ssb-update-text').textContent = strings.update;
+        var button = document.getElementById('ssb-reload');
+        button.textContent = strings.reload;
+        button.onclick = reload;
+        var close = document.getElementById('ssb-update-close');
+        close.setAttribute('aria-label', strings.dismiss);
+        close.title = strings.dismiss;
+        close.onclick = function () {
+          update.classList.remove('ssb-visible');
+        };
+        update.classList.add('ssb-visible');
+      };
+
+      var gate = ssb.gateResult;
+      if (gate && gate.supported === false) {
+        renderBlocked(gate.reason);
+        cleanupLegacyServiceWorker();
+        return;
+      }
 
       setStage(strings.loading);
+
+      // Load the audio bootstrap and the Flutter loader only after the gate
+      // passed. Static <script> tags would defeat the zero-waste guarantee for
+      // blocked phones because the preload scanner would fetch them early.
+      function appendScript(src, async) {
+        var script = document.createElement('script');
+        script.src = src;
+        script.async = !!async;
+        document.body.appendChild(script);
+      }
+
+      appendScript('assets/packages/flutter_soloud/web/init_soloud.js', false);
+      appendScript('flutter_bootstrap.js', true);
+
+      function cleanupLegacyServiceWorker() {
+        // Best effort: a phone that visited an older deployment may still have
+        // the shell service worker and its caches. Never block the blocked
+        // screen on this cleanup.
+        try {
+          if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              for (var i = 0; i < regs.length; i++) {
+                var scope = regs[i].scope || '';
+                if (scope.indexOf(location.origin) === 0) {
+                  regs[i].unregister();
+                }
+              }
+            }, function () {});
+          }
+        } catch (_) {}
+        try {
+          if (window.caches && caches.keys) {
+            caches.keys().then(function (keys) {
+              for (var i = 0; i < keys.length; i++) {
+                var key = keys[i];
+                if (key.indexOf('ssb-shell-') === 0 || key === 'ssb-runtime') {
+                  caches.delete(key);
+                }
+              }
+            }, function () {});
+          }
+        } catch (_) {}
+      }
     })();
   </script>
-
-  <!--
-    Loads the SoLoud WASM module and picks the multi-threaded AudioWorklet
-    build when the page is cross-origin isolated (see web/_headers). The
-    single-threaded build is pruned: a non-isolated context reports an audio
-    error instead of silently degrading.
-  -->
-  <script src="assets/packages/flutter_soloud/web/init_soloud.js" defer></script>
-  <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

@@ -38,7 +38,7 @@ Desktop releases are available now. The browser build is a release target from
 | Windows x64 | Yes | `.exe` installer / `.zip` portable | Windows 10 version 1607 (build 14393) or later, or Windows 11 |
 | macOS universal | Yes | `.dmg` | macOS 13 Ventura or later |
 | Linux x86_64 | Yes | `.deb` / `.AppImage` / `.zip` | glibc 2.35 or later |
-| Web (Chromium) | Planned | — | v0.4.0 |
+| Web (Chromium) | Planned | — | v0.4.0 (desktop Chrome/Edge 100+; phones unsupported) |
 
 ### Packages
 
@@ -53,7 +53,9 @@ Desktop releases are available now. The browser build is a release target from
   The `.AppImage` bundles libstdc++ and libgcc but not glibc. Mounting it needs
   FUSE 2 (`libfuse2` / `fusermount`); otherwise run it with
   `--appimage-extract-and-run`. The `.zip` is portable.
-- **Web** — a Chromium-only browser build is planned for v0.4.0.
+- **Web** — a Chromium-only browser build is planned for v0.4.0. It targets
+  desktop Chrome or Edge 100+ and Android tablets; phones are blocked at load
+  time because the training console needs a physical F1–F12 keyboard.
 
 ### Platform notes
 

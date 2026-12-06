@@ -128,7 +128,7 @@ index.html（空白）
 
 保留项与取舍：
 
-- CanvasKit 只保留 `canvaskit.js` + `chromium/`（Chrome/Edge 使用）；全量 `canvaskit.wasm` 删除，Safari/Firefox 直接不支持（§10-1），入口需做 UA 判断并给出明确提示。
+- CanvasKit 只保留 `canvaskit.js` + `chromium/`（Chrome/Edge 使用）；全量 `canvaskit.wasm` 删除，Safari/Firefox 直接不支持（§10-1），入口需做 UA 判断并给出明确提示。手机端另由 `<head>` 同步门禁直接拦截，详见 [Web Target 手机端不支持方案](./web_phone_unsupported_design.md)。
 - `assets/NOTICES`（1.5 MB）不能删：许可证页会读取。确认它只在打开许可页时请求即可，属于懒加载资源。
 - `favicon.png`、`icons/`、`manifest.json` 保留。
 
