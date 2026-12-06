@@ -22,6 +22,7 @@ import 'package:ssb_runner/logging/boot_trace.dart';
 import 'package:ssb_runner/logging/logging_bootstrap.dart';
 import 'package:ssb_runner/platform/audio/audio_bootstrap.dart';
 import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
+import 'package:ssb_runner/platform/audio/voice_pack.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
 import 'package:ssb_runner/platform/exit/exit_port.dart';
@@ -368,7 +369,12 @@ class _BootGateState extends State<_BootGate> {
       return;
     }
     startAudioMonitor();
-    _scheduleDeferredUiPrefetch();
+    final ready = cubit.state;
+    if (ready is _Ready) {
+      _scheduleDeferredUiPrefetch(ready.deps.settings);
+    } else {
+      _scheduleDeferredUiPrefetch(null);
+    }
   }
 
   @override
@@ -597,12 +603,25 @@ class _MainAppCubit extends Cubit<_AppState> {
 ///
 /// They are only needed after a user action, but fetching them once the app is
 /// interactive removes the first-open delay without delaying the first frame.
-void _scheduleDeferredUiPrefetch() {
+void _scheduleDeferredUiPrefetch(AppSettings? settings) {
   unawaited(
     SchedulerBinding.instance.scheduleTask(
       () {
         unawaited(prefetchSettingsSheet());
         unawaited(prefetchKeyReferenceDialog());
+        // Web production: pull the neutral/common voice packs during idle time
+        // so a later RUN starts with zero network RTT.
+        unawaited(voicePackRepository.prefetch());
+        if (settings != null) {
+          // Decode the most likely clips too: the PCM cache is shared, so a
+          // RUN click finds them ready instead of decoding on the spot.
+          unawaited(
+            AudioLoader().warmUp(
+              accentDirs: const <String>['Global', 'US'],
+              phonicType: settings.phonicType,
+            ),
+          );
+        }
       },
       Priority.idle,
       debugLabel: 'deferred-ui-prefetch',

@@ -241,6 +241,16 @@ class _SoLoudAudioSegment implements AudioSegment {
     if (handle == null) {
       return Future<void>.value();
     }
+    // Web `stop()` on a released buffer stream can block for ~300 ms. Muting
+    // first makes an interrupted send (F5 / Esc / Stop) silent immediately,
+    // while the actual stop/dispose continues asynchronously in the caller.
+    if (SoLoud.instance.isInitialized) {
+      try {
+        SoLoud.instance.setVolume(handle, 0);
+      } catch (_) {
+        // The voice may already be gone; the stop below is still safe.
+      }
+    }
     return SoLoud.instance.stop(handle);
   }
 

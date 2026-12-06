@@ -165,6 +165,17 @@ class SsbChannelSession {
     return profile.bedVolume * (noiseBedReferenceRms / simConfig.noiseFloorRms);
   }
 
+  /// Same calibration as [resolvedBedVolume], but using an RMS measured
+  /// elsewhere (the worker or isolate that rendered the bed), so the UI thread
+  /// never scans the 1.44 MB buffer again.
+  double resolvedBedVolumeWith(double measuredRms) {
+    if (profile.isPileup) {
+      if (measuredRms <= 0) return 0.0;
+      return (profile.pileupDesiredBedRms / measuredRms) * profile.volume;
+    }
+    return profile.bedVolume * (noiseBedReferenceRms / simConfig.noiseFloorRms);
+  }
+
   /// Full receive chain for one incoming contest transmission.
   ///
   /// Set [normalize] to false for pre-levelled pile-up mixes, and

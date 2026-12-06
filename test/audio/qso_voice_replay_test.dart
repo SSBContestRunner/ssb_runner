@@ -11,6 +11,7 @@ import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/qso_voice_replay_service.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 void main() {
@@ -115,6 +116,54 @@ void main() {
     expect(await loader.loadReplayRstAudio('JP'), isNotEmpty);
     // XX has no Commons directory; the chain ends at US/Common/59.mp3.
     expect(await loader.loadReplayRstAudio('XX'), isNotEmpty);
+  });
+
+  test('concurrent callsign loads keep the phonic sequence deterministic', () async {
+    AudioLoader seeded() => AudioLoader()
+      ..setSessionRandom(SessionRandom(99))
+      ..beginRound();
+
+    final first = seeded();
+    final second = seeded();
+    final payload = CallsignPayload(
+      callsign: 'K1ABC',
+      phonicType: PhonicType.mixed,
+    );
+
+    final firstPieces = await first.loadCallsignPieces('US', payload);
+    final secondPieces = await second.loadCallsignPieces('US', payload);
+
+    expect(firstPieces, hasLength(secondPieces.length));
+    for (var index = 0; index < firstPieces.length; index++) {
+      expect(firstPieces[index], orderedEquals(secondPieces[index]));
+    }
+    expect(
+      first.resolvePhonicDirs('US', 'K1ABC', PhonicType.mixed),
+      second.resolvePhonicDirs('US', 'K1ABC', PhonicType.mixed),
+    );
+  });
+
+  test('same-round replay reuses the locked phonic directories', () async {
+    final loader = AudioLoader()
+      ..setSessionRandom(SessionRandom(11))
+      ..beginRound();
+    final payload = CallsignPayload(
+      callsign: 'K1ABC',
+      phonicType: PhonicType.mixed,
+    );
+
+    final first = await loader.loadCallsignPieces('US', payload);
+    final dirs = loader.resolvePhonicDirs('US', 'K1ABC', PhonicType.mixed);
+    final second = await loader.loadCallsignPieces('US', payload);
+
+    expect(second, hasLength(first.length));
+    for (var index = 0; index < first.length; index++) {
+      expect(second[index], orderedEquals(first[index]));
+    }
+    expect(
+      loader.resolvePhonicDirs('US', 'K1ABC', PhonicType.mixed),
+      same(dirs),
+    );
   });
 }
 

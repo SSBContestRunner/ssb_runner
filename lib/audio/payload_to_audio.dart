@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:ssb_runner/audio/mp3_to_pcm.dart';
 import 'package:ssb_runner/audio/wav_to_pcm.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/platform/audio/voice_pack.dart';
 
 /// Root of the shipped, compressed voice library.
 ///
@@ -20,75 +21,216 @@ String obtainRstAudioFileName(bool isMe, {bool isCallsignCorrect = true}) {
 }
 
 Future<Uint8List> loadAssetsPcmData(String filePath) async {
-  final cached = _pcmCache[filePath];
+  final canonical = await _canonicalAssetPath(filePath);
+  if (canonical == null) {
+    _requestCount++;
+    return Uint8List(0);
+  }
+
+  _requestCount++;
+  final cached = _pcmCache[canonical];
   if (cached != null) {
+    _hitCount++;
+    _touchPcm(canonical, cached);
     return cached;
   }
 
-  final bytes = await _loadAssetBytes(filePath);
-  if (bytes.isEmpty) {
-    return bytes;
+  if (_inFlight.containsKey(canonical)) {
+    _hitCount++;
   }
-
-  final pcm = await _decodeAsset(filePath, bytes);
-  _rememberPcm(filePath, pcm);
-  return pcm;
+  return _loadShared(canonical);
 }
 
 /// Loads a clip without the global accent fallback, so callers can run their
 /// own fallback chain (the QSO replay RST does this).
 Future<Uint8List> loadExactAssetsPcmData(String filePath) async {
+  _requestCount++;
+  final available = await availableVoiceAssetPaths();
+  if (available != null && !available.contains(filePath)) {
+    return Uint8List(0);
+  }
+
   final cached = _pcmCache[filePath];
   if (cached != null) {
+    _hitCount++;
+    _touchPcm(filePath, cached);
     return cached;
   }
 
+  if (_inFlight.containsKey(filePath)) {
+    _hitCount++;
+  }
+  return _loadShared(filePath);
+}
+
+/// Aggregate fetch/decode counters for the latency log.
+class AudioLoadStats {
+  const AudioLoadStats({
+    required this.requests,
+    required this.hits,
+    required this.loads,
+    required this.fetchMs,
+    required this.decodeMs,
+  });
+
+  final int requests;
+  final int hits;
+
+  /// Actual fetches+decodes (a shared in-flight request counts once).
+  final int loads;
+  final int fetchMs;
+  final int decodeMs;
+
+  double get cacheHitRate => requests == 0 ? 0 : hits / requests;
+}
+
+int _requestCount = 0;
+int _hitCount = 0;
+int _loadCount = 0;
+int _fetchMicros = 0;
+int _decodeMicros = 0;
+
+/// Snapshot of the current run's asset/decode split.
+AudioLoadStats audioLoadStats() => AudioLoadStats(
+  requests: _requestCount,
+  hits: _hitCount,
+  loads: _loadCount,
+  fetchMs: _fetchMicros ~/ 1000,
+  decodeMs: _decodeMicros ~/ 1000,
+);
+
+/// Clears the counters at the start of a run.
+void resetAudioLoadStats() {
+  _requestCount = 0;
+  _hitCount = 0;
+  _loadCount = 0;
+  _fetchMicros = 0;
+  _decodeMicros = 0;
+}
+
+/// Test hook: clears the process-wide caches and optionally shrinks the LRU.
+@visibleForTesting
+void resetAudioCachesForTest({int maxClips = 640}) {
+  _pcmCache.clear();
+  _inFlight.clear();
+  _canonicalPathCache.clear();
+  _availablePathsFuture = null;
+  _maxCachedClips = maxClips;
+  resetAudioLoadStats();
+}
+
+/// Available voice clips as accent-relative paths (`US/ICAO/A.mp3`), or null
+/// when no manifest is available (tests and `flutter run` before a build).
+Future<Set<String>?> availableVoiceAssetPaths() =>
+    _availablePathsFuture ??= _loadAvailablePaths();
+
+Future<Set<String>?> _loadAvailablePaths() async {
+  // The production Voice Pack manifest is the authoritative table when present.
+  final packed = await voicePackRepository.availableClipPaths();
+  if (packed != null) {
+    return packed;
+  }
+
   try {
-    final bytes = Uint8List.sublistView(
-      await rootBundle.load('$_assetRoot/$filePath'),
-    );
-    final pcm = await _decodeAsset(filePath, bytes);
-    _rememberPcm(filePath, pcm);
-    return pcm;
-  } on FlutterError {
-    return Uint8List(0);
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    return <String>{
+      for (final asset in manifest.listAssets())
+        if (asset.startsWith('$_assetRoot/'))
+          asset.substring(_assetRoot.length + 1),
+    };
+  } catch (_) {
+    // The test bundle has no AssetManifest; callers fall back to try/load.
+    return null;
   }
 }
+
+Future<Set<String>?>? _availablePathsFuture;
+
+/// Resolves the real asset path once: a missing clip is rewritten to the same
+/// fallback the loader used to discover by failing an HTTP request.
+Future<String?> _canonicalAssetPath(String filePath) async {
+  final mapped = _canonicalPathCache[filePath];
+  if (mapped != null) {
+    return mapped.isEmpty ? null : mapped;
+  }
+
+  final available = await availableVoiceAssetPaths();
+  final resolved = available == null
+      ? filePath
+      : _canonicalize(filePath, available);
+  _canonicalPathCache[filePath] = resolved ?? '';
+  return resolved;
+}
+
+String? _canonicalize(String filePath, Set<String> available) {
+  if (available.contains(filePath)) {
+    return filePath;
+  }
+  final fallback = _fallbackAssetPath(filePath);
+  if (fallback != null && available.contains(fallback)) {
+    return fallback;
+  }
+  return null;
+}
+
+/// Resolved canonical path per requested path; empty means "known missing".
+final Map<String, String> _canonicalPathCache = <String, String>{};
 
 /// Decoded clips kept in memory.
 ///
 /// `rootBundle.load` does not cache, so without this every replay re-reads and
-/// re-decodes the same clip. The cap bounds memory while still covering the
-/// characters a session uses.
+/// re-decodes the same clip. The cap covers the whole 559-clip library, so a
+/// session never evicts a clip it is still using.
 final Map<String, Uint8List> _pcmCache = <String, Uint8List>{};
-const int _maxCachedClips = 256;
+int _maxCachedClips = 640;
+
+/// Requests for the same canonical path share one load/decode.
+final Map<String, Future<Uint8List>> _inFlight = <String, Future<Uint8List>>{};
 
 /// Whether [filePath] is already decoded in memory.
-bool isPcmCached(String filePath) => _pcmCache.containsKey(filePath);
+bool isPcmCached(String filePath) {
+  final canonical = _canonicalPathCache[filePath] ?? filePath;
+  return _pcmCache.containsKey(canonical);
+}
+
+void _touchPcm(String filePath, Uint8List pcm) {
+  _pcmCache.remove(filePath);
+  _pcmCache[filePath] = pcm;
+}
 
 void _rememberPcm(String filePath, Uint8List pcm) {
-  if (_pcmCache.length >= _maxCachedClips) {
+  _pcmCache.remove(filePath);
+  while (_pcmCache.length >= _maxCachedClips) {
     _pcmCache.remove(_pcmCache.keys.first);
   }
   _pcmCache[filePath] = pcm;
 }
 
-Future<Uint8List> _decodeAsset(String filePath, Uint8List bytes) {
-  if (filePath.toLowerCase().endsWith('.wav')) {
-    return wavToPcm(bytes);
+Future<Uint8List> _loadShared(String canonicalPath) {
+  final existing = _inFlight[canonicalPath];
+  if (existing != null) {
+    return existing;
   }
-  return mp3ToPcm(bytes);
+  final future = _loadCanonicalBytes(canonicalPath);
+  _inFlight[canonicalPath] = future;
+  return future.whenComplete(() {
+    _inFlight.remove(canonicalPath);
+  });
 }
 
-Future<Uint8List> _loadAssetBytes(String filePath) async {
-  try {
-    return Uint8List.sublistView(
-      await rootBundle.load('$_assetRoot/$filePath'),
-    );
-  } on FlutterError catch (error, stackTrace) {
-    final fallbackPath = _fallbackAssetPath(filePath);
-
-    if (fallbackPath == null) {
+Future<Uint8List> _loadCanonicalBytes(String filePath) async {
+  _loadCount++;
+  final fetchWatch = Stopwatch()..start();
+  Uint8List bytes;
+  final packed = await voicePackRepository.loadClipBytes(filePath);
+  if (packed != null) {
+    bytes = packed;
+  } else {
+    try {
+      bytes = Uint8List.sublistView(
+        await rootBundle.load('$_assetRoot/$filePath'),
+      );
+    } on FlutterError catch (error, stackTrace) {
       log.error(
         'audio asset missing',
         tag: 'audio',
@@ -98,30 +240,27 @@ Future<Uint8List> _loadAssetBytes(String filePath) async {
       );
       return Uint8List(0);
     }
-
-    log.warn(
-      'audio asset missing, using fallback',
-      tag: 'audio',
-      fields: <String, Object?>{'path': filePath, 'fallback': fallbackPath},
-      error: error,
-      stackTrace: stackTrace,
-    );
-
-    try {
-      return Uint8List.sublistView(
-        await rootBundle.load('$_assetRoot/$fallbackPath'),
-      );
-    } on FlutterError catch (fallbackError, fallbackStackTrace) {
-      log.error(
-        'audio asset and fallback missing',
-        tag: 'audio',
-        fields: <String, Object?>{'path': filePath, 'fallback': fallbackPath},
-        error: fallbackError,
-        stackTrace: fallbackStackTrace,
-      );
-      return Uint8List(0);
-    }
   }
+  fetchWatch.stop();
+  _fetchMicros += fetchWatch.elapsedMicroseconds;
+
+  if (bytes.isEmpty) {
+    return bytes;
+  }
+
+  final decodeWatch = Stopwatch()..start();
+  final pcm = await _decodeAsset(filePath, bytes);
+  decodeWatch.stop();
+  _decodeMicros += decodeWatch.elapsedMicroseconds;
+  _rememberPcm(filePath, pcm);
+  return pcm;
+}
+
+Future<Uint8List> _decodeAsset(String filePath, Uint8List bytes) {
+  if (filePath.toLowerCase().endsWith('.wav')) {
+    return wavToPcm(bytes);
+  }
+  return mp3ToPcm(bytes);
 }
 
 /// Maps a missing accent-specific clip to a fallback clip.

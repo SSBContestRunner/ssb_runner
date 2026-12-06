@@ -7,6 +7,8 @@ import 'package:ssb_runner/audio/audio_engine.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/noise_bed.dart';
 import 'package:ssb_runner/audio/pcm_level.dart';
+import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
+import 'package:ssb_runner/platform/audio/noise_bed_renderer_base.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 const int _sampleRate = 24000;
@@ -343,7 +345,10 @@ void main() {
 
   test('startPlay starts the bed and stopPlay stops it', () async {
     final engine = _FakeNoiseEngine();
-    final player = AudioPlayer(engine: engine);
+    final player = AudioPlayer(
+      engine: engine,
+      noiseBedRenderer: _FakeNoiseBedRenderer(),
+    );
     const profile = AudioTrainingProfile(
       difficulty: TrainingDifficulty.standard,
       volume: 1,
@@ -353,6 +358,7 @@ void main() {
 
     player.setTrainingProfile(profile);
     await player.startPlay();
+    await pumpEventQueue();
 
     expect(engine.startNoiseBedCalls, 1);
     expect(engine.noiseBedPcm, isNotNull);
@@ -364,7 +370,10 @@ void main() {
 
   test('the bed stays outside the segment queue', () async {
     final engine = _FakeNoiseEngine();
-    final player = AudioPlayer(engine: engine);
+    final player = AudioPlayer(
+      engine: engine,
+      noiseBedRenderer: _FakeNoiseBedRenderer(),
+    );
     const profile = AudioTrainingProfile(
       difficulty: TrainingDifficulty.advanced,
       volume: 1,
@@ -374,6 +383,7 @@ void main() {
 
     player.setTrainingProfile(profile);
     await player.startPlay();
+    await pumpEventQueue();
 
     expect(player.isPlaying(), isFalse);
     expect(engine.segments, isEmpty);
@@ -381,7 +391,10 @@ void main() {
 
   test('pause and resume keep the bed and the active segment', () async {
     final engine = _FakeNoiseEngine();
-    final player = AudioPlayer(engine: engine);
+    final player = AudioPlayer(
+      engine: engine,
+      noiseBedRenderer: _FakeNoiseBedRenderer(),
+    );
     const profile = AudioTrainingProfile(
       difficulty: TrainingDifficulty.standard,
       volume: 1,
@@ -390,6 +403,7 @@ void main() {
     );
     player.setTrainingProfile(profile);
     await player.startPlay();
+    await pumpEventQueue();
     player.addAudioData(Uint8List(16));
 
     player.pause();
@@ -406,7 +420,10 @@ void main() {
 
   test('a received signal keeps the floor steady, then releases it', () async {
     final engine = _FakeNoiseEngine();
-    final player = AudioPlayer(engine: engine);
+    final player = AudioPlayer(
+      engine: engine,
+      noiseBedRenderer: _FakeNoiseBedRenderer(),
+    );
     const profile = AudioTrainingProfile(
       difficulty: TrainingDifficulty.standard,
       volume: 1,
@@ -415,6 +432,7 @@ void main() {
     );
     player.setTrainingProfile(profile);
     await player.startPlay();
+    await pumpEventQueue();
 
     final expectedBedVolume = engine.noiseBedVolume;
     expect(expectedBedVolume, greaterThan(0));
@@ -433,7 +451,10 @@ void main() {
 
   test('an own transmission mutes the bed', () async {
     final engine = _FakeNoiseEngine();
-    final player = AudioPlayer(engine: engine);
+    final player = AudioPlayer(
+      engine: engine,
+      noiseBedRenderer: _FakeNoiseBedRenderer(),
+    );
     const profile = AudioTrainingProfile(
       difficulty: TrainingDifficulty.advanced,
       volume: 1,
@@ -442,6 +463,7 @@ void main() {
     );
     player.setTrainingProfile(profile);
     await player.startPlay();
+    await pumpEventQueue();
 
     player.addAudioData(Uint8List(16), isMyAudio: true);
     expect(engine.bedFades.last.volume, 0.0);
@@ -670,6 +692,18 @@ double _narrowPeakDb(Uint8List pcm, double lowHz, double highHz) {
   return (cv: sqrt(variance) / mean, count: peaks.length);
 }
 
+class _FakeNoiseBedRenderer implements NoiseBedRenderer {
+  @override
+  Future<NoiseBedRenderResult> render(
+    SsbSimConfig config,
+    Duration duration,
+  ) async => NoiseBedRenderResult(
+    pcm: Uint8List(4800),
+    rms: noiseBedReferenceRms,
+    offMainThread: false,
+  );
+}
+
 class _FakeNoiseEngine implements AudioEngine {
   final List<_FakeSegment> segments = <_FakeSegment>[];
   Uint8List? noiseBedPcm;
@@ -710,6 +744,7 @@ class _FakeNoiseEngine implements AudioEngine {
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {
+    noiseBedVolume = volume;
     bedFades.add((volume: volume, time: time));
   }
 

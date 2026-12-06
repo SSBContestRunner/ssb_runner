@@ -106,6 +106,7 @@ class ContestOperationEventHandler {
     int? hisCallToken,
   }) async {
     Uint8List? pcmData;
+    final loadWatch = Stopwatch()..start();
 
     switch (event) {
       case OperationEvent.cq:
@@ -177,24 +178,26 @@ class ContestOperationEventHandler {
         pcmDataVal,
         isResetCurrentStream: true,
         isMyAudio: true,
+        loadMs: loadWatch.elapsedMilliseconds,
       );
     }
   }
 
   Future<Uint8List> obtainMyCqAudioData() async {
-    final cqAudio = await _audioLoader.loadAudio(
-      myAudioAccentDir,
-      CommonPayload(fileName: 'CQ.mp3'),
-    );
-    final myCallSign = _appSettings.stationCallsign;
-    final myCallSignAudio = await _audioLoader.loadAudio(
-      myAudioAccentDir,
-      CallsignPayload(
-        callsign: myCallSign,
-        phonicType: _appSettings.phonicType,
+    final pieces = await Future.wait(<Future<Uint8List>>[
+      _audioLoader.loadAudio(
+        myAudioAccentDir,
+        CommonPayload(fileName: 'CQ.mp3'),
       ),
-    );
-    return await concatUint8List([cqAudio, myCallSignAudio]);
+      _audioLoader.loadAudio(
+        myAudioAccentDir,
+        CallsignPayload(
+          callsign: _appSettings.stationCallsign,
+          phonicType: _appSettings.phonicType,
+        ),
+      ),
+    ]);
+    return await concatUint8List(pieces);
   }
 
   Future<Uint8List> obtainMySentExchangeAudioData() async {
@@ -208,18 +211,21 @@ class ContestOperationEventHandler {
   }
 
   Future<Uint8List> obtainHisCallAndMyExchange(String hisCall) async {
-    final hisCallPcmData = await _audioLoader.loadAudio(
-      myAudioAccentDir,
-      CallsignPayload(callsign: hisCall, phonicType: _appSettings.phonicType),
-    );
-    final myExchangePcmData = await _audioLoader.loadAudio(
-      myAudioAccentDir,
-      CallsignPayload(
-        callsign: await _myExchange(),
-        phonicType: _appSettings.phonicType,
+    final myExchange = await _myExchange();
+    final pieces = await Future.wait(<Future<Uint8List>>[
+      _audioLoader.loadAudio(
+        myAudioAccentDir,
+        CallsignPayload(callsign: hisCall, phonicType: _appSettings.phonicType),
       ),
-    );
-    return await concatUint8List([hisCallPcmData, myExchangePcmData]);
+      _audioLoader.loadAudio(
+        myAudioAccentDir,
+        CallsignPayload(
+          callsign: myExchange,
+          phonicType: _appSettings.phonicType,
+        ),
+      ),
+    ]);
+    return await concatUint8List(pieces);
   }
 
   Future<void> _handleOperationEventBusiness(
@@ -499,11 +505,13 @@ class ContestOperationEventHandler {
   }
 
   Future<void> _playHisCallAndMyExchange(String hisCall) async {
+    final loadWatch = Stopwatch()..start();
     final pcmData = await obtainHisCallAndMyExchange(hisCall);
     _audioPlayer.addAudioData(
       pcmData,
       isResetCurrentStream: true,
       isMyAudio: true,
+      loadMs: loadWatch.elapsedMilliseconds,
     );
   }
 

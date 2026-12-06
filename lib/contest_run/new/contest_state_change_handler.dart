@@ -66,6 +66,14 @@ class ContestStateChangeHandler {
   bool _isAbandoning = false;
   Completer<void>? _resumeCompleter;
 
+  /// The next-question composition that runs during the sign-off window.
+  /// Playback awaits it instead of composing the same audio a second time.
+  _PreparedAudioTask? _preparedAudioTask;
+
+  /// Incremented for every new question, so a prepared slot can never leak
+  /// into a later round that happens to use the same callsign and accent.
+  int _roundGeneration = 0;
+
   ContestStateChangeHandler({
     required this._contestRunId,
     required this._contestTimer,
@@ -92,6 +100,7 @@ class ContestStateChangeHandler {
   void dispose() {
     _disposed = true;
     _isPaused = false;
+    _cancelPreparedAudio();
     _completeResumeWaiter();
     _retryTimer?.cancel();
     _inputHandler.onInputChanged = null;
@@ -183,6 +192,9 @@ class ContestStateChangeHandler {
   Future<void> abandonRound() async {
     if (_disposed || _isAbandoning) return;
     _isAbandoning = true;
+    // The round is changing: a prepared next question for the abandoned round
+    // must not survive into the new one.
+    _cancelPreparedAudio();
 
     try {
       final abandonedState = _stateMachine.currentState;
@@ -272,25 +284,27 @@ class ContestStateChangeHandler {
         // When the operator fixed the callsign while copying the exchange, read
         // the corrected call before signing off so both sides agree on it.
         final correctedCall = toState.correctedCall;
-        final list = [
+        final loadWatch = Stopwatch()..start();
+        final list = await Future.wait(<Future<Uint8List>>[
           if (correctedCall != null)
-            await _audioLoader.loadAudio(
+            _audioLoader.loadAudio(
               myAudioAccentDir,
               CallsignPayload(
                 callsign: correctedCall,
                 phonicType: _appSettings.phonicType,
               ),
             ),
-          await _audioLoader.loadAudio(
+          _audioLoader.loadAudio(
             myAudioAccentDir,
             CommonPayload(fileName: 'TU_QRZ.mp3'),
           ),
-        ];
+        ]);
         final pcmData = await concatUint8List(list);
         _audioPlayer.addAudioData(
           pcmData,
           isResetCurrentStream: true,
           isMyAudio: true,
+          loadMs: loadWatch.elapsedMilliseconds,
         );
         break;
       case ReportMyExchange():
@@ -311,31 +325,37 @@ class ContestStateChangeHandler {
         final accent =
             toState.accentDir ??
             _accentPolicy.resolve(isMe: false, dxccId: dxccId);
-        final list = [
+        final loadWatch = Stopwatch()..start();
+        final list = await Future.wait(<Future<Uint8List>>[
           if (toState.isPlayMyCall)
-            await _audioLoader.loadAudio(
+            _audioLoader.loadAudio(
               accent,
               CallsignPayload(
                 callsign: _stationCallsign,
                 phonicType: _appSettings.phonicType,
               ),
             ),
-          await _audioLoader.loadAudio(
+          _audioLoader.loadAudio(
             accent,
             CommonPayload(fileName: 'NR.mp3'),
           ),
-        ];
+        ]);
 
         final pcmData = await concatUint8List(list);
         // Replace whatever is playing so "press once = hear once": queuing
         // would let a retry stack another clip behind the operator's CQ.
-        _audioPlayer.addAudioData(pcmData, isResetCurrentStream: true);
+        _audioPlayer.addAudioData(
+          pcmData,
+          isResetCurrentStream: true,
+          loadMs: loadWatch.elapsedMilliseconds,
+        );
         break;
       case HeRepeatCorrectCallAnswer():
         final dxccId = _dxccManager.findCallsignDxccId(
           toState.currentCallAnswer,
         );
 
+        final loadWatch = Stopwatch()..start();
         final pcmData = await _audioLoader.loadAudio(
           toState.accentDir ??
               _accentPolicy.resolve(isMe: false, dxccId: dxccId),
@@ -345,7 +365,10 @@ class ContestStateChangeHandler {
           ),
         );
 
-        _audioPlayer.addAudioData(pcmData);
+        _audioPlayer.addAudioData(
+          pcmData,
+          loadMs: loadWatch.elapsedMilliseconds,
+        );
         break;
       case SpListeningCq():
         // A runner calling CQ; pressing Enter pounces with our callsign. On a
@@ -366,6 +389,7 @@ class ContestStateChangeHandler {
         // On the initial pounce, send our callsign before the runner answers;
         // on Retry the callsign has already been sent, so replay only the answer.
         if (event is SpPounce) {
+          final loadWatch = Stopwatch()..start();
           final myCallPcmData = await _audioLoader.loadAudio(
             myAudioAccentDir,
             CallsignPayload(
@@ -377,6 +401,7 @@ class ContestStateChangeHandler {
             myCallPcmData,
             isResetCurrentStream: true,
             isMyAudio: true,
+            loadMs: loadWatch.elapsedMilliseconds,
           );
         }
         // The runner answers with our call + his exchange.
@@ -402,11 +427,15 @@ class ContestStateChangeHandler {
         );
         // Step 5: he signs off with TU. No received-TU clip exists, so the
         // operator's own TU clip is reused as a received signal.
+        final loadWatch = Stopwatch()..start();
         final tuPcmData = await _audioLoader.loadAudio(
           myAudioAccentDir,
           CommonPayload(fileName: 'TU_QRZ.mp3'),
         );
-        _audioPlayer.addAudioData(tuPcmData);
+        _audioPlayer.addAudioData(
+          tuPcmData,
+          loadMs: loadWatch.elapsedMilliseconds,
+        );
         break;
     }
   }
@@ -425,6 +454,32 @@ class ContestStateChangeHandler {
       return _accentPolicy.resolve(isMe: isMe, dxccId: dxccId);
     }
 
+    // The next question may already be fully synthesised from the previous
+    // sign-off window. A matching key consumes it; otherwise fall through to
+    // the normal load/mix path.
+    final preparedKey = _preparedKeyForPlayType(
+      playType,
+      pileupAccents,
+      accentDirOverride,
+    );
+    if (preparedKey != null) {
+      final task = _preparedAudioTask;
+      if (task != null && task.key == preparedKey) {
+        _preparedAudioTask = null;
+        final ready = await task.ready;
+        if (_disposed) {
+          return;
+        }
+        if (ready && _audioPlayer.addPreparedAudio(preparedKey)) {
+          return;
+        }
+        // A failed preparation falls back to the normal path; make sure the
+        // half-filled slot cannot be consumed later.
+        _audioPlayer.clearPreparedAudio(preparedKey);
+      }
+    }
+
+    final loadWatch = Stopwatch()..start();
     switch (playType) {
       case NoPlay():
         // play nothing
@@ -433,69 +488,68 @@ class ContestStateChangeHandler {
         final assetDir = resolveAssetDir(isMe: playType.isMe);
         final rstAudioFileName = obtainRstAudioFileName(playType.isMe);
 
-        final rstPcmData = await _audioLoader.loadAudio(
-          assetDir,
-          CommonPayload(fileName: rstAudioFileName),
-        );
-
-        final exchangePcmData = await _audioLoader.loadAudio(
-          assetDir,
-          CallsignPayload(
-            callsign: _contestType.formatExchangeForAudio(
-              playType.exchangeToPlay,
-            ),
-            phonicType: _appSettings.phonicType,
+        final pieces = await Future.wait(<Future<Uint8List>>[
+          _audioLoader.loadAudio(
+            assetDir,
+            CommonPayload(fileName: rstAudioFileName),
           ),
-        );
+          _audioLoader.loadAudio(
+            assetDir,
+            CallsignPayload(
+              callsign: _contestType.formatExchangeForAudio(
+                playType.exchangeToPlay,
+              ),
+              phonicType: _appSettings.phonicType,
+            ),
+          ),
+        ]);
 
-        final pcmData = await concatUint8List([rstPcmData, exchangePcmData]);
+        final pcmData = await concatUint8List(pieces);
 
         _audioPlayer.addAudioData(
           pcmData,
           isResetCurrentStream: isResetAudioStream,
           isMyAudio: playType.isMe,
+          loadMs: loadWatch.elapsedMilliseconds,
         );
         break;
       case PlayCallExchange():
         final assetDir = resolveAssetDir(isMe: playType.isMe);
-        final callSignPcmData = await _audioLoader.loadAudio(
-          assetDir,
-          CallsignPayload(
-            callsign: playType.call,
-            phonicType: _appSettings.phonicType,
-          ),
-        );
-
-        final rstPcmData = await _audioLoader.loadAudio(
-          assetDir,
-          CommonPayload(
-            fileName: obtainRstAudioFileName(
-              playType.isMe,
-              isCallsignCorrect: false,
+        final pieces = await Future.wait(<Future<Uint8List>>[
+          _audioLoader.loadAudio(
+            assetDir,
+            CallsignPayload(
+              callsign: playType.call,
+              phonicType: _appSettings.phonicType,
             ),
           ),
-        );
-
-        final exchangePcmData = await _audioLoader.loadAudio(
-          assetDir,
-          CallsignPayload(
-            callsign: _contestType.formatExchangeForAudio(
-              playType.exchangeToPlay,
+          _audioLoader.loadAudio(
+            assetDir,
+            CommonPayload(
+              fileName: obtainRstAudioFileName(
+                playType.isMe,
+                isCallsignCorrect: false,
+              ),
             ),
-            phonicType: _appSettings.phonicType,
           ),
-        );
-
-        final pcmData = await concatUint8List([
-          callSignPcmData,
-          rstPcmData,
-          exchangePcmData,
+          _audioLoader.loadAudio(
+            assetDir,
+            CallsignPayload(
+              callsign: _contestType.formatExchangeForAudio(
+                playType.exchangeToPlay,
+              ),
+              phonicType: _appSettings.phonicType,
+            ),
+          ),
         ]);
+
+        final pcmData = await concatUint8List(pieces);
 
         _audioPlayer.addAudioData(
           pcmData,
           isResetCurrentStream: isResetAudioStream,
           isMyAudio: playType.isMe,
+          loadMs: loadWatch.elapsedMilliseconds,
         );
         break;
       case PlayCall():
@@ -510,6 +564,7 @@ class ContestStateChangeHandler {
           pcmData,
           isResetCurrentStream: isResetAudioStream,
           isMyAudio: playType.isMe,
+          loadMs: loadWatch.elapsedMilliseconds,
         );
         break;
       case PlayPileup():
@@ -523,169 +578,262 @@ class ContestStateChangeHandler {
           for (var index = 0; index < playType.calls.length; index++)
             pileupAccents[playType.calls[index]] ?? fallbackAccents[index],
         ];
-        final pieces = await Future.wait([
-          for (var index = 0; index < playType.calls.length; index++)
-            _audioLoader.loadCallsignPieces(
-              accentDirs[index],
-              CallsignPayload(
-                callsign: playType.calls[index],
-                phonicType: _appSettings.phonicType,
-              ),
-            ),
-        ]);
-        if (pieces.every((parts) => parts.every((part) => part.isEmpty))) {
+        final pcm = await _composePileupPcm(playType.calls, accentDirs);
+        if (pcm == null) {
           break;
-        }
-
-        final difficulty = _appSettings.difficulty;
-        final headroom = difficulty.pileupHeadroom;
-        log.debug(
-          'pile-up mix',
-          tag: 'audio.pileup',
-          fields: {
-            'stations': pieces.length,
-            'accents': accentDirs.join(','),
-            'gains': difficulty.pileupInterfererGains.join(','),
-            'headroom': difficulty.pileupHeadroom,
-            'staggerMs': difficulty.pileupStaggerSamples / 24,
-            'frequencyOffsetHz': difficulty.pileupFrequencyOffsetHz,
-          },
-        );
-
-        Uint8List stationPcm(
-          List<Uint8List> parts, {
-          required int hash,
-          required double rate,
-          required int shiftHz,
-          required double timbreDb,
-          required double qsbDepth,
-          required double qsbPhase,
-          required double targetRms,
-        }) {
-          var pcm = _joinPiecesWithGaps(
-            parts,
-            _letterGapFor(hash, difficulty.pileupLetterGapSamples),
-          );
-          if (rate != 1.0) {
-            pcm = resamplePcmLinear(pcm, rate);
-          }
-          if (shiftHz != 0) {
-            // Small offsets only: shifting an SSB voice by hundreds of hertz
-            // destroys intelligibility, and the passband filter then makes the
-            // down-shifted station several dB quieter.
-            pcm = frequencyShiftPcm(
-              pcm,
-              shiftHz: shiftHz.toDouble(),
-              bandLimit: false,
-            );
-          }
-          if (timbreDb != 0) {
-            pcm = applyTimbreTilt(pcm, gainDb: timbreDb);
-          }
-          if (qsbDepth > 0 && difficulty.qsbRate > 0) {
-            pcm = applyQsbEnvelope(
-              pcm,
-              depth: qsbDepth,
-              rate: difficulty.qsbRate,
-              phase: qsbPhase,
-            );
-          }
-          // Closed-loop level: normalise *after* every per-station effect, so a
-          // resample, shift or EQ can never turn the intended -2 dB into -8 dB.
-          return normalizeSpeechPcm(
-            pcm,
-            targetRms: targetRms,
-            peakCeiling: 0.95,
-          );
-        }
-
-        final targetHash = _pileupHash(playType.calls.first);
-        final targetPcm = stationPcm(
-          pieces.first,
-          hash: targetHash,
-          rate: 1.0,
-          shiftHz: 0,
-          timbreDb: 0,
-          qsbDepth: difficulty.qsbDepth * 0.5,
-          qsbPhase: 0,
-          targetRms: referenceSpeechRms * headroom,
-        );
-
-        if (pieces.length <= 1) {
-          _audioPlayer.addAudioData(
-            targetPcm,
-            isResetCurrentStream: isResetAudioStream,
-            isLevelNormalized: true,
-            isQsbApplied: true,
-          );
-          break;
-        }
-
-        final interferers = <PileupInterferer>[];
-        for (var index = 1; index < pieces.length; index++) {
-          final callsign = playType.calls[index];
-          final hash = _pileupHash(callsign);
-          final gain =
-              difficulty.pileupInterfererGains[(index - 1).clamp(
-                0,
-                difficulty.pileupInterfererGains.length - 1,
-              )];
-          final rate =
-              1 + _pileupRateJitter(hash, difficulty.pileupSpeedSpread);
-          final shift = index == 1 ? difficulty.pileupFrequencyOffsetHz : 0;
-          final timbre = difficulty.pileupTimbreDb * (hash.isEven ? 1 : -1);
-          final qsbPhase = (hash % 360) * pi / 180;
-          final pcm = stationPcm(
-            pieces[index],
-            hash: hash,
-            rate: rate,
-            shiftHz: shift,
-            timbreDb: timbre,
-            qsbDepth: difficulty.qsbDepth,
-            qsbPhase: qsbPhase,
-            targetRms: referenceSpeechRms * gain * headroom,
-          );
-          interferers.add(
-            PileupInterferer(
-              pcm: pcm,
-              gain: 1.0,
-              // Near-simultaneous callers: every station enters within a few
-              // hundred milliseconds, so the result is a pile-up rather than a
-              // queue of single voices.
-              offsetSamples:
-                  difficulty.pileupStaggerSamples * index + hash % 601,
-            ),
-          );
         }
 
         _audioPlayer.addAudioData(
-          mixPileup(targetPcm, interferers),
+          pcm,
           isResetCurrentStream: isResetAudioStream,
           isLevelNormalized: true,
           // QSB was already applied per station; the player must not fade the
           // whole mix a second time.
           isQsbApplied: true,
+          loadMs: loadWatch.elapsedMilliseconds,
         );
         break;
       case PlaySearchAndPounce():
         final assetDir = _accentPolicy.resolve(isMe: false, dxccId: dxccId);
-        final cq = await _audioLoader.loadAudio(
-          myAudioAccentDir,
-          CommonPayload(fileName: 'CQ.mp3'),
-        );
-        final call = await _audioLoader.loadAudio(
-          assetDir,
-          CallsignPayload(
-            callsign: playType.call,
-            phonicType: _appSettings.phonicType,
+        final pieces = await Future.wait(<Future<Uint8List>>[
+          _audioLoader.loadAudio(
+            myAudioAccentDir,
+            CommonPayload(fileName: 'CQ.mp3'),
           ),
-        );
+          _audioLoader.loadAudio(
+            assetDir,
+            CallsignPayload(
+              callsign: playType.call,
+              phonicType: _appSettings.phonicType,
+            ),
+          ),
+        ]);
         _audioPlayer.addAudioData(
-          await concatUint8List([cq, call]),
+          await concatUint8List(pieces),
           isResetCurrentStream: isResetAudioStream,
+          loadMs: loadWatch.elapsedMilliseconds,
         );
         break;
     }
+  }
+
+  /// Builds the exact PCM a pile-up will play, without queueing it.
+  ///
+  /// Shared by live playback and the next-question pre-synthesis so both paths
+  /// always produce identical bytes.
+  Future<Uint8List?> _composePileupPcm(
+    List<String> calls,
+    List<String> accentDirs,
+  ) async {
+    final pieces = await Future.wait(<Future<List<Uint8List>>>[
+      for (var index = 0; index < calls.length; index++)
+        _audioLoader.loadCallsignPieces(
+          accentDirs[index],
+          CallsignPayload(
+            callsign: calls[index],
+            phonicType: _appSettings.phonicType,
+          ),
+        ),
+    ]);
+    if (pieces.every((parts) => parts.every((part) => part.isEmpty))) {
+      return null;
+    }
+
+    final difficulty = _appSettings.difficulty;
+    final headroom = difficulty.pileupHeadroom;
+    log.debug(
+      'pile-up mix',
+      tag: 'audio.pileup',
+      fields: {
+        'stations': pieces.length,
+        'accents': accentDirs.join(','),
+        'gains': difficulty.pileupInterfererGains.join(','),
+        'headroom': difficulty.pileupHeadroom,
+        'staggerMs': difficulty.pileupStaggerSamples / 24,
+        'frequencyOffsetHz': difficulty.pileupFrequencyOffsetHz,
+      },
+    );
+
+    Uint8List stationPcm(
+      List<Uint8List> parts, {
+      required int hash,
+      required double rate,
+      required int shiftHz,
+      required double timbreDb,
+      required double qsbDepth,
+      required double qsbPhase,
+      required double targetRms,
+    }) {
+      var pcm = _joinPiecesWithGaps(
+        parts,
+        _letterGapFor(hash, difficulty.pileupLetterGapSamples),
+      );
+      if (rate != 1.0) {
+        pcm = resamplePcmLinear(pcm, rate);
+      }
+      if (shiftHz != 0) {
+        // Small offsets only: shifting an SSB voice by hundreds of hertz
+        // destroys intelligibility, and the passband filter then makes the
+        // down-shifted station several dB quieter.
+        pcm = frequencyShiftPcm(
+          pcm,
+          shiftHz: shiftHz.toDouble(),
+          bandLimit: false,
+        );
+      }
+      if (timbreDb != 0) {
+        pcm = applyTimbreTilt(pcm, gainDb: timbreDb);
+      }
+      if (qsbDepth > 0 && difficulty.qsbRate > 0) {
+        pcm = applyQsbEnvelope(
+          pcm,
+          depth: qsbDepth,
+          rate: difficulty.qsbRate,
+          phase: qsbPhase,
+        );
+      }
+      // Closed-loop level: normalise *after* every per-station effect, so a
+      // resample, shift or EQ can never turn the intended -2 dB into -8 dB.
+      return normalizeSpeechPcm(
+        pcm,
+        targetRms: targetRms,
+        peakCeiling: 0.95,
+      );
+    }
+
+    final targetHash = _pileupHash(calls.first);
+    final targetPcm = stationPcm(
+      pieces.first,
+      hash: targetHash,
+      rate: 1.0,
+      shiftHz: 0,
+      timbreDb: 0,
+      qsbDepth: difficulty.qsbDepth * 0.5,
+      qsbPhase: 0,
+      targetRms: referenceSpeechRms * headroom,
+    );
+
+    if (pieces.length <= 1) {
+      return targetPcm;
+    }
+
+    final interferers = <PileupInterferer>[];
+    for (var index = 1; index < pieces.length; index++) {
+      final callsign = calls[index];
+      final hash = _pileupHash(callsign);
+      final gain =
+          difficulty.pileupInterfererGains[(index - 1).clamp(
+            0,
+            difficulty.pileupInterfererGains.length - 1,
+          )];
+      final rate = 1 + _pileupRateJitter(hash, difficulty.pileupSpeedSpread);
+      final shift = index == 1 ? difficulty.pileupFrequencyOffsetHz : 0;
+      final timbre = difficulty.pileupTimbreDb * (hash.isEven ? 1 : -1);
+      final qsbPhase = (hash % 360) * pi / 180;
+      final pcm = stationPcm(
+        pieces[index],
+        hash: hash,
+        rate: rate,
+        shiftHz: shift,
+        timbreDb: timbre,
+        qsbDepth: difficulty.qsbDepth,
+        qsbPhase: qsbPhase,
+        targetRms: referenceSpeechRms * gain * headroom,
+      );
+      interferers.add(
+        PileupInterferer(
+          pcm: pcm,
+          gain: 1.0,
+          // Near-simultaneous callers: every station enters within a few
+          // hundred milliseconds, so the result is a pile-up rather than a
+          // queue of single voices.
+          offsetSamples:
+              difficulty.pileupStaggerSamples * index + hash % 601,
+        ),
+      );
+    }
+
+    return mixPileup(targetPcm, interferers);
+  }
+
+  String _accentForCall(String callsign) => _accentPolicy.resolve(
+    isMe: false,
+    dxccId: _dxccManager.findCallsignDxccId(callsign),
+  );
+
+  List<String> _pileupAccentDirs(
+    List<String> calls,
+    Map<String, String> accents,
+  ) {
+    final fallback = _resolvePileupAccents(calls);
+    return <String>[
+      for (var index = 0; index < calls.length; index++)
+        accents[calls[index]] ?? fallback[index],
+    ];
+  }
+
+  String _pileupKey(List<String> calls, List<String> accentDirs) =>
+      '$_roundGeneration|pileup|${[
+        for (var index = 0; index < calls.length; index++)
+          '${calls[index]}@${accentDirs[index]}',
+      ].join(',')}';
+
+  /// Key identifying what the next initial playback will contain.
+  ///
+  /// Returns null for playback types that are not the question audio, so only
+  /// the prepared next question can ever be consumed.
+  String? _preparedKeyForPlayType(
+    AudioPlayType playType,
+    Map<String, String> pileupAccents,
+    String? accentDirOverride,
+  ) {
+    switch (playType) {
+      case PlayCall():
+        if (playType.isMe) {
+          return '$_roundGeneration|call|true|${playType.callToPlay}|'
+              '$myAudioAccentDir';
+        }
+        final accent =
+            accentDirOverride ?? _accentForCall(playType.callToPlay);
+        return '$_roundGeneration|call|false|${playType.callToPlay}|$accent';
+      case PlayPileup():
+        return _pileupKey(
+          playType.calls,
+          _pileupAccentDirs(playType.calls, pileupAccents),
+        );
+      case PlaySearchAndPounce():
+        return '$_roundGeneration|sp|${playType.call}|'
+            '${_accentForCall(playType.call)}';
+      case PlayExchange():
+      case PlayCallExchange():
+      case NoPlay():
+        return null;
+    }
+  }
+
+  String _preparedKeyForAnswer(
+    ContestAnswer answer,
+    Map<String, String> pileupAccents,
+  ) {
+    if (answer.isSearchAndPounce) {
+      return '$_roundGeneration|sp|${answer.callSign}|'
+          '${_accentForCall(answer.callSign)}';
+    }
+    if (answer.pileupCallsigns.length > 1) {
+      return _pileupKey(
+        answer.pileupCallsigns,
+        _pileupAccentDirs(answer.pileupCallsigns, pileupAccents),
+      );
+    }
+    return '$_roundGeneration|call|false|${answer.callSign}|'
+        '${_accentForCall(answer.callSign)}';
+  }
+
+  void _cancelPreparedAudio() {
+    final task = _preparedAudioTask;
+    _preparedAudioTask = null;
+    task?.complete(false);
+    _audioPlayer.clearPreparedAudio();
   }
 
   List<String> _resolvePileupAccents(List<String> callsigns) {
@@ -886,6 +1034,21 @@ class ContestStateChangeHandler {
       workedCallsign: correctCall,
     );
     if (contestAnswer == null) return;
+
+    final nextPileupAccents = resolvePileupAccentMap(
+      contestAnswer.pileupCallsigns,
+      accentPolicy: _accentPolicy,
+      dxccManager: _dxccManager,
+    );
+    // Use the TU_QRZ window to fetch and decode the next question's clips, so
+    // the transition starts from the shared cache instead of the network.
+    unawaited(
+      _prefetchAnswerAudio(
+        contestAnswer,
+        pileupAccents: nextPileupAccents,
+      ),
+    );
+
     await _waitAudioNotPlaying();
     if (_disposed) return;
     _stateMachine.transition(
@@ -894,13 +1057,85 @@ class ContestStateChangeHandler {
         exchangeAnswer: contestAnswer.exchange,
         pileupCallsigns: contestAnswer.pileupCallsigns,
         pileupExchanges: contestAnswer.pileupExchanges,
-        pileupAccents: resolvePileupAccentMap(
-          contestAnswer.pileupCallsigns,
-          accentPolicy: _accentPolicy,
-          dxccManager: _dxccManager,
-        ),
+        pileupAccents: nextPileupAccents,
       ),
     );
+  }
+
+  /// Best-effort pre-synthesis of the audio the next state will immediately
+  /// play.
+  ///
+  /// Runs while the sign-off is still audible. The task is registered
+  /// synchronously so the transition either consumes the prepared bytes or
+  /// waits for them; it never processes the same question twice. Failures are
+  /// logged at debug level and fall back to the live path.
+  Future<void> _prefetchAnswerAudio(
+    ContestAnswer answer, {
+    required Map<String, String> pileupAccents,
+  }) async {
+    _cancelPreparedAudio();
+    final key = _preparedKeyForAnswer(answer, pileupAccents);
+    final task = _PreparedAudioTask(key);
+    _preparedAudioTask = task;
+
+    try {
+      final phonicType = _appSettings.phonicType;
+      var prepared = false;
+      if (answer.isSearchAndPounce) {
+        final accent = _accentForCall(answer.callSign);
+        final pieces = await Future.wait(<Future<Uint8List>>[
+          _audioLoader.loadAudio(
+            myAudioAccentDir,
+            CommonPayload(fileName: 'CQ.mp3'),
+          ),
+          _audioLoader.loadAudio(
+            accent,
+            CallsignPayload(callsign: answer.callSign, phonicType: phonicType),
+          ),
+        ]);
+        prepared = _audioPlayer.prepareNextAudio(
+          await concatUint8List(pieces),
+          key: key,
+        );
+      } else if (answer.pileupCallsigns.length > 1) {
+        final accents = _pileupAccentDirs(
+          answer.pileupCallsigns,
+          pileupAccents,
+        );
+        final pcm = await _composePileupPcm(
+          answer.pileupCallsigns,
+          accents,
+        );
+        prepared =
+            pcm != null &&
+            _audioPlayer.prepareNextAudio(
+              pcm,
+              key: key,
+              isLevelNormalized: true,
+              isQsbApplied: true,
+            );
+      } else {
+        final accent = _accentForCall(answer.callSign);
+        final pcm = await _audioLoader.loadAudio(
+          accent,
+          CallsignPayload(
+            callsign: answer.callSign,
+            phonicType: phonicType,
+          ),
+        );
+        prepared = _audioPlayer.prepareNextAudio(pcm, key: key);
+      }
+      task.complete(prepared);
+    } catch (error, stackTrace) {
+      task.complete(false);
+      log.debug(
+        'next answer prefetch failed',
+        tag: 'audio.latency',
+        fields: <String, Object?>{'call': answer.callSign},
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
   }
 
   /// Produces the next question, or `null` once the answer sequence is
@@ -913,6 +1148,10 @@ class ContestStateChangeHandler {
     String? workedCallsign,
   }) async {
     try {
+      // A new question gets a fresh phonic-lock round; the audio prefetch below
+      // resolves and locks its letters while the previous sign-off finishes.
+      _roundGeneration++;
+      _audioLoader.beginRound();
       return _answerGenerator.generateAnswer(
         requeueCallsign: requeueCallsign,
         workedCallsign: workedCallsign,
@@ -932,6 +1171,26 @@ class ContestStateChangeHandler {
   }
 
   // endregion
+}
+
+/// One in-flight next-question pre-synthesis.
+///
+/// Registered synchronously before any load starts, so a transition that
+/// arrives early waits for the same composition instead of processing the
+/// question twice.
+class _PreparedAudioTask {
+  _PreparedAudioTask(this.key);
+
+  final String key;
+  final Completer<bool> _ready = Completer<bool>();
+
+  Future<bool> get ready => _ready.future;
+
+  void complete(bool prepared) {
+    if (!_ready.isCompleted) {
+      _ready.complete(prepared);
+    }
+  }
 }
 
 /// Resolves one accent directory per pile-up member.

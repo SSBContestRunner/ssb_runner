@@ -222,7 +222,18 @@ class SsbNoiseShaper {
   /// Measures the cascade's noise gain and returns the scale that restores the
   /// in-band RMS of full-band white noise. Uses its own fixed-seed generator so
   /// it never disturbs the session's audio sequence.
+  ///
+  /// The passband and sample rate fully determine the result, so it is cached
+  /// across shapers: a session used to repeat the 26k-sample probe on every
+  /// new `SsbChannelSession`, which is pure startup latency.
   double _calibrate() {
+    final key =
+        '$sampleRate|${lowHz.toStringAsFixed(2)}|${highHz.toStringAsFixed(2)}';
+    final cached = _gainCache[key];
+    if (cached != null) {
+      return cached;
+    }
+
     const warmup = 2048;
     const samples = 24000;
     final probe = _ifFilter.clone();
@@ -236,13 +247,13 @@ class SsbNoiseShaper {
       sumSquares += value * value;
     }
     final rms = sqrt(sumSquares / samples);
-    if (rms == 0) {
-      return 1;
-    }
-    return _inBandWhiteRms / rms;
+    final gain = rms == 0 ? 1.0 : _inBandWhiteRms / rms;
+    _gainCache[key] = gain;
+    return gain;
   }
 
   static const int _calibrationSeed = 0x5D5B;
+  static final Map<String, double> _gainCache = <String, double>{};
 }
 
 /// Applies a small peaking-EQ tilt to 16-bit mono PCM.
