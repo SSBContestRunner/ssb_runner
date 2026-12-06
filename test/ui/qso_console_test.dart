@@ -603,6 +603,74 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Beginner WaitingSubmitCall 显示放弃本轮按钮并派发 CQ', (
+    tester,
+  ) async {
+    final harness = await _createHarness();
+    final running = _FakeRunningManager(
+      state: WaitingSubmitCall(
+        currentCallAnswer: 'A1AAA',
+        currentExchangeAnswer: '59 001',
+      ),
+    );
+    await _pumpConsole(
+      tester,
+      harness,
+      manager: _RunningContestManager(
+        contestDataManager: harness.dataManager,
+        runningManager: running,
+      ),
+      width: 1024,
+      consoleWidth: 668,
+    );
+    await tester.pump();
+
+    expect(find.byKey(const Key('phase-hint')), findsOneWidget);
+    expect(find.text('Abandon round'), findsOneWidget);
+
+    await tester.tap(find.text('Abandon round'));
+    await tester.pump();
+
+    expect(
+      running.handledEvents,
+      contains(OperationEvent.cq),
+      reason: 'the button is the mouse path for F1',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Standard / Advanced 难度不渲染提示栏与放弃按钮', (tester) async {
+    for (final difficulty in [
+      TrainingDifficulty.standard,
+      TrainingDifficulty.advanced,
+    ]) {
+      final harness = await _createHarness();
+      final running = _FakeRunningManager(
+        state: WaitingSubmitCall(
+          currentCallAnswer: 'A1AAA',
+          currentExchangeAnswer: '59 001',
+        ),
+        difficulty: difficulty,
+      );
+      await _pumpConsole(
+        tester,
+        harness,
+        manager: _RunningContestManager(
+          contestDataManager: harness.dataManager,
+          runningManager: running,
+        ),
+        width: 1024,
+        consoleWidth: 668,
+      );
+      await tester.pump();
+
+      expect(find.byKey(const Key('phase-hint')), findsNothing);
+      expect(find.text('Abandon round'), findsNothing);
+      expect(running.handledEvents, isEmpty);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('phase hints never truncate at the minimum window', (
     tester,
   ) async {
@@ -856,6 +924,7 @@ class _FakeRunningManager
   _FakeRunningManager({
     Stream<OperationEvent>? ignoredShortcutStream,
     SingleCallRunState? state,
+    this.difficulty = TrainingDifficulty.beginner,
   }) : _ignoredShortcutStream =
            ignoredShortcutStream ?? const Stream<OperationEvent>.empty(),
        _state =
@@ -873,7 +942,10 @@ class _FakeRunningManager
   final String runId = 'test-run';
 
   @override
-  final TrainingDifficulty difficulty = TrainingDifficulty.beginner;
+  final TrainingDifficulty difficulty;
+
+  /// Operation events dispatched from the console UI, for click assertions.
+  List<OperationEvent> get handledEvents => _operationHandler.events;
 
   @override
   SingleCallRunState get currentState => _state;
@@ -905,11 +977,16 @@ class _FakeRunningManager
 }
 
 class _FakeOperationHandler implements ContestOperationEventHandler {
+  final List<OperationEvent> events = <OperationEvent>[];
+
   @override
   Stream<int> get inputControlStream => Stream<int>.empty();
 
   @override
-  Future<bool> handleOperationEvent(OperationEvent event) async => true;
+  Future<bool> handleOperationEvent(OperationEvent event) async {
+    events.add(event);
+    return true;
+  }
 
   @override
   Future<Uint8List> obtainMyCqAudioData() async => Uint8List(0);

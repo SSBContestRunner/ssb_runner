@@ -97,7 +97,10 @@ class ContestRunningManager with WidgetsBindingObserver {
         contestType: _contestType,
         stateMachine: _stateMachine,
         inputHandler: _inputHandler,
-        onAbandonRound: _contestStateChangeHandler.abandonRound,
+        onAbandonRound: (reason) =>
+            _contestStateChangeHandler.abandonRound(reason: reason),
+        onCancelPendingAbandon:
+            _contestStateChangeHandler.invalidatePendingAbandon,
       );
 
   bool _isPaused = false;
@@ -160,9 +163,9 @@ class ContestRunningManager with WidgetsBindingObserver {
         event: transition.event,
       );
 
-      if (transition.event is AbandonQso) {
-        // F1 abandons an in-flight round without clearing the text fields, so
-        // reset the auto-focus latch so the next round still jumps to exchange.
+      if (transition.event is AbandonQso || transition.event is NoCopy) {
+        // F1 / F8 abandon a round without clearing the text fields, so reset
+        // the auto-focus latch so the next round still jumps to exchange.
         _inputHandler.isRstFilled = false;
       }
 

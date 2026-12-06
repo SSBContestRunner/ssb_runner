@@ -101,19 +101,11 @@ initSingleCallRunStateMachine({
       });
 
       definition.on(NoCopy, (state, event) {
-        final eventVal = event as NoCopy;
-        final nextCallAnswer = eventVal.nextCallAnswer;
-        final nextExchangeAnswer = eventVal.nextExchangeAnswer;
+        return definition.transitionTo(_noCopyRound(event as NoCopy));
+      });
 
-        return definition.transitionTo(
-          WaitingSubmitCall(
-            currentCallAnswer: nextCallAnswer,
-            currentExchangeAnswer: nextExchangeAnswer,
-            pileupCallsigns: eventVal.pileupCallsigns,
-            pileupExchanges: eventVal.pileupExchanges,
-            pileupAccents: eventVal.pileupAccents,
-          ),
-        );
+      definition.on(AbandonQso, (state, event) {
+        return definition.transitionTo(_abandonedRound(event as AbandonQso));
       });
 
       definition.on(SubmitCall, (state, event) {
@@ -183,6 +175,10 @@ initSingleCallRunStateMachine({
         return definition.transitionTo(_abandonedRound(event as AbandonQso));
       });
 
+      definition.on(NoCopy, (state, event) {
+        return definition.transitionTo(_noCopyRound(event as NoCopy));
+      });
+
       definition.on(SubmitHisExchange, (state, event) {
         state as HeAskForExchange;
 
@@ -209,6 +205,10 @@ initSingleCallRunStateMachine({
 
       definition.on(AbandonQso, (state, event) {
         return definition.transitionTo(_abandonedRound(event as AbandonQso));
+      });
+
+      definition.on(NoCopy, (state, event) {
+        return definition.transitionTo(_noCopyRound(event as NoCopy));
       });
 
       definition.on(SubmitCall, (state, event) {
@@ -358,6 +358,10 @@ initSingleCallRunStateMachine({
         return definition.transitionTo(_abandonedRound(event as AbandonQso));
       });
 
+      definition.on(NoCopy, (state, event) {
+        return definition.transitionTo(_noCopyRound(event as NoCopy));
+      });
+
       definition.on(ReceiveExchange, (state, event) {
         state as ReportMyExchange;
 
@@ -422,19 +426,7 @@ initSingleCallRunStateMachine({
       });
 
       definition.on(NoCopy, (state, event) {
-        final eventVal = event as NoCopy;
-        final nextCallAnswer = eventVal.nextCallAnswer;
-        final nextExchangeAnswer = eventVal.nextExchangeAnswer;
-
-        return definition.transitionTo(
-          WaitingSubmitCall(
-            currentCallAnswer: nextCallAnswer,
-            currentExchangeAnswer: nextExchangeAnswer,
-            pileupCallsigns: eventVal.pileupCallsigns,
-            pileupExchanges: eventVal.pileupExchanges,
-            pileupAccents: eventVal.pileupAccents,
-          ),
-        );
+        return definition.transitionTo(_noCopyRound(event as NoCopy));
       });
     });
 
@@ -474,6 +466,18 @@ initSingleCallRunStateMachine({
 }
 
 WaitingSubmitCall _abandonedRound(AbandonQso event) {
+  return WaitingSubmitCall(
+    currentCallAnswer: event.nextCallAnswer,
+    currentExchangeAnswer: event.nextExchangeAnswer,
+    pileupCallsigns: event.pileupCallsigns,
+    pileupExchanges: event.pileupExchanges,
+    pileupAccents: event.pileupAccents,
+  );
+}
+
+/// F8 (`NO COPY`) round change: symmetric with [_abandonedRound], but driven by
+/// the `NoCopy` event so the transition log records the different reason.
+WaitingSubmitCall _noCopyRound(NoCopy event) {
   return WaitingSubmitCall(
     currentCallAnswer: event.nextCallAnswer,
     currentExchangeAnswer: event.nextExchangeAnswer,

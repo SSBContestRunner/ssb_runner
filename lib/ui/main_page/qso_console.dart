@@ -247,8 +247,8 @@ class _PhaseHintBar extends StatelessWidget {
                   textStyle: Theme.of(context).textTheme.bodySmall,
                 ),
                 onPressed: () {
-                  // Same action as F1: on an in-flight QSO it gives up the
-                  // round, otherwise it calls CQ again.
+                  // Same action as F1: skips the current question (F7 / AGN
+                  // is what replays it).
                   context.read<QsoConsoleCubit>().handleOperationEvent(
                     OperationEvent.cq,
                   );
@@ -279,6 +279,9 @@ String _phaseHint(AppLocalizations l10n, SingleCallRunState? state) {
 
 bool _canAbandon(SingleCallRunState? state) {
   return switch (state) {
+    // F1 in `WaitingSubmitCall` now skips the whole question (F7 owns the
+    // replay), so the hint button stays available while listening too.
+    WaitingSubmitCall() ||
     HeRepeatCorrectCallAnswer() ||
     HeAskForExchange() ||
     WaitingSubmitMyExchange() ||

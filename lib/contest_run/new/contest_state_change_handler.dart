@@ -15,6 +15,8 @@ import 'package:ssb_runner/common/concat_bytes.dart';
 import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart'
+    show AbandonReason;
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
 import 'package:ssb_runner/contest_run/qso_duplicates.dart';
@@ -63,7 +65,16 @@ class ContestStateChangeHandler {
   SingleCallRunState? _retryState;
   SingleCallRunEvent? _retryEvent;
   bool _isPaused = false;
-  bool _isAbandoning = false;
+
+  /// Monotonic token for the current round skip. Every F1/F8 bumps it, so a
+  /// skip still waiting for our own clip retires as soon as the operator
+  /// presses another key or Esc.
+  int _abandonToken = 0;
+
+  /// How many round skips are currently in flight. While > 0 an input edit
+  /// must not re-arm the retry timer (the round is changing).
+  int _pendingAbandonCount = 0;
+
   Completer<void>? _resumeCompleter;
 
   /// The next-question composition that runs during the sign-off window.
@@ -185,13 +196,31 @@ class ContestStateChangeHandler {
     }
   }
 
-  /// F1 in the middle of a QSO: drop the round without logging it, then start
-  /// a fresh question. The abandoned station goes back into the pool and, in
-  /// pile-up mode, stays audible as an interferer. The operator's input is left
-  /// untouched — F12 is the explicit "clear input" key.
-  Future<void> abandonRound() async {
-    if (_disposed || _isAbandoning) return;
-    _isAbandoning = true;
+  /// Invalidates a round skip that is still waiting for our own CQ / `NO COPY`
+  /// clip to finish. Esc and any newer operation event call this so the old
+  /// skip can never fire after the operator changed their mind.
+  void invalidatePendingAbandon() {
+    _abandonToken++;
+    if (_disposed || _isPaused || _pendingAbandonCount == 0) {
+      return;
+    }
+    // Skipping cancelled the listening timeout; restore it so the round does
+    // not stall waiting for input that may never come.
+    final state = _retryState;
+    if (state != null) {
+      _setupRetryTimer(state, _retryEvent);
+    }
+  }
+
+  /// F1 (`cq`) / F8 (`noCopy`) in a live round: drop the round without logging
+  /// it, then start a fresh question. The abandoned station goes back into the
+  /// pool and, in pile-up mode, stays audible as an interferer — except in
+  /// `WaitingSubmitCall`, where the whole batch is replaced. The operator's
+  /// input is left untouched — F12 is the explicit "clear input" key.
+  Future<void> abandonRound({AbandonReason reason = AbandonReason.cq}) async {
+    if (_disposed) return;
+    final token = ++_abandonToken;
+    _pendingAbandonCount++;
     // The round is changing: a prepared next question for the abandoned round
     // must not survive into the new one.
     _cancelPreparedAudio();
@@ -201,54 +230,72 @@ class ContestStateChangeHandler {
       _retryTimer?.cancel();
       _retryTimer = null;
 
-      // Let the CQ the operator just sent finish before announcing the new
-      // pile-up. If the round moved on meanwhile, the newer state wins.
+      // Let the CQ / NO COPY the operator just sent finish before announcing
+      // the new question. A newer key or Esc invalidates this skip and the
+      // newest intent wins.
       await _waitAudioNotPlaying();
-      if (_disposed || !identical(_stateMachine.currentState, abandonedState)) {
+      if (_disposed ||
+          token != _abandonToken ||
+          !identical(_stateMachine.currentState, abandonedState)) {
         return;
       }
 
       final requeuedCallsign = _abandonedCallsign(abandonedState);
+      final replacePileup = abandonedState is WaitingSubmitCall;
       log.info(
         'round abandoned',
         tag: 'contest.state',
         fields: <String, Object?>{
           'runId': _contestRunId,
-          'reason': 'cq',
+          'reason': reason.name,
           'from': '${abandonedState.runtimeType}',
           'requeuedCallsign': requeuedCallsign,
+          'replacePileup': replacePileup,
         },
       );
 
       final contestAnswer = await _generateNextAnswer(
         requeueCallsign: requeuedCallsign,
+        replacePileup: replacePileup,
       );
-      if (contestAnswer == null || _disposed) return;
+      if (contestAnswer == null || _disposed || token != _abandonToken) return;
 
-      _stateMachine.transition(
-        AbandonQso(
-          nextCallAnswer: contestAnswer.callSign,
-          nextExchangeAnswer: contestAnswer.exchange,
-          pileupCallsigns: contestAnswer.pileupCallsigns,
-          pileupExchanges: contestAnswer.pileupExchanges,
-          pileupAccents: resolvePileupAccentMap(
-            contestAnswer.pileupCallsigns,
-            accentPolicy: _accentPolicy,
-            dxccManager: _dxccManager,
-          ),
-        ),
+      final pileupAccents = resolvePileupAccentMap(
+        contestAnswer.pileupCallsigns,
+        accentPolicy: _accentPolicy,
+        dxccManager: _dxccManager,
       );
+      final SingleCallRunEvent event = reason == AbandonReason.noCopy
+          ? NoCopy(
+              nextCallAnswer: contestAnswer.callSign,
+              nextExchangeAnswer: contestAnswer.exchange,
+              pileupCallsigns: contestAnswer.pileupCallsigns,
+              pileupExchanges: contestAnswer.pileupExchanges,
+              pileupAccents: pileupAccents,
+            )
+          : AbandonQso(
+              nextCallAnswer: contestAnswer.callSign,
+              nextExchangeAnswer: contestAnswer.exchange,
+              pileupCallsigns: contestAnswer.pileupCallsigns,
+              pileupExchanges: contestAnswer.pileupExchanges,
+              pileupAccents: pileupAccents,
+            );
+
+      _stateMachine.transition(event);
     } finally {
-      _isAbandoning = false;
+      _pendingAbandonCount--;
     }
   }
 
-  /// The station being worked on in an in-flight QSO, or null outside one.
+  /// The station currently being worked or heard, or null outside a question.
   String? _abandonedCallsign(SingleCallRunState state) => switch (state) {
+    WaitingSubmitCall s => s.currentCallAnswer,
     HeRepeatCorrectCallAnswer s => s.currentCallAnswer,
     HeAskForExchange s => s.currentCallAnswer,
     WaitingSubmitMyExchange s => s.currentCallAnswer,
     ReportMyExchange s => s.currentCallAnswer,
+    SpListeningCq s => s.currentCallAnswer,
+    SpWaitingHisExchange s => s.currentCallAnswer,
     _ => null,
   };
 
@@ -335,10 +382,7 @@ class ContestStateChangeHandler {
                 phonicType: _appSettings.phonicType,
               ),
             ),
-          _audioLoader.loadAudio(
-            accent,
-            CommonPayload(fileName: 'NR.mp3'),
-          ),
+          _audioLoader.loadAudio(accent, CommonPayload(fileName: 'NR.mp3')),
         ]);
 
         final pcmData = await concatUint8List(list);
@@ -694,11 +738,7 @@ class ContestStateChangeHandler {
       }
       // Closed-loop level: normalise *after* every per-station effect, so a
       // resample, shift or EQ can never turn the intended -2 dB into -8 dB.
-      return normalizeSpeechPcm(
-        pcm,
-        targetRms: targetRms,
-        peakCeiling: 0.95,
-      );
+      return normalizeSpeechPcm(pcm, targetRms: targetRms, peakCeiling: 0.95);
     }
 
     final targetHash = _pileupHash(calls.first);
@@ -747,8 +787,7 @@ class ContestStateChangeHandler {
           // Near-simultaneous callers: every station enters within a few
           // hundred milliseconds, so the result is a pile-up rather than a
           // queue of single voices.
-          offsetSamples:
-              difficulty.pileupStaggerSamples * index + hash % 601,
+          offsetSamples: difficulty.pileupStaggerSamples * index + hash % 601,
         ),
       );
     }
@@ -773,10 +812,7 @@ class ContestStateChangeHandler {
   }
 
   String _pileupKey(List<String> calls, List<String> accentDirs) =>
-      '$_roundGeneration|pileup|${[
-        for (var index = 0; index < calls.length; index++)
-          '${calls[index]}@${accentDirs[index]}',
-      ].join(',')}';
+      '$_roundGeneration|pileup|${[for (var index = 0; index < calls.length; index++) '${calls[index]}@${accentDirs[index]}'].join(',')}';
 
   /// Key identifying what the next initial playback will contain.
   ///
@@ -793,8 +829,7 @@ class ContestStateChangeHandler {
           return '$_roundGeneration|call|true|${playType.callToPlay}|'
               '$myAudioAccentDir';
         }
-        final accent =
-            accentDirOverride ?? _accentForCall(playType.callToPlay);
+        final accent = accentDirOverride ?? _accentForCall(playType.callToPlay);
         return '$_roundGeneration|call|false|${playType.callToPlay}|$accent';
       case PlayPileup():
         return _pileupKey(
@@ -886,10 +921,11 @@ class ContestStateChangeHandler {
     });
   }
 
-  /// Restarts the listening timeout for the current state. Typing must not be
-  /// interrupted by an automatic re-send.
+  /// Restarts the listening timeout for the current state. Typing must not
+  /// be interrupted by an automatic re-send, and a round skip in progress
+  /// must not have its timer re-armed behind its back by an input edit.
   void _resetRetryTimer() {
-    if (_disposed) return;
+    if (_disposed || _pendingAbandonCount > 0) return;
     _setupRetryTimer(_stateMachine.currentState, null);
   }
 
@@ -1043,10 +1079,7 @@ class ContestStateChangeHandler {
     // Use the TU_QRZ window to fetch and decode the next question's clips, so
     // the transition starts from the shared cache instead of the network.
     unawaited(
-      _prefetchAnswerAudio(
-        contestAnswer,
-        pileupAccents: nextPileupAccents,
-      ),
+      _prefetchAnswerAudio(contestAnswer, pileupAccents: nextPileupAccents),
     );
 
     await _waitAudioNotPlaying();
@@ -1102,10 +1135,7 @@ class ContestStateChangeHandler {
           answer.pileupCallsigns,
           pileupAccents,
         );
-        final pcm = await _composePileupPcm(
-          answer.pileupCallsigns,
-          accents,
-        );
+        final pcm = await _composePileupPcm(answer.pileupCallsigns, accents);
         prepared =
             pcm != null &&
             _audioPlayer.prepareNextAudio(
@@ -1118,10 +1148,7 @@ class ContestStateChangeHandler {
         final accent = _accentForCall(answer.callSign);
         final pcm = await _audioLoader.loadAudio(
           accent,
-          CallsignPayload(
-            callsign: answer.callSign,
-            phonicType: phonicType,
-          ),
+          CallsignPayload(callsign: answer.callSign, phonicType: phonicType),
         );
         prepared = _audioPlayer.prepareNextAudio(pcm, key: key);
       }
@@ -1146,6 +1173,7 @@ class ContestStateChangeHandler {
   Future<ContestAnswer?> _generateNextAnswer({
     String? requeueCallsign,
     String? workedCallsign,
+    bool replacePileup = false,
   }) async {
     try {
       // A new question gets a fresh phonic-lock round; the audio prefetch below
@@ -1155,6 +1183,7 @@ class ContestStateChangeHandler {
       return _answerGenerator.generateAnswer(
         requeueCallsign: requeueCallsign,
         workedCallsign: workedCallsign,
+        replacePileup: replacePileup,
       );
     } on AnswerSourceExhausted catch (end) {
       // Finish the final sign-off before stopping audio and saving the review.
