@@ -109,6 +109,33 @@
   "modePileupDescription": "多台叠呼：可抄收任意呼号或部分内容",
   "durationLabel": "时长",
   "durationUnit": "分钟",
+  "firstLaunchTitle": "快速配置电台",
+  "firstLaunchSubtitle": "填写电台呼号和训练时长，即可开始首次练习。",
+  "firstLaunchCallsignHint": "例如 BI1QJQ",
+  "firstLaunchDurationHelper": "请输入 1–{minutes} 之间的整数",
+  "@firstLaunchDurationHelper": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "firstLaunchDefaultsNote": "默认：{contest} · {mode} · {difficulty}，可随时在右上角设置中修改。",
+  "@firstLaunchDefaultsNote": {
+    "placeholders": {
+      "contest": {
+        "type": "String"
+      },
+      "mode": {
+        "type": "String"
+      },
+      "difficulty": {
+        "type": "String"
+      }
+    }
+  },
+  "firstLaunchConfirm": "完成设置",
+  "firstLaunchLater": "稍后设置",
   "practiceDurationSemantics": "练习时长（分钟）",
   "maxDurationWarning": "最长时长为 {minutes} 分钟",
   "difficultyFieldLabel": "难度",

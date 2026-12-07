@@ -109,6 +109,33 @@
   "modePileupDescription": "複数局が応答。呼出符号で1局を選択してコピー",
   "durationLabel": "時間",
   "durationUnit": "分",
+  "firstLaunchTitle": "無線局のクイック設定",
+  "firstLaunchSubtitle": "コールサインと練習時間を入力すれば、すぐに練習を始められます。",
+  "firstLaunchCallsignHint": "例: BI1QJQ",
+  "firstLaunchDurationHelper": "1〜{minutes} の整数を入力してください",
+  "@firstLaunchDurationHelper": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "firstLaunchDefaultsNote": "デフォルト: {contest} · {mode} · {difficulty}。右上の設定からいつでも変更できます。",
+  "@firstLaunchDefaultsNote": {
+    "placeholders": {
+      "contest": {
+        "type": "String"
+      },
+      "mode": {
+        "type": "String"
+      },
+      "difficulty": {
+        "type": "String"
+      }
+    }
+  },
+  "firstLaunchConfirm": "設定を完了",
+  "firstLaunchLater": "あとで設定",
   "practiceDurationSemantics": "練習時間（分）",
   "maxDurationWarning": "最大時間は {minutes} 分です",
   "difficultyFieldLabel": "難易度",
