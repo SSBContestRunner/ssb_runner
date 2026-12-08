@@ -357,7 +357,7 @@ Noto Sans SC 三个字重共 0.57 MB（otf 已压缩，br 几乎不再减小）�
 
 | 项 | 状态 | 落地位置 |
 | --- | --- | --- |
-| 构建裁剪、CanvasKit/SoLoud 本地化、单线程 SoLoud 删除 | 完成 | [tool/web/build_web.dart](../../tool/web/build_web.dart) |
+| 构建裁剪、CanvasKit/SoLoud 本地化、单线程 SoLoud 删除 | 完成 | [tool/web/builder/bin/build_web.dart](../../tool/web/builder/bin/build_web.dart) |
 | 内联 loader、preload、阶段文案、失败重试 | 完成 | [web/index.html](../../web/index.html)、[web/flutter_bootstrap.js](../../web/flutter_bootstrap.js) |
 | `_headers`、哈希缓存、SW 壳缓存 + 语音运行时缓存 | 完成 | [web/_headers](../../web/_headers)、[web/sw.js](../../web/sw.js) |
 | 启动阶段文案 | 完成 | [lib/logging/boot_trace.dart](../../lib/logging/boot_trace.dart)、[lib/ui/main_app/main_app.dart](../../lib/ui/main_app/main_app.dart) |
@@ -384,7 +384,7 @@ Flutter 3.50 的 `--web-content-hash` 会直接拒绝 deferred imports（deferre
 
 ### 11.3 验收结果
 
-- `dart run tool/web/build_web.dart` 通过产物校验，部署体积 **68 MB → 19.04 MB**（P2 前为 33.62 MB）。
+- `dart run tool/web/builder/bin/build_web.dart` 通过产物校验，部署体积 **68 MB → 19.04 MB**（P2 前为 33.62 MB）。
 - `flutter analyze --fatal-infos` 无问题；`flutter test` **537 项全部通过**。
 - headless Chrome + COOP/COEP 静态服务：品牌 loader 正常显示并交接到 Flutter splash；设置抽屉可打开；`main.dart.js_1.part.js` 与 `main.dart.js_2.part.js` 均返回 200。
 - 中文 locale 下启动会请求 `fonts/noto/NotoSansSC-zhHans-*` 三个字重并正常渲染；英文 locale 不请求任何 CJK 字体。

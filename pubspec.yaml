@@ -88,9 +88,6 @@ dev_dependencies:
   path: ^1.9.1
   yaml: ^3.1.4
 
-  # Used by tool/web/build_web.dart to content-hash the entrypoint and the two
-  # root-level database assets.
-  crypto: ^3.0.6
 
 # Native library provisioning for package:sqlite3.
 # sqlite3_flutter_libs is end-of-life: package:sqlite3 3.x now bundles SQLite

@@ -117,7 +117,7 @@ Use Cloudflare's official Turnstile always-pass test sitekey (`1x000000000000000
 
 ```bash
 # 1. Build and validate a Nightly or Stable web bundle locally
-dart run tool/web/build_web.dart \
+dart run tool/web/builder/bin/build_web.dart \
   --output=build/web \
   --base-href=/ \
   --crash-proxy-url=/api/crash \

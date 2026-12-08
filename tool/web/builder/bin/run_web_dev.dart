@@ -15,8 +15,9 @@
 //      NOISE_BED_WORKER_URL pointing at the dev worker.
 //
 // Usage:
-//   dart run tool/web/run_web_dev.dart [extra flutter run args]
-//   dart run tool/web/run_web_dev.dart --rebuild -- --profile
+//   dart run tool/web/builder/bin/run_web_dev.dart [extra flutter run args]
+//   dart run tool/web/builder/bin/run_web_dev.dart --rebuild -- --profile
+//   dart run tool/web/builder/bin/run_web_dev.dart --repo-root=/path/to/checkout
 //
 // The generated script is git-ignored: it must never drift from its source.
 
@@ -35,12 +36,13 @@ const List<String> _workerDependencies = <String>[
 ];
 
 Future<void> main(List<String> args) async {
+  final repoRoot = _resolveRepoRoot(args);
   final options = _Options.parse(args);
 
-  if (options.rebuild || _workerNeedsCompile()) {
-    await _compileWorker();
+  if (options.rebuild || _workerNeedsCompile(repoRoot)) {
+    await _compileWorker(repoRoot);
   }
-  await _runFlutter(options.flutterArgs);
+  await _runFlutter(repoRoot, options.flutterArgs);
 }
 
 class _Options {
@@ -62,6 +64,8 @@ class _Options {
         afterSeparator = true;
       } else if (arg == '--rebuild') {
         rebuild = true;
+      } else if (arg.startsWith('--repo-root=')) {
+        // Resolved before parsing; accepted here so it never reaches flutter.
       } else {
         passthrough.add(arg);
       }
@@ -70,14 +74,60 @@ class _Options {
   }
 }
 
-bool _workerNeedsCompile() {
-  final output = File(_workerOutput);
+/// Locates the ssb_runner checkout that owns `web/` and `pubspec.yaml`.
+///
+/// The builder lives in a nested package (`tool/web/builder`), so the process
+/// cwd may be either the repository root or that package directory. Everything
+/// the script touches is resolved from here instead of the cwd.
+String _resolveRepoRoot(List<String> args) {
+  String? explicit;
+  for (final arg in args) {
+    if (arg.startsWith('--repo-root=')) {
+      explicit = arg.substring('--repo-root='.length);
+    }
+  }
+  if (explicit != null) {
+    final root = Directory(explicit).absolute;
+    if (!_isRepoRoot(root)) {
+      _fail('--repo-root is not an ssb_runner checkout: ${root.path}');
+    }
+    return root.path;
+  }
+
+  var directory = Directory.current.absolute;
+  while (true) {
+    if (_isRepoRoot(directory)) {
+      return directory.path;
+    }
+    final parent = directory.parent;
+    if (parent.path == directory.path) {
+      _fail(
+        'could not locate the ssb_runner repository root from '
+        '${Directory.current.path}; pass --repo-root=<path>',
+      );
+    }
+    directory = parent;
+  }
+}
+
+bool _isRepoRoot(Directory directory) {
+  final pubspec = File(p.join(directory.path, 'pubspec.yaml'));
+  final index = File(p.join(directory.path, 'web', 'index.html'));
+  if (!pubspec.existsSync() || !index.existsSync()) {
+    return false;
+  }
+  return RegExp(r'^name:\s*ssb_runner\s*$', multiLine: true)
+      .hasMatch(pubspec.readAsStringSync());
+}
+
+bool _workerNeedsCompile(String repoRoot) {
+  final output = File(p.join(repoRoot, _workerOutput));
   if (!output.existsSync()) {
     return true;
   }
   final outputTime = output.lastModifiedSync();
   for (final path in <String>[_workerSource, ..._workerDependencies]) {
-    final file = File(path);
+    final file = File(p.join(repoRoot, path));
     if (file.existsSync() && file.lastModifiedSync().isAfter(outputTime)) {
       return true;
     }
@@ -85,16 +135,21 @@ bool _workerNeedsCompile() {
   return false;
 }
 
-Future<void> _compileWorker() async {
+Future<void> _compileWorker(String repoRoot) async {
   stdout.writeln('> compiling $_workerSource -> $_workerOutput');
-  final result = await Process.run(Platform.resolvedExecutable, <String>[
-    'compile',
-    'js',
-    '-O2',
-    '-o',
-    _workerOutput,
-    _workerSource,
-  ]);
+  final result = await Process.run(
+    Platform.resolvedExecutable,
+    <String>[
+      'compile',
+      'js',
+      '-O2',
+      '--packages=${p.join(repoRoot, '.dart_tool', 'package_config.json')}',
+      '-o',
+      p.join(repoRoot, _workerOutput),
+      _workerSource,
+    ],
+    workingDirectory: repoRoot,
+  );
   if (result.exitCode != 0) {
     stderr.writeln(
       'error: dart compile js failed for the noise-bed worker:\n'
@@ -104,8 +159,8 @@ Future<void> _compileWorker() async {
   }
 }
 
-Future<void> _runFlutter(List<String> extraArgs) async {
-  final flutter = _flutterExecutable();
+Future<void> _runFlutter(String repoRoot, List<String> extraArgs) async {
+  final flutter = _flutterExecutable(repoRoot);
   final command = <String>[
     flutter,
     'run',
@@ -120,6 +175,7 @@ Future<void> _runFlutter(List<String> extraArgs) async {
   final process = await Process.start(
     command.first,
     command.sublist(1),
+    workingDirectory: repoRoot,
     mode: ProcessStartMode.inheritStdio,
   );
   final code = await process.exitCode;
@@ -128,12 +184,13 @@ Future<void> _runFlutter(List<String> extraArgs) async {
   }
 }
 
-String _flutterExecutable() {
+String _flutterExecutable(String repoRoot) {
   final root = Platform.environment['FLUTTER_ROOT'];
   if (root != null && root.isNotEmpty) {
     return p.join(root, 'bin', Platform.isWindows ? 'flutter.bat' : 'flutter');
   }
   final fvm = p.join(
+    repoRoot,
     '.fvm',
     'flutter_sdk',
     'bin',
@@ -143,4 +200,9 @@ String _flutterExecutable() {
     return fvm;
   }
   return 'flutter';
+}
+
+Never _fail(String message) {
+  stderr.writeln('error: $message');
+  exit(1);
 }

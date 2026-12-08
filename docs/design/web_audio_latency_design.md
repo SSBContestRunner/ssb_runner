@@ -154,7 +154,7 @@ sequenceDiagram
 #### 3) Web 端将 30 秒底噪渲染卸载到独立 Web Worker
 - 新增平台抽象 `lib/platform/audio/noise_bed_renderer.dart`（conditional export `native` / `web`）：
   - **Native**：通过现有 `workerManager.execute(...)` 在后台 Isolate 执行 `SsbBasebandSimulator(config).renderLoopPcm(duration)` 与 `pcmRms`（同时消除桌面端启动时的 ~150 ms 主 Isolate 抖动）。
-  - **Web**：使用独立 Web Worker（`web/noise_bed_worker.js` 或由 `dart compile js` 从纯 Dart 入口 `tool/web/noise_bed_worker_entry.dart` 编译出的 content-hashed `noise_bed_worker.<hash>.js`，与 `drift_worker.<hash>.js` 同构并纳入 `tool/web/build_web.dart` 与 `SHELL` 预缓存）：
+  - **Web**：使用独立 Web Worker（`web/noise_bed_worker.js` 或由 `dart compile js` 从纯 Dart 入口 `tool/web/noise_bed_worker_entry.dart` 编译出的 content-hashed `noise_bed_worker.<hash>.js`，与 `drift_worker.<hash>.js` 同构并纳入 `tool/web/builder/bin/build_web.dart` 与 `SHELL` 预缓存）：
     - 复用同一份纯 Dart `SsbBasebandSimulator` 与 `SsbEllipticIfFilter` 代码，保证 Web/Native **逐样本比特级一致**，零双份维护成本；
     - 主线程 `postMessage(simConfigJson)`，Worker 返回 `{ pcm: ArrayBuffer, rms: number }`，并通过 `Transferable` 零拷贝移交 1.44 MB 缓冲区；
     - 若 Worker 加载失败或不可用，优雅降级为按 1 秒分片异步让出事件循环的主线程渲染。
@@ -209,7 +209,7 @@ sequenceDiagram
 把 1.74 MB 拆成 559 个 ~3 KB 碎文件，在跨区高 RTT 场景下代价极高。推荐在 Web 构建期将其按口音聚合为 **6 个内容哈希单文件二进制包**：
 
 #### 1) 构建产物与二进制格式（极简、零外部解压依赖）
-在 [`tool/web/build_web.dart`](../../tool/web/build_web.dart) 中新增 `_buildVoicePacks(out)` 步骤：
+在 [`tool/web/builder/bin/build_web.dart`](../../tool/web/builder/bin/build_web.dart) 中新增 `_buildVoicePacks(out)` 步骤：
 - 为每个口音目录生成一个内容哈希文件：`assets/voice_packs/<accent>.<sha8>.bin`（如 `US.a1b2c3d4.bin`，248 KB）；
 - 生成索引清单：`assets/voice_packs/manifest.json`（约 15 KB，gzip 后 ~3 KB）：
   ```json
@@ -230,7 +230,7 @@ sequenceDiagram
 - `.bin` 文件本身仅为各 MP3 原始字节顺序拼接，不做二次压缩（MP3 已压缩，零解压 CPU 与内存膨胀）；客户端 `fetch` 一次即可拿到整个口音的所有原始 MP3 切片（`Uint8List.sublistView(packBytes, offset, offset + length)`），且 `manifest.json` 天然就是最权威的存在性表（零 404）。
 
 #### 2) 缓存与托管策略（贴合现有部署约束）
-- **保持首屏零负担**：遵循 [`tool/web/build_web.dart#L604-L606`](../../tool/web/build_web.dart#L604-L606) 既有约束，**不把 Voice Pack 放进 `SHELL` 预缓存**，不影响首屏加载与 SW 安装速度；
+- **保持首屏零负担**：遵循 [`tool/web/builder/bin/build_web.dart#L604-L606`](../../tool/web/builder/bin/build_web.dart#L604-L606) 既有约束，**不把 Voice Pack 放进 `SHELL` 预缓存**，不影响首屏加载与 SW 安装速度；
 - [`web/_headers`](../../web/_headers)：
   - `/assets/voice_packs/manifest.json` → `Cache-Control: public, max-age=0, must-revalidate`；
   - `/assets/voice_packs/*.bin` → `Cache-Control: public, max-age=31536000, immutable`（内容哈希强缓存）；
@@ -298,8 +298,8 @@ sequenceDiagram
 
 | 阶段 | 交付内容 | 涉及核心文件 |
 |---|---|---|
-| **PR 1（P0）** | 校准常量缓存 + `AudioPlayer` 底噪异步淡入 + Web Worker 底噪渲染（及 Native Isolate 卸载）+ `_persistRunStartHeader` 非阻塞保序；全链路 `Future.wait` 并发加载 + `AssetManifest` 零 404 + in-flight 去重 + 640 真 LRU + `web/sw.js` 零写盘命中。 | `lib/audio/ssb_passband.dart`, `lib/audio/ssb_baseband_sim.dart`, `lib/audio/channel_sim/app_integration.dart`, `lib/audio/audio_player.dart`, `lib/platform/audio/noise_bed_renderer*.dart`, `lib/contest_run/new/contest_manager.dart`, `lib/audio/audio_loader.dart`, `lib/audio/payload_to_audio.dart`, `lib/contest_run/new/contest_state_change_handler.dart`, `lib/audio/qso_voice_replay_service.dart`, `web/sw.js`, `tool/web/build_web.dart` |
-| **PR 2（P1）** | 构建期按口音单文件 Voice Pack + Web Pack 加载器 + 待机空闲期静默预热；`QsoEnd` 切题前瞻预取 + 同轮重播读音锁定。 | `tool/web/build_web.dart`, `web/_headers`, `web/sw.js`, `lib/platform/audio/voice_pack*.dart`, `lib/audio/payload_to_audio.dart`, `lib/audio/audio_loader.dart`, `lib/ui/main_app/main_app.dart`, `lib/contest_run/new/contest_state_change_handler.dart` |
+| **PR 1（P0）** | 校准常量缓存 + `AudioPlayer` 底噪异步淡入 + Web Worker 底噪渲染（及 Native Isolate 卸载）+ `_persistRunStartHeader` 非阻塞保序；全链路 `Future.wait` 并发加载 + `AssetManifest` 零 404 + in-flight 去重 + 640 真 LRU + `web/sw.js` 零写盘命中。 | `lib/audio/ssb_passband.dart`, `lib/audio/ssb_baseband_sim.dart`, `lib/audio/channel_sim/app_integration.dart`, `lib/audio/audio_player.dart`, `lib/platform/audio/noise_bed_renderer*.dart`, `lib/contest_run/new/contest_manager.dart`, `lib/audio/audio_loader.dart`, `lib/audio/payload_to_audio.dart`, `lib/contest_run/new/contest_state_change_handler.dart`, `lib/audio/qso_voice_replay_service.dart`, `web/sw.js`, `tool/web/builder/bin/build_web.dart` |
+| **PR 2（P1）** | 构建期按口音单文件 Voice Pack + Web Pack 加载器 + 待机空闲期静默预热；`QsoEnd` 切题前瞻预取 + 同轮重播读音锁定。 | `tool/web/builder/bin/build_web.dart`, `web/_headers`, `web/sw.js`, `lib/platform/audio/voice_pack*.dart`, `lib/audio/payload_to_audio.dart`, `lib/audio/audio_loader.dart`, `lib/ui/main_app/main_app.dart`, `lib/contest_run/new/contest_state_change_handler.dart` |
 | **PR 3（P2）** | 分阶段延迟埋点（`audio.latency` 结构化拆分）+ `SsbBasebandSimulator` 相量/谐波微优化 + `flutter_soloud` Web `stop()` 评估。 | `lib/audio/audio_player.dart`, `lib/contest_run/new/contest_manager.dart`, `lib/contest_run/new/contest_state_change_handler.dart`, `lib/audio/ssb_baseband_sim.dart`, `lib/audio/audio_engine.dart` |
 
 ### 4.2 量化验收指标
@@ -320,7 +320,7 @@ sequenceDiagram
    - `SsbBasebandSimulator` / `SsbNoiseShaper` 缓存校准前后输出 RMS 与 SNR 标定精度误差 `< 0.1 dB`，且同 seed 输出确定性不变；
    - `AudioPlayer` 异步底噪在「快速启停」「底噪未就绪即播首题」「底噪就绪时恰逢本台发射/暂停」下的竞态单测；
    - `AudioLoader` 并发加载与 `SessionRandom._phonic` 消耗顺序确定性测试、`payload_to_audio` 请求去重与 LRU 驱逐测试；
-   - `tool/web/build_web.dart` 的 `_validate` 校验 Voice Pack 索引完整性、内容哈希、且 `SHELL` 仍不包含语音包。
+   - `tool/web/builder/bin/build_web.dart` 的 `_validate` 校验 Voice Pack 索引完整性、内容哈希、且 `SHELL` 仍不包含语音包。
 2. **浏览器实测（Chrome DevTools Performance + Network + 导出诊断包）**：
    - 在 `Slow 4G` / 高 RTT（模拟 400 ms）条件下录制 Performance 火焰图，确认点击 RUN 无 `> 50 ms` 主线程长任务；
    - 检查 Network 面板确认 0 条语音 404，冷访问仅发起 6 个 `.bin` 包请求，二次访问全部命中 Service Worker 且零写盘阻塞；

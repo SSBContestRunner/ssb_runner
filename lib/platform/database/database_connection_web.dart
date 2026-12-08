@@ -12,9 +12,9 @@ import 'package:ssb_runner/platform/database/web_database_state.dart';
 /// `web/sqlite3.wasm` is copied from drift's own devtools build. See the
 /// dependency note in `pubspec.yaml`.
 ///
-/// `tool/web/build_web.dart` renames both files to content-hashed names and
-/// passes them here, so a repeat visit never pairs a stale worker with a new
-/// app version. The defaults keep `flutter run -d chrome` working.
+/// `tool/web/builder/bin/build_web.dart` renames both files to content-hashed
+/// names and passes them here, so a repeat visit never pairs a stale worker
+/// with a new app version. The defaults keep `flutter run -d chrome` working.
 const String _sqlite3WasmUrl = String.fromEnvironment(
   'SQLITE3_WASM_URL',
   defaultValue: 'sqlite3.wasm',

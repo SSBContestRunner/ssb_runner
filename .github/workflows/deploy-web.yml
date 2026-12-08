@@ -278,31 +278,21 @@ jobs:
       - name: Analyze Dart sources
         run: flutter analyze --fatal-infos
 
-      - name: Install Linux native dependencies
-        timeout-minutes: 8
-        run: |
-          set -euo pipefail
-          apt_opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
-          for attempt in 1 2 3; do
-            timeout 120 sudo apt-get "${apt_opts[@]}" update ||
-              echo "::warning::apt-get update failed on attempt $attempt/3"
-            timeout 180 sudo apt-get "${apt_opts[@]}" install -y libgtk-3-dev libx11-dev libxi-dev ||
-              echo "::warning::apt-get install failed on attempt $attempt/3"
-            if pkg-config --exists gtk+-3.0 x11 xi; then
-              exit 0
-            fi
-            sleep $((attempt * 15))
-          done
-          echo "::error::could not install Linux native dependencies after 3 attempts"
-          exit 1
-
       - name: Build and validate static web bundle
+        # tool/web/builder is an independent pure-Dart package: `dart run` no
+        # longer loads the app's native build hooks, so this job needs no
+        # GTK3/X11 packages or apt-get. `flutter pub get` above still provides
+        # the package graph `flutter build web` reads. The builder resolves
+        # --output against the repository root.
+        working-directory: tool/web/builder
         env:
           RELEASE_CHANNEL: ${{ needs.resolve.outputs.channel }}
           CHANNEL_SWITCH_URL: ${{ needs.resolve.outputs.switch_url }}
           ENABLE_CRASH_PROXY_URL: ${{ needs.resolve.outputs.enable_crash_proxy_url }}
           TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY || secrets.TURNSTILE_SITE_KEY }}
         run: |
+          dart pub get
+          dart analyze --fatal-infos
           args=(
             --output=build/web
             --base-href=/
@@ -319,7 +309,7 @@ jobs:
               echo "::warning::TURNSTILE_SITE_KEY is not configured; web crash submissions will be rejected by crash-proxy until set."
             fi
           fi
-          dart run tool/web/build_web.dart "${args[@]}"
+          dart run bin/build_web.dart "${args[@]}"
 
       - name: Verify no tokens leaked into build/web
         run: |

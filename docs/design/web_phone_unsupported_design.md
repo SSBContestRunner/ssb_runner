@@ -3,7 +3,7 @@
 > 状态：已实施（2026-12-06）
 > 分支：`docs/web-phone-unsupported`（基于 `main@9d92cf2`）
 > 日期：2026-12-06
-> 适用范围：Flutter Web 静态部署与本地调试入口（`web/index.html`、`web/flutter_bootstrap.js`、`tool/web/build_web.dart`）
+> 适用范围：Flutter Web 静态部署与本地调试入口（`web/index.html`、`web/flutter_bootstrap.js`、`tool/web/builder/bin/build_web.dart`）
 > 关联文档：[Web 静态部署技术方案](./web_static_deployment_design.md)、[Web 端音频延迟调优方案](./web_audio_latency_design.md)、[Web 音频提示设计](./web_audio_alert_design.md)
 
 ---
@@ -15,7 +15,7 @@
 | 1 | 需求目标 | 明确拦截通过手机浏览器访问 Web Target 的用户，避免在缺乏物理快捷键与窄屏条件下进入不可用界面、浪费蜂窝流量或产生无效崩溃上报。 |
 | 2 | 支持边界（方案 B） | **仅拦截手机，放行平板**：手机（iOS/Android/鸿蒙等及手机 WebView）统一在第一道门禁拦截；平板电脑（具体为 Chromium 100+ 的 Android 平板）放行通过手机门禁。iPad 因全线采用 WebKit 且构建已裁剪全量 CanvasKit，会在第二道桌面浏览器内核门禁被拦截。 |
 | 3 | 主门禁与纵深防御 | **`web/index.html` `<head>` 同步内联门禁为主、`web/flutter_bootstrap.js` 兜底为辅**：收到 HTML 后立即执行纯函数 `evaluateSupport()`，不通过则零加载直接渲染拦截页，同时兼容 `flutter run -d chrome` 本地开发。 |
-| 4 | 零浪费加载改造 | 将 `tool/web/build_web.dart` 的静态 `<link rel="preload">` 改为注入 JSON 清单 `window.__ssbPreloads`，并将 `init_soloud.js` 与 `flutter_bootstrap.js` 改为门禁通过后动态注入。手机端首访流量从 **~3.6–4 MB** 降至 **~4–5 KB（仅 HTML）**。 |
+| 4 | 零浪费加载改造 | 将 `tool/web/builder/bin/build_web.dart` 的静态 `<link rel="preload">` 改为注入 JSON 清单 `window.__ssbPreloads`，并将 `init_soloud.js` 与 `flutter_bootstrap.js` 改为门禁通过后动态注入。手机端首访流量从 **~3.6–4 MB** 降至 **~4–5 KB（仅 HTML）**。 |
 | 5 | 拦截页交互与引导 | 延续 `#0B2A4A` 品牌视觉与四语字典（`en` / `zhHans` / `zhHant` / `ja`），提供**「复制链接」**（含内嵌 WebView 降级方案）与**「访问官网」**（跳转 `https://ssbrunner.com/`）；不提供 UI“仍要继续”绕过开关。 |
 | 6 | 不改范围 | 不新增 Cloudflare Worker 拦截层、不修改 Flutter Dart 业务布局与 `_ConsoleGrid` 横向滚动逻辑、不改动 `README`/代码文件（本文档为纯设计落盘）。 |
 
@@ -37,7 +37,7 @@
    - **iPhone** 虽被 `CriOS`/`Safari` 间接地拦截，但看到的是 `unsupported` 提示（[web/index.html](../../web/index.html#L146-L185)）——“需要 Chrome 或 Edge 100 以上版本，请在本机使用桌面版”，对手机用户并不准确。
 
 2. **拦截时机过晚，手机端仍白白下载 ~3.6–4 MB 资源**
-   - [tool/web/build_web.dart](../../tool/web/build_web.dart#L477-L503) 会在 [web/index.html](../../web/index.html#L41) 的 `<!--SSB_PRELOADS-->` 处静态注入 6 个 `<link rel="preload">`（`main.<hash>.js`、`canvaskit.js`、`canvaskit.wasm`、`sqlite3.<hash>.wasm`、`drift_worker.<hash>.js`、`libflutter_soloud_plugin_mt.wasm`）。
+   - [tool/web/builder/bin/build_web.dart](../../tool/web/builder/bin/build_web.dart#L477-L503) 会在 [web/index.html](../../web/index.html#L41) 的 `<!--SSB_PRELOADS-->` 处静态注入 6 个 `<link rel="preload">`（`main.<hash>.js`、`canvaskit.js`、`canvaskit.wasm`、`sqlite3.<hash>.wasm`、`drift_worker.<hash>.js`、`libflutter_soloud_plugin_mt.wasm`）。
    - 同时 [web/index.html](../../web/index.html#L294-L295) 静态挂载了 `init_soloud.js` 与 `flutter_bootstrap.js`。
    - 浏览器 HTML 预加载扫描器（Preload Scanner）会在 `flutter_bootstrap.js` 执行前就把上述 WASM/JS 全部发起并发下载，导致任何被拒绝的移动设备或非支持浏览器依然消耗约 3.6–4 MB 流量。
 
@@ -207,7 +207,7 @@ flowchart TD
 
 ### 4.2 构建流水线与本地调试双模式兼容
 
-1. **改造 `tool/web/build_web.dart` 中的 [`_writeIndexPreloads`](../../tool/web/build_web.dart#L477-L503)**
+1. **改造 `tool/web/builder/bin/build_web.dart` 中的 [`_writeIndexPreloads`](../../tool/web/builder/bin/build_web.dart#L477-L503)**
    - **现状**：向 `<!--SSB_PRELOADS-->` 替换写入 6 行静态 `<link rel="preload" ...>`。
    - **改造后**：向 `<!--SSB_PRELOADS-->` 注入一段极简 JSON 配置脚本（必须在门禁脚本之前或作为其可读全局变量声明），例如：
      ```html
@@ -230,7 +230,7 @@ flowchart TD
    - 仅当 `evaluateSupport().supported === true` 时，由门禁脚本动态追加这两个 `<script>` 标签（`init_soloud.js` 保持 `defer` 行为、或 `async = false` 保证加载策略一致，`flutter_bootstrap.js` 设置 `async = true`）。
    - **`flutter run -d chrome` 本地调试兼容**：本地 `flutter run` 不运行 `build_web.dart`，页面中不存在 `window.__ssbPreloads`。门禁脚本检测到 `Array.isArray(window.__ssbPreloads)` 为 `false` 时仅跳过 preload 注入，**仍正常动态追加 `init_soloud.js` 与 `flutter_bootstrap.js`**，保证调试流程不受影响。
 
-3. **更新 `tool/web/build_web.dart` 中的 [`_validate`](../../tool/web/build_web.dart#L706-L716) 产物校验**
+3. **更新 `tool/web/builder/bin/build_web.dart` 中的 [`_validate`](../../tool/web/builder/bin/build_web.dart#L706-L716) 产物校验**
    - 防止后续改动误把静态预加载或脚本标签加回 `web/index.html` 导致手机端偷跑流量：
      - 断言构建后的 `index.html` **不包含**静态 `<link rel="preload"` 字面量；
      - 断言 `index.html` **不包含**静态 `<script src="flutter_bootstrap.js"` 与 `<script src="assets/packages/flutter_soloud/web/init_soloud.js"`；
@@ -306,7 +306,7 @@ flowchart TD
 | [`web/index.html`](../../web/index.html) | `<head>` 新增同步内联门禁函数 `evaluateSupport()` 与四语字典；仅在 `supported === true` 时按 `window.__ssbPreloads` 动态创建 `<link rel="preload">` 并追加 `init_soloud.js` 与 `flutter_bootstrap.js`；新增手机端阻断 UI（「复制链接」+ 官网外链 `https://ssbrunner.com/`）与小屏响应式样式；拦截态异步清理旧版 SW/缓存；清理移动 WebApp meta 与更新 `<noscript>`。 |
 | [`web/flutter_bootstrap.js`](../../web/flutter_bootstrap.js) | 移除独立的 `chromiumVersion()` / `isUnsupportedBrowser()` 重复实现，改由 `window.__ssb.evaluateSupport()`（兜底检查）决定是否继续 `_flutter.loader.load` 与注册 `sw.js`。 |
 | [`web/manifest.json`](../../web/manifest.json) | 移除 `"orientation": "landscape"`（保留桌面端 PWA 安装配置）。 |
-| [`tool/web/build_web.dart`](../../tool/web/build_web.dart) | `_writeIndexPreloads()` 改为向 `<!--SSB_PRELOADS-->` 写入 `window.__ssbPreloads` JSON 脚本；`_validate()` 新增对“无静态 `<link rel="preload"`、无静态 `flutter_bootstrap.js`/`init_soloud.js`、JSON 清单含哈希 `mainJs`”的断言。 |
+| [`tool/web/builder/bin/build_web.dart`](../../tool/web/builder/bin/build_web.dart) | `_writeIndexPreloads()` 改为向 `<!--SSB_PRELOADS-->` 写入 `window.__ssbPreloads` JSON 脚本；`_validate()` 新增对“无静态 `<link rel="preload"`、无静态 `flutter_bootstrap.js`/`init_soloud.js`、JSON 清单含哈希 `mainJs`”的断言。 |
 | 新增门禁测试脚本（如 `deploy/cloudflare/test/web-support-gate.test.ts`）与 [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | 使用 CI 已有的 Node 24（`node --test`）通过 `vm` 加载 `web/index.html` 中的门禁脚本，对 §3.5 设备矩阵进行自动化单元测试并纳入 `deploy/cloudflare/package.json` 的 `npm test`。 |
 | [`README.md`](../../README.md)、[`README.zh-CN.md`](../../README.zh-CN.md)、[`web_static_deployment_design.md`](./web_static_deployment_design.md) | 补充说明 Web Target 不支持手机端（仅支持桌面端 Chromium 100+ 与方案 B 放行的 Android 平板）。 |
 
@@ -330,7 +330,7 @@ flowchart TD
 
 ### 7.2 构建产物静态检查
 
-执行 `dart run tool/web/build_web.dart --output=build/web --base-href=/`，确认：
+执行 `dart run tool/web/builder/bin/build_web.dart --output=build/web --base-href=/`，确认：
 - 构建与 `_validate()` 全量校验通过；
 - `build/web/index.html` 无静态 `<link rel="preload">` 与静态 `flutter_bootstrap.js`/`init_soloud.js` 标签。
 
