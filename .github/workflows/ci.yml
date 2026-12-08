@@ -62,6 +62,13 @@ jobs:
           channel: stable
           cache: true
 
+      # The job runs as root inside the container while the Flutter SDK cache
+      # mounted from the runner (/__t) belongs to the host user, and git 2.34
+      # (Ubuntu 22.04) has no wildcard support in safe.directory. Without this,
+      # `flutter pub get` aborts with "detected dubious ownership".
+      - name: Trust the Flutter SDK cache
+        run: git config --global --add safe.directory "$FLUTTER_ROOT"
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -312,6 +319,11 @@ jobs:
           channel: stable
           cache: true
 
+      # Root in the container versus the host-owned SDK cache in /__t; see the
+      # Analyze & Test job for the full explanation.
+      - name: Trust the Flutter SDK cache
+        run: git config --global --add safe.directory "$FLUTTER_ROOT"
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -526,6 +538,11 @@ jobs:
           flutter-version-file: .fvmrc
           channel: stable
           cache: true
+
+      # Root in the container versus the host-owned SDK cache in /__t; see the
+      # Analyze & Test job for the full explanation.
+      - name: Trust the Flutter SDK cache
+        run: git config --global --add safe.directory "$FLUTTER_ROOT"
 
       - name: Install appimagetool
         # Pinned by sha256 in the script; shared with Validate packaging (linux) so
