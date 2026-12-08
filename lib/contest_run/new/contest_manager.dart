@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
+import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/audio/payload_to_audio.dart';
 import 'package:ssb_runner/common/app_info.dart';
 import 'package:ssb_runner/common/normalize_callsign.dart';
@@ -199,11 +200,22 @@ class ContestManager {
         (settings.lockQuestionSeed
             ? (settings.questionSeed ?? generatedSeed)
             : generatedSeed);
-    final settingsAudioSeed =
-        settings.pendingAudioSeed ??
-        (settings.lockAudioSeed
-            ? (settings.audioSeed ?? settingsQuestionSeed)
-            : settingsQuestionSeed);
+    final int settingsAudioSeed;
+    if (settings.pendingAudioSeed != null) {
+      settingsAudioSeed = settings.pendingAudioSeed!;
+    } else if (settings.lockAudioSeed) {
+      settingsAudioSeed = settings.audioSeed ?? settingsQuestionSeed;
+    } else if (pendingReplay == null) {
+      // Ordinary run with a fresh random audio seed: claim the idle-prewarmed
+      // candidate so the already-rendered floor matches this run exactly. The
+      // claimed seed is still recorded in the metadata and event log, so a
+      // replay stays bit-identical (design §2.1.1).
+      settingsAudioSeed =
+          noiseBedPrewarmer.claimAudioSeed(settings.difficulty) ??
+          settingsQuestionSeed;
+    } else {
+      settingsAudioSeed = settingsQuestionSeed;
+    }
 
     final plan = RunPlanResolver.resolve(
       pendingReplay: pendingReplay,
@@ -569,6 +581,9 @@ class ContestManager {
     _isContestRunningStreamController.sink.add(false);
     _setSessionPhase(ContestSessionPhase.idle);
 
+    // Prepare the next run's floor while the app sits on standby.
+    _prepareNoiseBedForNextRun();
+
     if (run != null && contestType != null) {
       // Snapshot and clear now, then persist before announcing the review: the
       // review stream is what callers and tests treat as "run fully saved".
@@ -576,6 +591,40 @@ class ContestManager {
       _eventLog.clear();
       unawaited(_finishRun(run, contestType, reason, events));
     }
+  }
+
+  /// Prerenders the receiver floor for the next run while standby is idle.
+  ///
+  /// Mirrors the seed rules in [startContest]: an armed replay and a
+  /// one-shot/locked seed are known ahead of time, otherwise a fresh random
+  /// candidate is prepared and offered to the next run.
+  void _prepareNoiseBedForNextRun() {
+    final settings = appSettings;
+    final replay = settings.pendingReplay;
+    final difficulty = replay != null && replay.hasKnownDifficulty
+        ? TrainingDifficulty.fromId(replay.difficultyId)
+        : settings.difficulty;
+
+    final int? audioSeed;
+    if (replay != null && replay.hasKnownDifficulty) {
+      audioSeed = replay.audioSeed;
+    } else if (settings.pendingAudioSeed != null) {
+      audioSeed = settings.pendingAudioSeed;
+    } else if (settings.lockAudioSeed) {
+      audioSeed = settings.audioSeed ?? settings.questionSeed;
+    } else {
+      audioSeed = DateTime.now().microsecondsSinceEpoch & 0x7fffffff;
+    }
+    if (audioSeed == null) {
+      return;
+    }
+    unawaited(
+      noiseBedPrewarmer.prepare(
+        difficulty: difficulty,
+        audioSeed: audioSeed,
+        isAudioActive: _audioPlayer.isPlaying,
+      ),
+    );
   }
 
   Future<void> _finishRun(

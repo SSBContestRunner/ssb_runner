@@ -694,10 +694,14 @@ double _narrowPeakDb(Uint8List pcm, double lowHz, double highHz) {
 
 class _FakeNoiseBedRenderer implements NoiseBedRenderer {
   @override
+  bool get rendersOffMainThread => false;
+
+  @override
   Future<NoiseBedRenderResult> render(
     SsbSimConfig config,
-    Duration duration,
-  ) async => NoiseBedRenderResult(
+    Duration duration, {
+    bool Function()? isAudioActive,
+  }) async => NoiseBedRenderResult(
     pcm: Uint8List(4800),
     rms: noiseBedReferenceRms,
     offMainThread: false,
@@ -721,6 +725,19 @@ class _FakeNoiseEngine implements AudioEngine {
     segments.add(segment);
     return segment;
   }
+
+  @override
+  Future<bool> preloadNoiseBed(Uint8List pcm) async => false;
+
+  @override
+  Future<void> discardPreloadedNoiseBed() async {}
+
+  @override
+  Future<bool> upgradeNoiseBed(
+    Uint8List pcm, {
+    required double volume,
+    Duration crossfade = const Duration(milliseconds: 150),
+  }) async => false;
 
   @override
   Future<bool> startNoiseBed(Uint8List pcm, {double volume = 0.0}) async {

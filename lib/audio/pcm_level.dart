@@ -151,3 +151,39 @@ double pcmRms(Uint8List pcm) {
   }
   return sqrt(sumSquares / count);
 }
+
+/// Time-budgeted, cooperatively yielding variant of [pcmRms].
+///
+/// Used by the main-thread noise-bed fallback so the 1.44 MB scan never blocks
+/// the audio callback for longer than [budget].
+Future<double> pcmRmsAsync(
+  Uint8List pcm, {
+  Duration budget = const Duration(milliseconds: 4),
+  bool Function()? isAudioActive,
+}) async {
+  final count = pcm.length ~/ 2;
+  if (count == 0) return 0;
+  final data = ByteData.sublistView(pcm);
+  var sumSquares = 0.0;
+  const chunk = 16384;
+  final watch = Stopwatch()..start();
+  for (var start = 0; start < count; start += chunk) {
+    final end = min(count, start + chunk);
+    for (var index = start; index < end; index++) {
+      final value = data.getInt16(index * 2, Endian.little) / 32768.0;
+      sumSquares += value * value;
+    }
+    if (watch.elapsed >= budget) {
+      watch.stop();
+      await Future<void>.delayed(
+        (isAudioActive?.call() ?? false)
+            ? const Duration(milliseconds: 12)
+            : Duration.zero,
+      );
+      watch
+        ..reset()
+        ..start();
+    }
+  }
+  return sqrt(sumSquares / count);
+}

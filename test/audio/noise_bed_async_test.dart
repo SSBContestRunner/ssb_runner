@@ -102,6 +102,98 @@ void main() {
     expect(player.addPreparedAudio('next'), isFalse);
     expect(engine.createdPcm, isEmpty);
   });
+
+  group('first-question bed sync gate', () {
+    test('waits for the bed before starting a received segment', () async {
+      final renderer = _ControllableRenderer();
+      final engine = _FakeEngine();
+      final player = AudioPlayer(
+        engine: engine,
+        noiseBedRenderer: renderer,
+        gateFirstSegmentOnBed: true,
+      );
+
+      player.setTrainingProfile(_profile);
+      await player.startPlay();
+      player.addAudioData(Uint8List(8));
+      await pumpEventQueue();
+
+      expect(engine.createdPcm, isEmpty);
+
+      renderer.complete();
+      await pumpEventQueue();
+
+      expect(engine.createdPcm, hasLength(1));
+      player.stopPlay();
+    });
+
+    test('releases the segment after the 300 ms bound', () async {
+      final renderer = _ControllableRenderer();
+      final engine = _FakeEngine();
+      final player = AudioPlayer(
+        engine: engine,
+        noiseBedRenderer: renderer,
+        gateFirstSegmentOnBed: true,
+      );
+
+      player.setTrainingProfile(_profile);
+      await player.startPlay();
+      player.addAudioData(Uint8List(8));
+
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+
+      expect(engine.createdPcm, hasLength(1));
+      player.stopPlay();
+    });
+
+    test('own transmission never waits for the bed', () async {
+      final renderer = _ControllableRenderer();
+      final engine = _FakeEngine();
+      final player = AudioPlayer(
+        engine: engine,
+        noiseBedRenderer: renderer,
+        gateFirstSegmentOnBed: true,
+      );
+
+      player.setTrainingProfile(_profile);
+      await player.startPlay();
+      await pumpEventQueue();
+      player.addAudioData(Uint8List(8), isMyAudio: true);
+
+      await pumpEventQueue();
+
+      expect(engine.createdPcm, hasLength(1));
+      player.stopPlay();
+    });
+
+    test('a paused gate re-queues the segment for resume', () async {
+      final renderer = _ControllableRenderer();
+      final engine = _FakeEngine();
+      final player = AudioPlayer(
+        engine: engine,
+        noiseBedRenderer: renderer,
+        gateFirstSegmentOnBed: true,
+      );
+
+      player.setTrainingProfile(_profile);
+      await player.startPlay();
+      player.addAudioData(Uint8List(8));
+      await pumpEventQueue();
+      expect(engine.createdPcm, isEmpty);
+
+      player.pause();
+      renderer.complete();
+      await pumpEventQueue();
+
+      expect(engine.createdPcm, isEmpty);
+
+      player.resume();
+      await pumpEventQueue();
+
+      expect(engine.createdPcm, hasLength(1));
+      player.stopPlay();
+    });
+  });
 }
 
 class _ControllableRenderer implements NoiseBedRenderer {
@@ -109,10 +201,14 @@ class _ControllableRenderer implements NoiseBedRenderer {
       <Completer<NoiseBedRenderResult>>[];
 
   @override
+  bool get rendersOffMainThread => true;
+
+  @override
   Future<NoiseBedRenderResult> render(
     SsbSimConfig config,
-    Duration duration,
-  ) {
+    Duration duration, {
+    bool Function()? isAudioActive,
+  }) {
     final completer = Completer<NoiseBedRenderResult>();
     _pending.add(completer);
     return completer.future;
@@ -152,6 +248,19 @@ class _FakeEngine implements AudioEngine {
     createdPcm.add(pcm);
     return _FakeSegment();
   }
+
+  @override
+  Future<bool> preloadNoiseBed(Uint8List pcm) async => false;
+
+  @override
+  Future<void> discardPreloadedNoiseBed() async {}
+
+  @override
+  Future<bool> upgradeNoiseBed(
+    Uint8List pcm, {
+    required double volume,
+    Duration crossfade = const Duration(milliseconds: 150),
+  }) async => false;
 
   @override
   Future<bool> startNoiseBed(Uint8List pcm, {double volume = 0.0}) async {

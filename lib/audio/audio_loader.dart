@@ -85,6 +85,29 @@ const List<String> _alphabetPhonicLetters = [
 /// Characters a callsign or serial can contain, used by [AudioLoader.warmUp].
 const String _warmUpCharacters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/';
 
+/// Common exchange phrases warmed up alongside the callsign characters.
+///
+/// The first group exists in `Global/Common`; the second group is repeated by
+/// every regional accent. The asset manifest filters out the ones an accent
+/// does not ship; this list is only the no-manifest fallback (design §2.3).
+const List<String> _commonClipNames = <String>[
+  'AGN',
+  'BEFORE',
+  'CONTEST',
+  'CQ',
+  'EXCH',
+  'NO_COPY',
+  'NR',
+  'PORTABLE',
+  'TU_QRZ',
+  '5_9',
+  '59',
+  'Again',
+  'ONE_MORE_TIME',
+  'ROGER_YOU_ARE_59',
+  'slash',
+];
+
 String obtainAccentByDxccId(int dxccId) {
   if (_japan.contains(dxccId)) {
     return 'JP';
@@ -299,14 +322,25 @@ class AudioLoader {
     return Uint8List(0);
   }
 
-  /// Preloads the alphabet, digits and portable marker for [accentDirs].
+  /// Preloads the alphabet, digits, portable marker and common exchange
+  /// phrases for [accentDirs].
   ///
   /// Runs in the background after a run starts: the first question must not
   /// wait for it. Decoded clips land in the shared PCM cache, so the first
   /// callsign that uses them is served without another asset read.
+  ///
+  /// [stage] labels the latency log (`idle_primary`, `idle_secondary`,
+  /// `run_catchup`). [reportProgress] is false for the silent idle stages so
+  /// the standby screen never shows a loading chip. [isPlaying] enables
+  /// playback-aware pacing: while a voice is audible the queue degrades to a
+  /// serial one and yields between clips (design §2.3.3).
   Future<void> warmUp({
     required Iterable<String> accentDirs,
     required PhonicType phonicType,
+    String stage = 'run_catchup',
+    bool reportProgress = true,
+    int? concurrency,
+    bool Function()? isPlaying,
   }) async {
     final stopwatch = Stopwatch()..start();
     final accents = accentDirs.toList();
@@ -326,8 +360,25 @@ class AudioLoader {
     // The (Voice Pack or AssetManifest) index filters paths that do not exist,
     // replacing the old per-accent burst of 17 guaranteed 404s.
     final available = await availableVoiceAssetPaths();
+    final commonPaths = <String>{};
+    for (final accentDir in accents) {
+      if (available != null) {
+        // Manifest is authoritative: warm every common clip the accent ships,
+        // including ones the fallback list does not know about.
+        for (final path in available) {
+          if (path.startsWith('$accentDir/Common/')) {
+            commonPaths.add(path);
+          }
+        }
+      } else {
+        for (final name in _commonClipNames) {
+          commonPaths.add('$accentDir/Common/$name.mp3');
+        }
+      }
+    }
+
     final canonical = <String>{};
-    for (final path in paths) {
+    for (final path in <String>{...paths, ...commonPaths}) {
       if (available != null && !available.contains(path)) {
         continue;
       }
@@ -341,10 +392,18 @@ class AudioLoader {
     }
 
     final generation = ++_warmUpGeneration;
-    warmingUp.value = true;
-    final concurrency = PlatformCapabilities.isWeb ? 8 : 4;
+    if (reportProgress) {
+      warmingUp.value = true;
+    }
+    final busyAtStart = isPlaying?.call() ?? false;
+    final effectiveConcurrency = busyAtStart
+        ? 1
+        : (concurrency ?? (PlatformCapabilities.isWeb ? 8 : 4));
+    var throttled = busyAtStart;
     try {
-      await _forEachConcurrent(canonical.toList(), concurrency, (path) async {
+      await _forEachConcurrent(canonical.toList(), effectiveConcurrency, (
+        path,
+      ) async {
         try {
           await loadAssetsPcmData(path);
         } catch (error, stackTrace) {
@@ -356,9 +415,14 @@ class AudioLoader {
             stackTrace: stackTrace,
           );
         }
+        if (isPlaying?.call() ?? false) {
+          // Never compete with an audible segment for the audio callback.
+          throttled = true;
+          await Future<void>.delayed(const Duration(milliseconds: 14));
+        }
       });
     } finally {
-      if (_warmUpGeneration == generation) {
+      if (_warmUpGeneration == generation && reportProgress) {
         warmingUp.value = false;
       }
     }
@@ -370,6 +434,9 @@ class AudioLoader {
         'accents': accents.join(','),
         'clips': canonical.length,
         'durMs': stopwatch.elapsedMilliseconds,
+        'stage': stage,
+        'concurrency': effectiveConcurrency,
+        'throttled': throttled,
       },
     );
   }

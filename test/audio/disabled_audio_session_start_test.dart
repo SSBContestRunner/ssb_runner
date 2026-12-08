@@ -35,6 +35,19 @@ class _DisabledAudioEngine implements AudioEngine {
       false;
 
   @override
+  Future<bool> preloadNoiseBed(Uint8List pcm) async => false;
+
+  @override
+  Future<void> discardPreloadedNoiseBed() async {}
+
+  @override
+  Future<bool> upgradeNoiseBed(
+    Uint8List pcm, {
+    required double volume,
+    Duration crossfade = const Duration(milliseconds: 150),
+  }) async => false;
+
+  @override
   void setNoiseBedVolume(double volume) {}
 
   @override

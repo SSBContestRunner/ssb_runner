@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
+import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/db/database_bootstrap.dart';
@@ -32,6 +33,7 @@ import 'package:ssb_runner/platform/multi_tab/multi_tab_status.dart';
 import 'package:ssb_runner/platform/restart/restart_app.dart';
 import 'package:ssb_runner/platform/window/window_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/diagnostics_actions.dart';
 import 'package:ssb_runner/ui/main_app/home_page.dart';
 import 'package:ssb_runner/ui/main_app/window_geometry.dart';
@@ -226,7 +228,10 @@ class _MainAppState extends State<MainApp> {
                   providers: [
                     RepositoryProvider<AppDatabase>.value(value: _database),
                     RepositoryProvider(create: (context) => AudioLoader()),
-                    RepositoryProvider(create: (context) => AudioPlayer()),
+                    RepositoryProvider(
+                      create: (context) =>
+                          AudioPlayer(noiseBedPrewarmer: noiseBedPrewarmer),
+                    ),
                     RepositoryProvider(create: (context) => CallsignLoader()),
                     RepositoryProvider(
                       create: (context) =>
@@ -613,19 +618,68 @@ void _scheduleDeferredUiPrefetch(AppSettings? settings) {
         // so a later RUN starts with zero network RTT.
         unawaited(voicePackRepository.prefetch());
         if (settings != null) {
-          // Decode the most likely clips too: the PCM cache is shared, so a
-          // RUN click finds them ready instead of decoding on the spot.
+          // Two-stage silent warm-up (design §2.3.2): the pinned/default accent
+          // first, then the remaining voices at low concurrency. Neither stage
+          // shows the loading chip, so the standby screen stays quiet.
+          final defaultAccent = settings.incomingAccent.assetDir ?? 'US';
+          final remainingAccents = <String>[
+            for (final accent in const <String>['US', 'UK', 'JP', 'IN', 'RU'])
+              if (accent != defaultAccent) accent,
+          ];
           unawaited(
-            AudioLoader().warmUp(
-              accentDirs: const <String>['Global', 'US'],
-              phonicType: settings.phonicType,
-            ),
+            AudioLoader()
+                .warmUp(
+                  accentDirs: <String>['Global', defaultAccent],
+                  phonicType: settings.phonicType,
+                  stage: 'idle_primary',
+                  reportProgress: false,
+                )
+                .then((_) {
+                  return AudioLoader().warmUp(
+                    accentDirs: remainingAccents,
+                    phonicType: settings.phonicType,
+                    stage: 'idle_secondary',
+                    reportProgress: false,
+                    concurrency: 2,
+                  );
+                }),
           );
+          unawaited(_warmNoiseBedForNextRun(settings));
         }
       },
       Priority.idle,
       debugLabel: 'deferred-ui-prefetch',
     ),
+  );
+}
+
+/// Renders the next run's receiver floor during the idle standby window.
+///
+/// Seed rules mirror `ContestManager.startContest`: an armed replay and a
+/// one-shot/locked seed are known ahead of time, otherwise a fresh random
+/// candidate is prepared and claimed by the next ordinary run.
+Future<void> _warmNoiseBedForNextRun(AppSettings settings) {
+  final replay = settings.pendingReplay;
+  final difficulty = replay != null && replay.hasKnownDifficulty
+      ? TrainingDifficulty.fromId(replay.difficultyId)
+      : settings.difficulty;
+
+  final int? audioSeed;
+  if (replay != null && replay.hasKnownDifficulty) {
+    audioSeed = replay.audioSeed;
+  } else if (settings.pendingAudioSeed != null) {
+    audioSeed = settings.pendingAudioSeed;
+  } else if (settings.lockAudioSeed) {
+    audioSeed = settings.audioSeed ?? settings.questionSeed;
+  } else {
+    audioSeed = DateTime.now().microsecondsSinceEpoch & 0x7fffffff;
+  }
+  if (audioSeed == null) {
+    return Future<void>.value();
+  }
+  return noiseBedPrewarmer.prepare(
+    difficulty: difficulty,
+    audioSeed: audioSeed,
   );
 }
 

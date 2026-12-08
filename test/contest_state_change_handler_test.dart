@@ -2087,6 +2087,19 @@ class _NoVoiceRecordingEngine implements AudioEngine {
   }
 
   @override
+  Future<bool> preloadNoiseBed(Uint8List pcm) async => false;
+
+  @override
+  Future<void> discardPreloadedNoiseBed() async {}
+
+  @override
+  Future<bool> upgradeNoiseBed(
+    Uint8List pcm, {
+    required double volume,
+    Duration crossfade = const Duration(milliseconds: 150),
+  }) async => false;
+
+  @override
   Future<bool> startNoiseBed(Uint8List pcm, {double volume = 0.0}) async =>
       false;
 
@@ -2206,6 +2219,19 @@ class _ControllableAudioEngine implements AudioEngine {
   }
 
   @override
+  Future<bool> preloadNoiseBed(Uint8List pcm) async => false;
+
+  @override
+  Future<void> discardPreloadedNoiseBed() async {}
+
+  @override
+  Future<bool> upgradeNoiseBed(
+    Uint8List pcm, {
+    required double volume,
+    Duration crossfade = const Duration(milliseconds: 150),
+  }) async => false;
+
+  @override
   Future<bool> startNoiseBed(Uint8List pcm, {double volume = 0.0}) async =>
       true;
 
@@ -2263,6 +2289,19 @@ class _SilentAudioEngine implements AudioEngine {
 
   @override
   AudioSegment? createSegment(Uint8List pcm) => null;
+
+  @override
+  Future<bool> preloadNoiseBed(Uint8List pcm) async => false;
+
+  @override
+  Future<void> discardPreloadedNoiseBed() async {}
+
+  @override
+  Future<bool> upgradeNoiseBed(
+    Uint8List pcm, {
+    required double volume,
+    Duration crossfade = const Duration(milliseconds: 150),
+  }) async => false;
 
   @override
   Future<bool> startNoiseBed(Uint8List pcm, {double volume = 0.0}) async =>
