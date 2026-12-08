@@ -16,7 +16,7 @@
 | 1 | 故障定性 | Run `48078439653` 中 `Web build (static)` 分配至 AWS `us-east-1` 的 `ubuntu-26.04` Runner，因 `us-east-1.ec2.archive.ubuntu.com` 出现 ~75 KB/s 慢速滴流导致 `Install Linux native dependencies`（`apt-get`）三次均未完成并触发 8 分钟超时；**深层原因是 Web Job 不该依赖 GTK3/APT**，且现行重试脚本对滴流镜像无切源逃逸能力。 |
 | 2 | 第一层方案（Web 工具独立包） | 沿用 [`tool/packaging/dry_run/`](../../tool/packaging/dry_run/pubspec.yaml) 的成熟隔离模式，将 `build_web.dart` / `run_web_dev.dart` 迁入独立轻量 Dart 包 `tool/web/builder/`（仅依赖 `crypto`、`path`），彻底消除 `dart run` 对根包 Native Assets Build Hooks（`cnativeapi`）的误触发，**直接删除** `ci.yml` 与 `deploy-web.yml` 中的 `Install Linux native dependencies` 步骤。 |
 | 3 | 第二层方案 B（GHCR 容器镜像） | 对真正需要 Linux 原生依赖的 `analyze`、`compile-linux`、`package-linux` 三个 Job，统一切换至预构建并托管于 `ghcr.io/ssbcontestrunner/ci-linux:22.04` 的 `ubuntu:22.04` 容器镜像，实现 **CI 运行期 0 次 `apt-get`**，同时将测试、编译、打包三环节锁定在完全一致的 Ubuntu 22.04 / glibc 2.35 基线上。 |
-| 4 | 费用与权限 | `SSBContestRunner/ssb_runner` 为 Public 公开仓库，GHCR 存储与拉取带宽、Actions 与 GHCR 间推拉流量、每周定时构建镜像所消耗的标准 Linux Runner 分钟数均为 **0 美元（免费）**。组织管理员已禁用 Public package 可见性，因此镜像是 **Private** 包，改由容器 Job 通过 `permissions: packages: read` + `GITHUB_TOKEN` 认证拉取，无需额外 PAT。 |
+| 4 | 费用与权限 | `SSBContestRunner/ssb_runner` 为 Public 公开仓库，且镜像设定为 Public Package：GHCR 存储与拉取带宽、GitHub Actions 与 GHCR 间推拉流量、每周定时构建镜像所消耗的标准 Linux Runner 分钟数均为 **0 美元（免费）**。 |
 | 5 | 预期收益 | 全仓库 5 处脆弱的 `apt-get` 重试代码块全部退役；Web 构建/部署摆脱 APT 风险并每次提速 **~3 分钟**；Linux 测试与构建摆脱宿主镜像双云波动并每次省去 20–30 秒装包时间。 |
 | 6 | 本次落盘边界 | 本文档仅固化最终架构结论与详细实施方案，**不修改任何代码、工作流或配置文件**。 |
 
@@ -106,10 +106,10 @@ GitHub Actions 的 `ubuntu-latest` 已滚动升级至 `ubuntu-26.04`（`resolute
 
 ### 3.3 成本与配额确认（方案 2B）
 
-已确认 `SSBContestRunner/ssb_runner` 仓库为 **`PUBLIC`（公开仓库）**，但组织管理员已禁用 Public/Internal package 可见性，因此 `ci-linux` 保持 **Private**：
+已确认 `SSBContestRunner/ssb_runner` 仓库为 **`PUBLIC`（公开仓库）**：
 
-- **GHCR 存储与拉取带宽**：仓库为 Public，GitHub Packages 的存储与流量按 Public 仓库政策免费；镜像可见性为 Private，不依赖 Public package 开关。
-- **GitHub Actions 内网传输**：Actions Runner 使用 `GITHUB_TOKEN` 推拉 GHCR 镜像不计入带宽配额；容器 Job 声明 `permissions: packages: read` 并在 `container.credentials` 中使用 `${{ secrets.GITHUB_TOKEN }}` 完成私有镜像拉取。
+- **GHCR 存储与拉取带宽**：GitHub Packages 对 Public 公开容器镜像的存储与网络流量**完全免费**（外部 Fork PR 亦可匿名拉取）。
+- **GitHub Actions 内网传输**：Actions Runner 使用 `GITHUB_TOKEN` 推拉 GHCR 镜像不计入带宽配额。
 - **镜像构建耗时**：公开仓库使用标准 `ubuntu-latest` / `ubuntu-24.04` Runner 的 Actions 分钟数免费（每周定时重建耗时约 1–2 分钟）。
 
 ---
@@ -245,7 +245,7 @@ tool/web/
 - 保持容器默认 `root` 用户运行（不切换非特权 UID），可避免 GitHub Runner 宿主机挂载的工作区 `/__w/ssb_runner` 与工具缓存 `/__t`（`RUNNER_TOOL_CACHE`）发生权限拒绝；同时注意检查 `git config --global --add safe.directory` 与 `git config --global url.https://github.com/.insteadOf git@github.com:` 在容器内均写入容器的 `~/.gitconfig`（即 `/root/.gitconfig`），与 `actions/checkout@v7` 和 `subosito/flutter-action@v2`（要求 `curl`、`xz`、`unzip`、`git` 均已在镜像内就绪）协同工作。
 - `actions/cache@v5` 与 `subosito/flutter-action@v2` 的 `cache: true` 依赖标准容器内的 `tar` / `zstd`（或内置 `@actions/tool-cache`）；在镜像构建工作流（§5.4）中通过内置冒烟验证确保工具链完整。
 
-#### 细节 4：镜像构建与定时刷新工作流（`.github/workflows/ci-linux-image.yml`）
+#### 细节 4：镜像构建、定时刷新与 Public 发布工作流（`.github/workflows/ci-linux-image.yml`）
 - **镜像命名**：`ghcr.io/ssbcontestrunner/ci-linux:22.04`（并同时打上 `sha-<short>` 不可变标签，便于问题回溯）。
 - **触发条件**：
   - `push` 到 `main`（`paths` 限定 `.github/docker/ci-linux.Dockerfile` 与 `.github/workflows/ci-linux-image.yml`）；
@@ -258,7 +258,7 @@ tool/web/
   - `ldd --version` 确认为 Ubuntu 22.04 / GLIBC 2.35
   - 确保不包含 `java` / `libjvm.so`，防止未来无意引入。
 - **构建期自身防 APT 抖动**：镜像本身每周构建一次且构建时才运行 `apt-get`，Dockerfile 内同样使用 `--no-install-recommends` 与 `-o Acquire::Retries=3 -o Acquire::ForceIPv4=true`；若在 CI 构建阶段遇到瞬时源抖动，可在 `ci-linux-image.yml` 中配置多源替换或仅在构建镜像时使用镜像切换逻辑，做到**即使镜像刷新偶发失败，也绝不影响日常业务 PR 的 CI（业务 CI 继续稳稳使用上一版已发布的 `ci-linux:22.04` 镜像）**。
-- **包可见性**：组织策略禁用了 Public/Internal package，因此 `ci-linux` 保持 **Private**。容器 Job 通过 `permissions: packages: read` 与 `container.credentials`（`${{ secrets.GITHUB_TOKEN }}`）拉取；发布该包的仓库会被自动授权，如组织策略另有要求，只需在 Package 的 `Manage Actions access` 中确认 `ssb_runner` 具备 **Read** 权限（无需公开包，也无需外部 Token）。
+- **一次性手工设置 Public**：首次执行 `ci-linux-image.yml` 推包成功后，需在 GitHub 组织页面 `Package settings -> Change visibility -> Public` 将 `ci-linux` 设为公开包（**只需操作一次**），之后永久免费且外部 Fork PR 无需任何 Token 即可拉取。
 
 ---
 
@@ -268,7 +268,7 @@ tool/web/
 
 | 阶段 | 内容 | 目的与门禁 |
 |---|---|---|
-| **Phase 1：先产出 GHCR 镜像** | 新建 `.github/docker/ci-linux.Dockerfile` 与 `.github/workflows/ci-linux-image.yml`，合入后运行一次生成 `ghcr.io/ssbcontestrunner/ci-linux:22.04`。镜像保持 Private（组织策略禁用了 Public package）。 | 确保镜像真实存在、已通过内部工具链自检，且发布仓库具备拉取权限，避免后续切入 `ci.yml` 时 PR 卡在镜像拉取。 |
+| **Phase 1：先产出并公开 GHCR 镜像** | 新建 `.github/docker/ci-linux.Dockerfile` 与 `.github/workflows/ci-linux-image.yml`，合入后运行一次生成 `ghcr.io/ssbcontestrunner/ci-linux:22.04`，并在 GitHub Packages 页面将该 Package 设为 **Public**。 | 确保镜像真实存在、已通过内部工具链自检且可匿名拉取，避免后续切入 `ci.yml` 时 PR 卡在镜像拉取。 |
 | **Phase 2A：落地第一层（Web 独立工具包）** | 创建 `tool/web/builder/`、更新根 `analysis_options.yaml`、删除 `ci.yml`（`web-build`）和 `deploy-web.yml`（`deploy-web`）的 `Install Linux native dependencies`、更新 `docs/development*.md`。 | 立刻使 Web 构建/部署脱离 `apt-get` 与根包 Hook 拖累。 |
 | **Phase 2B：落地第二层方案 B（切换 Linux 容器）** | 更新 `.github/scripts/install-appimagetool.sh` 兼容 root；在 `ci.yml` 中为 `analyze`、`compile-linux`、`package-linux` 添加 `container: ghcr.io/ssbcontestrunner/ci-linux:22.04`，删除三处 `Install Linux * dependencies` 步骤，并在 `package-linux` 设置 `APPIMAGE_EXTRACT_AND_RUN: '1'`。 | 全仓库 5 处运行期 `apt-get` 清零。 |
 
