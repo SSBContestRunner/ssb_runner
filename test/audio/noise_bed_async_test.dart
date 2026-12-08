@@ -252,14 +252,51 @@ void main() {
       // A new session must not be blocked by the previous, still running build.
       expect(renderer.pendingCount, 2);
 
+      // The new session's first segment waits on its own gap.
+      player.addAudioData(Uint8List(8));
+      await pumpEventQueue();
+
       renderer.completeFirst();
       await pumpEventQueue();
       expect(engine.startCalls, 0);
+      expect(engine.createdPcm, isEmpty);
 
       renderer.completeSecond();
       await pumpEventQueue();
       expect(engine.startCalls, 1);
+      expect(engine.createdPcm, hasLength(1));
       player.stopPlay();
+    });
+
+    test('stopping during the gate ends the wait immediately', () async {
+      final renderer = _ControllableRenderer();
+      final engine = _FakeEngine();
+      final player = AudioPlayer(
+        engine: engine,
+        noiseBedRenderer: renderer,
+        gateFirstSegmentOnBed: true,
+      );
+
+      player.setTrainingProfile(_profile);
+      await player.startPlay();
+      player.addAudioData(Uint8List(8));
+      await pumpEventQueue();
+      expect(player.isPlaying(), isTrue);
+
+      var idle = false;
+      unawaited(player.waitUntilIdle().then((_) => idle = true));
+      await pumpEventQueue();
+      expect(idle, isFalse);
+
+      player.stopPlay();
+      expect(player.isPlaying(), isFalse);
+      await pumpEventQueue();
+      expect(idle, isTrue);
+
+      // The abandoned render must not start a segment for the stopped session.
+      renderer.complete();
+      await pumpEventQueue();
+      expect(engine.createdPcm, isEmpty);
     });
 
     test('a paused gate re-queues the segment for resume', () async {
