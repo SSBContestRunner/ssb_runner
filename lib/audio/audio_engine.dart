@@ -106,10 +106,18 @@ class SoLoudAudioEngine implements AudioEngine {
   AudioSource? _noiseSource;
   SoundHandle? _noiseHandle;
 
-  /// Source uploaded by [preloadNoiseBed] and not yet played.
-  AudioSource? _preloadedSource;
-  Uint8List? _preloadedPcm;
-  int _preloadGeneration = 0;
+  /// Single hot slot for the receiver bed source.
+  ///
+  /// Preloads and starts share it, so an upload already in flight is awaited
+  /// instead of repeated, and a later start with the identical buffer reuses
+  /// the decoded source instead of paying `loadMem` again.
+  late final LoopSourceSlot<AudioSource> _bedSources =
+      LoopSourceSlot<AudioSource>(
+        load: _loadLoopSource,
+        dispose: (source) => SoLoud.instance.disposeSource(source),
+        isActive: (source) =>
+            identical(source, _noiseSource) || identical(source, _retiringSource),
+      );
 
   /// Bed being faded out after a progressive upgrade.
   AudioSource? _retiringSource;
@@ -146,41 +154,11 @@ class SoLoudAudioEngine implements AudioEngine {
     if (!SoLoud.instance.isInitialized || pcm.isEmpty) {
       return false;
     }
-    if (identical(pcm, _preloadedPcm) && _preloadedSource != null) {
-      return true;
-    }
-
-    await discardPreloadedNoiseBed();
-    if (!SoLoud.instance.isInitialized) {
-      return false;
-    }
-
-    final generation = ++_preloadGeneration;
-    AudioSource source;
-    try {
-      source = await _loadLoopSource(pcm);
-    } catch (_) {
-      return false;
-    }
-    if (generation != _preloadGeneration || !SoLoud.instance.isInitialized) {
-      await SoLoud.instance.disposeSource(source).catchError((_) {});
-      return false;
-    }
-    _preloadedSource = source;
-    _preloadedPcm = pcm;
-    return true;
+    return await _bedSources.obtain(pcm) != null;
   }
 
   @override
-  Future<void> discardPreloadedNoiseBed() async {
-    _preloadGeneration++;
-    final source = _preloadedSource;
-    _preloadedSource = null;
-    _preloadedPcm = null;
-    if (source != null && SoLoud.instance.isInitialized) {
-      await SoLoud.instance.disposeSource(source).catchError((_) {});
-    }
-  }
+  Future<void> discardPreloadedNoiseBed() => _bedSources.discard();
 
   @override
   Future<bool> startNoiseBed(Uint8List pcm, {double volume = 0.0}) async {
@@ -194,11 +172,16 @@ class SoLoudAudioEngine implements AudioEngine {
     // it frees data as it plays, so the bed would go silent after one pass.
     final generation = ++_noiseGeneration;
     try {
-      final preloaded = _takePreloadedIfMatching(pcm);
-      final source = preloaded ?? await _loadLoopSource(pcm);
+      // Reuses the hot source, or awaits an upload that is already in flight
+      // for this exact buffer, so a preload and a start never both pay for
+      // `loadMem` (the old double-upload cost ~213 ms on web).
+      final source = await _bedSources.obtain(pcm);
+      if (source == null) {
+        return false;
+      }
 
       if (generation != _noiseGeneration || !SoLoud.instance.isInitialized) {
-        await SoLoud.instance.disposeSource(source).catchError((_) {});
+        // The source stays cached; a newer start can still reuse it.
         return false;
       }
 
@@ -208,7 +191,7 @@ class SoLoudAudioEngine implements AudioEngine {
         volume: volume,
       );
       if (source.handles.isEmpty) {
-        await SoLoud.instance.disposeSource(source).catchError((_) {});
+        // Keep the source cached: only the voice allocation failed.
         return false;
       }
 
@@ -233,20 +216,18 @@ class SoLoudAudioEngine implements AudioEngine {
     final previousHandle = _noiseHandle;
     final previousSource = _noiseSource;
 
-    AudioSource source;
-    try {
-      source = await _loadLoopSource(pcm);
-    } catch (_) {
+    final source = await _bedSources.obtain(pcm);
+    if (source == null) {
       return false;
     }
     if (generation != _noiseGeneration || !SoLoud.instance.isInitialized) {
-      await SoLoud.instance.disposeSource(source).catchError((_) {});
+      // The source stays cached; a newer start can still reuse it.
       return false;
     }
 
     final handle = SoLoud.instance.play(source, looping: true, volume: 0.0);
     if (source.handles.isEmpty) {
-      await SoLoud.instance.disposeSource(source).catchError((_) {});
+      // Keep the source cached: only the voice allocation failed.
       return false;
     }
 
@@ -258,7 +239,9 @@ class SoLoudAudioEngine implements AudioEngine {
       SoLoud.instance.setVolume(handle, volume);
     }
 
-    if (previousHandle != null && previousSource != null) {
+    if (previousHandle != null &&
+        previousSource != null &&
+        !identical(previousSource, source)) {
       _retireBed(previousHandle, previousSource, generation, crossfade);
     }
     return true;
@@ -302,17 +285,6 @@ class SoLoudAudioEngine implements AudioEngine {
     if (source != null) {
       SoLoud.instance.disposeSource(source).catchError((_) {});
     }
-  }
-
-  AudioSource? _takePreloadedIfMatching(Uint8List pcm) {
-    if (!identical(pcm, _preloadedPcm)) {
-      return null;
-    }
-    final source = _preloadedSource;
-    _preloadedSource = null;
-    _preloadedPcm = null;
-    _preloadGeneration++;
-    return source;
   }
 
   Future<AudioSource> _loadLoopSource(Uint8List pcm) =>
@@ -368,11 +340,115 @@ class SoLoudAudioEngine implements AudioEngine {
     if (retiringHandle != null && SoLoud.instance.isInitialized) {
       await SoLoud.instance.stop(retiringHandle).catchError((_) {});
     }
-    if (source != null && SoLoud.instance.isInitialized) {
+    // Keep the cached source hot: stopping a run must not force the next replay
+    // or run to re-upload ~1.4 MB. It is disposed only when the cache is
+    // replaced or explicitly discarded.
+    if (source != null &&
+        !identical(source, _bedSources.cached) &&
+        SoLoud.instance.isInitialized) {
       await SoLoud.instance.disposeSource(source).catchError((_) {});
     }
-    if (retiringSource != null && SoLoud.instance.isInitialized) {
+    if (retiringSource != null &&
+        !identical(retiringSource, _bedSources.cached) &&
+        SoLoud.instance.isInitialized) {
       await SoLoud.instance.disposeSource(retiringSource).catchError((_) {});
+    }
+  }
+}
+
+/// A single-slot cache of uploaded loop sources, with in-flight de-duplication.
+///
+/// Concurrent [obtain] calls for the identical buffer share one upload, and a
+/// sequential [obtain] of the buffer that is already cached returns the hot
+/// source without any I/O. Replacing the cached buffer disposes the previous
+/// source unless [isActive] still reports it as playing.
+class LoopSourceSlot<T extends Object> {
+  LoopSourceSlot({
+    required this._load,
+    required this._dispose,
+    this._isActive,
+  });
+
+  final Future<T> Function(Uint8List pcm) _load;
+  final Future<void> Function(T source) _dispose;
+  final bool Function(T source)? _isActive;
+
+  T? _cached;
+  Uint8List? _cachedPcm;
+  Uint8List? _pendingPcm;
+  Future<T?>? _pending;
+  int _generation = 0;
+
+  T? get cached => _cached;
+
+  /// Returns the source for [pcm], uploading it only when necessary.
+  Future<T?> obtain(Uint8List pcm) async {
+    final cached = _cached;
+    if (cached != null && identical(pcm, _cachedPcm)) {
+      return cached;
+    }
+    final pending = _pending;
+    if (pending != null && identical(pcm, _pendingPcm)) {
+      return pending;
+    }
+
+    final generation = ++_generation;
+    final future = _upload(pcm, generation);
+    _pendingPcm = pcm;
+    _pending = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_pending, future)) {
+        _pending = null;
+        _pendingPcm = null;
+      }
+    }
+  }
+
+  /// Drops the slot unless its source is still playing.
+  Future<void> discard() async {
+    _generation++;
+    final cached = _cached;
+    _cached = null;
+    _cachedPcm = null;
+    if (cached == null) {
+      return;
+    }
+    if (_isActive?.call(cached) ?? false) {
+      return;
+    }
+    await _disposeSource(cached);
+  }
+
+  Future<T?> _upload(Uint8List pcm, int generation) async {
+    T source;
+    try {
+      source = await _load(pcm);
+    } catch (_) {
+      return null;
+    }
+    if (generation != _generation) {
+      await _disposeSource(source);
+      return null;
+    }
+
+    final previous = _cached;
+    _cached = source;
+    _cachedPcm = pcm;
+    if (previous != null &&
+        !identical(previous, source) &&
+        !(_isActive?.call(previous) ?? false)) {
+      await _disposeSource(previous);
+    }
+    return source;
+  }
+
+  Future<void> _disposeSource(T source) async {
+    try {
+      await _dispose(source);
+    } catch (_) {
+      // A failed disposal must not break the caller.
     }
   }
 }

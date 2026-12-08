@@ -9,7 +9,11 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
+import 'package:ssb_runner/audio/noise_bed.dart';
+import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/audio/qso_voice_replay_service.dart';
+import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
+import 'package:ssb_runner/platform/audio/noise_bed_renderer_base.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
@@ -73,6 +77,37 @@ void main() {
       closeTo(TrainingDifficulty.advanced.noiseBedGain * 0.5, 1e-9),
     );
 
+    service.finish();
+  });
+
+  test('replay reuses the stand-by bed without claiming its seed', () async {
+    final prefs = await SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(),
+    );
+    final settings = AppSettings(prefs: prefs)
+      ..difficulty = TrainingDifficulty.standard;
+    final prewarmer = NoiseBedPrewarmer(renderer: _FixedBedRenderer());
+    await prewarmer.prepare(
+      difficulty: TrainingDifficulty.standard,
+      audioSeed: 4242,
+    );
+
+    final player = _RecordingAudioPlayer();
+    final service = QsoVoiceReplayService(
+      audioLoader: _FakeAudioLoader(),
+      audioPlayer: player,
+      appSettings: settings,
+      bedPrewarmer: prewarmer,
+    );
+
+    service.prepare();
+
+    expect(player.installedProfile?.audioSeed, 4242);
+    // The same candidate is still available to the next training run.
+    expect(
+      prewarmer.claimAudioSeed(TrainingDifficulty.standard),
+      4242,
+    );
     service.finish();
   });
 
@@ -174,6 +209,24 @@ class _RecordingAudioPlayer extends AudioPlayer {
   void setTrainingProfile(AudioTrainingProfile? profile) {
     installedProfile = profile;
     super.setTrainingProfile(profile);
+  }
+}
+
+class _FixedBedRenderer implements NoiseBedRenderer {
+  @override
+  bool get rendersOffMainThread => true;
+
+  @override
+  Future<NoiseBedRenderResult> render(
+    SsbSimConfig config,
+    Duration duration, {
+    bool Function()? isAudioActive,
+  }) async {
+    return NoiseBedRenderResult(
+      pcm: Uint8List(4800),
+      rms: noiseBedReferenceRms,
+      offMainThread: false,
+    );
   }
 }
 

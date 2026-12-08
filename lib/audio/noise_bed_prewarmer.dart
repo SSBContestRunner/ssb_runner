@@ -38,6 +38,10 @@ class NoiseBedPrewarmer {
 
   final NoiseBedRenderer _renderer;
 
+  /// Called when a render completes, so the player can upload the floor during
+  /// the idle window instead of at the start tap.
+  void Function(PreparedNoiseBed prepared)? onPrepared;
+
   PreparedNoiseBed? _prepared;
   Completer<void>? _inFlight;
   int _generation = 0;
@@ -49,6 +53,13 @@ class NoiseBedPrewarmer {
 
   bool get isPreparing => _inFlight != null;
 
+  /// The renderer shared by every component that needs a receiver floor.
+  ///
+  /// On web this is the single long-lived worker: the app must inject this
+  /// instance instead of creating a second renderer, otherwise the first
+  /// fallback render cold-starts a second worker.
+  NoiseBedRenderer get renderer => _renderer;
+
   /// The bed prepared for exactly [difficulty] and [audioSeed], or null.
   PreparedNoiseBed? preparedFor(
     TrainingDifficulty difficulty,
@@ -56,6 +67,21 @@ class NoiseBedPrewarmer {
   ) {
     final prepared = _prepared;
     if (prepared == null || !prepared.matches(difficulty, audioSeed)) {
+      return null;
+    }
+    return prepared;
+  }
+
+  /// The stand-by bed for [difficulty], ignoring its seed.
+  ///
+  /// Read-only: unlike [claimAudioSeed] it never marks the candidate as claimed,
+  /// so a replay can reuse the standby floor without stealing the seed the next
+  /// training run is about to take.
+  PreparedNoiseBed? preparedForDifficulty(TrainingDifficulty difficulty) {
+    final prepared = _prepared;
+    if (prepared == null ||
+        prepared.difficulty != difficulty ||
+        prepared.pcm.isEmpty) {
       return null;
     }
     return prepared;
@@ -118,13 +144,15 @@ class NoiseBedPrewarmer {
         if (generation != _generation) {
           return;
         }
-        _prepared = PreparedNoiseBed(
+        final prepared = PreparedNoiseBed(
           difficulty: difficulty,
           audioSeed: audioSeed,
           pcm: result.pcm,
           rms: result.rms,
           offMainThread: result.offMainThread,
         );
+        _prepared = prepared;
+        onPrepared?.call(prepared);
       } catch (_) {
         // Prewarming is opportunistic: a failure just leaves the slot empty
         // and the player's sync gate handles the cold path.

@@ -166,6 +166,139 @@ void main() {
       player.stopPlay();
     });
 
+    test('the gate counts as playing until the bed releases it', () async {
+      final renderer = _ControllableRenderer();
+      final engine = _FakeEngine();
+      final player = AudioPlayer(
+        engine: engine,
+        noiseBedRenderer: renderer,
+        gateFirstSegmentOnBed: true,
+      );
+
+      player.setTrainingProfile(_profile);
+      await player.startPlay();
+      player.addAudioData(Uint8List(8));
+      await pumpEventQueue();
+
+      expect(player.isPlaying(), isTrue);
+      var idle = false;
+      unawaited(player.waitUntilIdle().then((_) => idle = true));
+      await pumpEventQueue();
+      expect(idle, isFalse);
+
+      renderer.complete();
+      await pumpEventQueue();
+
+      expect(engine.createdPcm, hasLength(1));
+      expect(idle, isFalse);
+
+      engine.finishLast();
+      await pumpEventQueue();
+      expect(idle, isTrue);
+      expect(player.isPlaying(), isFalse);
+      player.stopPlay();
+    });
+
+    test('a reset during the gate unblocks the wait and the next segment', () async {
+      final renderer = _ControllableRenderer();
+      final engine = _FakeEngine();
+      final player = AudioPlayer(
+        engine: engine,
+        noiseBedRenderer: renderer,
+        gateFirstSegmentOnBed: true,
+      );
+
+      player.setTrainingProfile(_profile);
+      await player.startPlay();
+      player.addAudioData(Uint8List(8));
+      await pumpEventQueue();
+      expect(player.isPlaying(), isTrue);
+
+      var idle = false;
+      unawaited(player.waitUntilIdle().then((_) => idle = true));
+
+      player.resetStream();
+      expect(player.isPlaying(), isFalse);
+      await pumpEventQueue();
+      expect(idle, isTrue);
+
+      // The new stream must not be blocked by the stale gate.
+      player.addAudioData(Uint8List(8));
+      await pumpEventQueue();
+      expect(engine.createdPcm, isEmpty);
+
+      renderer.complete();
+      await pumpEventQueue();
+      expect(engine.createdPcm, hasLength(1));
+      player.stopPlay();
+    });
+
+    test('a stop and immediate restart still builds a bed', () async {
+      final renderer = _ControllableRenderer();
+      final engine = _FakeEngine();
+      final player = AudioPlayer(
+        engine: engine,
+        noiseBedRenderer: renderer,
+        gateFirstSegmentOnBed: true,
+      );
+
+      player.setTrainingProfile(_profile);
+      await player.startPlay();
+      expect(renderer.pendingCount, 1);
+
+      player.stopPlay();
+      await player.startPlay();
+      await pumpEventQueue();
+      // A new session must not be blocked by the previous, still running build.
+      expect(renderer.pendingCount, 2);
+
+      // The new session's first segment waits on its own gap.
+      player.addAudioData(Uint8List(8));
+      await pumpEventQueue();
+
+      renderer.completeFirst();
+      await pumpEventQueue();
+      expect(engine.startCalls, 0);
+      expect(engine.createdPcm, isEmpty);
+
+      renderer.completeSecond();
+      await pumpEventQueue();
+      expect(engine.startCalls, 1);
+      expect(engine.createdPcm, hasLength(1));
+      player.stopPlay();
+    });
+
+    test('stopping during the gate ends the wait immediately', () async {
+      final renderer = _ControllableRenderer();
+      final engine = _FakeEngine();
+      final player = AudioPlayer(
+        engine: engine,
+        noiseBedRenderer: renderer,
+        gateFirstSegmentOnBed: true,
+      );
+
+      player.setTrainingProfile(_profile);
+      await player.startPlay();
+      player.addAudioData(Uint8List(8));
+      await pumpEventQueue();
+      expect(player.isPlaying(), isTrue);
+
+      var idle = false;
+      unawaited(player.waitUntilIdle().then((_) => idle = true));
+      await pumpEventQueue();
+      expect(idle, isFalse);
+
+      player.stopPlay();
+      expect(player.isPlaying(), isFalse);
+      await pumpEventQueue();
+      expect(idle, isTrue);
+
+      // The abandoned render must not start a segment for the stopped session.
+      renderer.complete();
+      await pumpEventQueue();
+      expect(engine.createdPcm, isEmpty);
+    });
+
     test('a paused gate re-queues the segment for resume', () async {
       final renderer = _ControllableRenderer();
       final engine = _FakeEngine();
@@ -194,6 +327,82 @@ void main() {
       player.stopPlay();
     });
   });
+
+  group('LoopSourceSlot', () {
+    test('merges concurrent uploads of the same buffer', () async {
+      var loads = 0;
+      final slot = LoopSourceSlot<String>(
+        load: (pcm) async {
+          loads++;
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          return 'source';
+        },
+        dispose: (source) async {},
+      );
+
+      final pcm = Uint8List(4);
+      final results = await Future.wait(<Future<String?>>[
+        slot.obtain(pcm),
+        slot.obtain(pcm),
+      ]);
+
+      expect(results, <String?>['source', 'source']);
+      expect(loads, 1);
+    });
+
+    test('a later start of the cached buffer needs no upload', () async {
+      var loads = 0;
+      final slot = _countingSlot(() => loads++);
+
+      final pcm = Uint8List(4);
+      await slot.obtain(pcm);
+      await slot.obtain(pcm);
+
+      expect(loads, 1);
+      expect(slot.cached, 'source');
+    });
+
+    test('a different buffer replaces and disposes the old source', () async {
+      final disposed = <String>[];
+      var loads = 0;
+      final slot = LoopSourceSlot<String>(
+        load: (pcm) async => 'source-${++loads}',
+        dispose: (source) async => disposed.add(source),
+      );
+
+      await slot.obtain(Uint8List(4));
+      await slot.obtain(Uint8List(8));
+
+      expect(disposed, <String>['source-1']);
+      expect(slot.cached, 'source-2');
+    });
+
+    test('a source that is still playing survives a replacement', () async {
+      final disposed = <String>[];
+      var loads = 0;
+      final slot = LoopSourceSlot<String>(
+        load: (pcm) async => 'source-${++loads}',
+        dispose: (source) async => disposed.add(source),
+        isActive: (source) => source == 'source-1',
+      );
+
+      await slot.obtain(Uint8List(4));
+      await slot.obtain(Uint8List(8));
+
+      expect(disposed, isEmpty);
+      expect(slot.cached, 'source-2');
+    });
+  });
+}
+
+LoopSourceSlot<String> _countingSlot(void Function() onLoad) {
+  return LoopSourceSlot<String>(
+    load: (pcm) async {
+      onLoad();
+      return 'source';
+    },
+    dispose: (source) async {},
+  );
 }
 
 class _ControllableRenderer implements NoiseBedRenderer {
@@ -213,6 +422,8 @@ class _ControllableRenderer implements NoiseBedRenderer {
     _pending.add(completer);
     return completer.future;
   }
+
+  int get pendingCount => _pending.length;
 
   void completeFirst() => _completeAt(0);
 
@@ -238,7 +449,14 @@ class _FakeEngine implements AudioEngine {
   int startCalls = 0;
   double startVolume = -1;
   final List<Uint8List> createdPcm = <Uint8List>[];
+  final List<_FakeSegment> segments = <_FakeSegment>[];
   final List<({double volume, Duration time})> bedFades = [];
+
+  void finishLast() {
+    if (segments.isNotEmpty) {
+      segments.last.finish();
+    }
+  }
 
   @override
   bool get isInitialized => true;
@@ -246,7 +464,9 @@ class _FakeEngine implements AudioEngine {
   @override
   AudioSegment? createSegment(Uint8List pcm) {
     createdPcm.add(pcm);
-    return _FakeSegment();
+    final segment = _FakeSegment();
+    segments.add(segment);
+    return segment;
   }
 
   @override
@@ -286,6 +506,12 @@ class _FakeEngine implements AudioEngine {
 
 class _FakeSegment implements AudioSegment {
   final StreamController<void> _finished = StreamController<void>.broadcast();
+
+  void finish() {
+    if (!_finished.isClosed) {
+      _finished.add(null);
+    }
+  }
 
   @override
   Stream<void> get finished => _finished.stream;

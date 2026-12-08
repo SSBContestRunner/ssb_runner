@@ -1065,6 +1065,10 @@ class _RunButtonState extends State<_RunButton> {
         type: ToastificationType.warning,
         style: ToastificationStyle.fillColored,
       );
+    } else {
+      // The engine just unlocked: upload the standby floor now so the run start
+      // only has to call play() (design §3.3.3).
+      manager.audioPlayer.preArmPreparedNoiseBed();
     }
 
     final result = proceed ? await manager.startContest() : null;
