@@ -17,6 +17,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Three groups of packages:
 #   1. Actions plumbing: checkout clones the assets submodule over HTTPS and
 #      subosito/flutter-action unpacks the SDK cache (curl/git/tar/xz/zip).
+#      jq is non-optional for that action: setup.sh checks for it before
+#      parsing any input and uses it to read the version from .fvmrc.
 #   2. The Flutter Linux toolchain (docs.flutter.dev/platform-integration/linux).
 #   3. The makers fastforge drives: dpkg-deb, appimagetool (itself an AppImage
 #      run with APPIMAGE_EXTRACT_AND_RUN=1) and the zip maker.
@@ -32,6 +34,7 @@ RUN apt-get update \
         ca-certificates \
         curl \
         git \
+        jq \
         gzip \
         tar \
         unzip \
