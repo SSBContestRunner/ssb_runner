@@ -116,6 +116,33 @@
   "modePileupDescription": "Multiple callers answer at once; pull any station by full or partial callsign.",
   "durationLabel": "Duration",
   "durationUnit": "min",
+  "firstLaunchTitle": "Quick station setup",
+  "firstLaunchSubtitle": "Enter your station callsign and practice duration to get started.",
+  "firstLaunchCallsignHint": "e.g. W1AW",
+  "firstLaunchDurationHelper": "Enter a number from 1 to {minutes}",
+  "@firstLaunchDurationHelper": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "firstLaunchDefaultsNote": "Defaults: {contest} · {mode} · {difficulty}. You can change these anytime in Settings.",
+  "@firstLaunchDefaultsNote": {
+    "placeholders": {
+      "contest": {
+        "type": "String"
+      },
+      "mode": {
+        "type": "String"
+      },
+      "difficulty": {
+        "type": "String"
+      }
+    }
+  },
+  "firstLaunchConfirm": "Finish setup",
+  "firstLaunchLater": "Set up later",
   "practiceDurationSemantics": "Practice duration in minutes",
   "maxDurationWarning": "Max duration is {minutes} minutes",
   "@maxDurationWarning": {

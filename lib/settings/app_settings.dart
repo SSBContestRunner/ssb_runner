@@ -144,6 +144,17 @@ class AppSettings {
     _bumpSettingsRevision();
   }
 
+  /// Whether the first-launch setup dialog has been completed or skipped.
+  ///
+  /// This is not part of the readiness gate, so it deliberately does not bump
+  /// [settingsRevision].
+  bool get firstLaunchSetupDismissed =>
+      _prefs.getBool(_settingFirstLaunchSetupDismissed) ?? false;
+
+  set firstLaunchSetupDismissed(bool value) {
+    _prefs.setBool(_settingFirstLaunchSetupDismissed, value);
+  }
+
   PhonicType get phonicType =>
       _parsePhonicType(_prefs.getInt(_settingPhonicType));
 
@@ -636,6 +647,8 @@ const _settingContestMode = 'setting_contest_mode';
 const _settingStationCallsign = 'setting_station_callsign';
 const _settingStationExchangePrefix = 'setting_station_exchange_';
 const _settingContestDuration = 'setting_contest_duration';
+const _settingFirstLaunchSetupDismissed =
+    'setting_first_launch_setup_dismissed';
 const _settingPhonicType = 'setting_phonic_type';
 const _settingIncomingAccent = 'setting_incoming_accent';
 const _settingVerboseLogging = 'setting_verbose_logging';

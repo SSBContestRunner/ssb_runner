@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
@@ -5,7 +7,9 @@ import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/settings/first_launch_setup.dart';
 import 'package:ssb_runner/ui/main_page/app_topbar.dart';
+import 'package:ssb_runner/ui/main_page/first_launch_setup_dialog.dart';
 import 'package:ssb_runner/ui/main_page/qso_console.dart';
 import 'package:ssb_runner/ui/main_page/qso_log_panel.dart';
 import 'package:ssb_runner/ui/main_page/rules_card.dart';
@@ -17,13 +21,21 @@ import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_c
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_cubit.dart';
 
 class MainPage extends StatefulWidget {
-  const MainPage({super.key});
+  const MainPage({super.key, this.enableFirstLaunchPrompt = false});
+
+  /// Opens the first-launch setup dialog when the saved configuration is
+  /// incomplete. Defaults to off so layout tests and embedded uses stay
+  /// untouched; [HomePage] opts in explicitly.
+  final bool enableFirstLaunchPrompt;
 
   @override
   State<MainPage> createState() => _MainPageState();
 }
 
 class _MainPageState extends State<MainPage> {
+  /// Guards against re-opening the prompt within one page lifetime.
+  bool _firstLaunchPrompted = false;
+
   @override
   void initState() {
     super.initState();
@@ -32,12 +44,21 @@ class _MainPageState extends State<MainPage> {
     // here keeps the notice to a single SnackBar per repair.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!context.read<AppSettings>().takeFunctionKeyRepairNotice()) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context).functionKeysAutoRepaired),
-        ),
-      );
+      final settings = context.read<AppSettings>();
+      if (settings.takeFunctionKeyRepairNotice()) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).functionKeysAutoRepaired,
+            ),
+          ),
+        );
+      }
+
+      if (!widget.enableFirstLaunchPrompt || _firstLaunchPrompted) return;
+      if (!shouldShowFirstLaunchSetup(settings)) return;
+      _firstLaunchPrompted = true;
+      unawaited(showFirstLaunchSetupDialog(context, settings: settings));
     });
   }
 

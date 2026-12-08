@@ -39,7 +39,7 @@ class HomePage extends StatelessWidget {
           },
         ),
       ],
-      child: Scaffold(body: MainPage()),
+      child: const Scaffold(body: MainPage(enableFirstLaunchPrompt: true)),
     );
   }
 }
