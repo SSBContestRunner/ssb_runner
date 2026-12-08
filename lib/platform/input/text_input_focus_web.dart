@@ -38,33 +38,48 @@ JSFunction? _pointerHandler;
 ///
 /// None of these events guarantee drift, so the listener only hands the UI a
 /// chance to verify and repair it.
-void installTextInputFocusWatch(void Function() onFocusOpportunity) {
+///
+/// Returns a deregistration handle bound to [onFocusOpportunity]. When two
+/// states install a watch in the same frame, the newer one wins and the older
+/// state's handle becomes a no-op, so its later `dispose()` cannot tear down
+/// the listener the surviving state relies on.
+void Function() installTextInputFocusWatch(void Function() onFocusOpportunity) {
   _onFocusOpportunity = onFocusOpportunity;
-  if (_focusHandler != null) {
-    return;
+
+  if (_focusHandler == null) {
+    final focusHandler = (() => _onFocusOpportunity?.call()).toJS;
+    final visibilityHandler = (() {
+      if (web.document.visibilityState == 'visible') {
+        _onFocusOpportunity?.call();
+      }
+    }).toJS;
+    final pointerHandler = (() => _onFocusOpportunity?.call()).toJS;
+
+    _focusHandler = focusHandler;
+    _visibilityHandler = visibilityHandler;
+    _pointerHandler = pointerHandler;
+
+    web.window.addEventListener('focus', focusHandler);
+    web.window.addEventListener('pointerup', pointerHandler);
+    web.document.addEventListener('visibilitychange', visibilityHandler);
   }
 
-  _focusHandler = (() => _onFocusOpportunity?.call()).toJS;
-  _visibilityHandler = (() {
-    if (web.document.visibilityState == 'visible') {
-      _onFocusOpportunity?.call();
-    }
-  }).toJS;
-  _pointerHandler = (() => _onFocusOpportunity?.call()).toJS;
-
-  web.window.addEventListener('focus', _focusHandler);
-  web.window.addEventListener('pointerup', _pointerHandler);
-  web.document.addEventListener('visibilitychange', _visibilityHandler);
+  return () => _removeTextInputFocusWatch(onFocusOpportunity);
 }
 
-void removeTextInputFocusWatch() {
+void _removeTextInputFocusWatch(void Function() callback) {
+  // Only the state that still owns the callback may clear the global watch.
+  if (!identical(_onFocusOpportunity, callback)) {
+    return;
+  }
+  _onFocusOpportunity = null;
+
   final focusHandler = _focusHandler;
   final visibilityHandler = _visibilityHandler;
   final pointerHandler = _pointerHandler;
   _focusHandler = null;
   _visibilityHandler = null;
   _pointerHandler = null;
-  _onFocusOpportunity = null;
 
   if (focusHandler != null) {
     web.window.removeEventListener('focus', focusHandler);

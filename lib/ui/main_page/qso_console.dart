@@ -62,10 +62,9 @@ class QsoConsoleCubit extends Cubit<SingleCallRunState?> {
   bool get showPhaseHint => _showPhaseHint;
 
   void attachInputControl(void Function(int) callback) {
-    if (_inputControlStreamSubscription != null) {
-      return;
-    }
-
+    // Rebinding replaces the previous callback instead of piling up
+    // subscriptions, so any remount path stays idempotent and leak-free.
+    _inputControlStreamSubscription?.cancel();
     _inputControlStreamSubscription = _inputHandler.inputControlStream.listen((
       data,
     ) {
@@ -348,6 +347,11 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
   StreamSubscription<ContestSessionPhase>? _sessionPhaseSubscription;
   StreamSubscription<SingleCallRunState?>? _stateSubscription;
 
+  /// Deregisters this state's web DOM focus watch. It is bound to the exact
+  /// callback installed below so a state disposed in the same frame cannot
+  /// tear down the watch a newly mounted state just installed.
+  late final void Function() _removeTextInputFocusWatch;
+
   /// The field that owns text entry: what Space switches from, and what the
   /// web focus guard repairs when the DOM drifts away.
   _QsoFieldSlot _activeField = _QsoFieldSlot.callSign;
@@ -388,7 +392,13 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     _exchangeFocusNode.addListener(
       () => _onFocusChanged(_QsoFieldSlot.exchange),
     );
-    installTextInputFocusWatch(() => _scheduleDomFocusRepair('window'));
+    // Subscribing is a lifecycle side effect: doing it inside build() would
+    // re-run it on every rebuild once the first attempt throws.
+    _attachInputControl();
+    _attachIgnoredShortcutHint();
+    _removeTextInputFocusWatch = installTextInputFocusWatch(
+      () => _scheduleDomFocusRepair('window'),
+    );
   }
 
   _QsoInputAreaState() {
@@ -399,7 +409,7 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     };
   }
 
-  void _attachInputControl(BuildContext context) {
+  void _attachInputControl() {
     final cubit = context.read<QsoConsoleCubit>();
 
     cubit.attachInputControl((inputControl) {
@@ -582,8 +592,6 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
-    _attachInputControl(context);
-    _attachIgnoredShortcutHint();
 
     return Listener(
       // Any pointer release inside the console is a chance to repair a text
@@ -667,7 +675,7 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     _ignoredShortcutSubscription?.cancel();
     _sessionPhaseSubscription?.cancel();
     _stateSubscription?.cancel();
-    removeTextInputFocusWatch();
+    _removeTextInputFocusWatch();
 
     _callSignFocusNode.dispose();
     _exchangeFocusNode.dispose();

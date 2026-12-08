@@ -174,20 +174,28 @@ class _ConsoleGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final windowWidth = MediaQuery.sizeOf(context).width;
-    if (windowWidth >= minWidth) {
-      return _buildGrid(context, windowWidth);
-    }
+    final needsHorizontalScroll = windowWidth < minWidth;
 
+    // Both width tiers must keep the exact same widget hierarchy: swapping the
+    // root type at the threshold would unmount QsoConsole, SessionPanel and the
+    // log, discarding input drafts, focus and scroll positions, and forcing a
+    // re-subscription to the console streams.
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          physics: needsHorizontalScroll
+              ? null
+              : const NeverScrollableScrollPhysics(),
           child: SizedBox(
-            width: minWidth,
+            width: needsHorizontalScroll ? minWidth : constraints.maxWidth,
             height: constraints.maxHeight.isFinite
                 ? constraints.maxHeight
                 : null,
-            child: _buildGrid(context, minWidth),
+            child: _buildGrid(
+              context,
+              needsHorizontalScroll ? minWidth : windowWidth,
+            ),
           ),
         );
       },

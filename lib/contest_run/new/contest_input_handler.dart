@@ -18,7 +18,9 @@ class ContestInputHandler {
 
   Stream<bool> get isRstFilledStream => _isRstFilledStreamController.stream;
 
-  final _inputControlStreamController = StreamController<int>();
+  // Broadcast: the handler outlives every console widget, so a remounted
+  // console must be able to subscribe again after the previous one unsubscribed.
+  final _inputControlStreamController = StreamController<int>.broadcast();
 
   Stream<int> get inputControlStream => _inputControlStreamController.stream;
 
