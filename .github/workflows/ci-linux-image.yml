@@ -1,0 +1,77 @@
+name: CI Linux image
+
+# Builds and publishes the prebuilt CI container used by the analyze,
+# compile-linux and package-linux jobs in ci.yml. Those jobs run `container:
+# ghcr.io/ssbcontestrunner/ci-linux:22.04`, so this workflow is the only place
+# that still runs apt-get -- and it runs once a week, outside business CI
+# (docs/design/ci_linux_deps_zero_apt_design.md).
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/docker/ci-linux.Dockerfile
+      - .github/workflows/ci-linux-image.yml
+  schedule:
+    # Monday 03:23 UTC: absorb Ubuntu 22.04 security updates without touching
+    # pull-request CI.
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Pushes with the built-in GITHUB_TOKEN; no PAT or extra secret is needed.
+  packages: write
+
+concurrency:
+  group: ci-linux-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and publish ci-linux:22.04
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/ssbcontestrunner/ci-linux
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build the image
+        run: |
+          set -euo pipefail
+          docker build --pull -f .github/docker/ci-linux.Dockerfile -t "$IMAGE:22.04" .
+
+      # Fail before publishing if the image lost a tool the CI jobs rely on.
+      # A broken refresh must never reach the rolling :22.04 tag: business CI
+      # keeps pulling the previous image until this assertion passes.
+      - name: Verify the toolchain inside the image
+        run: |
+          set -euo pipefail
+          docker run --rm "$IMAGE:22.04" bash -euc '
+            pkg-config --exists gtk+-3.0 x11 xi
+            for tool in clang cmake ninja dpkg-deb patchelf file git curl unzip xz zip tar gzip; do
+              command -v "$tool" >/dev/null || { echo "missing tool: $tool"; exit 1; }
+            done
+            ldd --version | head -n1 | grep -q "2\.35" || { echo "unexpected glibc: $(ldd --version | head -n1)"; exit 1; }
+            strings /usr/lib/x86_64-linux-gnu/libstdc++.so.6 | grep -q "GLIBCXX_3\.4\.30" ||
+              { echo "libstdc++ lacks GLIBCXX_3.4.30"; exit 1; }
+            if command -v java >/dev/null || [ -e /usr/lib/jvm ]; then
+              echo "the image must not ship a JDK (it injects libjvm.so into the AppImage)"
+              exit 1
+            fi
+          '
+
+      - name: Publish the rolling and immutable tags
+        run: |
+          set -euo pipefail
+          short_sha="${GITHUB_SHA:0:7}"
+          docker tag "$IMAGE:22.04" "$IMAGE:sha-$short_sha"
+          docker push "$IMAGE:22.04"
+          docker push "$IMAGE:sha-$short_sha"
