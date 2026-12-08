@@ -49,6 +49,7 @@ migrate_working_dir/
 # compile their own content-hashed copy in tool/web/build_web.dart.
 /web/noise_bed_worker.js
 /web/noise_bed_worker.js.map
+/web/noise_bed_worker.js.deps
 
 # Symbolication related
 app.*.symbols
