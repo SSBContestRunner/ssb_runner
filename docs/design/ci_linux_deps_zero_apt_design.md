@@ -206,6 +206,7 @@ tool/web/
 1. **基础镜像**：`FROM ubuntu:22.04`（锁定 Ubuntu 22.04 LTS / glibc 2.35 / `GLIBCXX_3.4.30` 发行底线，满足 [`ci.yml#L119-L123`](../../.github/workflows/ci.yml#L119-L123) 与 `smoke-test-debian.sh` 的符号校验契约）。
 2. **GitHub Actions Runner & Flutter SDK 运行前置**：
    - `ca-certificates`、`curl`、`git`、`unzip`、`xz-utils`、`zip`、`tar`、`gzip`（支撑 `actions/checkout@v7`、`subosito/flutter-action@v2`、`actions/cache@v5` 解压缓存与克隆 `assets` 子模块）。
+   - `jq`：`subosito/flutter-action@v2` 的 `setup.sh` 在解析任何输入之前无条件检查 `jq` 是否存在，并用它解析 `.fvmrc` 里的 Flutter 版本；缺失时 action 会在 `Set up Flutter` 阶段直接 `exit 1`。
 3. **Linux 原生编译与打包工具链**：
    - `clang`、`cmake`、`ninja-build`、`pkg-config`、`build-essential`、`libstdc++-12-dev`
    - `libgtk-3-dev`、`libx11-dev`、`libxi-dev`、`liblzma-dev`
@@ -254,7 +255,7 @@ tool/web/
 - **权限**：最小权限 `contents: read` + `packages: write`（直接复用内置 `GITHUB_TOKEN` 登录 `ghcr.io`，无需配置额外 PAT 或付费 Secret）。
 - **推送前容器内工具链自检**：构建完镜像后、推送到 GHCR 前，先在本地刚构建的镜像内运行一次断言：
   - `pkg-config --exists gtk+-3.0 x11 xi`
-  - `command -v clang cmake ninja dpkg-deb patchelf git curl unzip xz zip`
+  - `command -v jq clang cmake ninja dpkg-deb patchelf git curl unzip xz zip`
   - `ldd --version` 确认为 Ubuntu 22.04 / GLIBC 2.35
   - 确保不包含 `java` / `libjvm.so`，防止未来无意引入。
 - **构建期自身防 APT 抖动**：镜像本身每周构建一次且构建时才运行 `apt-get`，Dockerfile 内同样使用 `--no-install-recommends` 与 `-o Acquire::Retries=3 -o Acquire::ForceIPv4=true`；若在 CI 构建阶段遇到瞬时源抖动，可在 `ci-linux-image.yml` 中配置多源替换或仅在构建镜像时使用镜像切换逻辑，做到**即使镜像刷新偶发失败，也绝不影响日常业务 PR 的 CI（业务 CI 继续稳稳使用上一版已发布的 `ci-linux:22.04` 镜像）**。

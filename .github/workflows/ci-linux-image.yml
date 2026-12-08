@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           docker run --rm "$IMAGE:22.04" bash -euc '
             pkg-config --exists gtk+-3.0 x11 xi
-            for tool in clang cmake ninja dpkg-deb patchelf file git curl unzip xz zip tar gzip; do
+            for tool in jq clang cmake ninja dpkg-deb patchelf file git curl unzip xz zip tar gzip; do
               command -v "$tool" >/dev/null || { echo "missing tool: $tool"; exit 1; }
             done
             ldd --version | head -n1 | grep -q "2\.35" || { echo "unexpected glibc: $(ldd --version | head -n1)"; exit 1; }
