@@ -9,9 +9,10 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/platform/audio/noise_bed_renderer_base.dart';
 import 'package:web/web.dart' as web;
 
-/// Content-hashed worker emitted by tool/web/build_web.dart. Falls back to the
-/// stable dev name produced by `dart run tool/web/run_web_dev.dart`, mirroring
-/// how `drift_worker.js` is resolved on web.
+/// Content-hashed worker emitted by tool/web/builder/bin/build_web.dart. Falls
+/// back to the stable dev name produced by
+/// `dart run tool/web/builder/bin/run_web_dev.dart`, mirroring how
+/// `drift_worker.js` is resolved on web.
 const String _workerScriptEnv = String.fromEnvironment(
   'NOISE_BED_WORKER_URL',
 );

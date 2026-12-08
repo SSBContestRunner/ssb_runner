@@ -36,6 +36,13 @@ jobs:
   analyze:
     name: Analyze & Test
     runs-on: ubuntu-latest
+    # window_manager reaches nativeapi/cnativeapi, whose build hook links
+    # GTK3/X11/Xi via pkg-config during `flutter test`. The prebuilt image
+    # already contains those headers, so this job never runs apt-get and a slow
+    # Ubuntu mirror cannot stall it
+    # (docs/design/ci_linux_deps_zero_apt_design.md).
+    container:
+      image: ghcr.io/ssbcontestrunner/ci-linux:22.04
     steps:
       # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
       # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
@@ -55,6 +62,13 @@ jobs:
           channel: stable
           cache: true
 
+      # The job runs as root inside the container while the Flutter SDK cache
+      # mounted from the runner (/__t) belongs to the host user, and git 2.34
+      # (Ubuntu 22.04) has no wildcard support in safe.directory. Without this,
+      # `flutter pub get` aborts with "detected dubious ownership".
+      - name: Trust the Flutter SDK cache
+        run: git config --global --add safe.directory "$FLUTTER_ROOT"
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -65,36 +79,6 @@ jobs:
         # Dart package (archive ^3 vs app's ^4) and is analyzed by the
         # packaging-contract job below.
         run: flutter analyze --fatal-infos
-
-      - name: Install Linux test dependencies
-        # window_manager 0.7.1 reaches nativeapi/cnativeapi, whose build hook links
-        # GTK3/X11/Xi via pkg-config during `flutter test`.
-        #
-        # The runner's mirror is intermittently unresolvable (ubuntu-26.04 sources go
-        # through mirror+file:/etc/apt/apt-mirrors.txt -> azure.archive.ubuntu.com ->
-        # security.ubuntu.com). apt waits ~20s per archive and libgtk-3-dev pulls 97 of
-        # them, so run 43034797431 sat here for 68 minutes before exiting 100. Every
-        # attempt is bounded, and the step asserts the headers with pkg-config instead of
-        # trusting apt's exit code: awalsh128/cache-apt-pkgs-action@v1 reported success on
-        # run 43060885441 after apt had fetched nothing ("Caching 0 installed packages"),
-        # which skipped the old retry step and failed `flutter test` instead.
-        timeout-minutes: 8
-        run: |
-          set -euo pipefail
-          apt_opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
-          for attempt in 1 2 3; do
-            timeout 120 sudo apt-get "${apt_opts[@]}" update ||
-              echo "::warning::apt-get update failed on attempt $attempt/3"
-            timeout 180 sudo apt-get "${apt_opts[@]}" install -y libgtk-3-dev libx11-dev libxi-dev ||
-              echo "::warning::apt-get install failed on attempt $attempt/3"
-            if pkg-config --exists gtk+-3.0 x11 xi; then
-              echo "GTK3/X11/Xi development files are present."
-              exit 0
-            fi
-            sleep $((attempt * 15))
-          done
-          echo "::error::could not install Linux test dependencies after 3 attempts"
-          exit 1
 
       - name: Test
         run: flutter test
@@ -207,37 +191,18 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Install Linux native dependencies
-        # `dart run` executes every dependency's build hooks (native assets) before
-        # the script starts, even for this web-only tool. cnativeapi's hook links
-        # GTK3/X11/Xi on the Linux host, so without the headers the run fails with
-        # "pkg-config --cflags gtk+-3.0 x11 xi failed" (run 46730220060) before
-        # build_web.dart gets a chance to invoke `flutter build web`.
-        #
-        # Same bounded-retry rationale and pkg-config assertion as the analyze job.
-        timeout-minutes: 8
+      - name: Analyze and run the web builder
+        # tool/web/builder is an independent pure-Dart package, so `dart run`
+        # no longer loads the app's native build hooks (cnativeapi and friends)
+        # and this job needs no GTK3/X11 packages. `flutter pub get` above still
+        # supplies the package graph `flutter build web` and the noise-bed
+        # worker compile read. The builder anchors --output to the repository
+        # root, so it works from this working directory.
+        working-directory: tool/web/builder
         run: |
-          set -euo pipefail
-          apt_opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
-          for attempt in 1 2 3; do
-            timeout 120 sudo apt-get "${apt_opts[@]}" update ||
-              echo "::warning::apt-get update failed on attempt $attempt/3"
-            timeout 180 sudo apt-get "${apt_opts[@]}" install -y libgtk-3-dev libx11-dev libxi-dev ||
-              echo "::warning::apt-get install failed on attempt $attempt/3"
-            if pkg-config --exists gtk+-3.0 x11 xi; then
-              echo "GTK3/X11/Xi development files are present."
-              exit 0
-            fi
-            sleep $((attempt * 15))
-          done
-          echo "::error::could not install Linux native dependencies after 3 attempts"
-          exit 1
-
-      - name: Build and validate the static bundle
-        # tool/web/build_web.dart runs `flutter build web`, prunes unreachable
-        # CanvasKit/Skwasm/SoLoud files, renames the database assets, renders
-        # sw.js and fails on any missing or leftover file.
-        run: dart run tool/web/build_web.dart --output=build/web --base-href=/
+          dart pub get
+          dart analyze --fatal-infos
+          dart run bin/build_web.dart --output=build/web --base-href=/
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -328,11 +293,14 @@ jobs:
       github.event_name == 'pull_request' ||
       github.event_name == 'merge_group' ||
       (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v'))
-    # Same image as package-linux, not ubuntu-latest: the runner links against this image's
-    # glibc/libstdc++, so compiling on a newer one would resolve symbols the documented
-    # Ubuntu 22.04 / glibc 2.35 floor cannot provide (issue #23) and the error would only
-    # appear in the tag build on this image.
+    # Same image as package-linux: the runner links against the container's
+    # glibc/libstdc++ (Ubuntu 22.04 / glibc 2.35 / GLIBCXX_3.4.30), so the
+    # documented floor cannot drift with the host runner image (issue #23).
+    # The image also ships the full Linux C++/GTK3/Ninja toolchain, so no
+    # apt-get runs here.
     runs-on: ubuntu-22.04
+    container:
+      image: ghcr.io/ssbcontestrunner/ci-linux:22.04
     steps:
       # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
       # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
@@ -351,28 +319,10 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install Linux build dependencies
-        # Same bounded-retry rationale and assertions as the analyze job's test
-        # dependencies, minus libfuse2: only appimagetool in package-linux executes an
-        # AppImage, the runner build never does.
-        timeout-minutes: 8
-        run: |
-          set -euo pipefail
-          apt_opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
-          for attempt in 1 2 3; do
-            timeout 120 sudo apt-get "${apt_opts[@]}" update ||
-              echo "::warning::apt-get update failed on attempt $attempt/3"
-            timeout 180 sudo apt-get "${apt_opts[@]}" install -y \
-              ninja-build libgtk-3-dev liblzma-dev libstdc++-12-dev ||
-              echo "::warning::apt-get install failed on attempt $attempt/3"
-            if pkg-config --exists gtk+-3.0 x11 xi && command -v ninja > /dev/null; then
-              echo "Linux build dependencies are present."
-              exit 0
-            fi
-            sleep $((attempt * 15))
-          done
-          echo "::error::could not install Linux build dependencies after 3 attempts"
-          exit 1
+      # Root in the container versus the host-owned SDK cache in /__t; see the
+      # Analyze & Test job for the full explanation.
+      - name: Trust the Flutter SDK cache
+        run: git config --global --add safe.directory "$FLUTTER_ROOT"
 
       - name: Install dependencies
         run: flutter pub get
@@ -565,7 +515,12 @@ jobs:
     if: >-
       startsWith(github.ref, 'refs/tags/v') ||
       (github.event_name == 'workflow_dispatch' && contains(needs.setup.outputs.matrix, '"platform":"linux"'))
+    # Same prebuilt image as compile-linux: the toolchain is already installed,
+    # so no apt-get runs, and the .deb/.AppImage/.zip are produced against the
+    # same Ubuntu 22.04 glibc 2.35 baseline the tests and compile job use.
     runs-on: ubuntu-22.04
+    container:
+      image: ghcr.io/ssbcontestrunner/ci-linux:22.04
     steps:
       # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
       # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
@@ -584,33 +539,15 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install Linux build dependencies
-        # Same bounded-retry rationale as the analyze job's test dependencies (see the
-        # comment there); the step verifies the toolchain itself instead of trusting apt's
-        # exit code. libfuse2 is required to execute appimagetool, which only ships as an
-        # AppImage.
-        timeout-minutes: 8
-        run: |
-          set -euo pipefail
-          apt_opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
-          for attempt in 1 2 3; do
-            timeout 120 sudo apt-get "${apt_opts[@]}" update ||
-              echo "::warning::apt-get update failed on attempt $attempt/3"
-            timeout 180 sudo apt-get "${apt_opts[@]}" install -y \
-              ninja-build libgtk-3-dev liblzma-dev libstdc++-12-dev libfuse2 ||
-              echo "::warning::apt-get install failed on attempt $attempt/3"
-            if pkg-config --exists gtk+-3.0 x11 xi && command -v ninja > /dev/null; then
-              echo "Linux build dependencies are present."
-              exit 0
-            fi
-            sleep $((attempt * 15))
-          done
-          echo "::error::could not install Linux build dependencies after 3 attempts"
-          exit 1
+      # Root in the container versus the host-owned SDK cache in /__t; see the
+      # Analyze & Test job for the full explanation.
+      - name: Trust the Flutter SDK cache
+        run: git config --global --add safe.directory "$FLUTTER_ROOT"
 
       - name: Install appimagetool
         # Pinned by sha256 in the script; shared with Validate packaging (linux) so
-        # the two jobs cannot drift onto different builds.
+        # the two jobs cannot drift onto different builds. The script installs
+        # without sudo when it already runs as root (as it does in the container).
         run: bash .github/scripts/install-appimagetool.sh
 
       - name: Link FVM path expected by distribute_options.yaml
@@ -632,6 +569,10 @@ jobs:
         run: dart pub global activate fastforge 0.6.12
 
       - name: Build & package
+        # Containers have no /dev/fuse, so appimagetool must run extracted; the
+        # packager inherits this for the AppImage maker.
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
         run: >-
           dart pub global run fastforge:main package --platform=linux
           --targets=deb,appimage,zip
@@ -641,7 +582,11 @@ jobs:
         # The appimage maker copies the ldd dependencies of every bundled .so into
         # usr/lib, and the Android-only libdartjni.so resolves libjvm.so from this
         # runner's JDK -- ~24 MB that is never loaded on Linux. See
-        # .github/scripts/trim-appimage-libjvm.sh.
+        # .github/scripts/trim-appimage-libjvm.sh. The image ships no JDK, so the
+        # script is a no-op there; APPIMAGE_EXTRACT_AND_RUN lets it re-run
+        # appimagetool without FUSE if a libjvm.so ever appears.
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
         run: bash .github/scripts/trim-appimage-libjvm.sh
 
       - name: Upload artifacts

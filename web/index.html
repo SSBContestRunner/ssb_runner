@@ -36,8 +36,9 @@
 
   <!--
     Hashed entrypoint and database assets cannot be named in the source file.
-    tool/web/build_web.dart replaces this marker after `flutter build web` with
-    window.__ssbPreloads, a JSON manifest consumed by the support gate below.
+    tool/web/builder/bin/build_web.dart replaces this marker after
+    `flutter build web` with window.__ssbPreloads, a JSON manifest consumed by
+    the support gate below.
     Never put static preload hints here: the HTML preload scanner would
     download them even on blocked phones.
   -->

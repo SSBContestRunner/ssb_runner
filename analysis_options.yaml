@@ -19,6 +19,11 @@ analyzer:
     # Independent Dart package with its own pubspec.yaml (archive ^3 vs app's ^4).
     # Analyzed directly in its own directory (`cd tool/packaging/dry_run && dart analyze`).
     - tool/packaging/dry_run/**
+    # Independent pure-Dart package with its own pubspec.yaml. Keeping the web
+    # tools here stops `dart run` from loading the app's native build hooks.
+    # Analyzed in CI by the web-build and deploy-web jobs
+    # (`cd tool/web/builder && dart analyze --fatal-infos`).
+    - tool/web/builder/**
     # Local scratch/debug directory (gitignored).
     - debug/**
 include: package:flutter_lints/flutter.yaml

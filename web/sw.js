@@ -1,8 +1,8 @@
 'use strict';
 
 // Shell + runtime cache for the static deployment. Rendered by
-// tool/web/build_web.dart from web/sw.js: the placeholders below are replaced
-// with the build id and the list of shell resources.
+// tool/web/builder/bin/build_web.dart from web/sw.js: the placeholders below
+// are replaced with the build id and the list of shell resources.
 //
 // This worker deliberately does not precache the voice library (18 MB). Voice
 // clips enter the runtime cache on first use, so a repeat visit stays small.

@@ -1,6 +1,7 @@
-// Entry point compiled by tool/web/build_web.dart into a content-hashed
-// dedicated worker: `noise_bed_worker.<sha8>.js`. `tool/web/run_web_dev.dart`
-// compiles the same source to `web/noise_bed_worker.js` for local development.
+// Entry point compiled by tool/web/builder/bin/build_web.dart into a
+// content-hashed dedicated worker: `noise_bed_worker.<sha8>.js`.
+// `tool/web/builder/bin/run_web_dev.dart` compiles the same source to
+// `web/noise_bed_worker.js` for local development.
 //
 // The worker is created once per page and kept alive, so the script download,
 // JS parse, JIT warm-up and the static calibration caches below are paid once

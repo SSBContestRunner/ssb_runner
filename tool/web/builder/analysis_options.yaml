@@ -1,0 +1,5 @@
+# Uses the same flutter_lints rule set as the repository root, without
+# including ../../../analysis_options.yaml (whose exclude list excludes this
+# nested package from root `flutter analyze`). Keep any custom lint rules in
+# sync with the root analysis_options.yaml.
+include: package:flutter_lints/flutter.yaml

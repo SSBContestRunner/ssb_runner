@@ -22,4 +22,10 @@ curl -fsSL --retry 3 --retry-delay 2 -o appimagetool \
   https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
 echo "$APPIMAGETOOL_SHA256  appimagetool" | sha256sum -c -
 chmod +x appimagetool
-sudo mv appimagetool /usr/local/bin/appimagetool
+# CI runs this both on a hosted VM (non-root, needs sudo) and inside the
+# ci-linux container (already root, no sudo installed).
+if [[ "$(id -u)" -eq 0 ]]; then
+  mv appimagetool /usr/local/bin/appimagetool
+else
+  sudo mv appimagetool /usr/local/bin/appimagetool
+fi

@@ -217,7 +217,7 @@ flowchart TD
 
 彻底消除“本地开发默认跑在 `st` + `worker=false` 三降级环境”的陷阱：
 
-1. **统一本地 Web 启动脚本**：新增 `tool/web/run_web_dev.dart`（并同步补充 VS Code `.vscode/launch.json` 与 `docs/development.*.md` 指引）：
+1. **统一本地 Web 启动脚本**：新增 `tool/web/builder/bin/run_web_dev.dart`（并同步补充 VS Code `.vscode/launch.json` 与 `docs/development.*.md` 指引）：
    - 启动前检查源码时间戳，增量执行 `dart compile js -O2 -o web/noise_bed_worker.js tool/web/noise_bed_worker_entry.dart`（将生成的 `web/noise_bed_worker.js` 加入 `.gitignore`，不入库以免与源码漂移）；
    - 自动附带 COOP/COEP 响应头参数启动 Flutter Web：
      ```bash
@@ -250,7 +250,7 @@ flowchart TD
 | 阶段 | 交付内容 | 涉及核心文件 |
 | --- | --- | --- |
 | **PR 1（核心体验闭环：第 1 层 + 第 2 层）** | 1. 预置标准标定常量表与精度校验测试；<br>2. `WebNoiseBedRenderer` 单实例长驻 Worker（`requestId` 协议）+ `tool/web/noise_bed_worker_entry.dart` 适配；<br>3. `NoiseBedPrewarmer` 待机底噪预渲染槽 + `ContestManager` 4 种种子模式认领接入 + `AudioEngine` Pre-arm 预上传；<br>4. `AudioPlayer` 首题有界同步门控（≤ 300 ms）+ 慢路径 2.5 s 渐进式两段底噪及交叉淡入升级；<br>5. 补齐 `audio.latency` 分阶段观测字段。 | `lib/audio/ssb_baseband_sim.dart`, `lib/audio/ssb_passband.dart`, `lib/platform/audio/noise_bed_renderer*.dart`, `tool/web/noise_bed_worker_entry.dart`, `lib/audio/noise_bed_prewarmer.dart`（新增）, `lib/audio/audio_engine.dart`, `lib/audio/audio_player.dart`, `lib/contest_run/new/contest_manager.dart`, `lib/ui/main_app/main_app.dart` |
-| **PR 2（全量预热与开发链路对齐：第 3 层 + 第 4 层 + 第 5 层）** | 1. `AudioLoader.warmUp` 补充 `Common/*.mp3` + 播放期退避限流（降并发至 1 + 让出）；<br>2. `_scheduleDeferredUiPrefetch` 两阶段静默预热全 6 口音且二阶段不触发 `VoiceWarmUpChip`；<br>3. `SsbBasebandSimulator.renderLoopPcmAsync` 与回退 `pcmRms` 全链路 `Stopwatch` 时间预算切片（≤ 6–8 ms）；<br>4. 新增 `tool/web/run_web_dev.dart`、更新 `.gitignore`、默认 `NOISE_BED_WORKER_URL` 与开发文档。 | `lib/audio/audio_loader.dart`, `lib/ui/main_app/main_app.dart`, `lib/ui/main_page/voice_warm_up_chip.dart`, `lib/audio/ssb_baseband_sim.dart`, `lib/platform/audio/noise_bed_renderer_web.dart`, `tool/web/run_web_dev.dart`（新增）, `.gitignore`, `docs/development*.md` |
+| **PR 2（全量预热与开发链路对齐：第 3 层 + 第 4 层 + 第 5 层）** | 1. `AudioLoader.warmUp` 补充 `Common/*.mp3` + 播放期退避限流（降并发至 1 + 让出）；<br>2. `_scheduleDeferredUiPrefetch` 两阶段静默预热全 6 口音且二阶段不触发 `VoiceWarmUpChip`；<br>3. `SsbBasebandSimulator.renderLoopPcmAsync` 与回退 `pcmRms` 全链路 `Stopwatch` 时间预算切片（≤ 6–8 ms）；<br>4. 新增 `tool/web/builder/bin/run_web_dev.dart`、更新 `.gitignore`、默认 `NOISE_BED_WORKER_URL` 与开发文档。 | `lib/audio/audio_loader.dart`, `lib/ui/main_app/main_app.dart`, `lib/ui/main_page/voice_warm_up_chip.dart`, `lib/audio/ssb_baseband_sim.dart`, `lib/platform/audio/noise_bed_renderer_web.dart`, `tool/web/builder/bin/run_web_dev.dart`（新增）, `.gitignore`, `docs/development*.md` |
 
 ### 4.2 新增可观测性埋点
 
@@ -279,4 +279,4 @@ flowchart TD
    - `audio_loader`：覆盖 `Common/*.mp3` 纳入 `warmUp`（含无 manifest 回退）、以及 `isPlaying() == true` 时的降流退避行为。
 2. **浏览器真机验收**：
    - 使用新本地开发入口启动 Chrome，导出诊断包确认：`backend="mt"`、`cross_origin_isolated=true`、`worker=true`、`workerPersistent=true`、`bedPrewarmHit=true`、`bedSyncWaitMs=0`、`bedStage="full"`，且 `first audio segment ready` 与 `noise bed ready` 时间戳差值 `< 5 ms`；
-   - 运行 `dart run tool/web/build_web.dart` 静态托管实测首启、首次引导弹窗填写后立即点击「开始训练」、切难度秒点 RUN、以及故意关闭隔离头（`st` + `worker=false`）的降级兜底表现，确认全场景听感流畅且底噪与首题同步出场。
+   - 运行 `dart run tool/web/builder/bin/build_web.dart` 静态托管实测首启、首次引导弹窗填写后立即点击「开始训练」、切难度秒点 RUN、以及故意关闭隔离头（`st` + `worker=false`）的降级兜底表现，确认全场景听感流畅且底噪与首题同步出场。

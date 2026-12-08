@@ -9,15 +9,22 @@
 //   4. render sw.js from web/sw.js and write version.json
 //   5. validate the result so a broken deploy fails in CI, not in a browser
 //
-// Usage:
-//   dart run tool/web/build_web.dart [--base-href=/] [--output=build/web]
+// Usage (from the repository root):
+//   dart run tool/web/builder/bin/build_web.dart [--base-href=/]
+//                                      [--output=build/web]
 //                                      [--flutter=/path/to/flutter]
+//                                      [--repo-root=/path/to/checkout]
 //                                      [--crash-proxy-url=/api/crash]
 //                                      [--turnstile-site-key=0x4...]
 //                                      [--release-channel=stable|nightly|local]
 //                                      [--channel-switch-url=https://...]
 //                                      [--git-commit=<40-char-sha>]
 //                                      [--repo-url=https://github.com/...]
+//
+// It also runs from its own package directory as `dart run bin/build_web.dart`;
+// the repository root is then discovered by walking up from the working
+// directory. Every path below is anchored to that root, never to the process
+// cwd.
 //
 // CRASH_PROXY_URL, TURNSTILE_SITE_KEY, APP_RELEASE_CHANNEL,
 // APP_CHANNEL_SWITCH_URL, APP_REPO_URL, and GITHUB_SHA are also read from the
@@ -32,12 +39,17 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 Future<void> main(List<String> args) async {
-  final options = _Options.parse(args);
-  final out = Directory(options.output);
+  final repoRoot = _resolveRepoRoot(args);
+  final options = _Options.parse(args, repoRoot: repoRoot);
+  final out = Directory(
+    p.isAbsolute(options.output)
+        ? options.output
+        : p.join(repoRoot, options.output),
+  );
 
-  final sqlite = _hashRootAsset('sqlite3.wasm');
-  final drift = _hashRootAsset('drift_worker.js');
-  final noiseWorker = await _compileNoiseBedWorker();
+  final sqlite = _hashRootAsset(repoRoot, 'sqlite3.wasm');
+  final drift = _hashRootAsset(repoRoot, 'drift_worker.js');
+  final noiseWorker = await _compileNoiseBedWorker(repoRoot);
 
   // Flutter overwrites files but does not remove stale hashed entrypoints from
   // a previous build, which would inflate the bundle and the SW shell scan.
@@ -47,6 +59,7 @@ Future<void> main(List<String> args) async {
 
   await _runBuild(
     options,
+    repoRoot,
     sqliteName: sqlite,
     driftName: drift,
     noiseWorkerName: noiseWorker.name,
@@ -62,6 +75,7 @@ Future<void> main(List<String> args) async {
   _writeVersionJson(out, options);
   _writeServiceWorker(
     out,
+    repoRoot,
     mainJs: mainJs,
     sqliteName: sqlite,
     driftName: drift,
@@ -102,10 +116,10 @@ class _Options {
   final String gitCommit;
   final String repoUrl;
 
-  static _Options parse(List<String> args) {
+  static _Options parse(List<String> args, {required String repoRoot}) {
     var baseHref = '/';
     var output = 'build/web';
-    var flutter = _defaultFlutter();
+    var flutter = _defaultFlutter(repoRoot);
     var crashProxyUrl = Platform.environment['CRASH_PROXY_URL'] ?? '';
     var turnstileSiteKey = Platform.environment['TURNSTILE_SITE_KEY'] ?? '';
     var releaseChannel = Platform.environment['APP_RELEASE_CHANNEL'] ?? 'local';
@@ -119,8 +133,9 @@ class _Options {
     for (final arg in args) {
       if (arg == '--help' || arg == '-h') {
         stdout.writeln(
-          'Usage: dart run tool/web/build_web.dart '
+          'Usage: dart run tool/web/builder/bin/build_web.dart '
           '[--base-href=/] [--output=build/web] [--flutter=flutter] '
+          '[--repo-root=/path/to/checkout] '
           '[--crash-proxy-url=/api/crash] '
           '[--turnstile-site-key=0x4...] '
           '[--release-channel=stable|nightly|local] '
@@ -136,6 +151,8 @@ class _Options {
         output = value;
       } else if (arg.startsWith('--flutter=')) {
         flutter = value;
+      } else if (arg.startsWith('--repo-root=')) {
+        // Resolved before parsing; accepted here so it is not "unknown".
       } else if (arg.startsWith('--crash-proxy-url=')) {
         crashProxyUrl = value;
       } else if (arg.startsWith('--turnstile-site-key=')) {
@@ -166,7 +183,7 @@ class _Options {
     }
 
     if (gitCommit.isEmpty) {
-      gitCommit = _detectGitCommit();
+      gitCommit = _detectGitCommit(repoRoot);
     }
     if (gitCommit.isNotEmpty &&
         !RegExp(r'^[0-9a-f]{7,40}$', caseSensitive: false).hasMatch(gitCommit)) {
@@ -186,9 +203,13 @@ class _Options {
     );
   }
 
-  static String _detectGitCommit() {
+  static String _detectGitCommit(String repoRoot) {
     try {
-      final result = Process.runSync('git', <String>['rev-parse', 'HEAD']);
+      final result = Process.runSync(
+        'git',
+        <String>['rev-parse', 'HEAD'],
+        workingDirectory: repoRoot,
+      );
       if (result.exitCode == 0) {
         final sha = (result.stdout as String).trim();
         if (RegExp(r'^[0-9a-f]{7,40}$', caseSensitive: false).hasMatch(sha)) {
@@ -209,14 +230,19 @@ class _Options {
     return arg.substring(index + 1);
   }
 
-  static String _defaultFlutter() {
+  static String _defaultFlutter(String repoRoot) {
     final root = Platform.environment['FLUTTER_ROOT'];
     if (root != null && root.isNotEmpty) {
       return p.join(root, 'bin', Platform.isWindows ? 'flutter.bat' : 'flutter');
     }
     // Local FVM checkouts keep this symlink even when `flutter` is not on PATH.
-    final fvm = File(p.join('.fvm', 'flutter_sdk', 'bin',
-        Platform.isWindows ? 'flutter.bat' : 'flutter'));
+    final fvm = File(p.join(
+      repoRoot,
+      '.fvm',
+      'flutter_sdk',
+      'bin',
+      Platform.isWindows ? 'flutter.bat' : 'flutter',
+    ));
     if (fvm.existsSync()) {
       return fvm.path;
     }
@@ -224,8 +250,54 @@ class _Options {
   }
 }
 
-String _hashRootAsset(String name) {
-  final file = File(p.join('web', name));
+/// Locates the ssb_runner checkout that owns `web/` and `pubspec.yaml`.
+///
+/// The builder lives in a nested package (`tool/web/builder`), so the process
+/// cwd may be either the repository root or that package directory. Everything
+/// the script touches is resolved from here instead of the cwd.
+String _resolveRepoRoot(List<String> args) {
+  String? explicit;
+  for (final arg in args) {
+    if (arg.startsWith('--repo-root=')) {
+      explicit = arg.substring('--repo-root='.length);
+    }
+  }
+  if (explicit != null) {
+    final root = Directory(explicit).absolute;
+    if (!_isRepoRoot(root)) {
+      _fail('--repo-root is not an ssb_runner checkout: ${root.path}');
+    }
+    return root.path;
+  }
+
+  var directory = Directory.current.absolute;
+  while (true) {
+    if (_isRepoRoot(directory)) {
+      return directory.path;
+    }
+    final parent = directory.parent;
+    if (parent.path == directory.path) {
+      _fail(
+        'could not locate the ssb_runner repository root from '
+        '${Directory.current.path}; pass --repo-root=<path>',
+      );
+    }
+    directory = parent;
+  }
+}
+
+bool _isRepoRoot(Directory directory) {
+  final pubspec = File(p.join(directory.path, 'pubspec.yaml'));
+  final index = File(p.join(directory.path, 'web', 'index.html'));
+  if (!pubspec.existsSync() || !index.existsSync()) {
+    return false;
+  }
+  return RegExp(r'^name:\s*ssb_runner\s*$', multiLine: true)
+      .hasMatch(pubspec.readAsStringSync());
+}
+
+String _hashRootAsset(String repoRoot, String name) {
+  final file = File(p.join(repoRoot, 'web', name));
   if (!file.existsSync()) {
     _fail('missing web/$name');
   }
@@ -244,21 +316,31 @@ class _NoiseBedWorker {
 
 /// Compiles the noise-bed worker entry with dart2js and content-hashes the
 /// result, mirroring how drift_worker.js is handled.
-Future<_NoiseBedWorker> _compileNoiseBedWorker() async {
-  final output = File(p.join('.dart_tool', 'ssb', 'noise_bed_worker.js'));
+Future<_NoiseBedWorker> _compileNoiseBedWorker(String repoRoot) async {
+  final output = File(
+    p.join(repoRoot, '.dart_tool', 'ssb', 'noise_bed_worker.js'),
+  );
   output.parent.createSync(recursive: true);
   if (output.existsSync()) {
     output.deleteSync();
   }
 
-  final result = await Process.run(Platform.resolvedExecutable, <String>[
-    'compile',
-    'js',
-    '-O4',
-    '-o',
-    output.path,
-    p.join('tool', 'web', 'noise_bed_worker_entry.dart'),
-  ]);
+  // The entry imports package:ssb_runner and package:web, so it must compile
+  // with the app's package graph even though this script resolves its own.
+  // The output is JavaScript; no native build hooks run.
+  final result = await Process.run(
+    Platform.resolvedExecutable,
+    <String>[
+      'compile',
+      'js',
+      '-O4',
+      '--packages=${p.join(repoRoot, '.dart_tool', 'package_config.json')}',
+      '-o',
+      output.path,
+      p.join('tool', 'web', 'noise_bed_worker_entry.dart'),
+    ],
+    workingDirectory: repoRoot,
+  );
   if (result.exitCode != 0) {
     _fail(
       'dart compile js failed for the noise-bed worker:\n'
@@ -334,7 +416,8 @@ void _buildVoicePacks(Directory out) {
 }
 
 Future<void> _runBuild(
-  _Options options, {
+  _Options options,
+  String repoRoot, {
   required String sqliteName,
   required String driftName,
   required String noiseWorkerName,
@@ -375,6 +458,7 @@ Future<void> _runBuild(
   final process = await Process.start(
     command.first,
     command.sublist(1),
+    workingDirectory: repoRoot,
     mode: ProcessStartMode.inheritStdio,
   );
   final code = await process.exitCode;
@@ -561,13 +645,15 @@ String _buildId(Directory out) {
 
 /// Renders web/sw.js with the shell precache list and the build id.
 void _writeServiceWorker(
-  Directory out, {
+  Directory out,
+  String repoRoot, {
   required String mainJs,
   required String sqliteName,
   required String driftName,
   required String noiseWorkerName,
 }) {
-  final template = File(p.join('web', 'sw.js')).readAsStringSync();
+  final template =
+      File(p.join(repoRoot, 'web', 'sw.js')).readAsStringSync();
   final shell = _shellUrls(
     out,
     mainJs: mainJs,
@@ -585,7 +671,7 @@ void _writeServiceWorker(
 /// Excludes internal build metadata from Cloudflare Workers Static Assets uploads.
 void _writeAssetsIgnore(Directory out) {
   File(p.join(out.path, '.assetsignore')).writeAsStringSync(
-    '# Generated by tool/web/build_web.dart\n'
+    '# Generated by tool/web/builder/bin/build_web.dart\n'
     '.last_build_id\n'
     '**/.DS_Store\n'
     '**/*.map\n',

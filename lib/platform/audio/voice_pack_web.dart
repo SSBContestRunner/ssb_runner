@@ -8,9 +8,10 @@ import 'package:web/web.dart' as web;
 
 /// Web Voice Pack repository.
 ///
-/// tool/web/build_web.dart aggregates the 559 MP3 clips into one binary per
-/// accent plus a small manifest. The manifest doubles as the authoritative
-/// existence table, so a missing clip never turns into a 404 request.
+/// tool/web/builder/bin/build_web.dart aggregates the 559 MP3 clips into one
+/// binary per accent plus a small manifest. The manifest doubles as the
+/// authoritative existence table, so a missing clip never turns into a 404
+/// request.
 class VoicePackRepository {
   VoicePackRepository();
 
