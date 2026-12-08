@@ -1009,9 +1009,6 @@ class _FakeOperationHandler implements ContestOperationEventHandler {
   final List<OperationEvent> events = <OperationEvent>[];
 
   @override
-  Stream<int> get inputControlStream => Stream<int>.empty();
-
-  @override
   Future<bool> handleOperationEvent(OperationEvent event) async {
     events.add(event);
     return true;
