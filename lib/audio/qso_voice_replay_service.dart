@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
+import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/common/concat_bytes.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/training_profile.dart';
@@ -37,15 +39,23 @@ class QsoVoiceReplayService {
     required this._audioLoader,
     required this._audioPlayer,
     required this._appSettings,
-  });
+    NoiseBedPrewarmer? bedPrewarmer,
+  }) : _prewarmer = bedPrewarmer ?? noiseBedPrewarmer;
 
   final AudioLoader _audioLoader;
   final AudioPlayer _audioPlayer;
   final AppSettings _appSettings;
+  final NoiseBedPrewarmer _prewarmer;
 
   bool _prepared = false;
 
   bool get isPlaying => _audioPlayer.isPlaying();
+
+  /// Completes when the player has finished the replay (event driven).
+  Future<void> waitUntilIdle() => _audioPlayer.waitUntilIdle();
+
+  /// Uploads the stand-by floor before a click when the engine is usable.
+  void preArmNoiseBed() => _audioPlayer.preArmPreparedNoiseBed();
 
   /// Callsign → `59` → serial, with the RST fallback chain of D-04.
   Future<Uint8List> compose(QsoVoiceReplayRequest request) async {
@@ -72,15 +82,20 @@ class QsoVoiceReplayService {
     if (_prepared) {
       return;
     }
+    final difficulty = _appSettings.difficulty;
+    // Reuse the floor the idle prewarmer already rendered for this difficulty.
+    // Read-only: the replay never claims the seed reserved for the next run.
+    final prepared = _prewarmer.preparedForDifficulty(difficulty);
+    _audioPlayer.setLatencyOrigin(DateTime.now());
     _audioPlayer.setTrainingProfile(
       AudioTrainingProfile.fromDifficulty(
-        difficulty: _appSettings.difficulty,
+        difficulty: difficulty,
         volume: _appSettings.audioVolume,
         questionSeed: 0,
-        audioSeed: 0,
+        audioSeed: prepared?.audioSeed ?? 0,
       ),
     );
-    _audioPlayer.startPlay();
+    unawaited(_audioPlayer.startPlay());
     _prepared = true;
   }
 

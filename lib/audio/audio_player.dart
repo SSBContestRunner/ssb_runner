@@ -35,7 +35,11 @@ class AudioPlayer {
        _noiseBedRenderer = noiseBedRenderer ?? createNoiseBedRenderer(),
        _prewarmer = noiseBedPrewarmer,
        _gateFirstSegmentOnBed =
-           gateFirstSegmentOnBed ?? PlatformCapabilities.isWeb;
+           gateFirstSegmentOnBed ?? PlatformCapabilities.isWeb {
+    // Upload the standby floor as soon as the idle prewarmer finishes rendering
+    // it, so a run start or a replay only has to call `play()`.
+    _prewarmer?.onPrepared = preArmPreparedNoiseBed;
+  }
 
   final AudioEngine _engine;
   final Duration Function(int byteLength) _estimateDuration;
@@ -99,7 +103,13 @@ class AudioPlayer {
   /// because the engine was not initialized. It is retried on the next audio
   /// pump so a whole session cannot silently lose its floor.
   bool _bedWanted = false;
-  bool _bedStarting = false;
+
+  /// The [_bedBuildGeneration] whose bed build is currently in flight.
+  ///
+  /// A plain boolean could not tell a stale render that is still finishing from
+  /// the current one, which made a fast stop/start silently skip the bed. The
+  /// generation lets a new session start its own build immediately.
+  int? _bedStartingGeneration;
   bool _bedRunning = false;
 
   /// Completes when the in-flight bed build succeeds or gives up, so the first
@@ -179,9 +189,6 @@ class AudioPlayer {
       ..stop()
       ..reset();
     _bedInitMs = stopwatch.elapsedMilliseconds;
-    // A pre-uploaded source for the previous profile must not keep ~1.4 MB of
-    // WASM heap alive.
-    unawaited(_engine.discardPreloadedNoiseBed());
 
     if (!isStarted) {
       _bedWanted = false;
@@ -224,7 +231,10 @@ class AudioPlayer {
   /// Renders lazily: the first call kicks the off-thread render, later calls
   /// start the already-rendered buffer (or retry a failed engine start).
   void _ensureNoiseBed() {
-    if (_paused || !_bedWanted || _bedStarting || !_engine.isInitialized) {
+    if (_paused ||
+        !_bedWanted ||
+        _bedStartingGeneration == _bedBuildGeneration ||
+        !_engine.isInitialized) {
       return;
     }
     if (_bedRunning) {
@@ -246,6 +256,27 @@ class AudioPlayer {
     );
     if (prepared == null || prepared.pcm.isEmpty) return;
     _bedPreArmAttempted = true;
+    _uploadPreparedBed(prepared);
+  }
+
+  /// Uploads the standby floor while the app is idle.
+  ///
+  /// Called by [NoiseBedPrewarmer] as soon as a render completes (and after the
+  /// engine becomes usable), so neither a RUN tap nor a replay pays for the
+  /// `loadMem` on the UI path. The engine keeps a single hot source, so a later
+  /// start with the identical buffer skips the upload entirely.
+  void preArmPreparedNoiseBed([PreparedNoiseBed? bed]) {
+    final prepared = bed ?? _prewarmer?.prepared;
+    if (prepared == null || prepared.pcm.isEmpty) {
+      return;
+    }
+    if (!_engine.isInitialized) {
+      return;
+    }
+    _uploadPreparedBed(prepared);
+  }
+
+  void _uploadPreparedBed(PreparedNoiseBed prepared) {
     unawaited(
       _engine
           .preloadNoiseBed(prepared.pcm)
@@ -262,8 +293,8 @@ class AudioPlayer {
       return;
     }
 
-    _bedStarting = true;
     final generation = _bedBuildGeneration;
+    _bedStartingGeneration = generation;
     final ready = _bedReady ??= Completer<void>();
     try {
       var pcm = _noiseBedPcm;
@@ -318,7 +349,12 @@ class AudioPlayer {
         uploadMs: uploadWatch.elapsedMilliseconds,
       );
     } finally {
-      _bedStarting = false;
+      // Only clear the flag this build owns: a newer generation may already be
+      // building its own bed and must not be unblocked or have its completer
+      // completed by a stale attempt.
+      if (_bedStartingGeneration == generation) {
+        _bedStartingGeneration = null;
+      }
       if (!ready.isCompleted) {
         ready.complete();
       }
@@ -346,7 +382,7 @@ class AudioPlayer {
       final rendered = await _noiseBedRenderer.render(
         session.simConfig,
         session.bedDuration,
-        isAudioActive: isPlaying,
+        isAudioActive: _hasQueuedAudio,
       );
       stopwatch.stop();
       if (generation != _bedBuildGeneration ||
@@ -391,7 +427,7 @@ class AudioPlayer {
       fast = await _noiseBedRenderer.render(
         session.simConfig,
         fastBedDuration,
-        isAudioActive: isPlaying,
+        isAudioActive: _hasQueuedAudio,
       );
     } catch (error, stackTrace) {
       log.warn(
@@ -446,7 +482,7 @@ class AudioPlayer {
       full = await _noiseBedRenderer.render(
         session.simConfig,
         session.bedDuration,
-        isAudioActive: isPlaying,
+        isAudioActive: _hasQueuedAudio,
       );
     } catch (error, stackTrace) {
       log.warn(
@@ -631,15 +667,18 @@ class AudioPlayer {
     _bedBuildGeneration++;
     _bedWanted = false;
     _bedRunning = false;
+    _bedReady = null;
     _bedGatePending = false;
     _bedSyncDone = false;
     _bedRetryNeeded = false;
+    _requestStartedAt = null;
     _bedClock
       ..stop()
       ..reset();
     _engine.setNoiseBedPaused(false);
+    // The uploaded source stays hot inside the engine so a replay or the next
+    // run can start the floor without paying the upload again.
     _engine.stopNoiseBed().catchError((_) {});
-    unawaited(_engine.discardPreloadedNoiseBed());
   }
 
   /// Freezes audio in place for the training pause.
@@ -698,7 +737,19 @@ class AudioPlayer {
     _reset();
   }
 
-  bool isPlaying() => _active != null || _pending.isNotEmpty;
+  /// Whether a segment is actually playing or queued.
+  ///
+  /// Unlike [isPlaying] this ignores the bed gate: while the gate waits for the
+  /// floor the main thread is idle, so a chunked render must not back off.
+  bool _hasQueuedAudio() => _active != null || _pending.isNotEmpty;
+
+  /// Whether a segment is audible, queued or still waiting for the bed gate.
+  ///
+  /// The gate state must count as playing: `_pump()` removes the segment from
+  /// the queue *before* it waits for the bed, so without [_bedGatePending] every
+  /// caller would conclude the playback already finished and stop it.
+  bool isPlaying() =>
+      _active != null || _pending.isNotEmpty || _bedGatePending;
 
   /// Resolves immediately when nothing is playing or queued, otherwise waits
   /// until the active segment and any queued segments drain (or are reset).
@@ -867,6 +918,9 @@ class AudioPlayer {
   void _reset() {
     _generation++;
     _pending.clear();
+    // Release the bed gate immediately: a superseded wait must never block the
+    // segments of the new stream for up to the full sync timeout.
+    _bedGatePending = false;
 
     final active = _active;
     _active = null;
@@ -921,22 +975,19 @@ class AudioPlayer {
       await ready.timeout(_bedSyncTimeout, onTimeout: () {});
     }
     watch.stop();
+    // Validate before touching any member: a stop or a newer stream may already
+    // own the gate, and completing their waiting state here would both drop
+    // this segment and unblock the new stream too early.
+    if (generation != _generation || _stopped) {
+      return;
+    }
     _bedSyncWaitMs = watch.elapsedMilliseconds;
     _bedSyncDone = true;
     _bedGatePending = false;
 
-    if (_stopped) {
-      return;
-    }
     if (_paused) {
       // Keep the segment ahead of the queue; resume pumps it immediately.
       _pending.insert(0, segment);
-      return;
-    }
-    if (generation != _generation) {
-      // The stream was reset or interrupted while waiting; the new queue is
-      // pumped with the gate already satisfied.
-      _pump();
       return;
     }
     _startSegment(segment);

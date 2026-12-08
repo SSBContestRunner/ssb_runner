@@ -6,6 +6,7 @@ import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/qso_voice_replay_service.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/platform/audio/audio_bootstrap.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 
 enum QsoVoiceReplayNoticeKind { interrupted, stopped }
@@ -39,6 +40,7 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
     required AudioLoader audioLoader,
     required AudioPlayer audioPlayer,
     QsoVoiceReplayService? service,
+    Future<bool> Function()? ensureAudioReady,
   }) : _contestManager = contestManager,
        _service =
            service ??
@@ -47,6 +49,7 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
              audioPlayer: audioPlayer,
              appSettings: contestManager.appSettings,
            ),
+       _ensureAudioReady = ensureAudioReady ?? ensureAudioInitialized,
        super(const QsoVoiceReplayState()) {
     _phaseSubscription = contestManager.sessionPhaseStream.listen(_onPhase);
     _sessionIdle = !contestManager.isContestRunning;
@@ -54,6 +57,7 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
 
   final ContestManager _contestManager;
   final QsoVoiceReplayService _service;
+  final Future<bool> Function() _ensureAudioReady;
 
   StreamSubscription<ContestSessionPhase>? _phaseSubscription;
   bool _sessionIdle = true;
@@ -144,6 +148,27 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
       return;
     }
 
+    // On web the engine only unlocks inside a user gesture, and the very first
+    // replay after a page refresh may arrive before that init finished.
+    final audioReady = await _ensureAudioReady();
+    if (token != _token) {
+      return;
+    }
+    if (!_sessionIdle) {
+      _service.abandon();
+      return;
+    }
+    if (!audioReady) {
+      log.warn(
+        'replay skipped: audio unavailable',
+        tag: 'qso.replay',
+        fields: <String, Object?>{'call': row.correctCall},
+      );
+      _finishState(token);
+      return;
+    }
+    _service.preArmNoiseBed();
+
     _service.prepare();
     final pcm = await _service.compose(request);
     if (token != _token) {
@@ -174,8 +199,10 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
     );
     _service.play(pcm);
 
+    // Event driven: the player resolves the wait when the queue drains, so the
+    // button never lags behind a naturally finished replay.
     while (token == _token && _service.isPlaying) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await _service.waitUntilIdle();
     }
     if (token != _token) {
       return;

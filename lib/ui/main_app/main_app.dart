@@ -229,8 +229,12 @@ class _MainAppState extends State<MainApp> {
                     RepositoryProvider<AppDatabase>.value(value: _database),
                     RepositoryProvider(create: (context) => AudioLoader()),
                     RepositoryProvider(
-                      create: (context) =>
-                          AudioPlayer(noiseBedPrewarmer: noiseBedPrewarmer),
+                      create: (context) => AudioPlayer(
+                        noiseBedPrewarmer: noiseBedPrewarmer,
+                        // Share the prewarmer's renderer so the whole page
+                        // keeps exactly one long-lived noise bed worker.
+                        noiseBedRenderer: noiseBedPrewarmer.renderer,
+                      ),
                     ),
                     RepositoryProvider(create: (context) => CallsignLoader()),
                     RepositoryProvider(
