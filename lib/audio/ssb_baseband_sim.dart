@@ -552,12 +552,14 @@ class SsbBasebandSimulator {
 
   /// Asynchronous, cooperatively yielding variant of [renderLoopPcm].
   ///
-  /// The web fallback path uses it when a dedicated worker is unavailable: the
-  /// 30 s bed is rendered in 1 s slices with the event loop yielded between
-  /// them, so the RUN tap still paints instead of freezing for ~400 ms.
+  /// Used when no dedicated worker is available. Instead of a fixed 1 s slice,
+  /// the render watches a [Stopwatch] and yields once it has spent [budget] of
+  /// main-thread time (design §2.4), so a `ScriptProcessorNode` audio callback
+  /// never starves. Output bytes are identical to [renderLoopPcm].
   Future<Uint8List> renderLoopPcmAsync(
     Duration duration, {
-    int sliceSamples = 24000,
+    Duration budget = const Duration(milliseconds: 6),
+    bool Function()? isAudioActive,
   }) async {
     final loopSamples = _fs * duration.inMilliseconds ~/ 1000;
     if (loopSamples <= 0) return Uint8List(0);
@@ -566,60 +568,96 @@ class SsbBasebandSimulator {
     final fadeSamples = math.min(requestedFade, math.max(1, loopSamples ~/ 4));
     final totalSamples = loopSamples + fadeSamples;
 
+    final watch = Stopwatch()..start();
+
+    // Warm up the elliptic IF filter and envelopes (0.35 s) so sample 0 begins
+    // in steady state without start-up transient.
     final warmupSamples = (_fs * 0.35).round();
     var warmed = 0;
     while (warmed < warmupSamples) {
       final take = math.min(config.blockSize, warmupSamples - warmed);
       generateBlock(take);
       warmed += take;
+      if (watch.elapsed >= budget) {
+        await _yieldForAudio(watch, isAudioActive);
+      }
     }
 
     final raw = Float64List(totalSamples);
     var offset = 0;
-    var sinceYield = 0;
     while (offset < totalSamples) {
       final take = math.min(config.blockSize, totalSamples - offset);
       final block = generateBlock(take);
       raw.setRange(offset, offset + take, block);
       offset += take;
-      sinceYield += take;
-      if (sinceYield >= sliceSamples) {
-        sinceYield = 0;
-        await Future<void>.delayed(Duration.zero);
+      if (watch.elapsed >= budget) {
+        await _yieldForAudio(watch, isAudioActive);
       }
     }
 
+    // Equal-power seam crossfade over the final [fadeSamples].
     final loop = Float64List(loopSamples);
-    for (var i = 0; i < loopSamples; i++) {
-      if (i < fadeSamples) {
-        final theta = (math.pi / 2.0) * i / fadeSamples;
-        loop[i] =
-            raw[i] * math.sin(theta) +
-            raw[loopSamples + i] * math.cos(theta);
-      } else {
-        loop[i] = raw[i];
+    const chunk = 2048;
+    for (var start = 0; start < loopSamples; start += chunk) {
+      final end = math.min(loopSamples, start + chunk);
+      for (var i = start; i < end; i++) {
+        if (i < fadeSamples) {
+          final theta = (math.pi / 2.0) * i / fadeSamples;
+          loop[i] =
+              raw[i] * math.sin(theta) +
+              raw[loopSamples + i] * math.cos(theta);
+        } else {
+          loop[i] = raw[i];
+        }
       }
-      if (i % sliceSamples == sliceSamples - 1) {
-        await Future<void>.delayed(Duration.zero);
+      if (watch.elapsed >= budget) {
+        await _yieldForAudio(watch, isAudioActive);
       }
     }
 
-    _limitPeaksLookAhead(loop, config.peakCeiling, _fs);
+    await _limitPeaksLookAheadAsync(
+      loop,
+      config.peakCeiling,
+      _fs,
+      watch: watch,
+      budget: budget,
+      isAudioActive: isAudioActive,
+    );
 
     final bytes = Uint8List(loopSamples * 2);
     final out = ByteData.sublistView(bytes);
-    for (var i = 0; i < loopSamples; i++) {
-      final v = loop[i].clamp(-1.0, 1.0);
-      out.setInt16(
-        i * 2,
-        (v * 32767.0).round().clamp(-32768, 32767),
-        Endian.little,
-      );
-      if (i % sliceSamples == sliceSamples - 1) {
-        await Future<void>.delayed(Duration.zero);
+    for (var start = 0; start < loopSamples; start += chunk) {
+      final end = math.min(loopSamples, start + chunk);
+      for (var i = start; i < end; i++) {
+        final v = loop[i].clamp(-1.0, 1.0);
+        out.setInt16(
+          i * 2,
+          (v * 32767.0).round().clamp(-32768, 32767),
+          Endian.little,
+        );
+      }
+      if (watch.elapsed >= budget) {
+        await _yieldForAudio(watch, isAudioActive);
       }
     }
     return bytes;
+  }
+
+  /// Yields and restarts the budget. While a voice is playing the event loop is
+  /// given a real gap so the audio callback gets a scheduling slot even on the
+  /// single-threaded SoLoud backend.
+  static Future<void> _yieldForAudio(
+    Stopwatch watch,
+    bool Function()? isAudioActive,
+  ) async {
+    watch.stop();
+    final busy = isAudioActive?.call() ?? false;
+    await Future<void>.delayed(
+      busy ? const Duration(milliseconds: 12) : Duration.zero,
+    );
+    watch
+      ..reset()
+      ..start();
   }
 
   /// Places an analytic voice `v = vRe + j*vIm` at RF offset [fOffHz] and adds
@@ -651,16 +689,24 @@ class SsbBasebandSimulator {
   }
 
   double _measureSfericBeta() {
-    final key = '$_fs|${config.lowHz.toStringAsFixed(2)}|'
-        '${config.highHz.toStringAsFixed(2)}|'
-        '${config.qrnRate.toStringAsFixed(4)}|'
-        '${config.qrnTauFast.toStringAsFixed(6)}|'
-        '${config.qrnTauSlow.toStringAsFixed(6)}|'
-        '${config.qrnSlowWeight.toStringAsFixed(4)}|'
-        '${config.qrnSigma.toStringAsFixed(4)}';
+    final key = _sfericBetaKey(
+      _fs,
+      config.lowHz,
+      config.highHz,
+      qrnRate: config.qrnRate,
+      qrnTauFast: config.qrnTauFast,
+      qrnTauSlow: config.qrnTauSlow,
+      qrnSlowWeight: config.qrnSlowWeight,
+      qrnSigma: config.qrnSigma,
+    );
     final cached = _sfericBetaCache[key];
     if (cached != null) {
       return cached;
+    }
+    final preset = _calibrationPresetsEnabled ? _sfericBetaPresets[key] : null;
+    if (preset != null) {
+      _sfericBetaCache[key] = preset;
+      return preset;
     }
 
     final chain = _ifChain.clone();
@@ -701,6 +747,11 @@ class SsbBasebandSimulator {
     final cached = _voiceBetaCache[key];
     if (cached != null) {
       return cached;
+    }
+    final preset = _calibrationPresetsEnabled ? _voiceBetaPresets[key] : null;
+    if (preset != null) {
+      _voiceBetaCache[key] = preset;
+      return preset;
     }
 
     final chain = _ifChain.clone();
@@ -745,6 +796,82 @@ class SsbBasebandSimulator {
 const int _sfericCalibrationSeed = 0x6F11;
 const int _voiceCalibrationSeed = 0x8D06;
 
+/// Standard production passband: 24 kHz, 300–2700 Hz elliptic IF.
+const String _standardPassbandKey = '24000|300.00|2700.00';
+
+String _sfericBetaKey(
+  int fs,
+  double lo,
+  double hi, {
+  required double qrnRate,
+  required double qrnTauFast,
+  required double qrnTauSlow,
+  required double qrnSlowWeight,
+  required double qrnSigma,
+}) =>
+    '$fs|${lo.toStringAsFixed(2)}|${hi.toStringAsFixed(2)}|'
+    '${qrnRate.toStringAsFixed(4)}|'
+    '${qrnTauFast.toStringAsFixed(6)}|'
+    '${qrnTauSlow.toStringAsFixed(6)}|'
+    '${qrnSlowWeight.toStringAsFixed(4)}|'
+    '${qrnSigma.toStringAsFixed(4)}';
+
+/// Pre-measured calibration constants for the standard production parameter
+/// sets (design "web_first_launch_audio_sync_design.md" §2.1.4).
+///
+/// Calibration is pure, deterministic DSP: the output only depends on
+/// `(sampleRate, lowHz, highHz)` and the QRN parameters, so the results can be
+/// shipped instead of re-derived. This removes the ~130–150 ms first-construct
+/// cost (228k samples) from the RUN tap and from a cold noise-bed worker.
+///
+/// `test/audio/calibration_presets_test.dart` re-derives every value with the
+/// live code and asserts the difference stays below `1e-6`, so editing the
+/// filters without refreshing these tables fails the build.
+const Map<String, double> _noiseGainPresets = <String, double>{
+  _standardPassbandKey: 0.31494423818870443,
+};
+
+const Map<String, (double, double)> _voiceBetaPresets =
+    <String, (double, double)>{
+      _standardPassbandKey: (0.07004435512727934, 0.10274773713249756),
+    };
+
+const Map<String, double> _sfericBetaPresets = <String, double>{
+  '24000|300.00|2700.00|1.5000|0.002200|0.010000|0.3500|1.4500':
+      0.01677851444372743,
+  '24000|300.00|2700.00|3.5000|0.002200|0.010000|0.3500|1.4500':
+      0.04734839862230886,
+  '24000|300.00|2700.00|5.5000|0.002200|0.010000|0.3500|1.4500':
+      0.09109956507571411,
+};
+
+/// Test hook: toggles the preset short-circuit so a test can compare the
+/// shipped constants with a live re-derivation.
+bool _calibrationPresetsEnabled = true;
+
+void debugSetSsbCalibrationPresets({required bool enabled}) {
+  _calibrationPresetsEnabled = enabled;
+}
+
+void debugClearSsbCalibrationCaches() {
+  _sfericBetaCache.clear();
+  _voiceBetaCache.clear();
+  _noiseGainCache.clear();
+}
+
+/// Calibration constants actually used by [config], resolved through the same
+/// caches as playback. Intended for the preset accuracy test.
+Map<String, double> debugSsbCalibrationSnapshot(SsbSimConfig config) {
+  final simulator = SsbBasebandSimulator(config);
+  final hasQrn = _isLayerOn(config.qrnDb) && config.qrnRate > 0;
+  return <String, double>{
+    'noiseGain': simulator._noiseGain,
+    'sfericBeta': hasQrn ? simulator._measureSfericBeta() : 0.0,
+    'voiceBeta': simulator._voiceBeta,
+    'voiceUnitRms': simulator._voiceUnitRms,
+  };
+}
+
 final Map<String, double> _sfericBetaCache = <String, double>{};
 final Map<String, (double, double)> _voiceBetaCache =
     <String, (double, double)>{};
@@ -756,6 +883,12 @@ double _cachedNoiseGain(int fs, double lo, double hi) {
   final key = '$fs|${lo.toStringAsFixed(2)}|${hi.toStringAsFixed(2)}';
   final cached = _noiseGainCache[key];
   if (cached != null) return cached;
+
+  final preset = _calibrationPresetsEnabled ? _noiseGainPresets[key] : null;
+  if (preset != null) {
+    _noiseGainCache[key] = preset;
+    return preset;
+  }
 
   final chain = SsbEllipticIfFilter(sampleRate: fs, lowHz: lo, highHz: hi);
   final rng = _GaussianRng(1234);
@@ -1436,4 +1569,75 @@ double _tanh(double x) {
   if (x < -10) return -1.0;
   final e2x = math.exp(2.0 * x);
   return (e2x - 1.0) / (e2x + 1.0);
+}
+
+/// Time-budgeted, byte-identical variant of [_limitPeaksLookAhead].
+Future<void> _limitPeaksLookAheadAsync(
+  Float64List samples,
+  double ceiling,
+  int sampleRate, {
+  required Stopwatch watch,
+  required Duration budget,
+  bool Function()? isAudioActive,
+}) async {
+  final count = samples.length;
+  if (count == 0) return;
+
+  const chunk = 16384;
+  final desiredGain = Float64List(count);
+  var needsLimiting = false;
+  for (var start = 0; start < count; start += chunk) {
+    final end = math.min(count, start + chunk);
+    for (var i = start; i < end; i++) {
+      final mag = samples[i].abs();
+      if (mag > ceiling) {
+        desiredGain[i] = ceiling / mag;
+        needsLimiting = true;
+      } else {
+        desiredGain[i] = 1.0;
+      }
+    }
+    if (watch.elapsed >= budget) {
+      await SsbBasebandSimulator._yieldForAudio(watch, isAudioActive);
+    }
+  }
+  if (!needsLimiting) return;
+
+  final lookAhead = math.max(1, sampleRate * 5 ~/ 1000);
+  final windowGain = Float64List(count);
+  final deque = Int32List(count);
+  var head = 0;
+  var tail = 0;
+  for (var i = count - 1; i >= 0; i--) {
+    while (head < tail && deque[head] > i + lookAhead) {
+      head++;
+    }
+    final g = desiredGain[i];
+    while (tail > head && desiredGain[deque[tail - 1]] >= g) {
+      tail--;
+    }
+    deque[tail++] = i;
+    windowGain[i] = desiredGain[deque[head]];
+    if ((count - i) % chunk == 0 && watch.elapsed >= budget) {
+      await SsbBasebandSimulator._yieldForAudio(watch, isAudioActive);
+    }
+  }
+
+  final release = math.exp(-1.0 / (0.06 * sampleRate));
+  var gain = 1.0;
+  for (var start = 0; start < count; start += chunk) {
+    final end = math.min(count, start + chunk);
+    for (var i = start; i < end; i++) {
+      final target = windowGain[i];
+      if (target < gain) {
+        gain = target;
+      } else {
+        gain = target + (gain - target) * release;
+      }
+      samples[i] *= gain;
+    }
+    if (watch.elapsed >= budget) {
+      await SsbBasebandSimulator._yieldForAudio(watch, isAudioActive);
+    }
+  }
 }

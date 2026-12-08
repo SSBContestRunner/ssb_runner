@@ -233,6 +233,14 @@ class SsbNoiseShaper {
     if (cached != null) {
       return cached;
     }
+    // Pre-measured constant for the standard 24 kHz 300–2700 Hz passband: the
+    // probe is pure deterministic DSP, so a first session does not need to run
+    // the 26k-sample calibration again (design §2.1.4).
+    final preset = _presetsEnabled ? _gainPresets[key] : null;
+    if (preset != null) {
+      _gainCache[key] = preset;
+      return preset;
+    }
 
     const warmup = 2048;
     const samples = 24000;
@@ -253,6 +261,28 @@ class SsbNoiseShaper {
   }
 
   static const int _calibrationSeed = 0x5D5B;
+
+  /// Pre-measured white-noise gain for the standard production passband.
+  ///
+  /// Cross-checked against a live [_calibrate] run by
+  /// `test/audio/calibration_presets_test.dart` (tolerance `1e-6`).
+  static const Map<String, double> _gainPresets = <String, double>{
+    '24000|300.00|2700.00': 1.0015262610542366,
+  };
+
+  static bool _presetsEnabled = true;
+
+  /// Gain resolved for this shaper, for the preset accuracy test.
+  double get debugGain => _gain;
+
+  static void debugSetPresetsEnabled({required bool enabled}) {
+    _presetsEnabled = enabled;
+  }
+
+  static void debugClearGainCache() {
+    _gainCache.clear();
+  }
+
   static final Map<String, double> _gainCache = <String, double>{};
 }
 

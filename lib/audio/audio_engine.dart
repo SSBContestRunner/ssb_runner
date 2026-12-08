@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_soloud/flutter_soloud.dart';
@@ -45,6 +46,16 @@ abstract interface class AudioEngine {
   /// segment could not be created.
   AudioSegment? createSegment(Uint8List pcm);
 
+  /// Uploads [pcm] as a looping-ready source without playing it.
+  ///
+  /// The idle prewarmer calls this so the RUN tap only has to call [play]
+  /// (design "web_first_launch_audio_sync_design.md" §2.1.2). A later
+  /// [startNoiseBed] with the identical buffer reuses the uploaded source.
+  Future<bool> preloadNoiseBed(Uint8List pcm);
+
+  /// Releases a source uploaded by [preloadNoiseBed] and never played.
+  Future<void> discardPreloadedNoiseBed();
+
   /// Starts a constant, looping receiver noise bed.
   ///
   /// [pcm] is raw 24 kHz mono 16-bit little-endian PCM; the engine wraps it in
@@ -57,6 +68,16 @@ abstract interface class AudioEngine {
   /// [AudioPlayer.isPlaying], the watchdog and the state machine timing
   /// (design §5.1).
   Future<bool> startNoiseBed(Uint8List pcm, {double volume = 0.0});
+
+  /// Crossfades from the running bed to a new full-length [pcm].
+  ///
+  /// Used by the progressive two-stage bed: the fast 2.5 s intro fades out
+  /// while the 30 s bed fades in, without a silent gap (design §2.2).
+  Future<bool> upgradeNoiseBed(
+    Uint8List pcm, {
+    required double volume,
+    Duration crossfade = const Duration(milliseconds: 150),
+  });
 
   /// Adjusts the bed gain immediately. A no-op when no bed is active.
   void setNoiseBedVolume(double volume);
@@ -85,6 +106,15 @@ class SoLoudAudioEngine implements AudioEngine {
   AudioSource? _noiseSource;
   SoundHandle? _noiseHandle;
 
+  /// Source uploaded by [preloadNoiseBed] and not yet played.
+  AudioSource? _preloadedSource;
+  Uint8List? _preloadedPcm;
+  int _preloadGeneration = 0;
+
+  /// Bed being faded out after a progressive upgrade.
+  AudioSource? _retiringSource;
+  SoundHandle? _retiringHandle;
+
   /// Bumped whenever the bed is (re)started or stopped, so a slow [loadMem]
   /// that loses the race is disposed instead of playing behind a newer bed.
   int _noiseGeneration = 0;
@@ -112,6 +142,47 @@ class SoLoudAudioEngine implements AudioEngine {
   }
 
   @override
+  Future<bool> preloadNoiseBed(Uint8List pcm) async {
+    if (!SoLoud.instance.isInitialized || pcm.isEmpty) {
+      return false;
+    }
+    if (identical(pcm, _preloadedPcm) && _preloadedSource != null) {
+      return true;
+    }
+
+    await discardPreloadedNoiseBed();
+    if (!SoLoud.instance.isInitialized) {
+      return false;
+    }
+
+    final generation = ++_preloadGeneration;
+    AudioSource source;
+    try {
+      source = await _loadLoopSource(pcm);
+    } catch (_) {
+      return false;
+    }
+    if (generation != _preloadGeneration || !SoLoud.instance.isInitialized) {
+      await SoLoud.instance.disposeSource(source).catchError((_) {});
+      return false;
+    }
+    _preloadedSource = source;
+    _preloadedPcm = pcm;
+    return true;
+  }
+
+  @override
+  Future<void> discardPreloadedNoiseBed() async {
+    _preloadGeneration++;
+    final source = _preloadedSource;
+    _preloadedSource = null;
+    _preloadedPcm = null;
+    if (source != null && SoLoud.instance.isInitialized) {
+      await SoLoud.instance.disposeSource(source).catchError((_) {});
+    }
+  }
+
+  @override
   Future<bool> startNoiseBed(Uint8List pcm, {double volume = 0.0}) async {
     await stopNoiseBed();
     if (!SoLoud.instance.isInitialized || pcm.isEmpty) {
@@ -123,10 +194,8 @@ class SoLoudAudioEngine implements AudioEngine {
     // it frees data as it plays, so the bed would go silent after one pass.
     final generation = ++_noiseGeneration;
     try {
-      final source = await SoLoud.instance.loadMem(
-        'noise_bed.wav',
-        pcm16ToWav(pcm),
-      );
+      final preloaded = _takePreloadedIfMatching(pcm);
+      final source = preloaded ?? await _loadLoopSource(pcm);
 
       if (generation != _noiseGeneration || !SoLoud.instance.isInitialized) {
         await SoLoud.instance.disposeSource(source).catchError((_) {});
@@ -150,6 +219,104 @@ class SoLoudAudioEngine implements AudioEngine {
       return false;
     }
   }
+
+  @override
+  Future<bool> upgradeNoiseBed(
+    Uint8List pcm, {
+    required double volume,
+    Duration crossfade = const Duration(milliseconds: 150),
+  }) async {
+    if (!SoLoud.instance.isInitialized || pcm.isEmpty) {
+      return false;
+    }
+    final generation = _noiseGeneration;
+    final previousHandle = _noiseHandle;
+    final previousSource = _noiseSource;
+
+    AudioSource source;
+    try {
+      source = await _loadLoopSource(pcm);
+    } catch (_) {
+      return false;
+    }
+    if (generation != _noiseGeneration || !SoLoud.instance.isInitialized) {
+      await SoLoud.instance.disposeSource(source).catchError((_) {});
+      return false;
+    }
+
+    final handle = SoLoud.instance.play(source, looping: true, volume: 0.0);
+    if (source.handles.isEmpty) {
+      await SoLoud.instance.disposeSource(source).catchError((_) {});
+      return false;
+    }
+
+    _noiseSource = source;
+    _noiseHandle = handle;
+    try {
+      SoLoud.instance.fadeVolume(handle, volume, crossfade);
+    } catch (_) {
+      SoLoud.instance.setVolume(handle, volume);
+    }
+
+    if (previousHandle != null && previousSource != null) {
+      _retireBed(previousHandle, previousSource, generation, crossfade);
+    }
+    return true;
+  }
+
+  void _retireBed(
+    SoundHandle handle,
+    AudioSource source,
+    int generation,
+    Duration crossfade,
+  ) {
+    try {
+      SoLoud.instance.fadeVolume(handle, 0, crossfade);
+    } catch (_) {
+      // The fade is best-effort; the stop below is still safe.
+    }
+    final retiredHandle = _retiringHandle;
+    final retiredSource = _retiringSource;
+    _retiringHandle = handle;
+    _retiringSource = source;
+    if (retiredHandle != null) {
+      _stopRetired(retiredHandle, retiredSource);
+    }
+    Timer(crossfade + const Duration(milliseconds: 40), () {
+      if (generation != _noiseGeneration) {
+        return;
+      }
+      _stopRetired(handle, source);
+      if (identical(_retiringHandle, handle)) {
+        _retiringHandle = null;
+        _retiringSource = null;
+      }
+    });
+  }
+
+  void _stopRetired(SoundHandle handle, AudioSource? source) {
+    if (!SoLoud.instance.isInitialized) {
+      return;
+    }
+    SoLoud.instance.stop(handle).catchError((_) {});
+    if (source != null) {
+      SoLoud.instance.disposeSource(source).catchError((_) {});
+    }
+  }
+
+  AudioSource? _takePreloadedIfMatching(Uint8List pcm) {
+    if (!identical(pcm, _preloadedPcm)) {
+      return null;
+    }
+    final source = _preloadedSource;
+    _preloadedSource = null;
+    _preloadedPcm = null;
+    _preloadGeneration++;
+    return source;
+  }
+
+  Future<AudioSource> _loadLoopSource(Uint8List pcm) =>
+      SoLoud.instance.loadMem('noise_bed.wav', pcm16ToWav(pcm));
 
   @override
   void setNoiseBedVolume(double volume) {
@@ -188,14 +355,24 @@ class SoLoudAudioEngine implements AudioEngine {
     _noiseGeneration++;
     final handle = _noiseHandle;
     final source = _noiseSource;
+    final retiringHandle = _retiringHandle;
+    final retiringSource = _retiringSource;
     _noiseHandle = null;
     _noiseSource = null;
+    _retiringHandle = null;
+    _retiringSource = null;
 
     if (handle != null && SoLoud.instance.isInitialized) {
       await SoLoud.instance.stop(handle).catchError((_) {});
     }
+    if (retiringHandle != null && SoLoud.instance.isInitialized) {
+      await SoLoud.instance.stop(retiringHandle).catchError((_) {});
+    }
     if (source != null && SoLoud.instance.isInitialized) {
       await SoLoud.instance.disposeSource(source).catchError((_) {});
+    }
+    if (retiringSource != null && SoLoud.instance.isInitialized) {
+      await SoLoud.instance.disposeSource(retiringSource).catchError((_) {});
     }
   }
 }

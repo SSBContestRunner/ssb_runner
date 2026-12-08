@@ -3,8 +3,10 @@ import 'dart:typed_data';
 
 import 'package:ssb_runner/audio/audio_engine.dart';
 import 'package:ssb_runner/audio/channel_sim/app_integration.dart';
+import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/audio/payload_to_audio.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/audio/noise_bed_renderer.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
@@ -25,10 +27,15 @@ class AudioPlayer {
     SsbChannelSession Function(AudioTrainingProfile profile)?
     channelSessionFactory,
     NoiseBedRenderer? noiseBedRenderer,
+    NoiseBedPrewarmer? noiseBedPrewarmer,
+    bool? gateFirstSegmentOnBed,
   }) : _engine = engine ?? SoLoudAudioEngine(),
        _estimateDuration = estimateDuration ?? _defaultEstimateDuration,
        _channelSessionFactory = channelSessionFactory ?? SsbChannelSession.new,
-       _noiseBedRenderer = noiseBedRenderer ?? createNoiseBedRenderer();
+       _noiseBedRenderer = noiseBedRenderer ?? createNoiseBedRenderer(),
+       _prewarmer = noiseBedPrewarmer,
+       _gateFirstSegmentOnBed =
+           gateFirstSegmentOnBed ?? PlatformCapabilities.isWeb;
 
   final AudioEngine _engine;
   final Duration Function(int byteLength) _estimateDuration;
@@ -36,6 +43,12 @@ class AudioPlayer {
   final SsbChannelSession Function(AudioTrainingProfile profile)
   _channelSessionFactory;
   final NoiseBedRenderer _noiseBedRenderer;
+  final NoiseBedPrewarmer? _prewarmer;
+
+  /// Web-only: the single-threaded web backend needs the first received signal
+  /// to wait briefly for the bed. Native platforms render off-isolate and keep
+  /// their previous behaviour.
+  final bool _gateFirstSegmentOnBed;
 
   final List<_PendingSegment> _pending = <_PendingSegment>[];
   _ActiveSegment? _active;
@@ -89,12 +102,33 @@ class AudioPlayer {
   bool _bedStarting = false;
   bool _bedRunning = false;
 
+  /// Completes when the in-flight bed build succeeds or gives up, so the first
+  /// incoming segment can wait a bounded time for the floor (design §2.2).
+  Completer<void>? _bedReady;
+  bool _bedSyncDone = false;
+  bool _bedGatePending = false;
+  int _bedSyncWaitMs = 0;
+  bool _bedPrewarmHit = false;
+  bool _bedPreArmAttempted = false;
+  bool _bedPreArmed = false;
+  bool _bedRetryNeeded = false;
+  String _bedStage = 'full';
+
+  /// Upper bound for the first-question sync gate. A failed or pathologically
+  /// slow render must never delay the answer beyond this.
+  static const Duration _bedSyncTimeout = Duration(milliseconds: 300);
+
   /// Monotonic build identity: an asynchronous render that finishes after a
   /// new profile, a stop or a pause must be discarded instead of playing.
   int _bedBuildGeneration = 0;
 
   /// Fade-in applied when the bed first becomes audible, instead of a step.
   static const Duration _bedFadeIn = Duration(milliseconds: 150);
+
+  /// Very short ramp used when the bed starts together with the first question:
+  /// the operator should hear the full receiver floor from the first sample,
+  /// but an abrupt step would still click.
+  static const Duration _bedFadeInSync = Duration(milliseconds: 40);
 
   /// Tracks playback time elapsed on the looping bed so incoming signals share
   /// the exact noise-floor schedule phase, pausing in sync with the bed.
@@ -132,10 +166,22 @@ class AudioPlayer {
     _bedOffMainThread = false;
     _lastDspMs = 0;
     _preparedDspMs = 0;
+    _bedReady = null;
+    _bedSyncDone = false;
+    _bedGatePending = false;
+    _bedSyncWaitMs = 0;
+    _bedPrewarmHit = false;
+    _bedPreArmAttempted = false;
+    _bedPreArmed = false;
+    _bedRetryNeeded = false;
+    _bedStage = 'full';
     _bedClock
       ..stop()
       ..reset();
     _bedInitMs = stopwatch.elapsedMilliseconds;
+    // A pre-uploaded source for the previous profile must not keep ~1.4 MB of
+    // WASM heap alive.
+    unawaited(_engine.discardPreloadedNoiseBed());
 
     if (!isStarted) {
       _bedWanted = false;
@@ -184,7 +230,28 @@ class AudioPlayer {
     if (_bedRunning) {
       return;
     }
+    _preArmNoiseBed();
     unawaited(_startNoiseBed());
+  }
+
+  /// Uploads the prewarmed bed without playing it, so the RUN tap only pays for
+  /// `play()` (design §2.1.2).
+  void _preArmNoiseBed() {
+    if (_bedPreArmAttempted) return;
+    final profile = _trainingProfile;
+    if (profile == null) return;
+    final prepared = _prewarmer?.preparedFor(
+      profile.difficulty,
+      profile.audioSeed,
+    );
+    if (prepared == null || prepared.pcm.isEmpty) return;
+    _bedPreArmAttempted = true;
+    unawaited(
+      _engine
+          .preloadNoiseBed(prepared.pcm)
+          .then((ready) => _bedPreArmed = ready)
+          .catchError((_) => false),
+    );
   }
 
   Future<void> _startNoiseBed() async {
@@ -197,100 +264,310 @@ class AudioPlayer {
 
     _bedStarting = true;
     final generation = _bedBuildGeneration;
+    final ready = _bedReady ??= Completer<void>();
+    try {
+      var pcm = _noiseBedPcm;
+      var bedVolume = _bedVolume;
 
-    var pcm = _noiseBedPcm;
-    var bedVolume = _bedVolume;
-    if (pcm == null) {
-      final stopwatch = Stopwatch()..start();
-      NoiseBedRenderResult rendered;
-      try {
-        rendered = await _noiseBedRenderer.render(
-          session.simConfig,
-          session.bedDuration,
+      if (pcm == null) {
+        final prepared = _prewarmer?.preparedFor(
+          profile.difficulty,
+          profile.audioSeed,
         );
-      } catch (error, stackTrace) {
-        _bedStarting = false;
-        // Keep the session running without a floor instead of failing all
-        // audio; the next pump retries the render.
-        log.warn(
-          'noise bed render failed',
-          tag: 'audio.bed',
-          error: error,
-          stackTrace: stackTrace,
-        );
-        _bedWanted = false;
+        if (prepared != null && prepared.pcm.isNotEmpty) {
+          pcm = prepared.pcm;
+          bedVolume = session.resolvedBedVolumeWith(prepared.rms);
+          _bedPrewarmHit = true;
+          _bedOffMainThread = prepared.offMainThread;
+          _bedRenderMs = 0;
+          _storeBed(pcm, bedVolume);
+        } else if (!_noiseBedRenderer.rendersOffMainThread) {
+          // A full 30 s main-thread render cannot fit the first-question gate:
+          // start the short intro now and upgrade in the background.
+          await _startProgressiveBed(profile, session, generation);
+          return;
+        } else {
+          final rendered = await _renderBed(session, profile, generation);
+          if (rendered == null) {
+            return;
+          }
+          pcm = rendered.pcm;
+          bedVolume = session.resolvedBedVolumeWith(rendered.rms);
+          _bedOffMainThread = rendered.offMainThread;
+          _bedRenderMs = rendered.elapsedMs;
+          _storeBed(pcm, bedVolume);
+        }
+      }
+
+      if (!_bedWanted || _stopped || _trainingProfile != profile) {
         return;
       }
+
+      // Start silent: a received signal may have begun during the render, and
+      // an abrupt hiss step is audible. The fade-in below lands on the
+      // calibrated level unless our own transmission is active, in which case
+      // the bed stays muted until [_releaseBed].
+      final uploadWatch = Stopwatch()..start();
+      final started = await _engine.startNoiseBed(pcm, volume: 0.0);
+      uploadWatch.stop();
+      await _onBedStarted(
+        started: started,
+        profile: profile,
+        generation: generation,
+        bytes: pcm.lengthInBytes,
+        uploadMs: uploadWatch.elapsedMilliseconds,
+      );
+    } finally {
+      _bedStarting = false;
+      if (!ready.isCompleted) {
+        ready.complete();
+      }
+      if (_bedRetryNeeded &&
+          _bedWanted &&
+          !_stopped &&
+          !_paused &&
+          _engine.isInitialized) {
+        _bedRetryNeeded = false;
+        _ensureNoiseBed();
+      }
+    }
+  }
+
+  Future<
+    ({Uint8List pcm, double rms, bool offMainThread, int elapsedMs})?
+  >
+  _renderBed(
+    SsbChannelSession session,
+    AudioTrainingProfile profile,
+    int generation,
+  ) async {
+    final stopwatch = Stopwatch()..start();
+    try {
+      final rendered = await _noiseBedRenderer.render(
+        session.simConfig,
+        session.bedDuration,
+        isAudioActive: isPlaying,
+      );
       stopwatch.stop();
       if (generation != _bedBuildGeneration ||
           _stopped ||
           _trainingProfile != profile) {
-        _bedStarting = false;
         // A profile switch arrived while this render was running; the newer
-        // profile still wants a bed, so start its render instead of leaving
-        // the session without a floor.
+        // profile still wants a bed, so schedule its render once this attempt
+        // releases the `_bedStarting` flag.
         if (_bedWanted && !_stopped && _trainingProfile != null) {
-          _ensureNoiseBed();
+          _bedRetryNeeded = true;
         }
-        return;
+        return null;
       }
-      pcm = rendered.pcm;
-      bedVolume = session.resolvedBedVolumeWith(rendered.rms);
-      _noiseBedPcm = pcm;
-      _bedVolume = bedVolume;
-      _bedRenderMs = stopwatch.elapsedMilliseconds;
-      _bedOffMainThread = rendered.offMainThread;
+      return (
+        pcm: rendered.pcm,
+        rms: rendered.rms,
+        offMainThread: rendered.offMainThread,
+        elapsedMs: stopwatch.elapsedMilliseconds,
+      );
+    } catch (error, stackTrace) {
+      // Keep the session running without a floor instead of failing all audio;
+      // the next pump retries the render.
+      log.warn(
+        'noise bed render failed',
+        tag: 'audio.bed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      _bedWanted = false;
+      return null;
     }
+  }
 
-    if (!_bedWanted || _stopped || _trainingProfile != profile) {
-      _bedStarting = false;
+  Future<void> _startProgressiveBed(
+    AudioTrainingProfile profile,
+    SsbChannelSession session,
+    int generation,
+  ) async {
+    final watch = Stopwatch()..start();
+    NoiseBedRenderResult fast;
+    try {
+      fast = await _noiseBedRenderer.render(
+        session.simConfig,
+        fastBedDuration,
+        isAudioActive: isPlaying,
+      );
+    } catch (error, stackTrace) {
+      log.warn(
+        'noise bed fast intro failed',
+        tag: 'audio.bed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      _bedWanted = false;
+      return;
+    }
+    watch.stop();
+    if (generation != _bedBuildGeneration ||
+        _stopped ||
+        _trainingProfile != profile) {
+      if (_bedWanted && !_stopped && _trainingProfile != null) {
+        _bedRetryNeeded = true;
+      }
       return;
     }
 
-    // Start silent: a received signal may have begun during the render, and an
-    // abrupt hiss step is audible. The fade-in below lands on the calibrated
-    // level unless our own transmission is active, in which case the bed stays
-    // muted until [_releaseBed].
-    final started = await _engine.startNoiseBed(pcm, volume: 0.0);
-    _bedStarting = false;
+    _bedStage = 'fast_intro';
+    _bedRenderMs = watch.elapsedMilliseconds;
+    _bedOffMainThread = fast.offMainThread;
+    final volume = session.resolvedBedVolumeWith(fast.rms);
+    _storeBed(fast.pcm, volume);
 
-    if (!_bedWanted || _stopped || _trainingProfile != profile) {
+    final uploadWatch = Stopwatch()..start();
+    final started = await _engine.startNoiseBed(fast.pcm, volume: 0.0);
+    uploadWatch.stop();
+    final ok = await _onBedStarted(
+      started: started,
+      profile: profile,
+      generation: generation,
+      bytes: fast.pcm.lengthInBytes,
+      uploadMs: uploadWatch.elapsedMilliseconds,
+    );
+    if (!ok) {
+      return;
+    }
+    unawaited(_upgradeToFullBed(profile, session, generation));
+  }
+
+  Future<void> _upgradeToFullBed(
+    AudioTrainingProfile profile,
+    SsbChannelSession session,
+    int generation,
+  ) async {
+    final watch = Stopwatch()..start();
+    NoiseBedRenderResult full;
+    try {
+      full = await _noiseBedRenderer.render(
+        session.simConfig,
+        session.bedDuration,
+        isAudioActive: isPlaying,
+      );
+    } catch (error, stackTrace) {
+      log.warn(
+        'noise bed full render failed after fast intro',
+        tag: 'audio.bed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return;
+    }
+    watch.stop();
+    if (generation != _bedBuildGeneration ||
+        _stopped ||
+        _trainingProfile != profile ||
+        !_bedRunning) {
+      return;
+    }
+
+    final volume = session.resolvedBedVolumeWith(full.rms);
+    // Never let the upgrade leak the floor while the operator transmits.
+    final target = isMePlaying() ? _ownSignalDuck : volume;
+    final upgraded = await _engine.upgradeNoiseBed(
+      full.pcm,
+      volume: target,
+      crossfade: _bedFadeIn,
+    );
+    if (!upgraded) {
+      return;
+    }
+    if (generation != _bedBuildGeneration ||
+        _stopped ||
+        _trainingProfile != profile) {
+      return;
+    }
+    _storeBed(full.pcm, volume);
+    _bedRenderMs = watch.elapsedMilliseconds;
+    _bedStage = 'upgraded';
+    if (_paused) {
+      _engine.setNoiseBedPaused(true);
+    }
+    log.info(
+      'noise bed ready',
+      tag: 'audio.latency',
+      fields: <String, Object?>{
+        'bedRenderMs': _bedRenderMs,
+        'worker': _bedOffMainThread,
+        'workerPersistent': _bedOffMainThread,
+        'bedStage': _bedStage,
+        'bedPrewarmHit': _bedPrewarmHit,
+        'bedPreArmed': _bedPreArmed,
+        'bedInitMs': _bedInitMs,
+        'fadeInMs': _bedFadeIn.inMilliseconds,
+        'bytes': full.pcm.lengthInBytes,
+      },
+    );
+  }
+
+  Future<bool> _onBedStarted({
+    required bool started,
+    required AudioTrainingProfile profile,
+    required int generation,
+    required int bytes,
+    required int uploadMs,
+  }) async {
+    if (generation != _bedBuildGeneration ||
+        !_bedWanted ||
+        _stopped ||
+        _trainingProfile != profile) {
       if (started && (_stopped || _trainingProfile == null)) {
         _engine.stopNoiseBed().catchError((_) {});
       }
       if (!_stopped && _bedWanted && _trainingProfile != null) {
-        _ensureNoiseBed();
+        _bedRetryNeeded = true;
       }
-      return;
+      return false;
     }
     // On failure keep `_bedWanted` set and retry on the next pump.
     _bedWanted = !started;
-    if (started) {
-      _bedRunning = true;
-      _bedClock
-        ..stop()
-        ..reset();
-      if (_paused) {
-        _engine.setNoiseBedPaused(true);
-      } else {
-        _bedClock.start();
-        if (!isMePlaying()) {
-          _fadeInMs = _bedFadeIn.inMilliseconds;
-          _engine.fadeNoiseBedVolume(bedVolume, _bedFadeIn);
-        }
-      }
-      log.info(
-        'noise bed ready',
-        tag: 'audio.latency',
-        fields: <String, Object?>{
-          'bedRenderMs': _bedRenderMs,
-          'worker': _bedOffMainThread,
-          'bedInitMs': _bedInitMs,
-          'fadeInMs': _fadeInMs,
-          'bytes': pcm.lengthInBytes,
-        },
-      );
+    if (!started) {
+      return false;
     }
+
+    _bedRunning = true;
+    _bedClock
+      ..stop()
+      ..reset();
+    if (_paused) {
+      _engine.setNoiseBedPaused(true);
+    } else {
+      _bedClock.start();
+      if (!isMePlaying()) {
+        // Starting inside the first-question gate uses a very short ramp so
+        // the full floor is audible from the first millisecond.
+        final fade = _bedSyncDone ? _bedFadeIn : _bedFadeInSync;
+        _fadeInMs = fade.inMilliseconds;
+        _engine.fadeNoiseBedVolume(_bedVolume, fade);
+      }
+    }
+    log.info(
+      'noise bed ready',
+      tag: 'audio.latency',
+      fields: <String, Object?>{
+        'bedRenderMs': _bedRenderMs,
+        'worker': _bedOffMainThread,
+        'workerPersistent': _bedOffMainThread,
+        'bedStage': _bedStage,
+        'bedPrewarmHit': _bedPrewarmHit,
+        'bedPreArmed': _bedPreArmed,
+        'bedSyncWaitMs': _bedSyncWaitMs,
+        'bedInitMs': _bedInitMs,
+        'fadeInMs': _fadeInMs,
+        'bedUploadMs': uploadMs,
+        'bytes': bytes,
+      },
+    );
+    return true;
+  }
+
+  void _storeBed(Uint8List pcm, double volume) {
+    _noiseBedPcm = pcm;
+    _bedVolume = volume;
   }
 
   /// Applies the receiver state for a segment that is about to start.
@@ -328,6 +605,15 @@ class AudioPlayer {
     _bedClock
       ..stop()
       ..reset();
+    _bedReady = null;
+    _bedSyncDone = false;
+    _bedGatePending = false;
+    _bedSyncWaitMs = 0;
+    _bedPrewarmHit = false;
+    _bedPreArmAttempted = false;
+    _bedPreArmed = false;
+    _bedRetryNeeded = false;
+    _bedStage = 'full';
     _playStartedAt = DateTime.now();
     _lastFinishedAt = null;
     _firstSegmentLogged = false;
@@ -345,11 +631,15 @@ class AudioPlayer {
     _bedBuildGeneration++;
     _bedWanted = false;
     _bedRunning = false;
+    _bedGatePending = false;
+    _bedSyncDone = false;
+    _bedRetryNeeded = false;
     _bedClock
       ..stop()
       ..reset();
     _engine.setNoiseBedPaused(false);
     _engine.stopNoiseBed().catchError((_) {});
+    unawaited(_engine.discardPreloadedNoiseBed());
   }
 
   /// Freezes audio in place for the training pause.
@@ -593,11 +883,63 @@ class AudioPlayer {
       return;
     }
     _ensureNoiseBed();
-    if (_stopped || _active != null || _pending.isEmpty) {
+    if (_stopped || _active != null || _pending.isEmpty || _bedGatePending) {
       return;
     }
 
-    _startSegment(_pending.removeAt(0));
+    final next = _pending.removeAt(0);
+    if (_shouldGateFirstIncoming(next)) {
+      _startSegmentAfterBedGate(next);
+      return;
+    }
+    _startSegment(next);
+  }
+
+  /// Whether the next segment is the first received signal of the run and the
+  /// bed has not started yet, so playback must wait a bounded time for it.
+  bool _shouldGateFirstIncoming(_PendingSegment segment) =>
+      _gateFirstSegmentOnBed &&
+      !segment.isMyAudio &&
+      !_bedSyncDone &&
+      _bedWanted &&
+      !_bedRunning &&
+      _engine.isInitialized;
+
+  void _startSegmentAfterBedGate(_PendingSegment segment) {
+    _bedGatePending = true;
+    final generation = _generation;
+    unawaited(_awaitBedSync(generation, segment));
+  }
+
+  /// Waits at most [_bedSyncTimeout] for the bed, then starts the first
+  /// received signal. The bed may still be built for a prewarm miss, but it can
+  /// never delay the answer beyond the bound (design §2.2).
+  Future<void> _awaitBedSync(int generation, _PendingSegment segment) async {
+    final watch = Stopwatch()..start();
+    final ready = _bedReady?.future;
+    if (ready != null) {
+      await ready.timeout(_bedSyncTimeout, onTimeout: () {});
+    }
+    watch.stop();
+    _bedSyncWaitMs = watch.elapsedMilliseconds;
+    _bedSyncDone = true;
+    _bedGatePending = false;
+
+    if (_stopped) {
+      return;
+    }
+    if (_paused) {
+      // Keep the segment ahead of the queue; resume pumps it immediately.
+      _pending.insert(0, segment);
+      return;
+    }
+    if (generation != _generation) {
+      // The stream was reset or interrupted while waiting; the new queue is
+      // pumped with the gate already satisfied.
+      _pump();
+      return;
+    }
+    _startSegment(segment);
   }
 
   void _startSegment(_PendingSegment segment) {
@@ -713,6 +1055,10 @@ class AudioPlayer {
           'dbHeaderMs': _dbHeaderMs,
           'bedInitMs': _bedInitMs,
           'bedRenderMs': _bedRenderMs,
+          'bedSyncWaitMs': _bedSyncWaitMs,
+          'bedPrewarmHit': _bedPrewarmHit,
+          'bedPreArmed': _bedPreArmed,
+          'bedStage': _bedStage,
           'assetFetchMs': stats.fetchMs,
           'decodeMs': stats.decodeMs,
           'cacheHitRate': stats.cacheHitRate,

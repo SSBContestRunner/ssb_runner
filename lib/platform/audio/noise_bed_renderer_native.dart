@@ -11,10 +11,14 @@ class NativeNoiseBedRenderer implements NoiseBedRenderer {
   const NativeNoiseBedRenderer();
 
   @override
+  bool get rendersOffMainThread => true;
+
+  @override
   Future<NoiseBedRenderResult> render(
     SsbSimConfig config,
-    Duration duration,
-  ) async {
+    Duration duration, {
+    bool Function()? isAudioActive,
+  }) async {
     final outcome = await computePool.execute(
       () => _renderOffThread(config, duration.inMilliseconds),
     );

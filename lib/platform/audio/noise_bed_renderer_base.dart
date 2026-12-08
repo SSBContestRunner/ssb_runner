@@ -24,8 +24,21 @@ class NoiseBedRenderResult {
 
 /// Renders the looping SSB receiver bed outside the UI thread.
 abstract interface class NoiseBedRenderer {
+  /// Whether [render] can currently run off the UI thread.
+  ///
+  /// False on the main-thread chunked fallback (no worker script, worker
+  /// failed to start, or web before the worker was configured). The player uses
+  /// it to decide between the bounded sync gate and the progressive two-stage
+  /// bed (design §2.2).
+  bool get rendersOffMainThread;
+
   Future<NoiseBedRenderResult> render(
     SsbSimConfig config,
-    Duration duration,
-  );
+    Duration duration, {
+    bool Function()? isAudioActive,
+  });
 }
+
+/// Length of the progressive fast-intro bed rendered when the full 30 s bed
+/// cannot arrive inside the first-question sync gate (design §2.2).
+const Duration fastBedDuration = Duration(milliseconds: 2500);

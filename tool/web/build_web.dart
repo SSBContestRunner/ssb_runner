@@ -410,6 +410,11 @@ void _prune(Directory out) {
   _deleteFile(p.join(out.path, 'flutter.js.map'));
   _deleteFile(p.join(out.path, 'flutter_service_worker.js'));
 
+  // Remove unhashed dev noise-bed worker artifacts if copied from web/.
+  _deleteFile(p.join(out.path, 'noise_bed_worker.js'));
+  _deleteFile(p.join(out.path, 'noise_bed_worker.js.map'));
+  _deleteFile(p.join(out.path, 'noise_bed_worker.js.deps'));
+
   // The build ships both SoLoud flavours. The page is cross-origin isolated
   // (web/_headers), so only the multi-threaded build is reachable.
   final soloud = Directory(
@@ -697,6 +702,9 @@ void _validate(
   requireAbsent('flutter.js.map');
   requireAbsent('sqlite3.wasm');
   requireAbsent('drift_worker.js');
+  requireAbsent('noise_bed_worker.js');
+  requireAbsent('noise_bed_worker.js.map');
+  requireAbsent('noise_bed_worker.js.deps');
   requireAbsent('canvaskit/canvaskit.wasm');
   requireAbsent('canvaskit/skwasm.wasm');
   requireAbsent('canvaskit/wimp.wasm');

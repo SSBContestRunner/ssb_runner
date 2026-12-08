@@ -1,5 +1,10 @@
 // Entry point compiled by tool/web/build_web.dart into a content-hashed
-// dedicated worker: `noise_bed_worker.<sha8>.js`.
+// dedicated worker: `noise_bed_worker.<sha8>.js`. `tool/web/run_web_dev.dart`
+// compiles the same source to `web/noise_bed_worker.js` for local development.
+//
+// The worker is created once per page and kept alive, so the script download,
+// JS parse, JIT warm-up and the static calibration caches below are paid once
+// instead of per render (design "web_first_launch_audio_sync_design.md" §2.1.3).
 //
 // It reuses the exact same pure-Dart complex-baseband simulator as the app, so
 // the bed is sample-identical whether it was rendered on the UI thread, in a
@@ -26,20 +31,39 @@ void main() {
   _scope.onmessage = ((web.MessageEvent event) {
     final raw = event.data;
     if (raw == null) return;
-    final message = jsonDecode((raw as JSString).toDart) as Map<String, dynamic>;
-    final config = SsbSimConfig.fromJson(
-      (message['config'] as Map).cast<String, dynamic>(),
-    );
-    final durationMs = (message['durationMs'] as num).toInt();
-    final pcm = SsbBasebandSimulator(
-      config,
-    ).renderLoopPcm(Duration(milliseconds: durationMs));
-    final rms = pcmRms(pcm);
 
-    final reply = JSObject();
-    reply.setProperty('rms'.toJS, rms.toJS);
-    final buffer = pcm.buffer;
-    reply.setProperty('pcm'.toJS, buffer.toJS);
-    _scope.postMessage(reply, <JSArrayBuffer>[buffer.toJS].toJS);
+    JSObject reply = JSObject();
+    int? requestId;
+    try {
+      final message = jsonDecode((raw as JSString).toDart)
+          as Map<String, dynamic>;
+      requestId = (message['requestId'] as num?)?.toInt();
+      final config = SsbSimConfig.fromJson(
+        (message['config'] as Map).cast<String, dynamic>(),
+      );
+      final durationMs = (message['durationMs'] as num).toInt();
+      final pcm = SsbBasebandSimulator(
+        config,
+      ).renderLoopPcm(Duration(milliseconds: durationMs));
+      final rms = pcmRms(pcm);
+
+      reply = JSObject();
+      if (requestId != null) {
+        reply.setProperty('requestId'.toJS, requestId.toJS);
+      }
+      reply.setProperty('rms'.toJS, rms.toJS);
+      final buffer = pcm.buffer;
+      reply.setProperty('pcm'.toJS, buffer.toJS);
+      _scope.postMessage(reply, <JSArrayBuffer>[buffer.toJS].toJS);
+    } catch (error) {
+      // Report the failure against its own request so a newer request in
+      // flight is never failed by an older one.
+      final failure = JSObject();
+      if (requestId != null) {
+        failure.setProperty('requestId'.toJS, requestId.toJS);
+      }
+      failure.setProperty('error'.toJS, '$error'.toJS);
+      _scope.postMessage(failure);
+    }
   }).toJS;
 }

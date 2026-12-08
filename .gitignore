@@ -45,6 +45,12 @@ migrate_working_dir/
 .pub/
 /build/
 
+# Dev noise-bed worker emitted by tool/web/run_web_dev.dart. Production builds
+# compile their own content-hashed copy in tool/web/build_web.dart.
+/web/noise_bed_worker.js
+/web/noise_bed_worker.js.map
+/web/noise_bed_worker.js.deps
+
 # Symbolication related
 app.*.symbols
 
