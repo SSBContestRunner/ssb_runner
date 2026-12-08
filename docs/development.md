@@ -48,13 +48,13 @@ fvm flutter run -d linux
 fvm flutter run -d chrome
 ```
 
-A bare `flutter run -d chrome` runs without COOP/COEP headers and without the
+A bare `fvm flutter run -d chrome` runs without COOP/COEP headers and without the
 noise-bed worker, which changes audio behaviour (single-threaded SoLoud,
 main-thread bed synthesis). Use the matching dev entry instead:
 
 ```bash
-dart run tool/web/run_web_dev.dart            # incremental worker build + headers
-dart run tool/web/run_web_dev.dart --rebuild  # force the worker recompile
+fvm dart run tool/web/run_web_dev.dart            # incremental worker build + headers
+fvm dart run tool/web/run_web_dev.dart --rebuild  # force the worker recompile
 ```
 
 The web build is a release target from v0.4.0. Desktop packages are built by
@@ -62,7 +62,7 @@ the macOS, Windows and Linux runners.
 
 ## Build and packaging
 
-- **Web static bundle**: `dart run tool/web/build_web.dart`
+- **Web static bundle**: `fvm dart run tool/web/build_web.dart`
 - **Fonts**: `python3 tool/build_fonts.py`
 - **Voice clips**: `python3 tool/voice/transcode_voice.py`
 - **Packaging contracts and dry runs**: `tool/packaging/`

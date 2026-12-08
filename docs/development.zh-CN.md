@@ -47,18 +47,18 @@ fvm flutter run -d linux
 fvm flutter run -d chrome
 ```
 
-直接运行 `flutter run -d chrome` 缺少 COOP/COEP 响应头与底噪 Worker，会改变音频表现（SoLoud 退化为单线程、底噪在主线程合成）。本地调试 Web 请使用对齐生产的入口：
+直接运行 `fvm flutter run -d chrome` 缺少 COOP/COEP 响应头与底噪 Worker，会改变音频表现（SoLoud 退化为单线程、底噪在主线程合成）。本地调试 Web 请使用对齐生产的入口：
 
 ```bash
-dart run tool/web/run_web_dev.dart            # 增量编译底噪 Worker 并注入头部
-dart run tool/web/run_web_dev.dart --rebuild  # 强制重新编译 Worker
+fvm dart run tool/web/run_web_dev.dart            # 增量编译底噪 Worker 并注入头部
+fvm dart run tool/web/run_web_dev.dart --rebuild  # 强制重新编译 Worker
 ```
 
 Web 构建从 v0.4.0 起是正式发布目标。桌面安装包由 macOS、Windows 和 Linux runner 构建。
 
 ## 构建与打包
 
-- **Web 静态产物**：`dart run tool/web/build_web.dart`
+- **Web 静态产物**：`fvm dart run tool/web/build_web.dart`
 - **字体**：`python3 tool/build_fonts.py`
 - **语音素材**：`python3 tool/voice/transcode_voice.py`
 - **打包契约与 dry run**：`tool/packaging/`
