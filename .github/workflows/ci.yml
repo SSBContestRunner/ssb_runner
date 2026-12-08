@@ -27,6 +27,9 @@ on:
 # Least privilege by default; the release job raises contents: write.
 permissions:
   contents: read
+  # The CI image is a private GHCR package (organization policy disables
+  # public package visibility), so container jobs pull it with the job token.
+  packages: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -43,6 +46,9 @@ jobs:
     # (docs/design/ci_linux_deps_zero_apt_design.md).
     container:
       image: ghcr.io/ssbcontestrunner/ci-linux:22.04
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
       # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
@@ -294,6 +300,9 @@ jobs:
     runs-on: ubuntu-22.04
     container:
       image: ghcr.io/ssbcontestrunner/ci-linux:22.04
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
       # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
@@ -509,6 +518,9 @@ jobs:
     runs-on: ubuntu-22.04
     container:
       image: ghcr.io/ssbcontestrunner/ci-linux:22.04
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
       # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
