@@ -42,10 +42,6 @@ class ContestOperationEventHandler {
   late final AppSettings _appSettings = _contestDataManager.appSettings;
   late final AppDatabase _appDatabase = _contestDataManager.appDatabase;
 
-  final _inputControlStreamController = StreamController<int>();
-
-  Stream<int> get inputControlStream => _inputControlStreamController.stream;
-
   ContestOperationEventHandler({
     required this._contestRunId,
     required this._contestDataManager,
@@ -625,9 +621,6 @@ class ContestOperationEventHandler {
     _isPaused = false;
     _invalidatePendingHisCall();
     _completeResumeWaiter();
-    if (!_inputControlStreamController.isClosed) {
-      unawaited(_inputControlStreamController.close());
-    }
   }
 
   /// Parks the caller while the session is paused.

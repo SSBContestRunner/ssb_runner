@@ -120,6 +120,42 @@ void main() {
     );
   }
 
+  // Issue #97: crossing the 1000 px threshold used to swap the console grid's
+  // root widget, unmounting the console and re-subscribing to a stream that
+  // only accepted one listener. The draft survives only if nothing was rebuilt.
+  testWidgets('resizing across 1000 px keeps the console mounted with its draft', (
+    tester,
+  ) async {
+    await _pumpMainPage(tester, const Size(1280, 800));
+
+    final callField = find.byKey(const Key('call-field'));
+    await tester.enterText(callField, 'BH4XYZ');
+    await tester.pump();
+    expect(tester.widget<TextField>(callField).controller!.text, 'BH4XYZ');
+
+    tester.view.physicalSize = const Size(900, 800);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(QsoConsole), findsOneWidget);
+    expect(find.byType(QsoLogPanel), findsOneWidget);
+    expect(
+      tester.widget<TextField>(callField).controller!.text,
+      'BH4XYZ',
+      reason: 'narrowing must not rebuild the console',
+    );
+    expect(tester.takeException(), isNull);
+
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TextField>(callField).controller!.text,
+      'BH4XYZ',
+      reason: 'widening back must not rebuild the console either',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a muted output blocks RUN before the session starts', (
     tester,
   ) async {

@@ -571,6 +571,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // Issue #97: the input handler lives at page level, so a console that is
+  // destroyed and mounted again must be able to listen to its stream afresh.
+  testWidgets('a remounted console re-subscribes without a stream error', (
+    tester,
+  ) async {
+    final harness = await _createHarness();
+    await _pumpConsole(tester, harness);
+    expect(tester.takeException(), isNull);
+
+    // Tear the whole console down: the old cubit cancels its subscription.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+
+    await _pumpConsole(tester, harness);
+    expect(tester.takeException(), isNull);
+
+    // The reborn console still receives input control events.
+    harness.inputHandler.onRstFilled(true);
+    await tester.pumpAndSettle();
+
+    final exchangeField = find.byKey(const Key('received-exchange-field'));
+    expect(
+      tester.widget<TextField>(exchangeField).focusNode!.hasFocus,
+      isTrue,
+      reason: 'F2 must reach the console mounted after the previous one died',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the lock is disabled while a session runs', (tester) async {
     final harness = await _createHarness();
     final manager = _RunningContestManager(
@@ -978,9 +1007,6 @@ class _FakeRunningManager
 
 class _FakeOperationHandler implements ContestOperationEventHandler {
   final List<OperationEvent> events = <OperationEvent>[];
-
-  @override
-  Stream<int> get inputControlStream => Stream<int>.empty();
 
   @override
   Future<bool> handleOperationEvent(OperationEvent event) async {
