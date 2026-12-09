@@ -1,21 +1,18 @@
-import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
-
+/// The phases of one QSO. Names describe what the phase waits for, not what the
+/// operator last pressed, so a state can be read without consulting the caller.
 sealed class SingleCallRunState {}
 
-class WaitingSubmitCall extends SingleCallRunState {
-  WaitingSubmitCall({
+/// Listening to the first call(s) of a question; the operator has not committed
+/// to a caller yet.
+class WaitingCallCopy extends SingleCallRunState {
+  WaitingCallCopy({
     required this.currentCallAnswer,
     required this.currentExchangeAnswer,
     this.pileupCallsigns = const [],
     this.pileupExchanges = const {},
     this.pileupAccents = const {},
     this.narrowedCallsigns,
-    AudioPlayType? audioPlayType,
-  }) : audioPlayType =
-           audioPlayType ??
-           (pileupCallsigns.length > 1
-               ? PlayPileup(calls: pileupCallsigns)
-               : PlayCall(callToPlay: currentCallAnswer));
+  });
 
   final String currentCallAnswer;
   final String currentExchangeAnswer;
@@ -32,7 +29,6 @@ class WaitingSubmitCall extends SingleCallRunState {
   /// Subset of callers currently repeating after an ambiguous partial copy, or
   /// null when the full pile-up is active.
   final List<String>? narrowedCallsigns;
-  final AudioPlayType audioPlayType;
 
   /// Callers eligible to be selected by a partial/full submission. A caller is
   /// selectable if it is the primary target or carries its own exchange.
@@ -49,91 +45,120 @@ class WaitingSubmitCall extends SingleCallRunState {
 
   String exchangeFor(String callsign) =>
       pileupExchanges[callsign] ?? currentExchangeAnswer;
-
-  // copy with
-  WaitingSubmitCall copyWith({
-    String? currentCallAnswer,
-    String? currentExchangeAnswer,
-    List<String>? pileupCallsigns,
-    Map<String, String>? pileupExchanges,
-    Map<String, String>? pileupAccents,
-    List<String>? narrowedCallsigns,
-    AudioPlayType? audioPlayType,
-  }) {
-    return WaitingSubmitCall(
-      currentCallAnswer: currentCallAnswer ?? this.currentCallAnswer,
-      currentExchangeAnswer:
-          currentExchangeAnswer ?? this.currentExchangeAnswer,
-      pileupCallsigns: pileupCallsigns ?? this.pileupCallsigns,
-      pileupExchanges: pileupExchanges ?? this.pileupExchanges,
-      pileupAccents: pileupAccents ?? this.pileupAccents,
-      narrowedCallsigns: narrowedCallsigns ?? this.narrowedCallsigns,
-      audioPlayType: audioPlayType ?? this.audioPlayType,
-    );
-  }
 }
 
-class ReportMyExchange extends SingleCallRunState {
-  ReportMyExchange({
+/// He only copies part of his callsign (or the operator asked again); the
+/// callsign can still be re-read or switched to another pile-up caller.
+class HeRepeatingCall extends SingleCallRunState {
+  HeRepeatingCall({
+    required this.currentCallAnswer,
+    required this.currentExchangeAnswer,
+    required this.lastSentCall,
+    this.pileupCallsigns = const [],
+    this.pileupExchanges = const {},
+    this.pileupAccents = const {},
+    this.accentDir,
+  });
+
+  final String currentCallAnswer;
+  final String currentExchangeAnswer;
+
+  /// The callsign actually transmitted last, i.e. the baseline a redraft is
+  /// compared against.
+  final String lastSentCall;
+
+  /// Carried through so a failed re-submit can return to a pile-up state
+  /// without losing the pileup.
+  final List<String> pileupCallsigns;
+  final Map<String, String> pileupExchanges;
+  final Map<String, String> pileupAccents;
+  final String? accentDir;
+
+  List<String> get switchablePileupCallsigns {
+    if (pileupCallsigns.isEmpty) {
+      return [currentCallAnswer];
+    }
+    return [
+      for (final call in pileupCallsigns)
+        if (call == currentCallAnswer || pileupExchanges.containsKey(call))
+          call,
+    ];
+  }
+
+  String exchangeFor(String callsign) =>
+      pileupExchanges[callsign] ?? currentExchangeAnswer;
+}
+
+/// The callsign is agreed and he is asking for our serial (`NR?`).
+class HeAskingMyExchange extends SingleCallRunState {
+  HeAskingMyExchange({
+    required this.currentCallAnswer,
+    required this.currentExchangeAnswer,
+    required this.lastSentCall,
+    required this.isPlayMyCall,
+    this.accentDir,
+  });
+
+  final String currentCallAnswer;
+  final String currentExchangeAnswer;
+
+  /// The callsign the operator already agreed on with him.
+  final String lastSentCall;
+
+  /// Whether the repeat request is preceded by our callsign.
+  final bool isPlayMyCall;
+  final String? accentDir;
+}
+
+/// We are transmitting our report. Nothing interrupts it unless the operator
+/// changes the callsign and submits again.
+class SendingMyReport extends SingleCallRunState {
+  SendingMyReport({
     required this.currentCallAnswer,
     required this.currentExchangeAnswer,
     required this.submitCall,
     required this.myExchange,
-    required this.audioPlayType,
-    required this.isOperateInput,
+    required this.includeCall,
+    required this.returnState,
     this.accentDir,
   });
+
   final String currentCallAnswer;
   final String currentExchangeAnswer;
+
+  /// The callsign currently being transmitted.
   final String submitCall;
   final String myExchange;
-  final AudioPlayType audioPlayType;
-  final bool isOperateInput;
 
-  /// Voice accent locked in from the pile-up mix for [currentCallAnswer], or
-  /// null to resolve fresh from DXCC.
+  /// Whether the transmission reads the callsign before the report. False when
+  /// he already agreed on it.
+  final bool includeCall;
+
+  /// The stable phase to return to on Esc, saved before the report started.
+  final SingleCallRunState returnState;
   final String? accentDir;
 }
 
-class WaitingSubmitMyExchange extends SingleCallRunState {
-  WaitingSubmitMyExchange({
+/// We sent the report; he is repeating his serial and the operator copies it.
+class WaitingHisExchange extends SingleCallRunState {
+  WaitingHisExchange({
     required this.currentCallAnswer,
     required this.currentExchangeAnswer,
-    required this.submitCall,
-    required this.audioPlayType,
-    required this.isOperateInput,
+    required this.lastSentCall,
     this.accentDir,
   });
+
   final String currentCallAnswer;
   final String currentExchangeAnswer;
 
-  final String submitCall;
-  final AudioPlayType audioPlayType;
-  final bool isOperateInput;
+  /// Callsign actually transmitted last; the baseline for a dirty-call resend.
+  final String lastSentCall;
   final String? accentDir;
-
-  WaitingSubmitMyExchange copyWith({
-    String? currentCallAnswer,
-    String? currentExchangeAnswer,
-    String? submitCall,
-    AudioPlayType? audioPlayType,
-    bool? isOperateInput,
-    String? accentDir,
-  }) {
-    return WaitingSubmitMyExchange(
-      currentCallAnswer: currentCallAnswer ?? this.currentCallAnswer,
-      currentExchangeAnswer:
-          currentExchangeAnswer ?? this.currentExchangeAnswer,
-      submitCall: submitCall ?? this.submitCall,
-      audioPlayType: audioPlayType ?? this.audioPlayType,
-      isOperateInput: isOperateInput ?? this.isOperateInput,
-      accentDir: accentDir ?? this.accentDir,
-    );
-  }
 }
 
-class QsoEnd extends SingleCallRunState {
-  QsoEnd({
+/// Sign-off: the QSO is committed, `TU QRZ` is playing, then the next call.
+class SigningOff extends SingleCallRunState {
+  SigningOff({
     required this.currentCallAnswer,
     required this.currentExchangeAnswer,
     required this.submitCall,
@@ -157,91 +182,16 @@ class QsoEnd extends SingleCallRunState {
   final String? accentDir;
 }
 
-class HeAskForExchange extends SingleCallRunState {
-  HeAskForExchange({
-    required this.currentCallAnswer,
-    required this.currentExchangeAnswer,
-    required this.submitCall,
-    required this.isPlayMyCall,
-    this.accentDir,
-  });
-
-  final String currentCallAnswer;
-  final String currentExchangeAnswer;
-
-  final String submitCall;
-  final bool isPlayMyCall;
-  final String? accentDir;
-
-  HeAskForExchange copyWith({
-    String? currentCallAnswer,
-    String? currentExchangeAnswer,
-    String? submitCall,
-    bool? isPlayMyCall,
-    String? accentDir,
-  }) {
-    return HeAskForExchange(
-      currentCallAnswer: currentCallAnswer ?? this.currentCallAnswer,
-      currentExchangeAnswer:
-          currentExchangeAnswer ?? this.currentExchangeAnswer,
-      submitCall: submitCall ?? this.submitCall,
-      isPlayMyCall: isPlayMyCall ?? this.isPlayMyCall,
-      accentDir: accentDir ?? this.accentDir,
-    );
-  }
-}
-
-class HeRepeatCorrectCallAnswer extends SingleCallRunState {
-  HeRepeatCorrectCallAnswer({
-    required this.currentCallAnswer,
-    required this.currentExchangeAnswer,
-    required this.submitCall,
-    this.pileupCallsigns = const [],
-    this.pileupExchanges = const {},
-    this.pileupAccents = const {},
-    this.accentDir,
-  }) {
-    audioPlayType = PlayCall(callToPlay: currentCallAnswer);
-  }
-
-  final String currentCallAnswer;
-  final String currentExchangeAnswer;
-
-  final String submitCall;
-
-  /// Carried through so a failed re-submit can return to a pileup state
-  /// without losing the pileup.
-  final List<String> pileupCallsigns;
-  final Map<String, String> pileupExchanges;
-  final Map<String, String> pileupAccents;
-  final String? accentDir;
-  late final AudioPlayType audioPlayType;
-
-  List<String> get switchablePileupCallsigns {
-    if (pileupCallsigns.isEmpty) {
-      return [currentCallAnswer];
-    }
-    return [
-      for (final call in pileupCallsigns)
-        if (call == currentCallAnswer || pileupExchanges.containsKey(call))
-          call,
-    ];
-  }
-
-  String exchangeFor(String callsign) =>
-      pileupExchanges[callsign] ?? currentExchangeAnswer;
-}
-
 // region Search & Pounce states
 //
-// S&P drives its own state machine (see search_and_pounce_run_state_machine.dart)
-// with a two-Enter QSO, matching N1MM's ESM behaviour:
+// S&P drives its own state machine with a two-Enter QSO, matching N1MM's ESM
+// behaviour:
 //   SpListeningCq        hear "CQ <his call>"; the operator copies his callsign
 //     → Enter 1, send our callsign
 //   SpWaitingHisExchange he answers with our call + his serial; the operator
 //                        copies the serial
 //     → Enter 2, send our exchange; the QSO commits here
-//   SpQsoEnd             we send "Roger + our serial", he answers TU, then the
+//   SpSigningOff         we send "Roger + our serial", he answers TU, then the
 //                        next CQ follows — no third Enter
 
 /// Listening to a station calling CQ. The operator copies his callsign, then
@@ -270,15 +220,24 @@ class SpWaitingHisExchange extends SingleCallRunState {
 
 /// Signing off: we transmit our exchange, he answers TU, then the next CQ
 /// follows. Entering this state is what commits the QSO.
-class SpQsoEnd extends SingleCallRunState {
-  SpQsoEnd({
+class SpSigningOff extends SingleCallRunState {
+  SpSigningOff({
     required this.currentCallAnswer,
     required this.currentExchangeAnswer,
+    required this.submitCall,
+    required this.submitExchange,
     required this.myExchange,
   });
 
   final String currentCallAnswer;
   final String currentExchangeAnswer;
+
+  /// Callsign as copied, snapshotted on entry so a later edit cannot change
+  /// what gets logged.
+  final String submitCall;
+
+  /// His serial as copied, snapshotted on entry.
+  final String submitExchange;
 
   /// The exchange we transmit, used for the "send our exchange" playback.
   final String myExchange;

@@ -1,848 +1,815 @@
-// `Retry` also exists in test_api; hide it so the state machine's event wins.
-import 'package:flutter_test/flutter_test.dart' hide Retry;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state_machine.dart';
 import 'package:ssb_runner/state_machine/state_machine.dart';
+import 'package:ssb_runner/training/training_profile.dart';
+
+const _input = InputSnapshot(call: '', exchange: '');
+
+InputSnapshot _fields(String call, [String exchange = '']) =>
+    InputSnapshot(call: call, exchange: exchange);
 
 void main() {
-  group('HeRepeatCorrectCallAnswer 收到 SubmitCall', () {
-    test('只抄到对方呼号前缀时，继续重放呼号', () {
-      // 2 字母 -> 删到 1 字母，仍然满足 startsWith，对方应再次重放。
-      final machine = _machineInRepeatState('B100IARU', submitCall: 'B10');
+  group('WaitingCallCopy', () {
+    test(
+      'Enter without a callsign replays the question and keeps the phase',
+      () {
+        final recorder = _Recorder();
+        final machine = _runMachine(recorder: recorder);
 
-      final toState = machine.transition(SubmitCall(call: 'B'));
+        final toState = machine.transition(
+          CmdEnter(input: _input, myExchange: '1'),
+        );
 
-      expect(toState, isA<HeRepeatCorrectCallAnswer>());
+        expect(toState, isA<WaitingCallCopy>());
+        final effects = recorder.lastEffects;
+        expect(effects.single, isA<PlayRemoteAudio>());
+        expect((effects.single as PlayRemoteAudio).playType, isA<PlayPileup>());
+      },
+    );
+
+    test(
+      'Enter with an exact callsign starts the report with the callsign',
+      () {
+        final recorder = _Recorder();
+        final machine = _runMachine(recorder: recorder);
+
+        final toState = machine.transition(
+          CmdEnter(input: _fields('AB4LD'), myExchange: '002'),
+        );
+
+        expect(toState, isA<SendingMyReport>());
+        final report = toState as SendingMyReport;
+        expect(report.submitCall, 'AB4LD');
+        expect(report.includeCall, isTrue);
+        expect(report.returnState, isA<WaitingCallCopy>());
+        final play = recorder.lastEffects.whereType<PlayMyAudio>().single;
+        expect(play.spec, isA<MyCallAndExchange>());
+        expect((play.spec as MyCallAndExchange).call, 'AB4LD');
+        expect((play.spec as MyCallAndExchange).myExchange, '002');
+        expect(play.onComplete, isA<EvtTxCompleted>());
+      },
+    );
+
+    test('Enter with a partial suffix switches to the matching caller', () {
+      final machine = _runMachine();
+
+      final toState = machine.transition(
+        CmdEnter(input: _fields('ZB'), myExchange: '002'),
+      ) as SendingMyReport;
+
+      expect(toState.currentCallAnswer, '2M0NZB');
+      expect(toState.currentExchangeAnswer, '519');
+      expect(toState.accentDir, 'UK');
     });
 
-    test('抄全呼号后进入索要交换信息阶段', () {
-      final machine = _machineInRepeatState('B100IARU', submitCall: 'B10');
-
-      final toState = machine.transition(SubmitCall(call: 'B100IARU'));
-
-      expect(toState, isA<HeAskForExchange>());
-    });
-
-    test('抄错且差异超过阈值时回到重发，仍保留堆叠与音频', () {
-      final machine = _machineInRepeatState(
-        'B100IARU',
-        submitCall: 'B10',
-        pileupCallsigns: ['B100IARU', 'K1ABC', 'N0XYZ'],
-      );
-
-      final toState = machine.transition(SubmitCall(call: 'X9ZZZZ'));
-
-      expect(toState, isA<WaitingSubmitCall>());
-      final waiting = toState as WaitingSubmitCall;
-      expect(waiting.pileupCallsigns, ['B100IARU', 'K1ABC', 'N0XYZ']);
-      expect(waiting.audioPlayType, isNot(isA<NoPlay>()));
-      expect(waiting.audioPlayType, isA<PlayPileup>());
-    });
-  });
-
-  group('WaitingSubmitCall 抄错呼号', () {
-    test('差异超过阈值时回到重发，不再静音', () {
-      final machine = _machineInWaitingSubmitCall(pileupCallsigns: _pileup);
-
-      final toState = machine.transition(SubmitCall(call: 'X9ZZZZ'));
-
-      expect(toState, isA<WaitingSubmitCall>());
-      final waiting = toState as WaitingSubmitCall;
-      expect(waiting.pileupCallsigns, _pileup);
-      expect(waiting.audioPlayType, isA<PlayPileup>());
-    });
-
-    test('重试重建默认音频，能从静音状态恢复', () {
-      // 模拟历史遗留的坏状态：本轮音频已被 NoPlay 覆盖。
-      final machine = _machineInWaitingSubmitCall(
-        pileupCallsigns: _pileup,
-        audioPlayType: NoPlay(),
-      );
-
-      final toState = machine.transition(Retry());
-
-      expect(toState, isA<WaitingSubmitCall>());
-      expect((toState as WaitingSubmitCall).audioPlayType, isA<PlayPileup>());
-    });
-
-    test('只有一台时重试重放该台呼号', () {
-      final machine = _machineInWaitingSubmitCall();
-
-      final toState = machine.transition(Retry());
-
-      expect(toState, isA<WaitingSubmitCall>());
-      final waiting = toState as WaitingSubmitCall;
-      expect(waiting.audioPlayType, isA<PlayCall>());
-      expect((waiting.audioPlayType as PlayCall).callToPlay, 'B100IARU');
-    });
-  });
-
-  group('Pile-up 选台与目标切换', () {
-    const pileup = ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'];
-    const exchanges = {
-      'AB4LD': '208',
-      '2M0NZB': '519',
-      'K7ZZ': '104',
-      'WW7XX': '882',
-    };
-    const accents = {
-      'AB4LD': 'US',
-      '2M0NZB': 'UK',
-      'K7ZZ': 'JP',
-      'WW7XX': 'RU',
-    };
-
-    StateMachine<SingleCallRunState, SingleCallRunEvent, Null> pileupMachine({
-      List<String> calls = pileup,
-      Map<String, String> exchs = exchanges,
-      Map<String, String> accs = accents,
-    }) {
-      return initSingleCallRunStateMachine(
-        initialState: WaitingSubmitCall(
-          currentCallAnswer: calls.first,
-          currentExchangeAnswer: exchs[calls.first] ?? '208',
-          pileupCallsigns: calls,
-          pileupExchanges: exchs,
-          pileupAccents: accs,
-        ),
-        transitionListener: (_) {},
-      );
-    }
-
-    test('Enter 输入非主音部分后缀（ZB）切换到对应台（2M0NZB）并沿用其序号与口音', () {
-      final machine = pileupMachine();
-
-      final report =
-          machine.transition(
-                SubmitCallAndHisExchange(
-                  call: 'ZB',
-                  myExchange: '008',
-                  isOperateInput: true,
-                ),
-              )
-              as ReportMyExchange;
-      expect(report.currentCallAnswer, '2M0NZB');
-      expect(report.currentExchangeAnswer, '519');
-      expect(report.submitCall, 'ZB');
-      expect(report.accentDir, 'UK');
-
-      final waitingExch =
-          machine.transition(ReceiveExchange()) as WaitingSubmitMyExchange;
-      expect(waitingExch.currentCallAnswer, '2M0NZB');
-      expect(waitingExch.currentExchangeAnswer, '519');
-      expect(waitingExch.accentDir, 'UK');
-      expect(waitingExch.audioPlayType, isA<PlayCallExchange>());
-      final reply = waitingExch.audioPlayType as PlayCallExchange;
-      expect(reply.call, '2M0NZB');
-      expect(reply.exchangeToPlay, '519');
-      expect(reply.isMe, isFalse);
-
-      final end =
-          machine.transition(SubmitMyExchange(exchange: '519', call: '2M0NZB'))
-              as QsoEnd;
-      expect(end.currentCallAnswer, '2M0NZB');
-      expect(end.currentExchangeAnswer, '519');
-      expect(end.correctedCall, '2M0NZB');
-      expect(end.accentDir, 'UK');
-    });
-
-    test('Enter 输入存在多台歧义时留在 WaitingSubmitCall 仅重放匹配子集，Retry 恢复全台', () {
-      final machine = pileupMachine(
+    test('ambiguous partial copy narrows the replay, timeout restores all', () {
+      final machine = _runMachine(
         calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
-        exchs: const {
+        exchanges: const {
           'AB4LD': '208',
           'K7ZZ': '104',
           'W7ZZ': '305',
           'WW7XX': '882',
         },
-        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
+        accents: const {
+          'AB4LD': 'US',
+          'K7ZZ': 'JP',
+          'W7ZZ': 'UK',
+          'WW7XX': 'RU',
+        },
       );
 
-      final narrowed =
-          machine.transition(
-                SubmitCallAndHisExchange(
-                  call: 'ZZ',
-                  myExchange: '008',
-                  isOperateInput: true,
-                ),
-              )
-              as WaitingSubmitCall;
-      expect(narrowed.audioPlayType, isA<PlayPileup>());
-      expect((narrowed.audioPlayType as PlayPileup).calls, ['K7ZZ', 'W7ZZ']);
-      expect(narrowed.pileupCallsigns, ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX']);
+      final narrowed = machine.transition(
+        CmdEnter(input: _fields('ZZ'), myExchange: '002'),
+      ) as WaitingCallCopy;
+      expect(narrowed.narrowedCallsigns, ['K7ZZ', 'W7ZZ']);
 
-      final retried = machine.transition(Retry()) as WaitingSubmitCall;
-      expect((retried.audioPlayType as PlayPileup).calls, [
-        'AB4LD',
-        'K7ZZ',
-        'W7ZZ',
-        'WW7XX',
-      ]);
+      final restored = machine.transition(EvtIdleTimeout()) as WaitingCallCopy;
+      expect(restored.narrowedCallsigns, isNull);
     });
 
-    test('Enter 完全不匹配任何台时沿用主音继续进入发报告（规则 3.A）', () {
-      final machine = pileupMachine();
+    test('F2 is ignored with a hint and plays nothing', () {
+      final recorder = _Recorder();
+      final machine = _runMachine(recorder: recorder);
 
-      final report =
-          machine.transition(
-                SubmitCallAndHisExchange(
-                  call: 'X9ZZZZ',
-                  myExchange: '008',
-                  isOperateInput: true,
-                ),
-              )
-              as ReportMyExchange;
-      expect(report.currentCallAnswer, 'AB4LD');
-      expect(report.currentExchangeAnswer, '208');
-      expect(report.accentDir, 'US');
+      machine.transition(
+        CmdSendMyExchange(input: _fields('AB4LD'), myExchange: '002'),
+      );
+
+      expect(recorder.lastEffects.single, isA<NotifyIgnoredShortcut>());
     });
 
-    test('F5 输入非主音部分后缀拉出该台单独重呼，再补全继续推进', () {
-      final machine = pileupMachine();
+    test(
+      'F5 transmits the copied callsign and resolves the copy afterwards',
+      () {
+        final recorder = _Recorder();
+        final machine = _runMachine(recorder: recorder);
 
-      final repeat =
-          machine.transition(SubmitCall(call: 'ZB'))
-              as HeRepeatCorrectCallAnswer;
+        final stillWaiting = machine.transition(
+          CmdSendHisCall(input: _fields('AB4LD')),
+        );
+        expect(stillWaiting, isA<WaitingCallCopy>());
+        final play = recorder.lastEffects.whereType<PlayMyAudio>().single;
+        expect((play.spec as MyHisCall).call, 'AB4LD');
+        expect(play.onComplete, isA<EvtTxCompleted>());
+
+        final toState = machine.transition(
+          EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'AB4LD'),
+        );
+        expect(toState, isA<HeAskingMyExchange>());
+        expect((toState as HeAskingMyExchange).lastSentCall, 'AB4LD');
+        expect(
+          recorder.lastEffects.whereType<PlayRemoteAudio>().single.playType,
+          isA<PlayNrRequest>(),
+        );
+      },
+    );
+
+    test('F5 partial copy pulls the matching caller into HeRepeatingCall', () {
+      final machine = _runMachine();
+
+      machine.transition(CmdSendHisCall(input: _fields('ZB')));
+      final toState = machine.transition(
+        EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'ZB'),
+      );
+
+      expect(toState, isA<HeRepeatingCall>());
+      final repeat = toState as HeRepeatingCall;
       expect(repeat.currentCallAnswer, '2M0NZB');
       expect(repeat.currentExchangeAnswer, '519');
-      expect(repeat.accentDir, 'UK');
-
-      // Re-submitting another suffix slice keeps the pulled station focused.
-      final repeatAgain =
-          machine.transition(SubmitCall(call: 'NZB'))
-              as HeRepeatCorrectCallAnswer;
-      expect(repeatAgain.currentCallAnswer, '2M0NZB');
-
-      final ask =
-          machine.transition(SubmitCall(call: '2M0NZB')) as HeAskForExchange;
-      expect(ask.currentCallAnswer, '2M0NZB');
-      expect(ask.currentExchangeAnswer, '519');
-      expect(ask.accentDir, 'UK');
-    });
-
-    test('F5 输入歧义部分内容时仅重放匹配子集', () {
-      final machine = pileupMachine(
-        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
-        exchs: const {
-          'AB4LD': '208',
-          'K7ZZ': '104',
-          'W7ZZ': '305',
-          'WW7XX': '882',
-        },
-        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
-      );
-
-      final narrowed =
-          machine.transition(SubmitCall(call: 'ZZ')) as WaitingSubmitCall;
-      expect((narrowed.audioPlayType as PlayPileup).calls, ['K7ZZ', 'W7ZZ']);
-    });
-
-    test('旧录制无 pileupExchanges 时降级为仅主音可选', () {
-      final machine = pileupMachine(exchs: const {});
-
-      final report =
-          machine.transition(
-                SubmitCallAndHisExchange(
-                  call: 'ZB',
-                  myExchange: '008',
-                  isOperateInput: true,
-                ),
-              )
-              as ReportMyExchange;
-      expect(report.currentCallAnswer, 'AB4LD');
-      expect(report.currentExchangeAnswer, '208');
-    });
-
-    test('HeRepeatCorrectCallAnswer 锁在 4 位呼号时，F5/Enter 输另一台后缀可切台', () {
-      final f5Machine = pileupMachine();
-      final pulled =
-          f5Machine.transition(SubmitCall(call: 'ZZ'))
-              as HeRepeatCorrectCallAnswer;
-      expect(pulled.currentCallAnswer, 'K7ZZ');
-
-      // ZB shares 'Z' with K7ZZ (mismatch == 3), must still switch to 2M0NZB.
-      final switchedF5 =
-          f5Machine.transition(SubmitCall(call: 'ZB'))
-              as HeRepeatCorrectCallAnswer;
-      expect(switchedF5.currentCallAnswer, '2M0NZB');
-      expect(switchedF5.currentExchangeAnswer, '519');
-      expect(switchedF5.accentDir, 'UK');
-
-      final enterMachine = pileupMachine();
-      enterMachine.transition(SubmitCall(call: 'ZZ'));
-      final switchedEnter =
-          enterMachine.transition(
-                SubmitCallAndHisExchange(
-                  call: 'ZB',
-                  myExchange: '008',
-                  isOperateInput: true,
-                ),
-              )
-              as ReportMyExchange;
-      expect(switchedEnter.currentCallAnswer, '2M0NZB');
-      expect(switchedEnter.currentExchangeAnswer, '519');
-      expect(switchedEnter.accentDir, 'UK');
-    });
-
-    test('HeRepeatCorrectCallAnswer 按 Enter 输入歧义后缀时回到子集重放', () {
-      final machine = pileupMachine(
-        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
-        exchs: const {
-          'AB4LD': '208',
-          'K7ZZ': '104',
-          'W7ZZ': '305',
-          'WW7XX': '882',
-        },
-        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
-      );
-      machine.transition(SubmitCall(call: 'LD'));
-
-      final narrowed =
-          machine.transition(
-                SubmitCallAndHisExchange(
-                  call: 'ZZ',
-                  myExchange: '008',
-                  isOperateInput: true,
-                ),
-              )
-              as WaitingSubmitCall;
-      expect(narrowed.narrowedCallsigns, ['K7ZZ', 'W7ZZ']);
-      expect((narrowed.audioPlayType as PlayPileup).calls, ['K7ZZ', 'W7ZZ']);
-    });
-
-    test('歧义收敛后优先在子集内二次匹配，静默台不干扰，Retry 恢复全台', () {
-      final machine = pileupMachine(
-        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
-        exchs: const {
-          'AB4LD': '208',
-          'K7ZZ': '104',
-          'W7ZZ': '305',
-          'WW7XX': '882',
-        },
-        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
-      );
-
-      final narrowed =
-          machine.transition(SubmitCall(call: 'ZZ')) as WaitingSubmitCall;
-      expect(narrowed.narrowedCallsigns, ['K7ZZ', 'W7ZZ']);
-
-      // W7 matches W7ZZ uniquely inside the narrowed subset despite silent WW7XX.
-      final selected =
-          machine.transition(
-                SubmitCallAndHisExchange(
-                  call: 'W7',
-                  myExchange: '008',
-                  isOperateInput: true,
-                ),
-              )
-              as ReportMyExchange;
-      expect(selected.currentCallAnswer, 'W7ZZ');
-      expect(selected.currentExchangeAnswer, '305');
-      expect(selected.accentDir, 'UK');
-
-      // Single-char disambiguation also works inside the narrowed subset.
-      final singleCharMachine = pileupMachine(
-        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
-        exchs: const {
-          'AB4LD': '208',
-          'K7ZZ': '104',
-          'W7ZZ': '305',
-          'WW7XX': '882',
-        },
-        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
-      );
-      singleCharMachine.transition(SubmitCall(call: 'ZZ'));
-      final pulledW =
-          singleCharMachine.transition(SubmitCall(call: 'W'))
-              as HeRepeatCorrectCallAnswer;
-      expect(pulledW.currentCallAnswer, 'W7ZZ');
-
-      // Submitting a caller outside the narrowed subset still falls back to all.
-      final fallbackMachine = pileupMachine(
-        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
-        exchs: const {
-          'AB4LD': '208',
-          'K7ZZ': '104',
-          'W7ZZ': '305',
-          'WW7XX': '882',
-        },
-        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
-      );
-      fallbackMachine.transition(SubmitCall(call: 'ZZ'));
-      final switchedOut =
-          fallbackMachine.transition(SubmitCall(call: 'LD'))
-              as HeRepeatCorrectCallAnswer;
-      expect(switchedOut.currentCallAnswer, 'AB4LD');
-
-      // Retry clears narrowing and restores full pile-up.
-      final retryMachine = pileupMachine(
-        calls: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
-        exchs: const {
-          'AB4LD': '208',
-          'K7ZZ': '104',
-          'W7ZZ': '305',
-          'WW7XX': '882',
-        },
-        accs: const {'AB4LD': 'US', 'K7ZZ': 'JP', 'W7ZZ': 'UK', 'WW7XX': 'RU'},
-      );
-      retryMachine.transition(SubmitCall(call: 'ZZ'));
-      final restored = retryMachine.transition(Retry()) as WaitingSubmitCall;
-      expect(restored.narrowedCallsigns, isNull);
-      expect((restored.audioPlayType as PlayPileup).calls, [
-        'AB4LD',
-        'K7ZZ',
-        'W7ZZ',
-        'WW7XX',
-      ]);
-    });
-
-    test('单字母真实后缀（S50P -> P）在 Enter 与 F5 下均能精准选中该台', () {
-      final enterMachine = pileupMachine(
-        calls: const ['UR3RAA', 'PY2PIC', 'S50P', 'KA2LIM'],
-        exchs: const {
-          'UR3RAA': '101',
-          'PY2PIC': '202',
-          'S50P': '303',
-          'KA2LIM': '404',
-        },
-        accs: const {
-          'UR3RAA': 'RU',
-          'PY2PIC': 'US',
-          'S50P': 'UK',
-          'KA2LIM': 'JP',
-        },
-      );
-      final report =
-          enterMachine.transition(
-                SubmitCallAndHisExchange(
-                  call: 'P',
-                  myExchange: '008',
-                  isOperateInput: true,
-                ),
-              )
-              as ReportMyExchange;
-      expect(report.currentCallAnswer, 'S50P');
-      expect(report.currentExchangeAnswer, '303');
-      expect(report.accentDir, 'UK');
-
-      final f5Machine = pileupMachine(
-        calls: const ['UR3RAA', 'PY2PIC', 'S50P', 'KA2LIM'],
-        exchs: const {
-          'UR3RAA': '101',
-          'PY2PIC': '202',
-          'S50P': '303',
-          'KA2LIM': '404',
-        },
-        accs: const {
-          'UR3RAA': 'RU',
-          'PY2PIC': 'US',
-          'S50P': 'UK',
-          'KA2LIM': 'JP',
-        },
-      );
-      final repeat =
-          f5Machine.transition(SubmitCall(call: 'P'))
-              as HeRepeatCorrectCallAnswer;
-      expect(repeat.currentCallAnswer, 'S50P');
-      expect(repeat.currentExchangeAnswer, '303');
-      expect(repeat.accentDir, 'UK');
+      expect(repeat.lastSentCall, 'ZB');
     });
   });
 
-  group('ReportMyExchange 收到 ReceiveExchange', () {
-    test('抄错呼号且差异超过阈值时，序号阶段仍重放呼号与序号', () {
-      final machine = _machineInReportMyExchange(submitCall: 'X9ZZZZ');
+  group('HeRepeatingCall', () {
+    test('Enter locks the caller and reports with the copied callsign', () {
+      final machine = _repeatMachine();
 
-      final toState = machine.transition(ReceiveExchange());
+      final toState = machine.transition(
+        CmdEnter(input: _fields('2M0NZB'), myExchange: '002'),
+      ) as SendingMyReport;
 
-      expect(toState, isA<WaitingSubmitMyExchange>());
-      final waiting = toState as WaitingSubmitMyExchange;
-      expect(waiting.audioPlayType, isA<PlayCallExchange>());
-      final audio = waiting.audioPlayType as PlayCallExchange;
-      expect(audio.call, 'B100IARU');
-      expect(audio.exchangeToPlay, '59 001');
-      expect(audio.isMe, isFalse);
+      expect(toState.currentCallAnswer, '2M0NZB');
+      expect(toState.submitCall, '2M0NZB');
+      expect(toState.includeCall, isTrue);
+    });
+
+    test(
+      'F2 (D4) reports from the current field, not the stale partial copy',
+      () {
+        final machine = _repeatMachine(submitCall: 'ZB');
+
+        final toState = machine.transition(
+          CmdSendMyExchange(input: _fields('2M0NZB'), myExchange: '002'),
+        ) as SendingMyReport;
+
+        expect(toState.submitCall, '2M0NZB');
+        expect(toState.includeCall, isTrue);
+        expect(toState.currentCallAnswer, '2M0NZB');
+      },
+    );
+
+    test('F2 without a callsign replays his callsign instead', () {
+      final recorder = _Recorder();
+      final machine = _repeatMachine(recorder: recorder);
+
+      final toState = machine.transition(
+        CmdSendMyExchange(input: _input, myExchange: '002'),
+      );
+
+      expect(toState, isA<HeRepeatingCall>());
+      final play = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
+      expect(play.playType, isA<PlayCall>());
+    });
+
+    test('AGN replays his callsign behind our AGN', () {
+      final recorder = _Recorder();
+      final machine = _repeatMachine(recorder: recorder);
+
+      machine.transition(CmdAgain());
+
+      expect(
+        recorder.lastEffects.whereType<PlayMyAudio>().single.spec,
+        isA<MyAgn>(),
+      );
+      expect(recorder.lastEffects.whereType<PlayRemoteAudio>(), hasLength(1));
     });
   });
 
-  group('WaitingSubmitMyExchange 录入序号阶段提交', () {
-    test('在录入序号阶段更正呼号时，签字前带上更正后的呼号', () {
-      // 先前发错呼号（B10）给了信号报告，进入录入序号阶段后才改成正确呼号。
-      final machine = _machineInSubmitExchangeState(submitCall: 'B10');
+  group('HeAskingMyExchange', () {
+    test('Enter with an unchanged callsign sends only the exchange', () {
+      final machine = _askingMachine();
 
       final toState = machine.transition(
-        SubmitMyExchange(exchange: '59 001', call: 'B100IARU'),
-      );
+        CmdEnter(input: _fields('AB4LD'), myExchange: '002'),
+      ) as SendingMyReport;
 
-      expect(toState, isA<QsoEnd>());
-      expect((toState as QsoEnd).correctedCall, 'B100IARU');
+      expect(toState.submitCall, 'AB4LD');
+      expect(toState.includeCall, isFalse);
     });
 
-    test('呼号未改动时不朗读更正呼号', () {
-      final machine = _machineInSubmitExchangeState(submitCall: 'B100IARU');
+    test('Enter with a dirty callsign sends callsign + report', () {
+      final machine = _askingMachine();
 
       final toState = machine.transition(
-        SubmitMyExchange(exchange: '59 001', call: 'B100IARU'),
-      );
+        CmdEnter(input: _fields('AB4LD/P'), myExchange: '002'),
+      ) as SendingMyReport;
 
-      expect(toState, isA<QsoEnd>());
-      expect((toState as QsoEnd).correctedCall, isNull);
+      expect(toState.submitCall, 'AB4LD/P');
+      expect(toState.includeCall, isTrue);
     });
 
-    test('收到 Retry 原地重播他的序号', () {
-      final machine = initSingleCallRunStateMachine(
-        initialState: WaitingSubmitMyExchange(
-          currentCallAnswer: 'B100IARU',
-          currentExchangeAnswer: '59 001',
-          submitCall: 'B100IARU',
-          audioPlayType: PlayExchange(exchange: '59 001', isMe: false),
-          isOperateInput: false,
-        ),
-        transitionListener: (_) {},
-      );
+    test('semicolon sends the callsign when one is present', () {
+      final machine = _askingMachine();
 
-      final toState = machine.transition(Retry());
+      final toState = machine.transition(
+        CmdSendCallAndMyExchange(input: _fields('AB4LD'), myExchange: '002'),
+      ) as SendingMyReport;
 
-      expect(toState, isA<WaitingSubmitMyExchange>());
-      final waiting = toState as WaitingSubmitMyExchange;
-      expect(waiting.audioPlayType, isA<PlayExchange>());
-      expect((waiting.audioPlayType as PlayExchange).isMe, isFalse);
+      expect(toState.includeCall, isTrue);
+    });
+
+    test('AGN asks again with our callsign', () {
+      final recorder = _Recorder();
+      final machine = _askingMachine(recorder: recorder, isPlayMyCall: false);
+
+      machine.transition(CmdAgain());
+
+      final play = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
+      expect(play.playType, isA<PlayNrRequest>());
+      expect((play.playType as PlayNrRequest).includeMyCall, isTrue);
+    });
+
+    test('timeout repeats the request instead of stalling', () {
+      final machine = _askingMachine();
+
+      final toState = machine.transition(EvtIdleTimeout());
+
+      expect(toState, isA<HeAskingMyExchange>());
     });
   });
 
-  group('在途 QSO 放弃本轮', () {
-    test('HeAskForExchange 收到 Retry 仍原地重播我的呼号', () {
-      final machine = _machineInHeAskForExchange();
-
-      final toState = machine.transition(Retry());
-
-      expect(toState, isA<HeAskForExchange>());
-      expect((toState as HeAskForExchange).isPlayMyCall, isTrue);
-    });
-
-    test('HeAskForExchange 收到 AbandonQso：换新题并回到等待提交呼号', () {
-      final machine = _machineInHeAskForExchange();
+  group('SendingMyReport', () {
+    test('D1: a dirty callsign interrupts and restarts the report', () {
+      final recorder = _Recorder();
+      final machine = _reportingMachine(recorder: recorder);
 
       final toState = machine.transition(
-        AbandonQso(
-          nextCallAnswer: 'C3CCC',
-          nextExchangeAnswer: '59 002',
-          pileupCallsigns: const ['C3CCC'],
-        ),
+        CmdEnter(input: _fields('B100806SSA'), myExchange: '002'),
       );
 
-      expect(toState, isA<WaitingSubmitCall>());
-      final waiting = toState as WaitingSubmitCall;
-      expect(waiting.currentCallAnswer, 'C3CCC');
-      expect(waiting.currentExchangeAnswer, '59 002');
-      expect(waiting.audioPlayType, isA<PlayCall>());
+      expect(toState, isA<SendingMyReport>());
+      final report = toState as SendingMyReport;
+      expect(report.submitCall, 'B100806SSA');
+      expect(report.includeCall, isTrue);
+      expect(
+        report.returnState,
+        isA<WaitingHisExchange>(),
+        reason: 'the original return phase must survive the resend',
+      );
+      recorder.lastEffects.whereType<PlayMyAudio>().single;
     });
 
-    test('HeAskForExchange 收到 SubmitHisExchange：进入发送我的序号阶段', () {
-      final machine = _machineInHeAskForExchange(submitCall: 'B10');
+    test('an unchanged callsign never truncates the running report', () {
+      final recorder = _Recorder();
+      final machine = _reportingMachine(recorder: recorder);
 
-      final toState = machine.transition(SubmitHisExchange(exchange: '59 001'));
+      machine.transition(
+        CmdEnter(input: _fields('SB100SSA'), myExchange: '002'),
+      );
 
-      expect(toState, isA<WaitingSubmitMyExchange>());
-      expect((toState as WaitingSubmitMyExchange).submitCall, 'B10');
+      expect(recorder.lastEffects, isEmpty);
     });
 
-    test('WaitingSubmitMyExchange 收到 AbandonQso：换新题', () {
-      final machine = _machineInSubmitExchangeState(submitCall: 'B100IARU');
+    test('Esc cancels the transmission and returns to the saved phase', () {
+      final recorder = _Recorder();
+      final machine = _reportingMachine(recorder: recorder);
+
+      final toState = machine.transition(CmdCancel());
+
+      expect(toState, isA<WaitingHisExchange>());
+      expect(recorder.lastEffects.whereType<StopAudio>(), hasLength(1));
+      expect(
+        recorder.lastEffects.whereType<UpdateRetryTimer>().single.policy,
+        RetryTimerPolicy.arm,
+      );
+    });
+
+    test('completion moves to WaitingHisExchange, focuses the serial, and '
+        'recomputes the reply from the new baseline', () {
+      final recorder = _Recorder();
+      final machine = _reportingMachine(
+        recorder: recorder,
+        includeCall: true,
+        submitCall: 'SB100806SSA',
+      );
 
       final toState = machine.transition(
-        AbandonQso(nextCallAnswer: 'C3CCC', nextExchangeAnswer: '59 002'),
-      );
+        EvtTxCompleted(kind: TxKind.report, sentCall: 'SB100806SSA'),
+      ) as WaitingHisExchange;
 
-      expect(toState, isA<WaitingSubmitCall>());
-      expect((toState as WaitingSubmitCall).currentCallAnswer, 'C3CCC');
+      expect(toState.lastSentCall, 'SB100806SSA');
+      final effects = recorder.lastEffects;
+      expect(
+        effects.whereType<MoveFocus>().single.target,
+        QsoFocusTarget.exchange,
+      );
+      final reply = effects.whereType<PlayRemoteAudio>().single;
+      expect(reply.playType, isA<PlayCallExchange>());
+      expect((reply.playType as PlayCallExchange).call, 'SB100SSA');
+      expect((reply.playType as PlayCallExchange).exchangeToPlay, '806');
     });
 
-    test('HeRepeatCorrectCallAnswer 收到 AbandonQso：换新题', () {
-      final machine = _machineInRepeatState('B100IARU', submitCall: 'B10');
+    test('F1 and F8 abandon the round without blocking the report forever', () {
+      for (final command in <QsoCommand>[CmdCq(), CmdNoCopy()]) {
+        final recorder = _Recorder();
+        final machine = _reportingMachine(recorder: recorder);
 
-      final toState = machine.transition(
-        AbandonQso(nextCallAnswer: 'C3CCC', nextExchangeAnswer: '59 002'),
-      );
+        machine.transition(command);
 
-      expect(toState, isA<WaitingSubmitCall>());
-      expect((toState as WaitingSubmitCall).currentCallAnswer, 'C3CCC');
-    });
-
-    test('WaitingSubmitCall 收到 AbandonQso：整批换题并清除收敛', () {
-      final machine = initSingleCallRunStateMachine(
-        initialState: WaitingSubmitCall(
-          currentCallAnswer: 'AB4LD',
-          currentExchangeAnswer: '208',
-          pileupCallsigns: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'WW7XX'],
-          pileupExchanges: const {
-            'AB4LD': '208',
-            'K7ZZ': '104',
-            'W7ZZ': '305',
-            'WW7XX': '882',
-          },
-        ),
-        transitionListener: (_) {},
-      );
-      machine.transition(SubmitCall(call: 'ZZ'));
-      final narrowed = machine.currentState as WaitingSubmitCall;
-      expect(narrowed.narrowedCallsigns, isNotNull);
-
-      final toState = machine.transition(
-        AbandonQso(
-          nextCallAnswer: 'C3CCC',
-          nextExchangeAnswer: '59 002',
-          pileupCallsigns: const ['C3CCC', 'D4DDD'],
-        ),
-      );
-
-      expect(toState, isA<WaitingSubmitCall>());
-      final replaced = toState as WaitingSubmitCall;
-      expect(replaced.currentCallAnswer, 'C3CCC');
-      expect(replaced.pileupCallsigns, ['C3CCC', 'D4DDD']);
-      expect(replaced.narrowedCallsigns, isNull);
-      expect(replaced.audioPlayType, isA<PlayPileup>());
+        expect(
+          recorder.lastEffects.whereType<AbandonAndFetchNext>(),
+          hasLength(1),
+        );
+        expect(recorder.lastEffects.whereType<PlayMyAudio>(), hasLength(1));
+      }
     });
   });
 
-  group('F8 NO COPY 换题', () {
-    test('WaitingSubmitCall 收到 NoCopy：换题并回到等待提交呼号', () {
-      final machine = _machineInWaitingSubmitCall(pileupCallsigns: _pileup);
+  group('WaitingHisExchange', () {
+    test('P0: a dirty callsign with an empty serial resends the report', () {
+      final recorder = _Recorder();
+      final machine = _waitingHisExchangeMachine(recorder: recorder);
 
       final toState = machine.transition(
-        NoCopy(nextCallAnswer: 'C3CCC', nextExchangeAnswer: '59 002'),
-      );
+        CmdEnter(input: _fields('SB100806SSA'), myExchange: '002'),
+      ) as SendingMyReport;
 
-      expect(toState, isA<WaitingSubmitCall>());
-      final waiting = toState as WaitingSubmitCall;
-      expect(waiting.currentCallAnswer, 'C3CCC');
-      expect(waiting.currentExchangeAnswer, '59 002');
-      expect(waiting.pileupCallsigns, isEmpty);
+      expect(toState.submitCall, 'SB100806SSA');
+      expect(toState.includeCall, isTrue);
+      expect(toState.returnState, isA<WaitingHisExchange>());
+      final play = recorder.lastEffects.whereType<PlayMyAudio>().single;
+      expect((play.spec as MyCallAndExchange).call, 'SB100806SSA');
     });
 
-    test('五个 Run/Pile-up 活跃状态都处理 NoCopy', () {
-      final machines = [
-        (
-          'WaitingSubmitCall',
-          _machineInWaitingSubmitCall(pileupCallsigns: _pileup),
-        ),
-        (
-          'HeRepeatCorrectCallAnswer',
-          _machineInRepeatState('B100IARU', submitCall: 'B10'),
-        ),
-        ('HeAskForExchange', _machineInHeAskForExchange()),
-        (
-          'WaitingSubmitMyExchange',
-          _machineInSubmitExchangeState(submitCall: 'B100IARU'),
-        ),
-        ('ReportMyExchange', _machineInReportMyExchange()),
+    test(
+      'D2: an unchanged callsign with an empty serial re-listens silently',
+      () {
+        final recorder = _Recorder();
+        final machine = _waitingHisExchangeMachine(recorder: recorder);
+
+        final toState = machine.transition(
+          CmdEnter(input: _fields('SB100SSA'), myExchange: '002'),
+        );
+
+        expect(toState, isA<WaitingHisExchange>());
+        expect(recorder.lastEffects.whereType<PlayMyAudio>(), isEmpty);
+        expect(
+          recorder.lastEffects.whereType<PlayRemoteAudio>().single.playType,
+          isA<PlayExchange>(),
+        );
+      },
+    );
+
+    test('both fields present signs off, announcing a dirty callsign once', () {
+      final recorder = _Recorder();
+      final machine = _waitingHisExchangeMachine(recorder: recorder);
+
+      final toState = machine.transition(
+        CmdEnter(input: _fields('SB100806SSA', '806'), myExchange: '002'),
+      ) as SigningOff;
+
+      expect(toState.correctedCall, 'SB100806SSA');
+      expect(toState.submitCall, 'SB100SSA');
+      expect(toState.submitExchange, '806');
+      final commit = recorder.lastEffects
+          .whereType<CommitQsoAndAdvance>()
+          .single;
+      expect(commit.correctExchange, '806');
+    });
+
+    test('an unchanged callsign signs off without repeating the callsign', () {
+      final machine = _waitingHisExchangeMachine();
+
+      final toState = machine.transition(
+        CmdEnter(input: _fields('SB100SSA', '806'), myExchange: '002'),
+      ) as SigningOff;
+
+      expect(toState.correctedCall, isNull);
+    });
+
+    test('P3: an empty callsign with a serial is blocked', () {
+      final recorder = _Recorder();
+      final machine = _waitingHisExchangeMachine(recorder: recorder);
+
+      final toState = machine.transition(
+        CmdEnter(input: _fields('', '806'), myExchange: '002'),
+      );
+
+      expect(toState, isA<WaitingHisExchange>());
+      expect(
+        recorder.lastEffects.whereType<NotifyIgnoredShortcut>(),
+        hasLength(1),
+      );
+      expect(recorder.lastEffects.whereType<CommitQsoAndAdvance>(), isEmpty);
+    });
+
+    test(
+      'P1: semicolon with a dirty callsign re-sends instead of retrying',
+      () {
+        final machine = _waitingHisExchangeMachine();
+
+        final toState = machine.transition(
+          CmdSendCallAndMyExchange(input: _fields('JE1YEM'), myExchange: '061'),
+        ) as SendingMyReport;
+
+        expect(toState.submitCall, 'JE1YEM');
+        expect(toState.includeCall, isTrue);
+      },
+    );
+
+    test('P2: F5 rebases the callsign and recomputes his reply', () {
+      final recorder = _Recorder();
+      final machine = _waitingHisExchangeMachine(recorder: recorder);
+
+      machine.transition(CmdSendHisCall(input: _fields('SB100806SSA')));
+      final toState = machine.transition(
+        EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'SB100806SSA'),
+      ) as WaitingHisExchange;
+
+      expect(toState.lastSentCall, 'SB100806SSA');
+      final reply = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
+      expect(reply.playType, isA<PlayCallExchange>());
+    });
+
+    test('F2 sends our serial and then lets him repeat', () {
+      final recorder = _Recorder();
+      final machine = _waitingHisExchangeMachine(recorder: recorder);
+
+      final toState = machine.transition(
+        CmdSendMyExchange(input: _fields('SB100SSA'), myExchange: '002'),
+      );
+      expect(toState, isA<WaitingHisExchange>());
+      final play = recorder.lastEffects.whereType<PlayMyAudio>().single;
+      expect(play.spec, isA<MyExchangeOnly>());
+
+      machine.transition(EvtTxCompleted(kind: TxKind.exchangeOnly));
+      expect(recorder.lastEffects.whereType<PlayRemoteAudio>(), hasLength(1));
+    });
+
+    test('D3: F3 signs off only when both fields are filled', () {
+      final recorder = _Recorder();
+      final machine = _waitingHisExchangeMachine(recorder: recorder);
+
+      final withBoth = machine.transition(
+        CmdSendTu(input: _fields('SB100SSA', '806'), myExchange: '002'),
+      );
+      expect(withBoth, isA<SigningOff>());
+
+      final empty = _waitingHisExchangeMachine(recorder: _Recorder())
+          .transition(CmdSendTu(input: _input, myExchange: '002'));
+      expect(empty, isA<WaitingHisExchange>());
+    });
+  });
+
+  group('SigningOff', () {
+    test('ignores every shortcut except Esc and a new question', () {
+      final machine = _runMachine(initial: _signingOff());
+      final before = machine.currentState;
+
+      for (final command in <QsoCommand>[
+        CmdEnter(input: _fields('SB100SSA', '806'), myExchange: '002'),
+        CmdSendCallAndMyExchange(input: _fields('SB100SSA'), myExchange: '002'),
+        CmdSendHisCall(input: _fields('SB100SSA')),
+        CmdSendMyExchange(input: _fields('SB100SSA'), myExchange: '002'),
+        CmdAgain(),
+        CmdCq(),
+        CmdNoCopy(),
+        CmdSendTu(input: _fields('SB100SSA', '806'), myExchange: '002'),
+        CmdSendMyCall(input: _fields('SB100SSA')),
+        CmdWorkedBefore(),
+      ]) {
+        expect(machine.transition(command), same(before));
+      }
+
+      machine.transition(CmdCancel());
+      expect(machine.currentState, same(before));
+    });
+
+    test('a replacement question rolls back into WaitingCallCopy', () {
+      final recorder = _Recorder();
+      final machine = _runMachine(initial: _signingOff(), recorder: recorder);
+
+      final toState = machine.transition(_roundReplaced());
+
+      expect(toState, isA<WaitingCallCopy>());
+      expect((toState as WaitingCallCopy).currentCallAnswer, 'C3CCC');
+      expect(recorder.lastEffects.whereType<PlayRemoteAudio>(), hasLength(1));
+    });
+  });
+
+  group('abandon commands', () {
+    test('all active Run phases emit CQ / NO COPY plus a round fetch', () {
+      final states = <SingleCallRunState>[
+        _waitingCallCopy(),
+        _repeatMachine().currentState,
+        _askingMachine().currentState,
+        _waitingHisExchangeMachine().currentState,
+        _reportingMachine().currentState,
       ];
 
-      for (final (label, machine) in machines) {
-        final toState = machine.transition(
-          NoCopy(nextCallAnswer: 'C3CCC', nextExchangeAnswer: '59 002'),
-        );
-        expect(toState, isA<WaitingSubmitCall>(), reason: label);
-        expect(
-          (toState as WaitingSubmitCall).currentCallAnswer,
-          'C3CCC',
-          reason: label,
-        );
+      for (final state in states) {
+        for (final command in <QsoCommand>[CmdCq(), CmdNoCopy()]) {
+          final recorder = _Recorder();
+          final machine = _runMachine(initial: state, recorder: recorder);
+          machine.transition(command);
+          expect(
+            recorder.lastEffects.whereType<AbandonAndFetchNext>(),
+            hasLength(1),
+            reason: '${state.runtimeType} with $command',
+          );
+        }
+      }
+    });
+  });
+
+  group('exhaustiveness', () {
+    test('every command is handled in every Run phase', () {
+      for (final state in <SingleCallRunState>[
+        _waitingCallCopy(),
+        _repeatMachine().currentState,
+        _askingMachine().currentState,
+        _waitingHisExchangeMachine().currentState,
+        _reportingMachine().currentState,
+        _signingOff(),
+      ]) {
+        for (final command in _allCommands()) {
+          final recorder = _Recorder();
+          final machine = _runMachine(initial: state, recorder: recorder);
+          expect(
+            machine.transition(command),
+            isNotNull,
+            reason: '${state.runtimeType} dropped ${command.runtimeType}',
+          );
+          expect(recorder.dropped, isEmpty);
+        }
       }
     });
 
-    test('QsoEnd 不处理 NoCopy，已提交的 QSO 不受影响', () {
-      final machine = initSingleCallRunStateMachine(
-        initialState: QsoEnd(
-          currentCallAnswer: 'B100IARU',
-          currentExchangeAnswer: '59 001',
-          submitCall: 'B100IARU',
-          submitExchange: '59 001',
+    test('every command is handled in every S&P phase', () {
+      for (final state in <SingleCallRunState>[
+        _spListening(),
+        _spWaiting(),
+        _spSigningOff(),
+      ]) {
+        for (final command in _allCommands()) {
+          final recorder = _Recorder();
+          final machine = _runMachine(
+            initial: state,
+            sp: true,
+            recorder: recorder,
+          );
+          expect(
+            machine.transition(command),
+            isNotNull,
+            reason: '${state.runtimeType} dropped ${command.runtimeType}',
+          );
+          expect(recorder.dropped, isEmpty);
+        }
+      }
+    });
+
+    test('Search & Pounce never double-plays its own audio', () {
+      final recorder = _Recorder();
+      final machine = _runMachine(
+        initial: _spListening(),
+        sp: true,
+        recorder: recorder,
+      );
+
+      machine.transition(CmdEnter(input: _fields('A1AAA'), myExchange: '1'));
+
+      expect(recorder.lastEffects.whereType<PlayMyAudio>(), hasLength(1));
+      expect(
+        recorder.lastEffects.whereType<MoveFocus>().single.target,
+        QsoFocusTarget.exchange,
+      );
+    });
+  });
+}
+
+// region fixtures
+
+const _pileup = ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'];
+const _exchanges = {
+  'AB4LD': '208',
+  '2M0NZB': '519',
+  'K7ZZ': '104',
+  'WW7XX': '882',
+};
+const _accents = {'AB4LD': 'US', '2M0NZB': 'UK', 'K7ZZ': 'JP', 'WW7XX': 'RU'};
+
+WaitingCallCopy _waitingCallCopy() {
+  return WaitingCallCopy(
+    currentCallAnswer: 'AB4LD',
+    currentExchangeAnswer: '208',
+    pileupCallsigns: _pileup,
+    pileupExchanges: _exchanges,
+    pileupAccents: _accents,
+  );
+}
+
+QsoStateMachine _runMachine({
+  SingleCallRunState? initial,
+  _Recorder? recorder,
+  bool sp = false,
+  List<String> calls = _pileup,
+  Map<String, String> exchanges = _exchanges,
+  Map<String, String> accents = _accents,
+}) {
+  void listener(Transition<SingleCallRunState, QsoCommand, List<QsoEffect>> t) {
+    if (t is TransitionValid<SingleCallRunState, QsoCommand, List<QsoEffect>>) {
+      recorder?.add(t.event, t.to, t.sideEffect ?? const []);
+    } else {
+      recorder?.dropped.add(t.event);
+    }
+  }
+
+  if (sp) {
+    final wanted = initial;
+    final base = wanted is SpListeningCq
+        ? wanted
+        : SpListeningCq(
+            currentCallAnswer: 'A1AAA',
+            currentExchangeAnswer: '007',
+          );
+    final machine = initSearchAndPounceRunStateMachine(
+      initialState: base,
+      transitionListener: listener,
+    );
+    if (wanted is SpWaitingHisExchange) {
+      machine.transition(CmdEnter(input: _fields('A1AAA'), myExchange: '1'));
+    } else if (wanted is SpSigningOff) {
+      machine.transition(CmdEnter(input: _fields('A1AAA'), myExchange: '1'));
+      machine.transition(
+        CmdEnter(input: _fields('A1AAA', '007'), myExchange: '1'),
+      );
+    }
+    return machine;
+  }
+  return initSingleCallRunStateMachine(
+    initialState:
+        initial ??
+        WaitingCallCopy(
+          currentCallAnswer: calls.first,
+          currentExchangeAnswer: exchanges[calls.first] ?? '208',
+          pileupCallsigns: calls,
+          pileupExchanges: exchanges,
+          pileupAccents: accents,
         ),
-        transitionListener: (_) {},
-      );
-      final before = machine.currentState;
-
-      final toState = machine.transition(
-        NoCopy(nextCallAnswer: 'C3CCC', nextExchangeAnswer: '59 002'),
-      );
-
-      expect(toState, isNull);
-      expect(machine.currentState, same(before));
-    });
-
-    test('S&P 两个活跃状态收到 NoCopy：切换到下一位 CQ 主叫台', () {
-      for (final machine
-          in <StateMachine<SingleCallRunState, SingleCallRunEvent, Null>>[
-            _spMachine(),
-            _spMachine()..transition(SpPounce()),
-          ]) {
-        final toState = machine.transition(
-          NoCopy(nextCallAnswer: 'B2BBB', nextExchangeAnswer: '002'),
-        );
-        expect(toState, isA<SpListeningCq>());
-        final listening = toState as SpListeningCq;
-        expect(listening.currentCallAnswer, 'B2BBB');
-        expect(listening.currentExchangeAnswer, '002');
-      }
-    });
-
-    test('SpQsoEnd 不处理 NoCopy', () {
-      final machine = _spMachine();
-      machine.transition(SpPounce());
-      machine.transition(
-        SpSubmitHisExchange(exchange: '007', myExchange: '001'),
-      );
-      final before = machine.currentState;
-
-      final toState = machine.transition(
-        NoCopy(nextCallAnswer: 'B2BBB', nextExchangeAnswer: '002'),
-      );
-
-      expect(toState, isNull);
-      expect(machine.currentState, same(before));
-    });
-  });
-
-  group('S&P 状态机', () {
-    test('第 1 次回车发送本台呼号并等待对方回应', () {
-      final machine = _spMachine();
-
-      final toState = machine.transition(SpPounce());
-
-      expect(toState, isA<SpWaitingHisExchange>());
-      expect((toState as SpWaitingHisExchange).currentCallAnswer, 'A1AAA');
-    });
-
-    test('第 2 次回车直接落库，不存在第三个等待确认的状态', () {
-      final machine = _spMachine();
-      machine.transition(SpPounce());
-
-      final toState = machine.transition(
-        SpSubmitHisExchange(exchange: '007', myExchange: '001'),
-      );
-
-      expect(toState, isA<SpQsoEnd>());
-      final qsoEnd = toState as SpQsoEnd;
-      expect(qsoEnd.currentExchangeAnswer, '007');
-      expect(qsoEnd.myExchange, '001');
-    });
-
-    test('对方 TU 播完后自动回到下一台 CQ', () {
-      final machine = _spMachine();
-      machine.transition(SpPounce());
-      machine.transition(
-        SpSubmitHisExchange(exchange: '007', myExchange: '001'),
-      );
-
-      final next = machine.transition(
-        NextCall(callAnswer: 'B2BBB', exchangeAnswer: '002'),
-      );
-
-      expect(next, isA<SpListeningCq>());
-      expect((next as SpListeningCq).currentCallAnswer, 'B2BBB');
-    });
-
-    test('未抄到序号时回车重听，不进入签字', () {
-      final machine = _spMachine();
-      machine.transition(SpPounce());
-
-      final toState = machine.transition(Retry());
-
-      expect(toState, isA<SpWaitingHisExchange>());
-    });
-  });
-}
-
-const _pileup = ['B100IARU', 'K1ABC', 'N0XYZ'];
-
-StateMachine<SingleCallRunState, SingleCallRunEvent, Null> _spMachine() {
-  return initSearchAndPounceRunStateMachine(
-    initialState: SpListeningCq(
-      currentCallAnswer: 'A1AAA',
-      currentExchangeAnswer: '007',
-    ),
-    transitionListener: (_) {},
+    transitionListener: listener,
   );
 }
 
-StateMachine<SingleCallRunState, SingleCallRunEvent, Null>
-_machineInRepeatState(
-  String answer, {
-  required String submitCall,
-  List<String> pileupCallsigns = const [],
+QsoStateMachine _repeatMachine({
+  String submitCall = 'AB4LD',
+  _Recorder? recorder,
 }) {
-  return initSingleCallRunStateMachine(
-    initialState: HeRepeatCorrectCallAnswer(
-      currentCallAnswer: answer,
-      currentExchangeAnswer: '59 001',
-      submitCall: submitCall,
-      pileupCallsigns: pileupCallsigns,
+  return _runMachine(
+    initial: HeRepeatingCall(
+      currentCallAnswer: '2M0NZB',
+      currentExchangeAnswer: '519',
+      lastSentCall: submitCall,
+      pileupCallsigns: _pileup,
+      pileupExchanges: _exchanges,
+      pileupAccents: _accents,
+      accentDir: 'UK',
     ),
-    transitionListener: (_) {},
+    recorder: recorder,
   );
 }
 
-StateMachine<SingleCallRunState, SingleCallRunEvent, Null>
-_machineInWaitingSubmitCall({
-  List<String> pileupCallsigns = const [],
-  AudioPlayType? audioPlayType,
-}) {
-  return initSingleCallRunStateMachine(
-    initialState: WaitingSubmitCall(
-      currentCallAnswer: 'B100IARU',
-      currentExchangeAnswer: '59 001',
-      pileupCallsigns: pileupCallsigns,
-      audioPlayType: audioPlayType,
-    ),
-    transitionListener: (_) {},
-  );
-}
-
-StateMachine<SingleCallRunState, SingleCallRunEvent, Null>
-_machineInReportMyExchange({String submitCall = 'B10'}) {
-  return initSingleCallRunStateMachine(
-    initialState: ReportMyExchange(
-      currentCallAnswer: 'B100IARU',
-      currentExchangeAnswer: '59 001',
-      submitCall: submitCall,
-      myExchange: '59 001',
-      audioPlayType: NoPlay(),
-      isOperateInput: true,
-    ),
-    transitionListener: (_) {},
-  );
-}
-
-StateMachine<SingleCallRunState, SingleCallRunEvent, Null>
-_machineInHeAskForExchange({
-  String submitCall = 'B100IARU',
+QsoStateMachine _askingMachine({
+  _Recorder? recorder,
   bool isPlayMyCall = false,
 }) {
-  return initSingleCallRunStateMachine(
-    initialState: HeAskForExchange(
-      currentCallAnswer: 'B100IARU',
-      currentExchangeAnswer: '59 001',
-      submitCall: submitCall,
+  return _runMachine(
+    initial: HeAskingMyExchange(
+      currentCallAnswer: 'AB4LD',
+      currentExchangeAnswer: '208',
+      lastSentCall: 'AB4LD',
       isPlayMyCall: isPlayMyCall,
+      accentDir: 'US',
     ),
-    transitionListener: (_) {},
+    recorder: recorder,
   );
 }
 
-StateMachine<SingleCallRunState, SingleCallRunEvent, Null>
-_machineInSubmitExchangeState({required String submitCall}) {
-  return initSingleCallRunStateMachine(
-    initialState: WaitingSubmitMyExchange(
-      currentCallAnswer: 'B100IARU',
-      currentExchangeAnswer: '59 001',
+QsoStateMachine _reportingMachine({
+  _Recorder? recorder,
+  bool includeCall = false,
+  String submitCall = 'SB100SSA',
+}) {
+  return _runMachine(
+    initial: SendingMyReport(
+      currentCallAnswer: 'SB100SSA',
+      currentExchangeAnswer: '806',
       submitCall: submitCall,
-      audioPlayType: NoPlay(),
-      isOperateInput: true,
+      myExchange: '002',
+      includeCall: includeCall,
+      returnState: _waitingHisExchangeMachine().currentState,
+      accentDir: 'US',
     ),
-    transitionListener: (_) {},
+    recorder: recorder,
   );
 }
+
+QsoStateMachine _waitingHisExchangeMachine({_Recorder? recorder}) {
+  return _runMachine(
+    initial: WaitingHisExchange(
+      currentCallAnswer: 'SB100SSA',
+      currentExchangeAnswer: '806',
+      lastSentCall: 'SB100SSA',
+      accentDir: 'US',
+    ),
+    recorder: recorder,
+  );
+}
+
+SigningOff _signingOff() {
+  return SigningOff(
+    currentCallAnswer: 'SB100SSA',
+    currentExchangeAnswer: '806',
+    submitCall: 'SB100SSA',
+    submitExchange: '806',
+  );
+}
+
+SpListeningCq _spListening() =>
+    SpListeningCq(currentCallAnswer: 'A1AAA', currentExchangeAnswer: '007');
+
+SpWaitingHisExchange _spWaiting() => SpWaitingHisExchange(
+  currentCallAnswer: 'A1AAA',
+  currentExchangeAnswer: '007',
+);
+
+SpSigningOff _spSigningOff() => SpSigningOff(
+  currentCallAnswer: 'A1AAA',
+  currentExchangeAnswer: '007',
+  submitCall: 'A1AAA',
+  submitExchange: '007',
+  myExchange: '1',
+);
+
+EvtRoundReplaced _roundReplaced() => EvtRoundReplaced(
+  nextAnswer: ContestAnswer(
+    callSign: 'C3CCC',
+    exchange: '59 002',
+    pileupCallsigns: const ['C3CCC'],
+    mode: TrainingMode.pileup,
+  ),
+  pileupAccents: const {'C3CCC': 'US'},
+  reason: RoundReplaceReason.nextCall,
+);
+
+List<QsoCommand> _allCommands() => [
+  CmdEnter(input: _fields('AB4LD'), myExchange: '1'),
+  CmdSendCallAndMyExchange(input: _fields('AB4LD'), myExchange: '1'),
+  CmdSendHisCall(input: _fields('AB4LD')),
+  CmdSendMyExchange(input: _fields('AB4LD'), myExchange: '1'),
+  CmdAgain(),
+  CmdCq(),
+  CmdNoCopy(),
+  CmdCancel(),
+  CmdWipe(),
+  CmdSendTu(input: _fields('AB4LD', '208'), myExchange: '1'),
+  CmdSendMyCall(input: _fields('AB4LD')),
+  CmdWorkedBefore(),
+  EvtTxCompleted(kind: TxKind.report, sentCall: 'AB4LD'),
+  EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'AB4LD'),
+  EvtTxCompleted(kind: TxKind.exchangeOnly),
+  EvtTxCompleted(kind: TxKind.signingOff),
+  EvtIdleTimeout(),
+];
+
+class _Recorder {
+  final List<
+    ({QsoCommand event, SingleCallRunState to, List<QsoEffect> effects})
+  >
+  transitions = [];
+  final List<QsoCommand> dropped = [];
+
+  void add(QsoCommand event, SingleCallRunState to, List<QsoEffect> effects) {
+    transitions.add((event: event, to: to, effects: effects));
+  }
+
+  List<QsoEffect> get lastEffects => transitions.last.effects;
+}
+
+// endregion

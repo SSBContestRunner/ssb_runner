@@ -54,8 +54,21 @@ Function keys are **key-centric F1–F12** with explicit **Spare** slots.
 - **F12** clears only the operator input. It does not play audio, change state,
   write a QSO or add a log entry.
 - **F1** abandons an in-flight QSO and requeues the station.
-- **`;`** advances every QSO phase where it is valid and shows a hint when it
-  is not. **F5** also repeats from the serial-waiting states.
+- **`;`** transmits his call and our serial once, with no second clip queued
+  behind it, and shows a hint when the phase cannot use it.
+- **Esc** stops our transmission and returns a report that is still being sent
+  to the phase it started from, so a mistyped callsign can be corrected.
+- Editing the callsign while copying his serial and pressing Enter, `;` or F5
+  re-sends the report addressed to the new callsign and rebases what he answers.
+- **F5** transmits the copied callsign; once it finishes, the round advances
+  with that callsign as the new baseline.
+- **F2** transmits only our serial and then lets him repeat his.
+- **F3** signs a QSO off when both fields are filled (otherwise it only plays
+  `TU QRZ`); **F4** plays our callsign (and pounces a Search & Pounce CQ when a
+  call is copied); **F6** plays the "worked before" clip. None of them interrupt
+  a running report or sign-off.
+- Entering the serial-waiting phase always moves the caret to the received
+  exchange field, whichever shortcut started the report.
 
 Phase hints appear at Beginner difficulty only. They name Enter/Esc and the
 on-screen actions instead of hard-coded F keys, so rebinding never makes a hint

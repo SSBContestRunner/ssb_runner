@@ -13,11 +13,6 @@ class ContestInputHandler {
 
   String get exchange => _exchange;
 
-  bool isRstFilled = false;
-  final _isRstFilledStreamController = StreamController<bool>.broadcast();
-
-  Stream<bool> get isRstFilledStream => _isRstFilledStreamController.stream;
-
   // Broadcast: the handler outlives every console widget, so a remounted
   // console must be able to subscribe again after the previous one unsubscribed.
   final _inputControlStreamController = StreamController<int>.broadcast();
@@ -38,8 +33,9 @@ class ContestInputHandler {
     onInputChanged?.call();
   }
 
-  void onRstFilled(bool isRstFilledVal) {
-    isRstFilled = isRstFilledVal;
+  /// Moves the caret to the received-exchange field. Focus is now driven by an
+  /// explicit state-machine effect instead of a historical input latch.
+  void requestFocusExchange() {
     _inputControlStreamController.sink.add(fillRst);
   }
 
@@ -50,8 +46,6 @@ class ContestInputHandler {
   void clear() {
     _hisCall = '';
     _exchange = '';
-    isRstFilled = false;
-    _isRstFilledStreamController.add(false);
     _inputControlStreamController.sink.add(clearInput);
   }
 }
