@@ -218,6 +218,15 @@ class ContestStateChangeHandler {
   Future<void> _playMyAudio(PlayMyAudio effect) async {
     final generation = ++_txGeneration;
     final loadWatch = Stopwatch()..start();
+    log.debug(
+      'transmission started',
+      tag: 'contest.tx',
+      fields: <String, Object?>{
+        'txGen': generation,
+        'spec': effect.spec.runtimeType.toString(),
+        'postDelayMs': effect.postDelay.inMilliseconds,
+      },
+    );
 
     Uint8List pcm;
     try {

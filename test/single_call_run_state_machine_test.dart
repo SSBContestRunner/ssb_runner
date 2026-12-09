@@ -514,6 +514,61 @@ void main() {
     });
   });
 
+  group('D3 悬空键收口', () {
+    test('F3 / F4 / F6 never interrupt a report or a sign-off', () {
+      final states = <SingleCallRunState>[
+        _reportingMachine().currentState,
+        _signingOff(),
+        _spSigningOff(),
+      ];
+      final commands = <QsoCommand>[
+        CmdSendTu(input: _fields('AB4LD', '208'), myExchange: '1'),
+        CmdSendMyCall(input: _fields('AB4LD')),
+        CmdWorkedBefore(),
+      ];
+
+      for (final state in states) {
+        for (final command in commands) {
+          final recorder = _Recorder();
+          final machine = _runMachine(
+            initial: state,
+            sp: state is SpSigningOff,
+            recorder: recorder,
+          );
+          final before = machine.currentState;
+          expect(machine.transition(command), same(before));
+          expect(
+            recorder.lastEffects,
+            isEmpty,
+            reason: '${state.runtimeType} must not play ${command.runtimeType}',
+          );
+        }
+      }
+    });
+
+    test('S&P keeps F3 / F6 audible outside the sign-off phase', () {
+      for (final state in <SingleCallRunState>[_spListening(), _spWaiting()]) {
+        final recorder = _Recorder();
+        final machine = _runMachine(
+          initial: state,
+          sp: true,
+          recorder: recorder,
+        );
+        machine.transition(CmdSendTu(input: _input, myExchange: '1'));
+        expect(
+          recorder.lastEffects.whereType<PlayMyAudio>().single.spec,
+          isA<MyTu>(),
+        );
+
+        machine.transition(CmdWorkedBefore());
+        expect(
+          recorder.lastEffects.whereType<PlayMyAudio>().single.spec,
+          isA<MyBefore>(),
+        );
+      }
+    });
+  });
+
   group('abandon commands', () {
     test('all active Run phases emit CQ / NO COPY plus a round fetch', () {
       final states = <SingleCallRunState>[

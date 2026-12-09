@@ -462,6 +462,13 @@ QsoStateMachine initSingleCallRunStateMachine({
           UpdateRetryTimer(RetryTimerPolicy.arm),
         ]);
       });
+
+      // D3: a pure-playback key must never truncate the running report.
+      for (final type in const [CmdSendTu, CmdSendMyCall, CmdWorkedBefore]) {
+        definition.on(type, (state, event) {
+          return definition.transitionTo(state, const <QsoEffect>[]);
+        });
+      }
     });
 
     builder.state(WaitingHisExchange, (definition) {
@@ -632,6 +639,14 @@ QsoStateMachine initSingleCallRunStateMachine({
           NotifyIgnoredShortcut(OperationEvent.hisCallAndMyExchange),
         ]);
       });
+
+      // D3: the QSO is already logged, so F3 / F4 / F6 must not interrupt the
+      // sign-off clip.
+      for (final type in const [CmdSendTu, CmdSendMyCall, CmdWorkedBefore]) {
+        definition.on(type, (state, event) {
+          return definition.transitionTo(state, const <QsoEffect>[]);
+        });
+      }
     });
 
     builder.onTransition((transition) {

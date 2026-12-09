@@ -284,6 +284,9 @@ void main() {
         initialState: _waitingHisExchange(call: 'JE1YEM', exchange: '061'),
         audioLoader: loader,
       );
+      final controls = <int>[];
+      final sub = rig.input.inputControlStream.listen(controls.add);
+      addTearDown(sub.cancel);
 
       rig.input.onCallEdit('JE1YEM/P');
       loader.calls = 0;
@@ -304,7 +307,70 @@ void main() {
         (rig.machine.currentState as WaitingHisExchange).lastSentCall,
         'JE1YEM/P',
       );
+      expect(
+        controls,
+        contains(fillRst),
+        reason: 'semicolon must still move the caret to the serial field',
+      );
       await rig.dispose();
+    });
+  });
+
+  group('F2 进入等待序号阶段自动跳焦', () {
+    test('按 F2 播完我方序号后焦点移到对方序号框', () async {
+      final rig = await _rig(initialState: _askingMyExchange());
+      final controls = <int>[];
+      final sub = rig.input.inputControlStream.listen(controls.add);
+      addTearDown(sub.cancel);
+
+      rig.input.onCallEdit('B100IARU');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.exch);
+      await Future<void>.delayed(_reportPause);
+      await pumpEventQueue();
+
+      expect(rig.machine.currentState, isA<WaitingHisExchange>());
+      expect(controls, contains(fillRst));
+      await rig.dispose();
+    });
+  });
+
+  group('取消绝对安全', () {
+    test('发报途中按 Esc 回退后，时间推进不会误触发序号阶段', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final rig = await _rig(
+        initialState: _waitingHisExchange(),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      rig.input.onCallEdit('B100806SSA');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      expect(rig.machine.currentState, isA<SendingMyReport>());
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.cancel);
+      await pumpEventQueue();
+      final returned = rig.machine.currentState;
+      expect(returned, isA<WaitingHisExchange>());
+      expect((returned as WaitingHisExchange).lastSentCall, 'B100IARU');
+
+      // The cancelled transmission must never deliver its 500 ms completion.
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      await pumpEventQueue();
+
+      final settled = rig.machine.currentState as WaitingHisExchange;
+      expect(settled.lastSentCall, 'B100IARU');
+      expect(
+        rig.transitions.where((t) => t.to is SendingMyReport),
+        hasLength(1),
+        reason: 'Esc must not restart or complete the report',
+      );
     });
   });
 
@@ -733,6 +799,15 @@ WaitingHisExchange _waitingHisExchange({
     currentCallAnswer: call,
     currentExchangeAnswer: exchange,
     lastSentCall: call,
+  );
+}
+
+HeAskingMyExchange _askingMyExchange() {
+  return HeAskingMyExchange(
+    currentCallAnswer: 'B100IARU',
+    currentExchangeAnswer: '59 001',
+    lastSentCall: 'B100IARU',
+    isPlayMyCall: false,
   );
 }
 

@@ -98,6 +98,14 @@ QsoStateMachine initSearchAndPounceRunStateMachine({
           UpdateRetryTimer(RetryTimerPolicy.arm),
         ]);
       });
+
+      // D3: F3 / F6 only play their clip while listening.
+      definition.on(CmdSendTu, (state, event) {
+        return definition.transitionTo(state, [PlayMyAudio(spec: MyTu())]);
+      });
+      definition.on(CmdWorkedBefore, (state, event) {
+        return definition.transitionTo(state, [PlayMyAudio(spec: MyBefore())]);
+      });
     });
 
     builder.state(SpWaitingHisExchange, (definition) {
@@ -224,6 +232,11 @@ QsoStateMachine initSearchAndPounceRunStateMachine({
           _spReply(stateVal, resetStream: true),
         ]);
       });
+
+      // D3: F6 only plays its clip while waiting for his serial.
+      definition.on(CmdWorkedBefore, (state, event) {
+        return definition.transitionTo(state, [PlayMyAudio(spec: MyBefore())]);
+      });
     });
 
     builder.state(SpSigningOff, (definition) {
@@ -300,9 +313,8 @@ void _registerSpPassive(QsoEventDefinition definition) {
   definition.on(CmdCancel, (state, event) {
     return definition.transitionTo(state, [StopAudio()]);
   });
-  definition.on(CmdWorkedBefore, (state, event) {
-    return definition.transitionTo(state, [PlayMyAudio(spec: MyBefore())]);
-  });
+  // F3 / F4 / F6 are opt-in per phase: the sign-off phase must ignore them so
+  // the already logged QSO's audio is never truncated (D3).
 }
 
 QsoTransitionDefinition _replaceSpRound(
