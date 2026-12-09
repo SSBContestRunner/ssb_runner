@@ -291,6 +291,7 @@ void main() {
       rig.input.onCallEdit('JE1YEM/P');
       loader.calls = 0;
       await rig.submitWithSemicolon();
+      await pumpEventQueue();
       final reporting = rig.machine.currentState;
       expect(reporting, isA<SendingMyReport>());
       expect(
@@ -299,6 +300,11 @@ void main() {
           return event is CmdSendCallAndMyExchange;
         }),
         hasLength(1),
+      );
+      expect(
+        loader.calls,
+        3,
+        reason: 'one atomic clip: call + 59 + my exchange, no second playback',
       );
 
       await Future<void>.delayed(_reportPause);
