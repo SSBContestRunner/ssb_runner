@@ -118,6 +118,68 @@ jobs:
           # Windows ships both a portable zip and a single-file Inno Setup installer exe.
           echo "matrix={\"include\":$matrix}" >> "$GITHUB_OUTPUT"
 
+  # Path gate for the two macOS jobs. Hosted macOS runners are capacity
+  # constrained: a job that cannot be acquired is cancelled after ~900s with no
+  # steps executed, and every PR used to request two of them even for docs-only
+  # changes (docs/design/ci_macos_queue_reduction_design.md). The filter lives at
+  # job level rather than on the workflow trigger, because a workflow skipped by
+  # `on.pull_request.paths` would leave required checks permanently pending
+  # (decision D1 in docs/research/ci-run-43702798064-failure-analysis.md).
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    # Only the events that gate compile-macos / validate-packaging-macos; branch
+    # pushes, tags and dispatches never consume this job.
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'merge_group'
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # A skipped step contributes an empty string, so the merge_group fallback
+      # is the operand that answers on that event.
+      macos_compile: ${{ steps.filter.outputs.macos_compile || steps.merge_group.outputs.macos_compile }}
+      macos_packaging: ${{ steps.filter.outputs.macos_packaging || steps.merge_group.outputs.macos_packaging }}
+    steps:
+      # Reads the PR file list straight from the API, so no checkout is needed.
+      # The globs mirror docs/design/ci_macos_queue_reduction_design.md §2.2.2:
+      # only paths that end up in the macOS bundle, the macOS project or the dmg
+      # configuration request a macOS runner.
+      - name: Filter macOS-relevant paths
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            macos_compile:
+              - 'macos/**'
+              - 'lib/**'
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
+              - 'l10n.yaml'
+              - '.fvmrc'
+              - '.gitmodules'
+              - 'assets'
+              - 'fonts/**'
+              - '.github/workflows/ci.yml'
+            macos_packaging:
+              - 'macos/packaging/**'
+              - 'macos/Runner/Configs/AppInfo.xcconfig'
+              - 'macos/Runner/Info.plist'
+              - 'pubspec.yaml'
+              - 'tool/packaging/dry_run/**'
+              - '.github/workflows/ci.yml'
+
+      # A merge_group run has no PR file list, so fail open: the merge queue must
+      # always execute the full macOS gate (no shallow-clone/diff edge cases).
+      - name: Treat merge_group as a full macOS run
+        id: merge_group
+        if: github.event_name == 'merge_group'
+        run: |
+          echo "macos_compile=true" >> "$GITHUB_OUTPUT"
+          echo "macos_packaging=true" >> "$GITHUB_OUTPUT"
+
   # L0 of the packaging verification layer (docs/research/
   # ci-run-43702798064-failure-analysis.md): static contracts over the three
   # platforms' packaging configuration, the CI orchestration and the pinned
@@ -236,7 +298,10 @@ jobs:
   # tags and manual dispatches, and `Analyze & Test` (ubuntu) only builds the Linux Dart
   # test host -- it never compiles windows/runner, the Linux runner's own C++ or
   # macos/Runner. That is how run 43677974432 hit C3668 in audio_output_probe.h only at
-  # release time. Compile each runner on every PR and branch push; the bundle, installer,
+  # release time. Compile each runner on every PR and branch push; macOS is additionally
+  # gated by the `changes` job and no longer rebuilds on branch pushes, because the
+  # protected main only advances through squash-merged PRs and the macOS pool is scarce
+  # (docs/design/ci_macos_queue_reduction_design.md). The bundle, installer,
   # packaging and smoke tests stay restricted to tags and dispatches.
   #
   # One job per platform rather than a matrix, for the same reason as the package jobs: a
@@ -334,11 +399,14 @@ jobs:
 
   compile-macos:
     name: Compile (macos)
-    needs: analyze
+    needs: [analyze, changes]
+    # A PR only compiles the macOS runner when it touches code that is built into
+    # the bundle; merge_group always runs it so a future merge queue keeps the
+    # check (decision D1). Branch pushes are excluded deliberately: main only
+    # moves through squash-merged PRs, so the post-merge rebuild bought nothing.
     if: >-
-      github.event_name == 'pull_request' ||
-      github.event_name == 'merge_group' ||
-      (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v'))
+      (github.event_name == 'pull_request' && needs.changes.outputs.macos_compile == 'true') ||
+      github.event_name == 'merge_group'
     runs-on: macos-latest
     steps:
       # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
@@ -467,21 +535,27 @@ jobs:
 
   validate-packaging-macos:
     name: Validate packaging (macos)
-    needs: packaging-contract
+    needs: [packaging-contract, changes]
+    # Only PRs that touch the dmg configuration, the app metadata, the version in
+    # pubspec.yaml or the dry-run tool request a macOS runner; merge_group always
+    # runs it (decision D1). Tags and manual dispatches stay out of this
+    # condition, which keeps the event split of decision D10 intact.
     if: >-
-      github.event_name == 'pull_request' ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.macos_packaging == 'true') ||
       github.event_name == 'merge_group'
     runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      # tool/packaging/dry_run is a pure Dart package (no `sdk: flutter` in its
+      # lockfile) and this job never invokes the flutter CLI, so the ~2.1 GB
+      # Flutter SDK the other jobs need is dead weight here: it took ~2 minutes
+      # per run and kept the runner occupied for no benefit.
+      - name: Set up Dart
+        uses: dart-lang/setup-dart@v1
         with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
+          sdk: stable
 
       - name: Install appdmg
         run: npm install -g appdmg
