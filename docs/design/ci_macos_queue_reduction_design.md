@@ -1,6 +1,6 @@
 # CI macOS Runner 队列降载技术方案（路径门控、去重与 Dart 瘦身）
 
-> 状态：设计已确认，待实施（2026-12-09）
+> 状态：已实施（2026-12-09）
 > 分支：`docs/ci-macos-queue-reduction-design`（基于 `main@b949448`）
 > 日期：2026-12-09
 > 关联 CI Run：[48149732580](https://github.com/SSBContestRunner/ssb_runner/actions/runs/48149732580)（`Validate packaging (macos)` 排队 901s 取消）、[48145626964](https://github.com/SSBContestRunner/ssb_runner/actions/runs/48145626964)（`Validate packaging (macos)` 排队 901s 取消）、[48141593419](https://github.com/SSBContestRunner/ssb_runner/actions/runs/48141593419)（`Validate packaging (macos)` 排队 900s 取消）、[48115871120](https://github.com/SSBContestRunner/ssb_runner/actions/runs/48115871120)（`Compile (macos)` 排队 900s 取消）、[48078439653](https://github.com/SSBContestRunner/ssb_runner/actions/runs/48078439653)（`Compile (macos)` 排队 901s 取消）

@@ -404,6 +404,7 @@ fixture 用例，跑在现有 `flutter test` 里，不新增作业：
 | D8 | stub 保真度验收 | P0 实施后对比一次 dry run 产物名与 tag 实际产物名，必须逐字一致；不一致视为 dry run 不可信，先修 stub 装配再启用门禁。 |
 | D9 | L0 触发范围 | PR / merge_group / push / tag / dispatch 全开：L0 是秒级文本校验，重复执行的代价低于漏检的代价。 |
 | D10 | Validate 与 Package 的触发互斥 | `Validate packaging (*)` 只在 PR / merge_group 运行，`Package (*)` 只在 tag / dispatch 运行，两者按事件类型结构性互斥；dispatch 只做真实打包，不再对同一平台重复执行 dry run（见 [ci_validate_package_mutual_exclusion.md](file:///Users/wafer-li/FlutterProjects/ssb_contest_runner/docs/design/ci_validate_package_mutual_exclusion.md)）。 |
+| D11 | macOS 作业降载（2026-12-09） | 新增 `changes` 作业（`dorny/paths-filter@v4`），用 Job 级 `if` 对 `Compile (macos)` 与 `Validate packaging (macos)` 做路径门控，`merge_group` 上 fail-open 恒跑；移除普通分支 `push` 上的 `Compile (macos)` 重复编译；`Validate packaging (macos)` 改用 `dart-lang/setup-dart@v1` 替代 Flutter SDK 缓存（见 [ci_macos_queue_reduction_design.md](file:///Users/wafer-li/FlutterProjects/ssb_contest_runner/docs/design/ci_macos_queue_reduction_design.md)）。 |
 
 结论：§4 方案已无未决事项；§6 中的条目均为已知边界或实施期验收点，不阻塞开工。
 
