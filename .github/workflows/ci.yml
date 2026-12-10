@@ -647,6 +647,14 @@ jobs:
         # packager inherits this for the AppImage maker.
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
+          # flutter_soloud bundles prebuilt Xiph libraries (libFLAC, libogg,
+          # libvorbis*) into the app bundle. Those libraries declare NEEDED
+          # libogg.so.0 / libvorbis.so.0 but carry no $ORIGIN RUNPATH, and the
+          # ci-linux image ships no system copies. Without this, fastforge's
+          # `ldd -d` scan reports "not found" and the AppImage maker then runs
+          # `cp not ...`. Pointing the loader at the freshly built bundle makes
+          # ldd resolve the siblings to real files.
+          LD_LIBRARY_PATH: ${{ github.workspace }}/build/linux/x64/release/bundle/lib
         run: >-
           dart pub global run fastforge:main package --platform=linux
           --targets=deb,appimage,zip
