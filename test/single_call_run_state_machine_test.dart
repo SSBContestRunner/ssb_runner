@@ -299,6 +299,11 @@ void main() {
         recorder.lastEffects.whereType<UpdateRetryTimer>().single.policy,
         RetryTimerPolicy.arm,
       );
+      expect(
+        recorder.lastEffects.whereType<MoveFocus>(),
+        isEmpty,
+        reason: 'cancelling a report must not move the caret',
+      );
     });
 
     test('completion moves to WaitingHisExchange, focuses the serial, and '
@@ -388,10 +393,12 @@ void main() {
       expect(toState.correctedCall, 'SB100806SSA');
       expect(toState.submitCall, 'SB100SSA');
       expect(toState.submitExchange, '806');
-      final commit = recorder.lastEffects
-          .whereType<CommitQsoAndAdvance>()
-          .single;
+      final commit = recorder.lastEffects.whereType<CommitQso>().single;
       expect(commit.correctExchange, '806');
+      final advance = recorder.lastEffects
+          .whereType<AdvanceAfterSignOff>()
+          .single;
+      expect(advance.workedCallsign, 'SB100SSA');
     });
 
     test('an unchanged callsign signs off without repeating the callsign', () {
@@ -417,7 +424,7 @@ void main() {
         recorder.lastEffects.whereType<NotifyIgnoredShortcut>(),
         hasLength(1),
       );
-      expect(recorder.lastEffects.whereType<CommitQsoAndAdvance>(), isEmpty);
+      expect(recorder.lastEffects.whereType<CommitQso>(), isEmpty);
     });
 
     test(
@@ -511,6 +518,194 @@ void main() {
       expect(toState, isA<WaitingCallCopy>());
       expect((toState as WaitingCallCopy).currentCallAnswer, 'C3CCC');
       expect(recorder.lastEffects.whereType<PlayRemoteAudio>(), hasLength(1));
+    });
+  });
+
+  group('签字副作用顺序', () {
+    test('Run 签字：播音后立即清框、落库、推进', () {
+      final recorder = _Recorder();
+      final machine = _waitingHisExchangeMachine(recorder: recorder);
+
+      machine.transition(
+        CmdEnter(input: _fields('SB100SSA', '806'), myExchange: '002'),
+      );
+
+      final effects = recorder.lastEffects;
+      expect(effects[0], isA<UpdateRetryTimer>());
+      expect(effects[1], isA<PlayMyAudio>());
+      expect(effects[2], isA<ClearInput>());
+      expect(effects[3], isA<CommitQso>());
+      expect(effects[4], isA<AdvanceAfterSignOff>());
+    });
+  });
+
+  group('焦点归属矩阵 (D6–D8)', () {
+    test('Run 分号发报与完成都不产生 MoveFocus', () {
+      final recorder = _Recorder();
+      final machine = _waitingCallCopyMachine(recorder: recorder);
+
+      final report = machine.transition(
+        CmdSendCallAndMyExchange(input: _fields('AB4LD'), myExchange: '002'),
+      ) as SendingMyReport;
+      expect(report.focusOnComplete, isNull);
+
+      machine.transition(
+        EvtTxCompleted(kind: TxKind.report, sentCall: 'AB4LD'),
+      );
+      expect(recorder.lastEffects.whereType<MoveFocus>(), isEmpty);
+    });
+
+    test('Run F2 发报与完成都不产生 MoveFocus', () {
+      final recorder = _Recorder();
+      final machine = _askingMachine(recorder: recorder);
+
+      final report = machine.transition(
+        CmdSendMyExchange(input: _fields('AB4LD'), myExchange: '002'),
+      ) as SendingMyReport;
+      expect(report.focusOnComplete, isNull);
+
+      machine.transition(
+        EvtTxCompleted(kind: TxKind.report, sentCall: 'AB4LD'),
+      );
+      expect(recorder.lastEffects.whereType<MoveFocus>(), isEmpty);
+    });
+
+    test('Run Enter 发报播完后跳到序号框', () {
+      final recorder = _Recorder();
+      final machine = _waitingCallCopyMachine(recorder: recorder);
+
+      final report = machine.transition(
+        CmdEnter(input: _fields('AB4LD'), myExchange: '002'),
+      ) as SendingMyReport;
+      expect(report.focusOnComplete, QsoFocusTarget.exchange);
+
+      machine.transition(
+        EvtTxCompleted(kind: TxKind.report, sentCall: 'AB4LD'),
+      );
+      expect(
+        recorder.lastEffects.whereType<MoveFocus>().single.target,
+        QsoFocusTarget.exchange,
+      );
+    });
+
+    test('Run 分号重发覆盖了 Enter：播完不跳焦 (D1)', () {
+      final recorder = _Recorder();
+      final machine = _reportingMachine(recorder: recorder);
+
+      final resent = machine.transition(
+        CmdSendCallAndMyExchange(
+          input: _fields('B100806SSA'),
+          myExchange: '002',
+        ),
+      ) as SendingMyReport;
+      expect(resent.focusOnComplete, isNull);
+
+      machine.transition(
+        EvtTxCompleted(kind: TxKind.report, sentCall: 'B100806SSA'),
+      );
+      expect(recorder.lastEffects.whereType<MoveFocus>(), isEmpty);
+    });
+
+    test('Run Enter 重发覆盖了分号：播完跳焦 (D1)', () {
+      final recorder = _Recorder();
+      final machine = _runMachine(
+        initial: SendingMyReport(
+          currentCallAnswer: 'SB100SSA',
+          currentExchangeAnswer: '806',
+          submitCall: 'SB100806SSA',
+          myExchange: '002',
+          includeCall: true,
+          returnState: _waitingHisExchangeMachine().currentState,
+          accentDir: 'US',
+        ),
+        recorder: recorder,
+      );
+
+      final resent = machine.transition(
+        CmdEnter(input: _fields('SB100807SSA'), myExchange: '002'),
+      ) as SendingMyReport;
+      expect(resent.focusOnComplete, QsoFocusTarget.exchange);
+
+      machine.transition(
+        EvtTxCompleted(kind: TxKind.report, sentCall: 'SB100807SSA'),
+      );
+      expect(
+        recorder.lastEffects.whereType<MoveFocus>().single.target,
+        QsoFocusTarget.exchange,
+      );
+    });
+
+    test('Run 所有手动发射键在全阶段都不产生 MoveFocus', () {
+      final states = <SingleCallRunState>[
+        _waitingCallCopy(),
+        _repeatMachine().currentState,
+        _askingMachine().currentState,
+        _waitingHisExchangeMachine().currentState,
+      ];
+      final commands = <QsoCommand>[
+        CmdSendCallAndMyExchange(input: _fields('AB4LD'), myExchange: '1'),
+        CmdSendMyExchange(input: _fields('AB4LD'), myExchange: '1'),
+        CmdSendHisCall(input: _fields('AB4LD')),
+        CmdAgain(),
+        CmdCq(),
+        CmdNoCopy(),
+        CmdSendMyCall(input: _fields('AB4LD')),
+        CmdWorkedBefore(),
+      ];
+
+      for (final state in states) {
+        for (final command in commands) {
+          final recorder = _Recorder();
+          final machine = _runMachine(initial: state, recorder: recorder);
+          machine.transition(command);
+          expect(
+            recorder.lastEffects.whereType<MoveFocus>(),
+            isEmpty,
+            reason:
+                '${state.runtimeType} with ${command.runtimeType} must not move '
+                'the caret (D6)',
+          );
+        }
+      }
+    });
+
+    test('S&P 分号 pounce 不产生 MoveFocus，Enter 产生', () {
+      final semicolon = _Recorder();
+      final semicolonMachine = _runMachine(
+        initial: _spListening(),
+        sp: true,
+        recorder: semicolon,
+      );
+      semicolonMachine.transition(
+        CmdSendCallAndMyExchange(input: _fields('A1AAA'), myExchange: '1'),
+      );
+      expect(semicolon.lastEffects.whereType<MoveFocus>(), isEmpty);
+
+      final enter = _Recorder();
+      final enterMachine = _runMachine(
+        initial: _spListening(),
+        sp: true,
+        recorder: enter,
+      );
+      enterMachine.transition(
+        CmdEnter(input: _fields('A1AAA'), myExchange: '1'),
+      );
+      expect(
+        enter.lastEffects.whereType<MoveFocus>().single.target,
+        QsoFocusTarget.exchange,
+      );
+    });
+
+    test('S&P F4 pounce 不产生 MoveFocus', () {
+      final recorder = _Recorder();
+      final machine = _runMachine(
+        initial: _spListening(),
+        sp: true,
+        recorder: recorder,
+      );
+
+      machine.transition(CmdSendMyCall(input: _fields('A1AAA')));
+      expect(recorder.lastEffects.whereType<MoveFocus>(), isEmpty);
     });
   });
 
@@ -780,9 +975,15 @@ QsoStateMachine _reportingMachine({
       includeCall: includeCall,
       returnState: _waitingHisExchangeMachine().currentState,
       accentDir: 'US',
+      // These fixtures model a report started with ESM (`Enter`).
+      focusOnComplete: QsoFocusTarget.exchange,
     ),
     recorder: recorder,
   );
+}
+
+QsoStateMachine _waitingCallCopyMachine({_Recorder? recorder}) {
+  return _runMachine(initial: _waitingCallCopy(), recorder: recorder);
 }
 
 QsoStateMachine _waitingHisExchangeMachine({_Recorder? recorder}) {

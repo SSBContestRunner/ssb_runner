@@ -25,6 +25,15 @@ QsoStateMachine initSearchAndPounceRunStateMachine({
     builder.state(SpListeningCq, (definition) {
       _registerSpPassive(definition);
 
+      // Esc during F8 playback cancels the pending skip and re-arms the
+      // listening timeout so the same CQ keeps repeating.
+      definition.on(CmdCancel, (state, event) {
+        return definition.transitionTo(state, [
+          StopAudio(),
+          UpdateRetryTimer(RetryTimerPolicy.arm),
+        ]);
+      });
+
       definition.on(EvtRoundReplaced, (state, event) {
         final eventVal = event as EvtRoundReplaced;
         return _replaceSpRound(definition, eventVal);
@@ -36,7 +45,7 @@ QsoStateMachine initSearchAndPounceRunStateMachine({
         if (!input.hasCall) {
           return definition.transitionTo(stateVal, [_replaySpCq(stateVal)]);
         }
-        return _pounce(definition, stateVal);
+        return _pounce(definition, stateVal, autoFocusExchange: true);
       });
 
       definition.on(CmdSendCallAndMyExchange, (state, event) {
@@ -45,15 +54,17 @@ QsoStateMachine initSearchAndPounceRunStateMachine({
         if (!input.hasCall) {
           return definition.transitionTo(stateVal, [_replaySpCq(stateVal)]);
         }
-        return _pounce(definition, stateVal);
+        // D6: a manual `;` never steals focus from the operator.
+        return _pounce(definition, stateVal, autoFocusExchange: false);
       });
 
       definition.on(CmdSendMyCall, (state, event) {
         final stateVal = state as SpListeningCq;
         final input = (event as CmdSendMyCall).input;
-        // D3: F4 with a copied callsign is equivalent to Enter.
+        // D3: F4 with a copied callsign is equivalent to Enter, except that the
+        // manual key keeps the caret where the operator left it (D6).
         if (input.hasCall) {
-          return _pounce(definition, stateVal);
+          return _pounce(definition, stateVal, autoFocusExchange: false);
         }
         return definition.transitionTo(stateVal, [PlayMyAudio(spec: MyCall())]);
       });
@@ -110,6 +121,15 @@ QsoStateMachine initSearchAndPounceRunStateMachine({
 
     builder.state(SpWaitingHisExchange, (definition) {
       _registerSpPassive(definition);
+
+      // Esc during F8 playback cancels the pending skip and re-arms the
+      // listening timeout so the same station keeps repeating.
+      definition.on(CmdCancel, (state, event) {
+        return definition.transitionTo(state, [
+          StopAudio(),
+          UpdateRetryTimer(RetryTimerPolicy.arm),
+        ]);
+      });
 
       definition.on(EvtRoundReplaced, (state, event) {
         return _replaceSpRound(definition, event as EvtRoundReplaced);
@@ -352,8 +372,9 @@ PlayRemoteAudio _spReply(
 
 QsoTransitionDefinition _pounce(
   QsoEventDefinition definition,
-  SpListeningCq state,
-) {
+  SpListeningCq state, {
+  required bool autoFocusExchange,
+}) {
   final waiting = SpWaitingHisExchange(
     currentCallAnswer: state.currentCallAnswer,
     currentExchangeAnswer: state.currentExchangeAnswer,
@@ -361,7 +382,8 @@ QsoTransitionDefinition _pounce(
   return definition.transitionTo(waiting, [
     PlayMyAudio(spec: MyCall()),
     _spReply(waiting),
-    MoveFocus(QsoFocusTarget.exchange),
+    // Only ESM (`Enter`) moves the caret; `;` and F4 leave it untouched (D6).
+    if (autoFocusExchange) MoveFocus(QsoFocusTarget.exchange),
     UpdateRetryTimer(RetryTimerPolicy.arm),
   ]);
 }
@@ -386,6 +408,9 @@ QsoTransitionDefinition _submitOrRetrySp(
     submitExchange: input.exchange,
     myExchange: myExchange,
   );
+  // Signing off is immediate: enqueue our exchange and his `TU` back to back
+  // (~1 ms each), clear both fields, write the QSO and start the next CQ. Only
+  // the round replacement waits for both clips to finish (or for Esc).
   return definition.transitionTo(signOff, [
     UpdateRetryTimer(RetryTimerPolicy.cancel),
     PlayMyAudio(spec: MyExchangeOnly(myExchange: myExchange)),
@@ -394,12 +419,14 @@ QsoTransitionDefinition _submitOrRetrySp(
       targetCall: state.currentCallAnswer,
       accentDir: null,
     ),
-    CommitQsoAndAdvance(
+    ClearInput(),
+    CommitQso(
       correctCall: state.currentCallAnswer,
       correctExchange: state.currentExchangeAnswer,
       submitCall: input.call,
       submitExchange: input.exchange,
       accentDir: null,
     ),
+    AdvanceAfterSignOff(workedCallsign: state.currentCallAnswer),
   ]);
 }

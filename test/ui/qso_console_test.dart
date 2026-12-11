@@ -308,10 +308,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('F2 only moves focus to the received exchange', (tester) async {
+  testWidgets('the ESM completion effect moves focus to the received exchange', (
+    tester,
+  ) async {
     final harness = await _createHarness();
     await _pumpConsole(tester, harness, width: 1024, consoleWidth: 668);
 
+    // Only `Enter` (ESM) produces this effect; `;`, F2 and F4 never do (D6).
     harness.inputHandler.requestFocusExchange();
     // The stream event, the post-frame focus request and the focus change each
     // need their own frame: focus is applied after the frame so the web build
@@ -327,6 +330,33 @@ void main() {
     );
     expect(received.focusNode!.hasFocus, isTrue);
 
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('signing off clears both fields and focuses the callsign', (
+    tester,
+  ) async {
+    final harness = await _createHarness();
+    await _pumpConsole(tester, harness, width: 1024, consoleWidth: 668);
+
+    final callField = find.byKey(const Key('call-field'));
+    final received = find.byKey(const Key('received-exchange-field'));
+    await tester.enterText(callField, 'JA1ABC');
+    await tester.enterText(received, '495');
+    await tester.pump();
+    expect(_callText(tester), 'JA1ABC');
+    expect(tester.widget<TextField>(received).controller!.text, '495');
+
+    // The sign-off emits a single clear-input effect: both fields are emptied
+    // and the caret returns to the callsign, ready for the next question.
+    harness.inputHandler.clear();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+    }
+
+    expect(_callText(tester), '');
+    expect(tester.widget<TextField>(received).controller!.text, '');
+    expect(tester.widget<TextField>(callField).focusNode!.hasFocus, isTrue);
     expect(tester.takeException(), isNull);
   });
 

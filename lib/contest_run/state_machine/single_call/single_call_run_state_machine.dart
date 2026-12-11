@@ -33,6 +33,15 @@ QsoStateMachine initSingleCallRunStateMachine({
     builder.state(WaitingCallCopy, (definition) {
       _registerCommon(definition);
 
+      // Esc during F1 / F8 playback must cancel the pending skip, so the 10 s
+      // listening timeout is re-armed here instead of staying cancelled.
+      definition.on(CmdCancel, (state, event) {
+        return definition.transitionTo(state, [
+          StopAudio(),
+          UpdateRetryTimer(RetryTimerPolicy.arm),
+        ]);
+      });
+
       definition.on(EvtRoundReplaced, (state, event) {
         return _replaceRound(definition, event as EvtRoundReplaced);
       });
@@ -44,6 +53,7 @@ QsoStateMachine initSingleCallRunStateMachine({
           state as WaitingCallCopy,
           eventVal.input,
           eventVal.myExchange,
+          focusOnComplete: QsoFocusTarget.exchange,
         );
       });
 
@@ -148,6 +158,7 @@ QsoStateMachine initSingleCallRunStateMachine({
           state as HeRepeatingCall,
           eventVal.input,
           eventVal.myExchange,
+          focusOnComplete: QsoFocusTarget.exchange,
         );
       });
 
@@ -273,6 +284,7 @@ QsoStateMachine initSingleCallRunStateMachine({
           includeCall: dirty,
           returnState: stateVal,
           accentDir: stateVal.accentDir,
+          focusOnComplete: QsoFocusTarget.exchange,
         );
         return definition.transitionTo(report, _reportEffects(report));
       });
@@ -407,6 +419,7 @@ QsoStateMachine initSingleCallRunStateMachine({
           stateVal,
           eventVal.input,
           eventVal.myExchange,
+          focusOnComplete: QsoFocusTarget.exchange,
         );
       });
 
@@ -456,9 +469,12 @@ QsoStateMachine initSingleCallRunStateMachine({
           lastSentCall: sentCall,
           accentDir: stateVal.accentDir,
         );
+        final focusOnComplete = stateVal.focusOnComplete;
         return definition.transitionTo(waiting, [
           _replyEffects(waiting),
-          MoveFocus(QsoFocusTarget.exchange),
+          // Only ESM (`Enter`) moves the caret once the report finished (D6/D8).
+          // A manual key inherited through a resend keeps the operator's focus.
+          if (focusOnComplete != null) MoveFocus(focusOnComplete),
           UpdateRetryTimer(RetryTimerPolicy.arm),
         ]);
       });
@@ -487,6 +503,7 @@ QsoStateMachine initSingleCallRunStateMachine({
           eventVal.input,
           eventVal.myExchange,
           OperationEvent.submit,
+          focusOnComplete: QsoFocusTarget.exchange,
         );
       });
 
@@ -811,6 +828,7 @@ SendingMyReport _reportState({
   required bool includeCall,
   required SingleCallRunState returnState,
   String? accentDir,
+  QsoFocusTarget? focusOnComplete,
 }) {
   return SendingMyReport(
     currentCallAnswer: currentCallAnswer,
@@ -820,6 +838,7 @@ SendingMyReport _reportState({
     includeCall: includeCall,
     returnState: returnState,
     accentDir: accentDir,
+    focusOnComplete: focusOnComplete,
   );
 }
 
@@ -843,16 +862,21 @@ List<QsoEffect> _reportEffects(SendingMyReport state) {
 }
 
 List<QsoEffect> _signOffEffects(SigningOff state) {
+  // Signing off is immediate: enqueue `TU QRZ` (~1 ms), clear both fields,
+  // write the QSO and start the next question right away. Only the round
+  // replacement waits for the clip to finish (or for Esc to stop it).
   return [
     UpdateRetryTimer(RetryTimerPolicy.cancel),
     PlayMyAudio(spec: MyTu(correctedCall: state.correctedCall)),
-    CommitQsoAndAdvance(
+    ClearInput(),
+    CommitQso(
       correctCall: state.currentCallAnswer,
       correctExchange: state.currentExchangeAnswer,
       submitCall: state.correctedCall ?? state.submitCall,
       submitExchange: state.submitExchange,
       accentDir: state.accentDir,
     ),
+    AdvanceAfterSignOff(workedCallsign: state.currentCallAnswer),
   ];
 }
 
@@ -861,6 +885,7 @@ List<QsoEffect> _abandonEffects(
   AbandonReason reason,
 ) {
   return [
+    UpdateRetryTimer(RetryTimerPolicy.cancel),
     PlayMyAudio(spec: reason == AbandonReason.cq ? MyCq() : MyNoCopy()),
     AbandonAndFetchNext(reason: reason, abandonedState: state),
   ];
@@ -870,8 +895,9 @@ QsoTransitionDefinition _submitFromWaitingCallCopy(
   QsoEventDefinition definition,
   WaitingCallCopy state,
   InputSnapshot input,
-  String myExchange,
-) {
+  String myExchange, {
+  QsoFocusTarget? focusOnComplete,
+}) {
   if (!input.hasCall) {
     return definition.transitionTo(state, [_replayWaitingCallCopy(state)]);
   }
@@ -910,6 +936,7 @@ QsoTransitionDefinition _submitFromWaitingCallCopy(
     includeCall: true,
     returnState: state,
     accentDir: state.pileupAccents[targetCall],
+    focusOnComplete: focusOnComplete,
   );
   return definition.transitionTo(report, _reportEffects(report));
 }
@@ -987,8 +1014,9 @@ QsoTransitionDefinition _submitFromRepeating(
   QsoEventDefinition definition,
   HeRepeatingCall state,
   InputSnapshot input,
-  String myExchange,
-) {
+  String myExchange, {
+  QsoFocusTarget? focusOnComplete,
+}) {
   if (!input.hasCall) {
     return definition.transitionTo(state, [
       PlayRemoteAudio(
@@ -1019,6 +1047,7 @@ QsoTransitionDefinition _submitFromRepeating(
     includeCall: true,
     returnState: state,
     accentDir: _resolveRepeatAccent(state, targetCall),
+    focusOnComplete: focusOnComplete,
   );
   return definition.transitionTo(report, _reportEffects(report));
 }
@@ -1136,8 +1165,9 @@ QsoTransitionDefinition _resendWhileReporting(
   QsoEventDefinition definition,
   SendingMyReport state,
   InputSnapshot input,
-  String myExchange,
-) {
+  String myExchange, {
+  QsoFocusTarget? focusOnComplete,
+}) {
   // D1: a changed callsign immediately interrupts the report and restarts it
   // with the new callsign, keeping the original return phase.
   if (!input.isCallDirty(state.submitCall)) {
@@ -1151,6 +1181,9 @@ QsoTransitionDefinition _resendWhileReporting(
     includeCall: true,
     returnState: state.returnState,
     accentDir: state.accentDir,
+    // The newest key wins: resending with Enter focuses the serial field,
+    // resending with `;` never moves the caret (D6).
+    focusOnComplete: focusOnComplete,
   );
   return definition.transitionTo(report, _reportEffects(report));
 }
@@ -1160,8 +1193,9 @@ QsoTransitionDefinition _submitFromWaitingHisExchange(
   WaitingHisExchange state,
   InputSnapshot input,
   String myExchange,
-  OperationEvent operation,
-) {
+  OperationEvent operation, {
+  QsoFocusTarget? focusOnComplete,
+}) {
   if (input.hasExchange) {
     if (!input.hasCall) {
       // P3: never log an exchange against a callsign that is not on screen.
@@ -1191,6 +1225,7 @@ QsoTransitionDefinition _submitFromWaitingHisExchange(
       includeCall: true,
       returnState: state,
       accentDir: state.accentDir,
+      focusOnComplete: focusOnComplete,
     );
     return definition.transitionTo(report, _reportEffects(report));
   }

@@ -1,3 +1,5 @@
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
+
 /// The phases of one QSO. Names describe what the phase waits for, not what the
 /// operator last pressed, so a state can be read without consulting the caller.
 sealed class SingleCallRunState {}
@@ -121,6 +123,7 @@ class SendingMyReport extends SingleCallRunState {
     required this.includeCall,
     required this.returnState,
     this.accentDir,
+    this.focusOnComplete,
   });
 
   final String currentCallAnswer;
@@ -137,6 +140,12 @@ class SendingMyReport extends SingleCallRunState {
   /// The stable phase to return to on Esc, saved before the report started.
   final SingleCallRunState returnState;
   final String? accentDir;
+
+  /// Where the caret should move once the report finishes transmitting.
+  ///
+  /// Only ESM (`Enter`) sets this to [QsoFocusTarget.exchange]; manual keys
+  /// (`;`, `F2`) leave it null so they never steal focus from the operator.
+  final QsoFocusTarget? focusOnComplete;
 }
 
 /// We sent the report; he is repeating his serial and the operator copies it.

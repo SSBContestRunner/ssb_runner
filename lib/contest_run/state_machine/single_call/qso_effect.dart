@@ -145,9 +145,13 @@ class UpdateRetryTimer extends QsoEffect {
   final RetryTimerPolicy policy;
 }
 
-/// Log the QSO and roll into the next question once the sign-off finished.
-class CommitQsoAndAdvance extends QsoEffect {
-  CommitQsoAndAdvance({
+/// Immediately write the QSO to the database and update the score.
+///
+/// This is never cancelled by Esc or a new transmission generation, and it
+/// never waits for any audio. A signed-off QSO can therefore never be lost,
+/// even when the operator stops the session while the sign-off clip plays.
+class CommitQso extends QsoEffect {
+  CommitQso({
     required this.correctCall,
     required this.correctExchange,
     required this.submitCall,
@@ -160,6 +164,21 @@ class CommitQsoAndAdvance extends QsoEffect {
   final String submitCall;
   final String submitExchange;
   final String? accentDir;
+}
+
+/// Advance to the next question after signing off:
+///
+/// 1. draw the next question immediately and start its pre-synthesis while the
+///    sign-off audio is still playing;
+/// 2. dispatch `EvtRoundReplaced(nextCall)` once that audio finished, or as soon
+///    as Esc stops it early.
+///
+/// It is never cancelled by Esc: the QSO is already logged, so the machine must
+/// always leave the sign-off state instead of parking there forever.
+class AdvanceAfterSignOff extends QsoEffect {
+  AdvanceAfterSignOff({required this.workedCallsign});
+
+  final String workedCallsign;
 }
 
 /// Drop the round without logging it, then draw a fresh question.

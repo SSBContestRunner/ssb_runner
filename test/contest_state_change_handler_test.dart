@@ -315,15 +315,15 @@ void main() {
       );
       expect(
         controls,
-        contains(fillRst),
-        reason: 'semicolon must still move the caret to the serial field',
+        isNot(contains(fillRst)),
+        reason: 'D6: semicolon must never steal focus from the callsign field',
       );
       await rig.dispose();
     });
   });
 
-  group('F2 进入等待序号阶段自动跳焦', () {
-    test('按 F2 播完我方序号后焦点移到对方序号框', () async {
+  group('F2 手动发报不改变焦点', () {
+    test('按 F2 播完我方序号后光标留在呼号框（D6）', () async {
       final rig = await _rig(initialState: _askingMyExchange());
       final controls = <int>[];
       final sub = rig.input.inputControlStream.listen(controls.add);
@@ -335,7 +335,11 @@ void main() {
       await pumpEventQueue();
 
       expect(rig.machine.currentState, isA<WaitingHisExchange>());
-      expect(controls, contains(fillRst));
+      expect(
+        controls,
+        isNot(contains(fillRst)),
+        reason: 'D6: F2 is a manual key and never moves the caret',
+      );
       await rig.dispose();
     });
   });
@@ -592,6 +596,218 @@ void main() {
 
       expect(rig.machine.currentState, isA<SpWaitingHisExchange>());
       await rig.dispose();
+    });
+  });
+
+  group('受控挂起音频时序（签字立即上屏）', () {
+    test('Run 签字：TU 未播完已落库清框并预取下一题', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final rig = await _rig(
+        initialState: _waitingHisExchange(),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.submit('B100IARU', '59 001');
+      await _settle();
+
+      // The TU clip is still playing: nothing has finished it yet.
+      expect(rig.machine.currentState, isA<SigningOff>());
+      expect(player.isPlaying(), isTrue);
+      expect(engine.segments, hasLength(1));
+
+      // …but the QSO is already on screen and the fields are cleared.
+      final qsos = await rig.database.select(rig.database.qsoTable).get();
+      expect(qsos, hasLength(1));
+      expect(qsos.single.callsign, 'B100IARU');
+      expect(rig.input.hisCall, '');
+      expect(rig.input.exchange, '');
+      expect(rig.answers.calls, 1, reason: 'the next question is drawn');
+
+      // Only the round replacement waits for the clip to end.
+      engine.segments.single.finish();
+      await pumpEventQueue();
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+    });
+
+    test('S&P 签字：我方交换未播完已落库，对方 TU 紧接排队', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final rig = await _rig(
+        searchAndPounce: true,
+        initialState: _spWaitingHisExchange(),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+      await pumpEventQueue();
+      final before = engine.segments.length;
+
+      rig.input
+        ..onCallEdit('A1AAA')
+        ..onExchangeEdit('007');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await _settle();
+
+      expect(rig.machine.currentState, isA<SpSigningOff>());
+      expect(player.isPlaying(), isTrue);
+      expect(
+        engine.segments.length,
+        before + 1,
+        reason: 'our exchange started; his TU is queued behind it',
+      );
+
+      final qsos = await rig.database.select(rig.database.qsoTable).get();
+      expect(qsos, hasLength(1));
+      expect(rig.input.hisCall, '');
+      expect(rig.input.exchange, '');
+
+      // Finishing our exchange immediately starts his TU: no audible gap.
+      engine.segments[before].finish();
+      await pumpEventQueue();
+      expect(rig.machine.currentState, isA<SpSigningOff>());
+      expect(engine.segments.length, before + 2);
+
+      engine.segments[before + 1].finish();
+      await pumpEventQueue();
+      expect(rig.machine.currentState, isA<SpListeningCq>());
+    });
+
+    test('Run 签字途中按 Esc：立即换题且 QSO 不丢', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final rig = await _rig(
+        initialState: _waitingHisExchange(),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.submit('B100IARU', '59 001');
+      await _settle();
+      expect(rig.machine.currentState, isA<SigningOff>());
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.cancel);
+      await pumpEventQueue();
+
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+      final qsos = await rig.database.select(rig.database.qsoTable).get();
+      expect(qsos, hasLength(1), reason: 'a signed-off QSO is never lost');
+    });
+
+    test('Run 签字途中 dispose：QSO 仍完整保留', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final rig = await _rig(
+        initialState: _waitingHisExchange(),
+        audioLoader: _FixedPcmAudioLoader(),
+        audioPlayer: player,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.submit('B100IARU', '59 001');
+      await _settle();
+
+      rig.handler.dispose();
+      await pumpEventQueue();
+
+      final qsos = await rig.database.select(rig.database.qsoTable).get();
+      expect(qsos, hasLength(1));
+    });
+
+    for (final event in [OperationEvent.cq, OperationEvent.nil]) {
+      test('${event.name} 播报途中按 Esc：不换题并恢复重试定时器', () async {
+        final engine = _ControllableAudioEngine();
+        final player = AudioPlayer(engine: engine);
+        await player.startPlay();
+        final rig = await _rig(
+          initialState: _waitingCallCopySingle(),
+          audioLoader: _FixedPcmAudioLoader(),
+          audioPlayer: player,
+        );
+        addTearDown(() async {
+          player.stopPlay();
+          await rig.dispose();
+        });
+
+        await rig.operationHandler.handleOperationEvent(event);
+        await pumpEventQueue();
+        expect(rig.machine.currentState, isA<WaitingCallCopy>());
+        expect(engine.segments, hasLength(1), reason: 'the skip clip plays');
+        final drawnBefore = rig.answers.calls;
+
+        await rig.operationHandler.handleOperationEvent(OperationEvent.cancel);
+        await pumpEventQueue();
+
+        expect(
+          rig.answers.calls,
+          drawnBefore,
+          reason: 'Esc must cancel the pending round skip',
+        );
+        expect(rig.machine.currentState, isA<WaitingCallCopy>());
+        expect(
+          rig.transitions.last.effects
+              .whereType<UpdateRetryTimer>()
+              .single
+              .policy,
+          RetryTimerPolicy.arm,
+        );
+      });
+    }
+
+    test('F7 播报途中按 Esc：加载中的远程音频被丢弃', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _GateSecondLoadAudioLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopySingle(),
+        audioLoader: loader,
+        audioPlayer: player,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+      await pumpEventQueue();
+      expect(engine.segments, hasLength(1), reason: 'AGN is playing');
+      expect(
+        loader.calls,
+        2,
+        reason: 'his callsign starts loading without waiting for AGN',
+      );
+
+      // Esc while his callsign is still loading.
+      await rig.operationHandler.handleOperationEvent(OperationEvent.cancel);
+      await pumpEventQueue();
+      loader.release();
+      await pumpEventQueue();
+
+      expect(
+        engine.segments,
+        hasLength(1),
+        reason: 'the stale remote clip must be dropped, not played',
+      );
     });
   });
 }
@@ -912,6 +1128,31 @@ class _GatedAudioLoader extends _SilentAudioLoader {
     AudioPayload audioPayload,
   ) async {
     if (!_gate.isCompleted) {
+      await _gate.future;
+    }
+    return super.loadAudio(accentDir, audioPayload);
+  }
+}
+
+/// Lets the first load (our own clip) resolve at once, then holds the second
+/// one (the remote reply) until [release], reproducing a load racing an Esc.
+class _GateSecondLoadAudioLoader extends _FixedPcmAudioLoader {
+  final Completer<void> _gate = Completer<void>();
+  int calls = 0;
+
+  void release() {
+    if (!_gate.isCompleted) {
+      _gate.complete();
+    }
+  }
+
+  @override
+  Future<Uint8List> loadAudio(
+    String accentDir,
+    AudioPayload audioPayload,
+  ) async {
+    calls++;
+    if (calls == 2 && !_gate.isCompleted) {
       await _gate.future;
     }
     return super.loadAudio(accentDir, audioPayload);

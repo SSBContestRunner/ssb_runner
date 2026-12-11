@@ -160,28 +160,53 @@ class ContestStateChangeHandler {
   ///
   /// Invocations are not chained: a stop or a new transmission must be able to
   /// interrupt an effect list that is waiting for audio, which the transaction
-  /// generation makes safe.
+  /// generation (the "batch token") makes safe. Effects are split in two:
+  ///
+  /// * **cancellable** effects (audio, focus, timers, round skipping) are
+  ///   skipped once an [Esc] or a newer transmission bumped [_txGeneration], so
+  ///   a stopped clip can never trigger the wrong follow-up;
+  /// * **mandatory** effects ([CommitQso], [ClearInput], [AdvanceAfterSignOff],
+  ///   [StopAudio]) always run, so a signed-off QSO is never lost and the
+  ///   machine never parks in the sign-off state.
   Future<void> runEffects(List<QsoEffect> effects) async {
+    int? batchGen;
     for (final effect in effects) {
-      if (_disposed) {
-        return;
+      if (!_isMandatoryEffect(effect)) {
+        if (_disposed) {
+          return;
+        }
+        if (batchGen != null && batchGen != _txGeneration) {
+          continue;
+        }
       }
-      await _runEffect(effect);
+      if (effect is PlayMyAudio) {
+        batchGen = await _playMyAudio(effect);
+        continue;
+      }
+      await _runEffect(effect, batchGen: batchGen);
     }
   }
 
-  Future<void> _runEffect(QsoEffect effect) async {
+  /// Whether [effect] must run even after Esc, a new transmission or dispose.
+  bool _isMandatoryEffect(QsoEffect effect) =>
+      effect is CommitQso ||
+      effect is ClearInput ||
+      effect is AdvanceAfterSignOff ||
+      effect is StopAudio;
+
+  Future<void> _runEffect(QsoEffect effect, {int? batchGen}) async {
     await _waitUntilResumed();
-    if (_disposed) {
+    if (_disposed && !_isMandatoryEffect(effect)) {
       return;
     }
 
     switch (effect) {
       case PlayMyAudio():
-        await _playMyAudio(effect);
+        // Handled directly by [runEffects] so its generation becomes the batch
+        // token; kept exhaustive here for safety.
         break;
       case PlayRemoteAudio():
-        await _playRemoteAudio(effect);
+        await _playRemoteAudio(effect, batchGen: batchGen);
         break;
       case StopAudio():
         _txGeneration++;
@@ -204,18 +229,26 @@ class ContestStateChangeHandler {
           _retryTimer = null;
         }
         break;
-      case CommitQsoAndAdvance():
-        await _commitAndAdvance(effect);
+      case CommitQso():
+        await _commitQso(effect);
+        break;
+      case AdvanceAfterSignOff():
+        await _advanceAfterSignOff(effect);
         break;
       case AbandonAndFetchNext():
-        await _abandonAndFetchNext(effect);
+        await _abandonAndFetchNext(effect, batchGen: batchGen);
         break;
       case NotifyIgnoredShortcut():
         break;
     }
   }
 
-  Future<void> _playMyAudio(PlayMyAudio effect) async {
+  /// Enqueues one of our transmissions and returns its generation.
+  ///
+  /// Composition is awaited, but playback is not: the caller continues with the
+  /// rest of the effect list (clear, commit, prefetch) while the clip plays. A
+  /// completion callback, if any, is observed off the critical path.
+  Future<int> _playMyAudio(PlayMyAudio effect) async {
     final generation = ++_txGeneration;
     final loadWatch = Stopwatch()..start();
     log.debug(
@@ -240,10 +273,10 @@ class ContestStateChangeHandler {
         error: error,
         stackTrace: stackTrace,
       );
-      return;
+      return generation;
     }
     if (_disposed || generation != _txGeneration) {
-      return;
+      return generation;
     }
 
     _audioPlayer.addAudioData(
@@ -253,24 +286,50 @@ class ContestStateChangeHandler {
       loadMs: loadWatch.elapsedMilliseconds,
     );
 
+    final onComplete = effect.onComplete;
+    if (onComplete != null) {
+      unawaited(
+        _watchTxCompletion(
+          generation: generation,
+          postDelay: effect.postDelay,
+          onComplete: onComplete,
+        ),
+      );
+    }
+    return generation;
+  }
+
+  /// Waits for one transmission to finish, then routes its completion event.
+  ///
+  /// Runs off the effect loop so a long clip never delays the mandatory effects
+  /// that follow it. Any stop, Esc or newer transmission bumps the generation
+  /// and silently cancels this watcher.
+  Future<void> _watchTxCompletion({
+    required int generation,
+    required Duration postDelay,
+    required QsoCommand onComplete,
+  }) async {
     await _waitAudioNotPlaying();
     if (_disposed || generation != _txGeneration) {
       return;
     }
-    if (effect.postDelay > Duration.zero) {
-      await Future<void>.delayed(effect.postDelay);
+    if (postDelay > Duration.zero) {
+      await Future<void>.delayed(postDelay);
+      await _waitUntilResumed();
       if (_disposed || generation != _txGeneration) {
         return;
       }
     }
-
-    final onComplete = effect.onComplete;
-    if (onComplete != null) {
-      await _dispatch(onComplete);
+    if (_disposed) {
+      return;
     }
+    await _dispatch(onComplete);
   }
 
-  Future<void> _playRemoteAudio(PlayRemoteAudio effect) async {
+  Future<void> _playRemoteAudio(PlayRemoteAudio effect, {int? batchGen}) async {
+    if (batchGen != null && batchGen != _txGeneration) {
+      return;
+    }
     try {
       await _playAudioByPlayType(
         effect.playType,
@@ -278,6 +337,7 @@ class ContestStateChangeHandler {
         isResetAudioStream: effect.resetStream,
         accentDirOverride: effect.accentDir,
         pileupAccents: effect.pileupAccents,
+        batchGen: batchGen,
       );
     } catch (error, stackTrace) {
       log.error(
@@ -362,6 +422,7 @@ class ContestStateChangeHandler {
     bool isResetAudioStream = false,
     String? accentDirOverride,
     Map<String, String> pileupAccents = const {},
+    int? batchGen,
   }) async {
     String resolveAssetDir({required bool isMe}) {
       if (!isMe && accentDirOverride != null) {
@@ -383,7 +444,7 @@ class ContestStateChangeHandler {
       if (task != null && task.key == preparedKey) {
         _preparedAudioTask = null;
         final ready = await task.ready;
-        if (_disposed) {
+        if (_disposed || (batchGen != null && batchGen != _txGeneration)) {
           return;
         }
         if (ready && _audioPlayer.addPreparedAudio(preparedKey)) {
@@ -396,6 +457,30 @@ class ContestStateChangeHandler {
     }
 
     final loadWatch = Stopwatch()..start();
+
+    // A load can outlive the transmission it belongs to. Re-check the batch
+    // token right before queueing, so a remote clip loaded during Esc is dropped
+    // instead of playing over the next state.
+    void queue(
+      Uint8List pcm, {
+      bool reset = false,
+      bool isMy = false,
+      bool levelNormalized = false,
+      bool qsbApplied = false,
+    }) {
+      if (batchGen != null && batchGen != _txGeneration) {
+        return;
+      }
+      _audioPlayer.addAudioData(
+        pcm,
+        isResetCurrentStream: reset,
+        isMyAudio: isMy,
+        isLevelNormalized: levelNormalized,
+        isQsbApplied: qsbApplied,
+        loadMs: loadWatch.elapsedMilliseconds,
+      );
+    }
+
     switch (playType) {
       case NoPlay():
         // play nothing
@@ -422,12 +507,7 @@ class ContestStateChangeHandler {
 
         final pcmData = await concatUint8List(pieces);
 
-        _audioPlayer.addAudioData(
-          pcmData,
-          isResetCurrentStream: isResetAudioStream,
-          isMyAudio: playType.isMe,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
+        queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
         break;
       case PlayCallExchange():
         final assetDir = resolveAssetDir(isMe: playType.isMe);
@@ -461,12 +541,7 @@ class ContestStateChangeHandler {
 
         final pcmData = await concatUint8List(pieces);
 
-        _audioPlayer.addAudioData(
-          pcmData,
-          isResetCurrentStream: isResetAudioStream,
-          isMyAudio: playType.isMe,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
+        queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
         break;
       case PlayCall():
         final pcmData = await _audioLoader.loadAudio(
@@ -476,12 +551,7 @@ class ContestStateChangeHandler {
             phonicType: _appSettings.phonicType,
           ),
         );
-        _audioPlayer.addAudioData(
-          pcmData,
-          isResetCurrentStream: isResetAudioStream,
-          isMyAudio: playType.isMe,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
+        queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
         break;
       case PlayPileup():
         // Every caller resolves its own DXCC and accent. In `auto` accent mode a
@@ -499,14 +569,13 @@ class ContestStateChangeHandler {
           break;
         }
 
-        _audioPlayer.addAudioData(
+        queue(
           pcm,
-          isResetCurrentStream: isResetAudioStream,
-          isLevelNormalized: true,
+          reset: isResetAudioStream,
+          levelNormalized: true,
           // QSB was already applied per station; the player must not fade the
           // whole mix a second time.
-          isQsbApplied: true,
-          loadMs: loadWatch.elapsedMilliseconds,
+          qsbApplied: true,
         );
         break;
       case PlaySearchAndPounce():
@@ -524,11 +593,7 @@ class ContestStateChangeHandler {
             ),
           ),
         ]);
-        _audioPlayer.addAudioData(
-          await concatUint8List(pieces),
-          isResetCurrentStream: isResetAudioStream,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
+        queue(await concatUint8List(pieces), reset: isResetAudioStream);
         break;
       case PlayNrRequest():
         final assetDir = resolveAssetDir(isMe: false);
@@ -543,11 +608,7 @@ class ContestStateChangeHandler {
             ),
           _audioLoader.loadAudio(assetDir, CommonPayload(fileName: 'NR.mp3')),
         ]);
-        _audioPlayer.addAudioData(
-          await concatUint8List(pieces),
-          isResetCurrentStream: isResetAudioStream,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
+        queue(await concatUint8List(pieces), reset: isResetAudioStream);
         break;
       case PlayReplyToMyCall():
         final assetDir = resolveAssetDir(isMe: false);
@@ -573,20 +634,15 @@ class ContestStateChangeHandler {
             ),
           ),
         ]);
-        _audioPlayer.addAudioData(
-          await concatUint8List(pieces),
-          isResetCurrentStream: isResetAudioStream,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
+        queue(await concatUint8List(pieces), reset: isResetAudioStream);
         break;
       case PlayReceivedTu():
-        _audioPlayer.addAudioData(
+        queue(
           await _audioLoader.loadAudio(
             myAudioAccentDir,
             CommonPayload(fileName: 'TU_QRZ.mp3'),
           ),
-          isResetCurrentStream: isResetAudioStream,
-          loadMs: loadWatch.elapsedMilliseconds,
+          reset: isResetAudioStream,
         );
         break;
     }
@@ -596,12 +652,13 @@ class ContestStateChangeHandler {
 
   // region round commit / abandon
 
-  /// Commits the QSO and rolls into the next one.
+  /// Writes the QSO to the database and updates the score.
   ///
-  /// Committing is best effort, advancing is not: an empty copy, a failed
-  /// insert or a scoring error must never leave the machine parked in the
-  /// sign-off state.
-  Future<void> _commitAndAdvance(CommitQsoAndAdvance effect) async {
+  /// This never waits for audio and is never cancelled by Esc or a newer
+  /// transmission, so a signed-off QSO is on screen and in the log immediately.
+  /// A failed insert or scoring error is logged and swallowed; it is never
+  /// allowed to block [AdvanceAfterSignOff].
+  Future<void> _commitQso(CommitQso effect) async {
     if (effect.submitCall.isEmpty || effect.submitExchange.isEmpty) {
       log.warn(
         'QSO skipped: his call or exchange is empty',
@@ -677,7 +734,7 @@ class ContestStateChangeHandler {
         }
       } catch (error, stackTrace) {
         log.error(
-          'failed to log the QSO, advancing anyway',
+          'failed to log the QSO',
           tag: 'contest.state',
           fields: <String, Object?>{'call': effect.submitCall},
           error: error,
@@ -685,11 +742,18 @@ class ContestStateChangeHandler {
         );
       }
     }
+  }
 
+  /// Rolls into the next question once the signed-off QSO left the machine.
+  ///
+  /// The next question is drawn immediately so its clips are pre-synthesised
+  /// while the sign-off is still audible; only the transition waits for that
+  /// audio to finish (or for Esc to stop it). Never cancelled, so Esc during the
+  /// sign-off still leaves the state machine and cannot freeze the run.
+  Future<void> _advanceAfterSignOff(AdvanceAfterSignOff effect) async {
     if (_disposed) return;
-    _inputHandler.clear();
     final contestAnswer = await _generateNextAnswer(
-      workedCallsign: effect.correctCall,
+      workedCallsign: effect.workedCallsign,
     );
     if (contestAnswer == null || _disposed) return;
 
@@ -698,8 +762,8 @@ class ContestStateChangeHandler {
       accentPolicy: _accentPolicy,
       dxccManager: _dxccManager,
     );
-    // Use the TU window to fetch and decode the next question's clips, so the
-    // transition starts from the shared cache instead of the network.
+    // Use the sign-off window to fetch and decode the next question's clips, so
+    // the transition starts from the shared cache instead of the network.
     unawaited(
       _prefetchAnswerAudio(contestAnswer, pileupAccents: nextPileupAccents),
     );
@@ -719,10 +783,14 @@ class ContestStateChangeHandler {
   /// it, then start a fresh question. The abandoned station goes back into the
   /// pool and, in pile-up mode, stays audible as an interferer — except in
   /// `WaitingCallCopy`, where the whole batch is replaced.
-  Future<void> _abandonAndFetchNext(AbandonAndFetchNext effect) async {
+  Future<void> _abandonAndFetchNext(
+    AbandonAndFetchNext effect, {
+    int? batchGen,
+  }) async {
     // The CQ / NO COPY clip started in the same effect list already bumped the
-    // generation; any newer key that stops audio invalidates this skip.
-    final generation = _txGeneration;
+    // generation and became this batch's token. Any newer key that stops the
+    // audio invalidates the skip, so Esc can never pull in the next question.
+    final generation = batchGen ?? _txGeneration;
     _cancelPreparedAudio();
     _retryTimer?.cancel();
     _retryTimer = null;

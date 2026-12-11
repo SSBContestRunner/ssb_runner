@@ -1,6 +1,7 @@
 # QSO 状态机与操作分发架构重构技术方案
 
 > 状态：已按本文档完整实施（2026-12-09），`flutter analyze` 与 `flutter test` 全绿。
+> 后续修订（2026-12-10）：签字立即上屏、副作用执行解耦与焦点边界（D6–D8）见 [`qso_signoff_immediate_log_and_focus_design.md`](qso_signoff_immediate_log_and_focus_design.md)（修订本文 §3.4、§3.6、§4 与 §7.2 #3）。
 > 分支：`feat/qso-state-machine-redesign`（基于 `main` `bd02000` / `v0.4.0-alpha02`）
 > 证据来源：`debug/ssb-runner-diagnostics-20261209-210150/`（`diagnostic-summary.txt` + `logs/latest.log`）
 > 范围：Run / Pile-up 与 Search & Pounce（S&P）两套状态机、操作事件调度、音频副作用派发、输入框焦点联动与端到端测试；**不改动数据库结构、计分规则、复盘事件日志格式与键位持久化结构**。
