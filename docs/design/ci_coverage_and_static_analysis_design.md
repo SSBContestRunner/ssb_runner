@@ -1,6 +1,6 @@
 # CI 测试覆盖率与高严格度代码静态分析技术方案
 
-> 状态：设计已确认，待实施（2026-12-11）
+> 状态：Phase 1–2 已实施，Phase 3–4 待实施（2026-12-11）
 > 分支：`docs/ci-coverage-and-static-analysis-design`（基于本地 `main@35de06d`）
 > 日期：2026-12-11
 > 费用约束：100% 免费开源方案（无商业工具与付费 SaaS；仓库 `SSBContestRunner/ssb_runner` 为 Public 仓库）
@@ -345,3 +345,20 @@ push / PR / merge_group┼──► test-and-coverage (ci-linux:22.04 容器，�
 3. **费用与稳定性红线**：
    - 全链路费用为 **\$0**（仅使用开源工具、Public 仓库免费 GitHub Actions/GHCR 与 Codecov 开源版）；
    - 业务 CI 全程 **0 次 `apt-get`**；Codecov 断网或报错时 CI 仍可正常通过。
+
+---
+
+## 8. 实施记录
+
+### Phase 2（本 PR）
+
+1. **规则底座切换**：主项目与 `tool/packaging/dry_run`、`tool/web/builder`、`tool/ci` 统一改用 `very_good_analysis: ^11.0.0`（替换 `flutter_lints`），并在各自的 `analysis_options.yaml` 中显式重复声明三项 `strict-*` 开关——`very_good_analysis` 已内置这三项，重复声明用于把契约钉在仓库里，升级底座时不会静默回退。
+2. **高危规则提级的两点实现差异**（与 §2.2 的字面写法不同，以分析器实际诊断码为准）：
+   - `unnecessary_ignores` 的正确诊断码是 **`unnecessary_ignore`（单数）**，写复数会报 `unrecognized_error_code`；
+   - `body_might_complete_normally_nullable` 与 `invalid_annotation_target` 是**分析器内置诊断**而不是 lint 规则，只能放在 `analyzer.errors` 里提级，写进 `linter.rules` 会报 `undefined_lint`。
+3. **存量缺陷修复**：共修复 94 条 error 级问题——`discarded_futures` 73 条、`unawaited_futures` 17 条、`cancel_subscriptions` 2 条、`no_adjacent_strings_in_list` 2 条，统一用 `unawaited(...)` / `Future.ignore()` 表达“确实不等待”，并修正 `qso_console` 两处裸 `StreamSubscription` 泛型参数。`audio_output_monitor` 的两条 `cancel_subscriptions` 是规则“同函数内取消”启发式的误报（订阅在 `_subscribe*` 创建、在 `stop()` 取消），按 §2.3 的敏感 ignore 规范加了带原因说明的局部 `// ignore`。
+4. **`depend_on_referenced_packages` 清零**：55 处历史 ignore 全部移除，改为在 `dev_dependencies` 显式声明 `shared_preferences_platform_interface`（`shared_preferences` 本身已是直接依赖），并保留该 lint 开启。
+5. **纯风格规则的临时豁免**：按 §5 Phase 2 约定，纯风格规则以清单方式关闭，集中在根 `analysis_options.yaml` 的 “Phase 3 backlog” 段；三个独立子包只豁免各自实际命中的子集，并注明完整清单在根配置。Phase 3 需在开启后配合 `dart fix --apply` 清零。
+6. **生成代码**：`tool/generate_prefix_data.dart` 的生成头补 `// ignore_for_file: type=lint` 并重新生成 `lib/dxcc/generated/prefix_data.g.dart`；`analysis_options.yaml` 新增 `lib/**/*.g.dart`、`lib/dxcc/generated/**`、`lib/l10n/generated/**` 排除。
+7. **验收口径**：`dart format --output=none --set-exit-if-changed lib test tool` 通过；主项目与 3 个子包 `--fatal-infos --fatal-warnings` 均 0 issues；`flutter test` 742 项全部通过；CI 无需改动（`static-analysis` job 已在执行同一组命令）。
+

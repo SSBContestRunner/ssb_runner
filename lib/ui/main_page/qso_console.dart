@@ -41,8 +41,8 @@ class QsoConsoleCubit extends Cubit<SingleCallRunState?> {
     attachOperationContestRunning();
   }
 
-  StreamSubscription? _inputControlStreamSubscription;
-  StreamSubscription? _contestOperationEventHandlerSubscription;
+  StreamSubscription<int>? _inputControlStreamSubscription;
+  StreamSubscription<bool>? _contestOperationEventHandlerSubscription;
   StreamSubscription<SingleCallRunState>? _contestStateSubscription;
   StreamSubscription<OperationEvent>? _ignoredShortcutSubscription;
   ContestOperationEventHandler? _contestOperationEventHandler;
@@ -64,7 +64,7 @@ class QsoConsoleCubit extends Cubit<SingleCallRunState?> {
   void attachInputControl(void Function(int) callback) {
     // Rebinding replaces the previous callback instead of piling up
     // subscriptions, so any remount path stays idempotent and leak-free.
-    _inputControlStreamSubscription?.cancel();
+    unawaited(_inputControlStreamSubscription?.cancel());
     _inputControlStreamSubscription = _inputHandler.inputControlStream.listen((
       data,
     ) {
@@ -76,9 +76,9 @@ class QsoConsoleCubit extends Cubit<SingleCallRunState?> {
     _contestOperationEventHandlerSubscription = _contestManager
         .isContestRunningStream
         .listen((isRunning) {
-          _contestStateSubscription?.cancel();
+          unawaited(_contestStateSubscription?.cancel());
           _contestStateSubscription = null;
-          _ignoredShortcutSubscription?.cancel();
+          unawaited(_ignoredShortcutSubscription?.cancel());
           _ignoredShortcutSubscription = null;
 
           final runningManager = _contestManager.contestRunningManager;
@@ -111,7 +111,7 @@ class QsoConsoleCubit extends Cubit<SingleCallRunState?> {
   }
 
   void handleOperationEvent(OperationEvent event) {
-    _contestOperationEventHandler?.handleOperationEvent(event);
+    unawaited(_contestOperationEventHandler?.handleOperationEvent(event));
   }
 
   void onCallInput(String callsign) {
@@ -124,11 +124,11 @@ class QsoConsoleCubit extends Cubit<SingleCallRunState?> {
 
   @override
   Future<void> close() {
-    _inputControlStreamSubscription?.cancel();
-    _contestOperationEventHandlerSubscription?.cancel();
-    _contestStateSubscription?.cancel();
-    _ignoredShortcutSubscription?.cancel();
-    _ignoredShortcutController.close();
+    unawaited(_inputControlStreamSubscription?.cancel());
+    unawaited(_contestOperationEventHandlerSubscription?.cancel());
+    unawaited(_contestStateSubscription?.cancel());
+    unawaited(_ignoredShortcutSubscription?.cancel());
+    unawaited(_ignoredShortcutController.close());
     _contestOperationEventHandler = null;
     return super.close();
   }
@@ -672,9 +672,9 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     _callSignEditorController.dispose();
     _rstEditorController.dispose();
     _exchangeEditorController.dispose();
-    _ignoredShortcutSubscription?.cancel();
-    _sessionPhaseSubscription?.cancel();
-    _stateSubscription?.cancel();
+    unawaited(_ignoredShortcutSubscription?.cancel());
+    unawaited(_sessionPhaseSubscription?.cancel());
+    unawaited(_stateSubscription?.cancel());
     _removeTextInputFocusWatch();
 
     _callSignFocusNode.dispose();
@@ -1009,7 +1009,7 @@ class _ContestTypeCubit extends Cubit<RegExp?> {
 
   @override
   Future<void> close() {
-    _contestTypeSubscription?.cancel();
+    unawaited(_contestTypeSubscription?.cancel());
     return super.close();
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -20,11 +22,8 @@ import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
-// ignore: depend_on_referenced_packages
 import 'package:shared_preferences/shared_preferences.dart';
-// ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-// ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:toastification/toastification.dart';
 
@@ -738,10 +737,10 @@ Future<_Harness> _pumpSheet(
     contestCubit: contestCubit,
     optionsCubit: optionsCubit,
     dispose: () {
-      runningCubit.close();
-      contestCubit.close();
-      stationCubit.close();
-      optionsCubit.close();
+      unawaited(runningCubit.close());
+      unawaited(contestCubit.close());
+      unawaited(stationCubit.close());
+      unawaited(optionsCubit.close());
     },
   );
 }

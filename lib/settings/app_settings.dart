@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -65,14 +66,14 @@ class AppSettings {
   AppLanguage get language => languageNotifier.value;
 
   set language(AppLanguage value) {
-    _prefs.setString(_settingLanguage, value.id);
+    unawaited(_prefs.setString(_settingLanguage, value.id));
     languageNotifier.value = value;
   }
 
   ThemeMode get themeMode => themeModeNotifier.value;
 
   set themeMode(ThemeMode value) {
-    _prefs.setString(_settingThemeMode, value.name);
+    unawaited(_prefs.setString(_settingThemeMode, value.name));
     themeModeNotifier.value = value;
   }
 
@@ -84,7 +85,7 @@ class AppSettings {
       _rejectArmedWrite(_settingContestId, value);
       return;
     }
-    _prefs.setString(_settingContestId, value);
+    unawaited(_prefs.setString(_settingContestId, value));
     _bumpSettingsRevision();
   }
 
@@ -96,14 +97,14 @@ class AppSettings {
       _rejectArmedWrite(_settingContestMode, value);
       return;
     }
-    _prefs.setString(_settingContestMode, value);
+    unawaited(_prefs.setString(_settingContestMode, value));
     _bumpSettingsRevision();
   }
 
   String get stationCallsign => _prefs.getString(_settingStationCallsign) ?? '';
 
   set stationCallsign(String value) {
-    _prefs.setString(_settingStationCallsign, value);
+    unawaited(_prefs.setString(_settingStationCallsign, value));
     _bumpSettingsRevision();
   }
 
@@ -127,9 +128,11 @@ class AppSettings {
     String? value,
   ) {
     final updated = stationExchangeConfig(contestId).withValue(fieldId, value);
-    _prefs.setString(
-      '$_settingStationExchangePrefix$contestId',
-      jsonEncode(updated.toJson()),
+    unawaited(
+      _prefs.setString(
+        '$_settingStationExchangePrefix$contestId',
+        jsonEncode(updated.toJson()),
+      ),
     );
     _bumpSettingsRevision();
   }
@@ -140,7 +143,9 @@ class AppSettings {
   }
 
   set contestDuration(int value) {
-    _prefs.setInt(_settingContestDuration, _limitContestDuration(value));
+    unawaited(
+      _prefs.setInt(_settingContestDuration, _limitContestDuration(value)),
+    );
     _bumpSettingsRevision();
   }
 
@@ -152,14 +157,14 @@ class AppSettings {
       _prefs.getBool(_settingFirstLaunchSetupDismissed) ?? false;
 
   set firstLaunchSetupDismissed(bool value) {
-    _prefs.setBool(_settingFirstLaunchSetupDismissed, value);
+    unawaited(_prefs.setBool(_settingFirstLaunchSetupDismissed, value));
   }
 
   PhonicType get phonicType =>
       _parsePhonicType(_prefs.getInt(_settingPhonicType));
 
   set phonicType(PhonicType value) {
-    _prefs.setInt(_settingPhonicType, value.index);
+    unawaited(_prefs.setInt(_settingPhonicType, value.index));
     _bumpSettingsRevision();
   }
 
@@ -167,7 +172,7 @@ class AppSettings {
       IncomingAccent.fromId(_prefs.getString(_settingIncomingAccent));
 
   set incomingAccent(IncomingAccent value) {
-    _prefs.setString(_settingIncomingAccent, value.id);
+    unawaited(_prefs.setString(_settingIncomingAccent, value.id));
     _bumpSettingsRevision();
   }
 
@@ -179,7 +184,7 @@ class AppSettings {
       _rejectArmedWrite(_settingDifficulty, value.id);
       return;
     }
-    _prefs.setString(_settingDifficulty, value.id);
+    unawaited(_prefs.setString(_settingDifficulty, value.id));
     _bumpSettingsRevision();
   }
 
@@ -287,9 +292,11 @@ class AppSettings {
 
   void _persistFunctionKeyBindings(List<FunctionKeyBinding> bindings) {
     for (final binding in bindings) {
-      _prefs.setString(
-        '$_settingFunctionKeyPrefix${binding.key.label}',
-        binding.action?.id ?? _spareValue,
+      unawaited(
+        _prefs.setString(
+          '$_settingFunctionKeyPrefix${binding.key.label}',
+          binding.action?.id ?? _spareValue,
+        ),
       );
     }
   }
@@ -302,7 +309,7 @@ class AppSettings {
   /// across restarts.
   bool takeFunctionKeyRepairNotice() {
     if (!functionKeyRepairNoticePending) return false;
-    _prefs.remove(_settingFunctionKeyRepairNotice);
+    unawaited(_prefs.remove(_settingFunctionKeyRepairNotice));
     return true;
   }
 
@@ -327,7 +334,7 @@ class AppSettings {
         ],
       },
     );
-    _prefs.setBool(_settingFunctionKeyRepairNotice, true);
+    unawaited(_prefs.setBool(_settingFunctionKeyRepairNotice, true));
   }
 
   /// One-time migration from the old action-centric settings. The new default
@@ -388,7 +395,7 @@ class AppSettings {
       review,
       ...sessionHistory,
     ].take(30).map((item) => item.encode()).toList();
-    _prefs.setStringList(_settingSessionHistory, history);
+    unawaited(_prefs.setStringList(_settingSessionHistory, history));
   }
 
   /// Replaces the whole session list with a restored snapshot.
@@ -490,8 +497,8 @@ class AppSettings {
       return;
     }
     final replacing = pendingReplay != null;
-    _prefs.setString(_settingPendingReplayV2, replay.encode());
-    _prefs.remove(_settingPendingReplayRunId);
+    unawaited(_prefs.setString(_settingPendingReplayV2, replay.encode()));
+    unawaited(_prefs.remove(_settingPendingReplayRunId));
     _bumpSettingsRevision();
     log.info(
       'settings.replay',
@@ -508,8 +515,8 @@ class AppSettings {
 
   void clearPendingReplay() {
     final armed = pendingReplay != null;
-    _prefs.remove(_settingPendingReplayV2);
-    _prefs.remove(_settingPendingReplayRunId);
+    unawaited(_prefs.remove(_settingPendingReplayV2));
+    unawaited(_prefs.remove(_settingPendingReplayRunId));
     _bumpSettingsRevision();
     if (armed) {
       log.info(
@@ -524,12 +531,11 @@ class AppSettings {
   /// is the only place arming turns into ordinary settings; one revision bump
   /// covers the three values and the cleared snapshot.
   void commitRunSpec(RunPlan plan) {
-    _prefs
-      ..setString(_settingContestId, plan.contestId)
-      ..setString(_settingContestMode, plan.modeId)
-      ..setString(_settingDifficulty, plan.difficultyId)
-      ..remove(_settingPendingReplayV2)
-      ..remove(_settingPendingReplayRunId);
+    unawaited(_prefs.setString(_settingContestId, plan.contestId));
+    unawaited(_prefs.setString(_settingContestMode, plan.modeId));
+    unawaited(_prefs.setString(_settingDifficulty, plan.difficultyId));
+    unawaited(_prefs.remove(_settingPendingReplayV2));
+    unawaited(_prefs.remove(_settingPendingReplayRunId));
     _bumpSettingsRevision();
   }
 
@@ -569,16 +575,16 @@ class AppSettings {
 
   void _setOptionalInt(String key, int? value) {
     if (value == null) {
-      _prefs.remove(key);
+      unawaited(_prefs.remove(key));
     } else {
-      _prefs.setInt(key, value);
+      unawaited(_prefs.setInt(key, value));
     }
   }
 
   bool get verboseLogging => _prefs.getBool(_settingVerboseLogging) ?? false;
 
   set verboseLogging(bool value) {
-    _prefs.setBool(_settingVerboseLogging, value);
+    unawaited(_prefs.setBool(_settingVerboseLogging, value));
     log.setVerbose(value);
   }
 
@@ -600,9 +606,11 @@ class AppSettings {
   }
 
   void saveWindowContentSize(Size size) {
-    _prefs.setString(
-      _settingWindowContentSize,
-      '${size.width.toStringAsFixed(1)}x${size.height.toStringAsFixed(1)}',
+    unawaited(
+      _prefs.setString(
+        _settingWindowContentSize,
+        '${size.width.toStringAsFixed(1)}x${size.height.toStringAsFixed(1)}',
+      ),
     );
   }
 

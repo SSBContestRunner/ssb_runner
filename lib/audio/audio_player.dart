@@ -196,7 +196,7 @@ class AudioPlayer {
     }
     if (profile == null) {
       _bedWanted = false;
-      _engine.stopNoiseBed().catchError((_) {});
+      unawaited(_engine.stopNoiseBed().catchError((_) {}));
     } else {
       _bedWanted = true;
       _ensureNoiseBed();
@@ -550,7 +550,7 @@ class AudioPlayer {
         _stopped ||
         _trainingProfile != profile) {
       if (started && (_stopped || _trainingProfile == null)) {
-        _engine.stopNoiseBed().catchError((_) {});
+        unawaited(_engine.stopNoiseBed().catchError((_) {}));
       }
       if (!_stopped && _bedWanted && _trainingProfile != null) {
         _bedRetryNeeded = true;
@@ -676,7 +676,7 @@ class AudioPlayer {
     _engine.setNoiseBedPaused(false);
     // The uploaded source stays hot inside the engine so a replay or the next
     // run can start the floor without paying the upload again.
-    _engine.stopNoiseBed().catchError((_) {});
+    unawaited(_engine.stopNoiseBed().catchError((_) {}));
   }
 
   /// Freezes audio in place for the training pause.
@@ -1205,13 +1205,13 @@ class _ActiveSegment {
     watchdog?.cancel();
     watchdog = null;
 
-    finishedSubscription?.cancel();
+    unawaited(finishedSubscription?.cancel());
     finishedSubscription = null;
 
     if (stopVoice) {
-      audioSegment.stop().catchError((_) {});
+      unawaited(audioSegment.stop().catchError((_) {}));
     }
 
-    audioSegment.dispose().catchError((_) {});
+    unawaited(audioSegment.dispose().catchError((_) {}));
   }
 }

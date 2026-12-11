@@ -273,7 +273,7 @@ class ContestRunningManager with WidgetsBindingObserver {
 
   void stop() {
     WidgetsBinding.instance.removeObserver(this);
-    _ignoredShortcutController.close();
+    unawaited(_ignoredShortcutController.close());
     _contestStateChangeHandler.dispose();
     contestOperationEventHandler.dispose();
     _contestDataManager.audioLoader.setSessionRandom(null);

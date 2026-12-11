@@ -395,7 +395,7 @@ class ContestManager {
         mode: mode,
       ),
     );
-    _audioPlayer.startPlay();
+    unawaited(_audioPlayer.startPlay());
 
     // Warm the clips this session is most likely to need without delaying the
     // first question. Auto accent can draw any of the six voices, so cover all

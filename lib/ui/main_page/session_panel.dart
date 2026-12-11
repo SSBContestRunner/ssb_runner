@@ -1036,7 +1036,7 @@ class _RunButtonState extends State<_RunButton> {
         break;
     }
     if (widget.issues.isNotEmpty) {
-      showSettingsIssuesDialog(context, issues: widget.issues);
+      unawaited(showSettingsIssuesDialog(context, issues: widget.issues));
       return;
     }
 
@@ -1411,8 +1411,8 @@ class _ScoreCubit extends Cubit<_ScoreData> {
   }
 
   void _unsubscribeScoreUpdate() {
-    _rawScoreDataSubscription?.cancel();
-    _verifiedScoreDataSubscription?.cancel();
+    unawaited(_rawScoreDataSubscription?.cancel());
+    unawaited(_verifiedScoreDataSubscription?.cancel());
     _rawScoreDataSubscription = null;
     _verifiedScoreDataSubscription = null;
     _subscribedScoreManager = null;
@@ -1420,7 +1420,7 @@ class _ScoreCubit extends Cubit<_ScoreData> {
 
   @override
   Future<void> close() {
-    _runSubscription.cancel();
+    unawaited(_runSubscription.cancel());
     _unsubscribeScoreUpdate();
     return super.close();
   }
@@ -1435,7 +1435,7 @@ class _TimerCubit extends Cubit<Duration> {
 
   @override
   Future<void> close() {
-    _subscription.cancel();
+    unawaited(_subscription.cancel());
     return super.close();
   }
 }
@@ -1478,7 +1478,7 @@ class _QsoSpeedCubit extends Cubit<double?> {
 
   @override
   Future<void> close() {
-    _subscription.cancel();
+    unawaited(_subscription.cancel());
     return super.close();
   }
 }
@@ -1498,7 +1498,7 @@ class _RunBtnCubit extends Cubit<ContestSessionPhase> {
 
   @override
   Future<void> close() {
-    _subscription.cancel();
+    unawaited(_subscription.cancel());
     return super.close();
   }
 }

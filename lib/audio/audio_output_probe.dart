@@ -231,7 +231,7 @@ class LinuxAudioOutputProbe implements AudioOutputProbe {
           if (controller != null && !controller.isClosed) controller.add(null);
         });
     // The stream must be drained or the process blocks on a full pipe.
-    process.stderr.drain<void>().catchError((_) {});
+    unawaited(process.stderr.drain<void>().catchError((_) {}));
 
     unawaited(
       process.exitCode.then((_) {

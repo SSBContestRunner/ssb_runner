@@ -70,8 +70,7 @@ void main() {
     addTearDown(() => directory.delete(recursive: true));
 
     final lines = <String>[
-      '2026-11-11T00:00:00.000Z INFO  boot      msg="first frame visible" '
-          'sinceMainMs=12',
+      '2026-11-11T00:00:00.000Z INFO  boot      msg="first frame visible" sinceMainMs=12',
       '2026-11-11T00:00:00.100Z INFO  audio     msg="noise"',
       for (var index = 0; index < 150; index++)
         '2026-11-11T00:00:01.000Z INFO  app       msg="line$index"',

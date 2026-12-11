@@ -79,7 +79,7 @@ void main() {
   test('prepared audio is consumed only by its key', () {
     final engine = _FakeEngine();
     final player = AudioPlayer(engine: engine);
-    player.startPlay();
+    unawaited(player.startPlay());
 
     final pcm = Uint8List(16);
     player.prepareNextAudio(pcm, key: 'next');
@@ -95,7 +95,7 @@ void main() {
   test('stopPlay discards the prepared slot', () {
     final engine = _FakeEngine();
     final player = AudioPlayer(engine: engine);
-    player.startPlay();
+    unawaited(player.startPlay());
     player.prepareNextAudio(Uint8List(16), key: 'next');
     player.stopPlay();
 

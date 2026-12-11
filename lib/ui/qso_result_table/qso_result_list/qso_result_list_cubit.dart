@@ -33,7 +33,7 @@ class QsoRecordListCubit extends Cubit<List<QsoResult>> {
         return;
       }
 
-      _qsoTableDataStream?.cancel();
+      unawaited(_qsoTableDataStream?.cancel());
 
       final qsoStream =
           (_appDatabase.qsoTable.select()..where((qso) {

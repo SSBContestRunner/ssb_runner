@@ -17,6 +17,7 @@ dependencies:
   path: ^1.9.1
 
 dev_dependencies:
-  # Keeps `dart analyze --fatal-infos` on the same rule set as the app's
-  # `flutter analyze` (see analysis_options.yaml in this directory).
-  flutter_lints: ^6.0.0
+  # Keeps `dart analyze --fatal-infos --fatal-warnings` on the same strict rule
+  # set as the app's `flutter analyze` (see analysis_options.yaml in this
+  # directory).
+  very_good_analysis: ^11.0.0

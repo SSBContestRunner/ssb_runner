@@ -4,6 +4,7 @@
 //
 // test/dxcc_loader_test.dart compares this output against the source, so a
 // stale file fails the test suite.
+// ignore_for_file: type=lint
 const String dxccPrefixTsv = r'''
 #dxcc-tsv v2 rows=4847
 1A|246|EU|15|28

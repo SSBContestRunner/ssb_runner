@@ -83,7 +83,9 @@ Future<void> _load(AppFontScript script) async {
       stackTrace: stackTrace,
     );
   } finally {
-    _pending.remove(script);
+    // The pending entry is bookkeeping for the load above, so its completed
+    // future is intentionally dropped instead of awaited.
+    _pending.remove(script)?.ignore();
   }
 }
 
