@@ -226,7 +226,7 @@ class _Harness {
   void dispose() {
     monitor.dispose();
     initState.dispose();
-    _visibility.close();
+    unawaited(_visibility.close());
   }
 }
 

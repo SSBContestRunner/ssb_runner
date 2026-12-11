@@ -124,7 +124,7 @@ class NoiseBedPrewarmer {
     _inFlight = completer;
     _seedClaimed = false;
 
-    () async {
+    unawaited(() async {
       try {
         final profile = AudioTrainingProfile.fromDifficulty(
           difficulty: difficulty,
@@ -161,7 +161,7 @@ class NoiseBedPrewarmer {
           completer.complete();
         }
       }
-    }();
+    }());
     return completer.future;
   }
 

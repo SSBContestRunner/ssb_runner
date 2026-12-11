@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -63,7 +64,7 @@ void main() {
       audioSeed: 1,
     );
     player.setTrainingProfile(profile);
-    player.startPlay();
+    unawaited(player.startPlay());
 
     final mine = _pcm();
     final theirs = _pcm();

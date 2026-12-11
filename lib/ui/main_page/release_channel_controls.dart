@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/common/app_info.dart';
@@ -147,7 +149,7 @@ class ReleaseChannelBadge extends StatelessWidget {
             }
           case _ChannelMenuAction.switchChannel:
             if (switchUri != null) {
-              confirmAndSwitchChannel(context, targetUri: switchUri);
+              unawaited(confirmAndSwitchChannel(context, targetUri: switchUri));
             }
         }
       },

@@ -29,7 +29,7 @@ class _TrainingReviewOverlayState extends State<TrainingReviewOverlay> {
 
   @override
   void dispose() {
-    _subscription?.cancel();
+    unawaited(_subscription?.cancel());
     super.dispose();
   }
 

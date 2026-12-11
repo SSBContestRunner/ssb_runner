@@ -27,7 +27,7 @@ void main() {
   });
 
   test('plays the first segment immediately after startPlay', () {
-    player.startPlay();
+    unawaited(player.startPlay());
     player.addAudioData(_pcm());
 
     expect(engine.segments, hasLength(1));
@@ -36,7 +36,7 @@ void main() {
   });
 
   test('queues later segments until the active one finishes', () async {
-    player.startPlay();
+    unawaited(player.startPlay());
     player.addAudioData(_pcm());
     player.addAudioData(_pcm());
 
@@ -52,7 +52,7 @@ void main() {
   });
 
   test('isPlaying becomes false once the queue drains', () async {
-    player.startPlay();
+    unawaited(player.startPlay());
     player.addAudioData(_pcm());
 
     engine.segments.single.finish();
@@ -62,7 +62,7 @@ void main() {
   });
 
   test('reset interrupts the active segment and drops the queue', () async {
-    player.startPlay();
+    unawaited(player.startPlay());
     player.addAudioData(_pcm()); // A
     player.addAudioData(_pcm()); // B, queued behind A
     player.addAudioData(_pcm(), isResetCurrentStream: true); // C, interrupts
@@ -80,7 +80,7 @@ void main() {
   });
 
   test('isMePlaying reflects the active segment', () async {
-    player.startPlay();
+    unawaited(player.startPlay());
     player.addAudioData(_pcm(), isMyAudio: false);
     expect(player.isMePlaying(), isFalse);
 
@@ -92,7 +92,7 @@ void main() {
   });
 
   test('resetStream stops everything', () {
-    player.startPlay();
+    unawaited(player.startPlay());
     player.addAudioData(_pcm());
     player.resetStream();
 
@@ -102,7 +102,7 @@ void main() {
   });
 
   test('stopPlay drops queued work and ignores later adds', () {
-    player.startPlay();
+    unawaited(player.startPlay());
     player.addAudioData(_pcm());
     player.stopPlay();
     player.addAudioData(_pcm());
@@ -113,7 +113,7 @@ void main() {
 
   test('skips a segment when the engine allocates no voice', () async {
     engine.hasVoice = (index) => index != 0; // only the first allocation fails
-    player.startPlay();
+    unawaited(player.startPlay());
     player.addAudioData(_pcm()); // A, no voice
     player.addAudioData(_pcm()); // B, has a voice
 
@@ -131,7 +131,7 @@ void main() {
       estimateDuration: (_) => Duration.zero,
       watchdogMargin: Duration.zero,
     );
-    player.startPlay();
+    unawaited(player.startPlay());
     player.addAudioData(_pcm()); // A never reports completion
     player.addAudioData(_pcm()); // B
 
@@ -151,7 +151,7 @@ void main() {
     });
 
     test('resolves as soon as the active segment finishes', () async {
-      player.startPlay();
+      unawaited(player.startPlay());
       player.addAudioData(_pcm());
 
       var completed = false;
@@ -165,7 +165,7 @@ void main() {
     });
 
     test('waits for queued segments to drain before resolving', () async {
-      player.startPlay();
+      unawaited(player.startPlay());
       player.addAudioData(_pcm()); // A
       player.addAudioData(_pcm()); // B
 
@@ -184,7 +184,7 @@ void main() {
     test(
       'stays pending across pause and resolves after resume finishes',
       () async {
-        player.startPlay();
+        unawaited(player.startPlay());
         player.addAudioData(_pcm());
 
         var completed = false;
@@ -205,7 +205,7 @@ void main() {
     );
 
     test('resolves on resetStream and stopPlay', () async {
-      player.startPlay();
+      unawaited(player.startPlay());
       player.addAudioData(_pcm());
 
       var resetDone = false;
@@ -225,7 +225,7 @@ void main() {
     test(
       'waiting after an interrupting addAudioData tracks the new segment',
       () async {
-        player.startPlay();
+        unawaited(player.startPlay());
         player.addAudioData(_pcm()); // old segment
         final oldWaiter = player.waitUntilIdle();
 
@@ -245,7 +245,7 @@ void main() {
 
     test('resolves when an uninitialized engine drops a segment', () async {
       engine.isInitialized = false;
-      player.startPlay();
+      unawaited(player.startPlay());
       player.addAudioData(_pcm());
 
       await expectLater(player.waitUntilIdle(), completes);

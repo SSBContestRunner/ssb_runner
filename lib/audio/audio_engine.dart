@@ -143,7 +143,7 @@ class SoLoudAudioEngine implements AudioEngine {
       SoLoud.instance.addAudioDataStream(source, pcm);
       SoLoud.instance.setDataIsEnded(source);
     } catch (_) {
-      SoLoud.instance.disposeSource(source).catchError((_) {});
+      unawaited(SoLoud.instance.disposeSource(source).catchError((_) {}));
       rethrow;
     }
 
@@ -282,9 +282,9 @@ class SoLoudAudioEngine implements AudioEngine {
     if (!SoLoud.instance.isInitialized) {
       return;
     }
-    SoLoud.instance.stop(handle).catchError((_) {});
+    unawaited(SoLoud.instance.stop(handle).catchError((_) {}));
     if (source != null) {
-      SoLoud.instance.disposeSource(source).catchError((_) {});
+      unawaited(SoLoud.instance.disposeSource(source).catchError((_) {}));
     }
   }
 

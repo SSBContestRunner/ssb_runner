@@ -35,6 +35,7 @@ Future<void> main() async {
     '//\n'
     '// test/dxcc_loader_test.dart compares this output against the source, so a\n'
     '// stale file fails the test suite.\n'
+    '// ignore_for_file: type=lint\n'
     "const String dxccPrefixTsv = r'''\n"
     '$tsv'
     "''';\n",

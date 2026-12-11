@@ -42,11 +42,14 @@ Future<List<String>> buildSessionHeader({
     buildNumber = info.buildNumber;
   }
 
+  final logDirLine =
+      'log_dir=${redactPath(location.path)} '
+      'fallback_index=${location.fallbackIndex}';
+
   final lines = <String>[
     'app=$packageName version=$version+$buildNumber',
     ...environment.headerLines,
-    'log_dir=${redactPath(location.path)} '
-        'fallback_index=${location.fallbackIndex}',
+    logDirLine,
   ];
 
   LogSession.location = location;

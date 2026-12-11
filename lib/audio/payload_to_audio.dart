@@ -214,7 +214,9 @@ Future<Uint8List> _loadShared(String canonicalPath) {
   final future = _loadCanonicalBytes(canonicalPath);
   _inFlight[canonicalPath] = future;
   return future.whenComplete(() {
-    _inFlight.remove(canonicalPath);
+    // The tracked future has completed; dropping the map entry is bookkeeping,
+    // so its (already completed) value is intentionally discarded.
+    _inFlight.remove(canonicalPath)?.ignore();
   });
 }
 
