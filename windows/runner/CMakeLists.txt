@@ -11,6 +11,7 @@ add_executable(${BINARY_NAME} WIN32
   "exit_watchdog.cpp"
   "flutter_window.cpp"
   "main.cpp"
+  "share_clipboard_bridge.cpp"
   "startup_trace.cpp"
   "utils.cpp"
   "win32_window.cpp"
@@ -45,7 +46,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 # WASAPI device/volume access and the predefined PKEY_* GUIDs.
-target_link_libraries(${BINARY_NAME} PRIVATE "ole32.lib" "propsys.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "ole32.lib" "propsys.lib" "windowscodecs.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

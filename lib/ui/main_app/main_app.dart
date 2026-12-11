@@ -17,6 +17,8 @@ import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/multi_tab/multi_tab_status.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/pending_challenge.dart';
+import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/diagnostics_actions.dart';
 import 'package:ssb_runner/ui/main_app/home_page.dart';
 import 'package:ssb_runner/ui/main_app/main_app_boot.dart';
@@ -400,7 +402,36 @@ class _BootGateState extends State<_BootGate> {
       return;
     }
     widget.bootstrap.startAudioMonitor();
+    _applyWebChallenge(ready.deps.settings);
     unawaited(widget.bootstrap.prefetchDeferredUi(ready.deps.settings));
+  }
+
+  /// Arms a challenge delivered through `?challenge=` on the web build.
+  ///
+  /// Native builds return absent; the query string is consumed (and removed)
+  /// before the first run so a refresh cannot re-arm it.
+  void _applyWebChallenge(AppSettings settings) {
+    final query = widget.bootstrap.takeWebChallengeQuery();
+    if (!query.present) {
+      return;
+    }
+    final payload = query.payload;
+    if (payload == null) {
+      toastification.show(
+        title: Text(AppL10n.current.shareWebChallengeFailed),
+        autoCloseDuration: const Duration(seconds: 6),
+        type: ToastificationType.warning,
+        style: ToastificationStyle.fillColored,
+      );
+      return;
+    }
+    settings.armChallenge(PendingChallenge.fromPayload(payload));
+    toastification.show(
+      title: Text(AppL10n.current.shareWebChallengeLoaded),
+      autoCloseDuration: const Duration(seconds: 6),
+      type: ToastificationType.info,
+      style: ToastificationStyle.fillColored,
+    );
   }
 
   @override

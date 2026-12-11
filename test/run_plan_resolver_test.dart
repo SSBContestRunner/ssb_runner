@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/contest_run/new/run_plan.dart';
 import 'package:ssb_runner/contest_run/new/run_plan_resolver.dart';
+import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 
@@ -139,6 +140,68 @@ void main() {
     expect(plan.source, RunPlanSource.settings);
     expect(plan.abortedReason, ReplayAbortReason.contestUnknown);
   });
+
+  group('challenge resolution', () {
+    test('a valid challenge drives the run without any ReplayLog', () {
+      final challenge = _challenge();
+      final plan = RunPlanResolver.resolve(
+        pendingReplay: null,
+        pendingChallenge: challenge,
+        replayLog: null,
+        settingsContestId: 'CQ-WW-SSB',
+        settingsModeId: 'search-and-pounce',
+        settingsDifficultyId: 'advanced',
+        settingsAccentId: 'uk',
+        settingsDurationMinutes: 20,
+        questionSeed: 1,
+        audioSeed: 2,
+      );
+
+      expect(plan.source, RunPlanSource.challenge);
+      expect(plan.isChallenge, isTrue);
+      expect(plan.isReplay, isFalse);
+      expect(plan.contestId, 'CQ-WPX');
+      expect(plan.modeId, 'pileup');
+      expect(plan.difficultyId, 'standard');
+      expect(plan.accentId, 'jp');
+      expect(plan.durationMinutes, 15);
+      expect(plan.questionSeed, 111222);
+      expect(plan.audioSeed, 333444);
+      expect(plan.challengeTarget?.score, 9870);
+      expect(plan.abortedReason, isNull);
+    });
+
+    test('an invalid challenge aborts cleanly back to ordinary settings', () {
+      for (final bad in [
+        _challenge(contestId: 'FUTURE-CONTEST'),
+        _challenge(modeId: 'unknown-mode'),
+        _challenge(difficultyId: 'extreme'),
+        _challenge(accentId: 'mars'),
+        _challenge(durationMinutes: 0),
+        _challenge(durationMinutes: 181),
+      ]) {
+        final plan = RunPlanResolver.resolve(
+          pendingReplay: null,
+          pendingChallenge: bad,
+          replayLog: null,
+          settingsContestId: 'CQ-WW-SSB',
+          settingsModeId: 'run',
+          settingsDifficultyId: 'beginner',
+          settingsAccentId: 'auto',
+          settingsDurationMinutes: 10,
+          questionSeed: 1,
+          audioSeed: 2,
+        );
+
+        expect(plan.source, RunPlanSource.settings);
+        expect(plan.abortedReason, ReplayAbortReason.challengeInvalid);
+        expect(plan.contestId, 'CQ-WW-SSB');
+        expect(plan.questionSeed, 1);
+        expect(plan.audioSeed, 2);
+        expect(plan.challengeTarget, isNull);
+      }
+    });
+  });
 }
 
 RunPlan _resolve({required PendingReplay? pending, required ReplayLog? log}) =>
@@ -188,4 +251,30 @@ RecordedRunHeader _header({
   difficultyId: difficultyId,
   questionSeed: 42,
   audioSeed: 43,
+);
+
+PendingChallenge _challenge({
+  String contestId = 'CQ-WPX',
+  String modeId = 'pileup',
+  String difficultyId = 'standard',
+  String accentId = 'jp',
+  int durationMinutes = 15,
+}) => PendingChallenge(
+  contestId: contestId,
+  contestName: 'CQ WPX',
+  modeId: modeId,
+  difficultyId: difficultyId,
+  accentId: accentId,
+  durationMinutes: durationMinutes,
+  questionSeed: 111222,
+  audioSeed: 333444,
+  target: const ChallengeTarget(
+    challengerCallsign: 'BA4YYY',
+    score: 9870,
+    qsoCount: 33,
+    correctCount: 32,
+    effectiveDurationSeconds: 900,
+    sourceAppVersion: '0.4.0',
+  ),
+  armedAtUtc: DateTime.utc(2026, 12, 10),
 );

@@ -3,6 +3,60 @@ import 'dart:convert';
 import 'package:ssb_runner/contest_run/qso_duplicates.dart';
 import 'package:ssb_runner/db/app_database.dart';
 
+/// Snapshot of the opponent's result in a same-seed challenge run.
+///
+/// Stored with the review (and carried by the share payload) so a later replay
+/// or share still shows the VS comparison. Absent on ordinary runs.
+class ChallengeTarget {
+  const new({
+    required this.score,
+    required this.qsoCount,
+    required this.correctCount,
+    required this.effectiveDurationSeconds,
+    this.challengerCallsign,
+    this.sourceAppVersion,
+  });
+
+  factory fromJson(Map<String, dynamic> json) => ChallengeTarget(
+    challengerCallsign: _optionalText(json['cs']),
+    score: json['sc'] as int? ?? 0,
+    qsoCount: json['q'] as int? ?? 0,
+    correctCount: json['ok'] as int? ?? 0,
+    effectiveDurationSeconds: json['es'] as int? ?? 0,
+    sourceAppVersion: _optionalText(json['av']),
+  );
+
+  final String? challengerCallsign;
+  final int score;
+  final int qsoCount;
+  final int correctCount;
+  final int effectiveDurationSeconds;
+  final String? sourceAppVersion;
+
+  double get accuracy => qsoCount <= 0 ? 0 : correctCount / qsoCount;
+
+  double get qsosPerHour => effectiveDurationSeconds <= 0
+      ? 0
+      : qsoCount * 3600 / effectiveDurationSeconds;
+
+  Map<String, Object> toJson() => {
+    if (challengerCallsign != null && challengerCallsign!.isNotEmpty)
+      'cs': challengerCallsign!,
+    'sc': score,
+    'q': qsoCount,
+    'ok': correctCount,
+    'es': effectiveDurationSeconds,
+    if (sourceAppVersion != null && sourceAppVersion!.isNotEmpty)
+      'av': sourceAppVersion!,
+  };
+
+  static String? _optionalText(Object? value) {
+    if (value is! String) return null;
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+}
+
 class TrainingRunMetadata {
   const new({
     required this.runId,
@@ -15,6 +69,8 @@ class TrainingRunMetadata {
     required this.startedAt,
     this.appVersion = '',
     this.accentId = 'auto',
+    this.configuredDurationMinutes,
+    this.challengeTarget,
   });
 
   final String runId;
@@ -33,6 +89,12 @@ class TrainingRunMetadata {
 
   /// Incoming accent used by the run (`auto` when it followed the DXCC).
   final String accentId;
+
+  /// The duration locked when the run started, or null for legacy recordings.
+  final int? configuredDurationMinutes;
+
+  /// Opponent snapshot when this run answered a same-seed challenge.
+  final ChallengeTarget? challengeTarget;
 }
 
 /// One recorded answer in a run. The replay engine replays these recorded
@@ -166,6 +228,12 @@ class TrainingRunReview {
         audioSeed: audioSeed,
         appVersion: json['appVersion'] as String? ?? '',
         accentId: json['accentId'] as String? ?? 'auto',
+        configuredDurationMinutes: json['configuredDurationMinutes'] as int?,
+        challengeTarget: json['challengeTarget'] is Map<String, dynamic>
+            ? ChallengeTarget.fromJson(
+                json['challengeTarget'] as Map<String, dynamic>,
+              )
+            : null,
         startedAt: DateTime.parse(json['startedAt'] as String),
       ),
       endedAt: DateTime.parse(json['endedAt'] as String),
@@ -221,6 +289,10 @@ class TrainingRunReview {
     'audioSeed': metadata.audioSeed,
     'appVersion': metadata.appVersion,
     'accentId': metadata.accentId,
+    if (metadata.configuredDurationMinutes != null)
+      'configuredDurationMinutes': metadata.configuredDurationMinutes!,
+    if (metadata.challengeTarget != null)
+      'challengeTarget': metadata.challengeTarget!.toJson(),
     'startedAt': metadata.startedAt.toIso8601String(),
     'endedAt': endedAt.toIso8601String(),
     'qsoCount': qsoCount,

@@ -12,6 +12,7 @@ import 'package:ssb_runner/contest_run/new/run_plan.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/contest_type/station_exchange.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
@@ -499,6 +500,9 @@ class AppSettings {
     final replacing = pendingReplay != null;
     unawaited(_prefs.setString(_settingPendingReplayV2, replay.encode()));
     unawaited(_prefs.remove(_settingPendingReplayRunId));
+    // A replay and a challenge are mutually exclusive: the next run can only
+    // follow one plan.
+    unawaited(_prefs.remove(_settingPendingChallenge));
     _bumpSettingsRevision();
     log.info(
       'settings.replay',
@@ -527,6 +531,69 @@ class AppSettings {
     }
   }
 
+  /// The next session's armed challenge, or null.
+  PendingChallenge? get pendingChallenge {
+    final raw = _prefs.getString(_settingPendingChallenge);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return PendingChallenge.fromJson(decoded);
+      }
+    } on Object catch (error) {
+      log.warn(
+        'unreadable pending challenge snapshot',
+        tag: 'settings',
+        fields: {'error': '$error'},
+      );
+    }
+    return null;
+  }
+
+  /// Arms a same-seed challenge without touching the ordinary settings.
+  ///
+  /// Arming clears any armed replay, because the two plans cannot both drive
+  /// the next run.
+  void armChallenge(PendingChallenge challenge) {
+    if (contestRunningCheck?.call() ?? false) {
+      log.warn(
+        'settings.challenge',
+        tag: 'settings',
+        fields: {'action': 'rejected-running', 'contestId': challenge.contestId},
+      );
+      return;
+    }
+    final replacing = pendingChallenge != null;
+    unawaited(_prefs.setString(_settingPendingChallenge, challenge.encode()));
+    unawaited(_prefs.remove(_settingPendingReplayV2));
+    unawaited(_prefs.remove(_settingPendingReplayRunId));
+    _bumpSettingsRevision();
+    log.info(
+      'settings.challenge',
+      tag: 'settings',
+      fields: {
+        'action': replacing ? 'replace' : 'arm',
+        'contestId': challenge.contestId,
+        'modeId': challenge.modeId,
+        'difficultyId': challenge.difficultyId,
+        'durationMinutes': challenge.durationMinutes,
+      },
+    );
+  }
+
+  void clearPendingChallenge() {
+    final armed = pendingChallenge != null;
+    unawaited(_prefs.remove(_settingPendingChallenge));
+    _bumpSettingsRevision();
+    if (armed) {
+      log.info(
+        'settings.challenge',
+        tag: 'settings',
+        fields: {'action': 'cancel'},
+      );
+    }
+  }
+
   /// Commits a verified run plan immediately before the session starts. This
   /// is the only place arming turns into ordinary settings; one revision bump
   /// covers the three values and the cleared snapshot.
@@ -536,12 +603,19 @@ class AppSettings {
     unawaited(_prefs.setString(_settingDifficulty, plan.difficultyId));
     unawaited(_prefs.remove(_settingPendingReplayV2));
     unawaited(_prefs.remove(_settingPendingReplayRunId));
+    unawaited(_prefs.remove(_settingPendingChallenge));
     _bumpSettingsRevision();
   }
 
-  /// Values displayed on standby. An armed replay wins so the whole UI shows
-  /// the session that is about to run; they are not used while a run is live.
+  /// Values displayed on standby. An armed snapshot (replay or challenge) wins
+  /// so the whole UI shows the session that is about to run; they are not used
+  /// while a run is live.
   String get effectiveContestId {
+    final challenge = pendingChallenge;
+    if (challenge != null && challenge.hasKnownContest) {
+      return ContestRegistry.canonicalId(challenge.contestId) ??
+          challenge.contestId;
+    }
     final replay = pendingReplay;
     if (replay != null && replay.hasKnownContest) {
       return ContestRegistry.canonicalId(replay.contestId) ?? replay.contestId;
@@ -550,12 +624,18 @@ class AppSettings {
   }
 
   String get effectiveModeId {
+    final challenge = pendingChallenge;
+    if (challenge != null && challenge.hasKnownMode) return challenge.modeId;
     final replay = pendingReplay;
     if (replay != null && replay.hasKnownMode) return replay.modeId;
     return contestModeId;
   }
 
   String get effectiveDifficultyId {
+    final challenge = pendingChallenge;
+    if (challenge != null && challenge.hasKnownDifficulty) {
+      return challenge.difficultyId;
+    }
     final replay = pendingReplay;
     if (replay != null && replay.hasKnownDifficulty) {
       return replay.difficultyId;
@@ -620,11 +700,12 @@ class AppSettings {
   /// layout pass, so avoiding the full parse here keeps rebuilds cheap.
   bool get _hasArmedReplay =>
       (_prefs.getString(_settingPendingReplayV2)?.isNotEmpty ?? false) ||
-      (_prefs.getString(_settingPendingReplayRunId)?.isNotEmpty ?? false);
+      (_prefs.getString(_settingPendingReplayRunId)?.isNotEmpty ?? false) ||
+      (_prefs.getString(_settingPendingChallenge)?.isNotEmpty ?? false);
 
   void _rejectArmedWrite(String key, String value) {
     log.warn(
-      'setting write rejected while a replay is armed',
+      'setting write rejected while a replay or challenge is armed',
       tag: 'settings',
       fields: {'key': key, 'value': value},
     );
@@ -678,6 +759,7 @@ const _settingPendingQuestionSeed = 'setting_pending_question_seed';
 const _settingPendingAudioSeed = 'setting_pending_audio_seed';
 const _settingPendingReplayRunId = 'setting_pending_replay_run_id';
 const _settingPendingReplayV2 = 'setting_pending_replay_v2';
+const _settingPendingChallenge = 'setting_pending_challenge_v1';
 const _settingLockQuestionSeed = 'setting_lock_question_seed';
 const _settingLockAudioSeed = 'setting_lock_audio_seed';
 

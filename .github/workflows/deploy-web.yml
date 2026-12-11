@@ -24,11 +24,13 @@ on:
       target:
         description: Which Worker(s) to deploy
         type: choice
-        default: both
+        default: all
         options:
+          - all
           - both
           - web
           - crash-proxy
+          - share
       enable_crash_proxy_url:
         description: Inject CRASH_PROXY_URL=/api/crash into the web bundle
         type: boolean
@@ -58,6 +60,7 @@ jobs:
       enable_crash_proxy_url: ${{ steps.plan.outputs.enable_crash_proxy_url }}
       deploy_web: ${{ steps.plan.outputs.deploy_web }}
       deploy_crash_proxy: ${{ steps.plan.outputs.deploy_crash_proxy }}
+      deploy_share: ${{ steps.plan.outputs.deploy_share }}
       reason: ${{ steps.plan.outputs.reason }}
     steps:
       - name: Checkout (shallow history for path diff)
@@ -81,6 +84,7 @@ jobs:
 
           deploy_web=false
           deploy_crash_proxy=false
+          deploy_share=false
           channel=nightly
           wrangler_env=nightly
           switch_url="https://app.ssbrunner.com"
@@ -97,12 +101,26 @@ jobs:
               wrangler_env="nightly"
               switch_url="https://app.ssbrunner.com"
             fi
-            if [ "$INPUT_TARGET" = "both" ] || [ "$INPUT_TARGET" = "web" ]; then
-              deploy_web=true
-            fi
-            if [ "$INPUT_TARGET" = "both" ] || [ "$INPUT_TARGET" = "crash-proxy" ]; then
-              deploy_crash_proxy=true
-            fi
+            case "$INPUT_TARGET" in
+              all)
+                deploy_web=true
+                deploy_crash_proxy=true
+                deploy_share=true
+                ;;
+              both)
+                deploy_web=true
+                deploy_crash_proxy=true
+                ;;
+              web)
+                deploy_web=true
+                ;;
+              crash-proxy)
+                deploy_crash_proxy=true
+                ;;
+              share)
+                deploy_share=true
+                ;;
+            esac
             reason="manual dispatch ($channel / $INPUT_TARGET)"
 
           elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -112,6 +130,7 @@ jobs:
               switch_url="https://nightly.ssbrunner.com"
               deploy_web=true
               deploy_crash_proxy=true
+              deploy_share=true
               reason="stable tag $GITHUB_REF"
             else
               channel="stable"
@@ -137,6 +156,7 @@ jobs:
               if [ "$changed_files" = "__all__" ]; then
                 deploy_web=true
                 deploy_crash_proxy=true
+                deploy_share=true
                 reason="initial or shallow commit on main"
               else
                 while IFS= read -r file; do
@@ -147,7 +167,12 @@ jobs:
                       ;;
                   esac
                   case "$file" in
-                    docs/*|README*.md|img/*|LICENSE|windows/*|macos/*|linux/*|android/*|ios/*|tool/packaging/*|deploy/cloudflare/crash-proxy/*|deploy/cloudflare/test/*|deploy/cloudflare/waf/*|deploy/cloudflare/scripts/*)
+                    deploy/cloudflare/share/*|deploy/cloudflare/package.json|deploy/cloudflare/package-lock.json|.github/workflows/deploy-web.yml)
+                      deploy_share=true
+                      ;;
+                  esac
+                  case "$file" in
+                    docs/*|README*.md|img/*|LICENSE|windows/*|macos/*|linux/*|android/*|ios/*|tool/packaging/*|deploy/cloudflare/crash-proxy/*|deploy/cloudflare/share/*|deploy/cloudflare/test/*|deploy/cloudflare/waf/*|deploy/cloudflare/scripts/*)
                       ;;
                     *)
                       deploy_web=true
@@ -155,8 +180,8 @@ jobs:
                   esac
                 done <<< "$changed_files"
 
-                if [ "$deploy_web" = "true" ] || [ "$deploy_crash_proxy" = "true" ]; then
-                  reason="main push affected web=$deploy_web crash-proxy=$deploy_crash_proxy"
+                if [ "$deploy_web" = "true" ] || [ "$deploy_crash_proxy" = "true" ] || [ "$deploy_share" = "true" ]; then
+                  reason="main push affected web=$deploy_web crash-proxy=$deploy_crash_proxy share=$deploy_share"
                 else
                   reason="only ignored docs/native paths changed on main"
                 fi
@@ -171,6 +196,7 @@ jobs:
             echo "enable_crash_proxy_url=$enable_crash_proxy_url"
             echo "deploy_web=$deploy_web"
             echo "deploy_crash_proxy=$deploy_crash_proxy"
+            echo "deploy_share=$deploy_share"
             echo "reason=$reason"
           } >> "$GITHUB_OUTPUT"
           echo "Deployment plan: $reason"
@@ -346,4 +372,43 @@ jobs:
             npm run deploy:web:nightly
           else
             npm run deploy:web
+          fi
+
+  deploy-share:
+    name: Deploy share landing page (${{ needs.resolve.outputs.channel }})
+    needs: resolve
+    if: needs.resolve.outputs.deploy_share == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: deploy/cloudflare/package-lock.json
+
+      - name: Install Cloudflare tooling
+        working-directory: deploy/cloudflare
+        run: npm ci
+
+      - name: Validate share config and codec
+        working-directory: deploy/cloudflare
+        run: |
+          npm run test:config
+          npm run test:share
+
+      - name: Deploy share Worker
+        working-directory: deploy/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_ENV: ${{ needs.resolve.outputs.wrangler_env }}
+        run: |
+          if [ -n "$WRANGLER_ENV" ]; then
+            npm run deploy:share:nightly
+          else
+            npm run deploy:share
           fi

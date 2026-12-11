@@ -2,10 +2,10 @@
 
 SSB Runner Web deploys to two isolated channels on Cloudflare Workers managed by Wrangler:
 
-| Channel | Domain | Trigger | Static Assets Worker | Crash Proxy Worker |
-| --- | --- | --- | --- | --- |
-| **Stable** | `https://app.ssbrunner.com` | Release tag `vX.Y.Z` (prerelease tags containing `-` are skipped) | `ssb-runner-web` | `ssb-runner-crash-proxy` (`/api/crash`, label `web-crash`) |
-| **Nightly** | `https://nightly.ssbrunner.com` | Push to `main` (unless skipped) | `ssb-runner-web-nightly` (`--env nightly`) | `ssb-runner-crash-proxy-nightly` (`--env nightly`, `/api/crash`, labels `web-crash,nightly`) |
+| Channel | Domain | Trigger | Static Assets Worker | Crash Proxy Worker | Share Landing Worker |
+| --- | --- | --- | --- | --- | --- |
+| **Stable** | `https://app.ssbrunner.com` | Release tag `vX.Y.Z` (prerelease tags containing `-` are skipped) | `ssb-runner-web` | `ssb-runner-crash-proxy` (`/api/crash`, label `web-crash`) | `ssb-runner-share` (`https://s.ssbrunner.com`) |
+| **Nightly** | `https://nightly.ssbrunner.com` | Push to `main` (unless skipped) | `ssb-runner-web-nightly` (`--env nightly`) | `ssb-runner-crash-proxy-nightly` (`--env nightly`, `/api/crash`, labels `web-crash,nightly`) | `ssb-runner-share-nightly` (`--env nightly`, `https://s-nightly.ssbrunner.com`) |
 
 Static asset requests are free and unlimited. Both channels run on separate origins, so IndexedDB/OPFS history, settings, and Service Worker caches remain completely isolated.
 
@@ -24,7 +24,7 @@ Configure these GitHub Actions Repository Secrets and Variables before enabling 
 
 Skipping a Nightly deploy on `main`:
 - Include `[skip web]` or `[skip nightly]` in the commit message (does not skip normal `ci.yml` tests), or use GitHub's native `[skip ci]`.
-- Commits touching only `docs/**`, `README*.md`, `img/**`, `LICENSE`, native platform folders (`windows/`, `macos/`, `linux/`, `android/`, `ios/`), `tool/packaging/`, or `deploy/cloudflare/{crash-proxy,test,waf,scripts}/` skip rebuilding the Flutter Web bundle automatically.
+- Commits touching only `docs/**`, `README*.md`, `img/**`, `LICENSE`, native platform folders (`windows/`, `macos/`, `linux/`, `android/`, `ios/`), `tool/packaging/`, or `deploy/cloudflare/{crash-proxy,share,test,waf,scripts}/` skip rebuilding the Flutter Web bundle automatically (`deploy/cloudflare/share/**` deploys `ssb-runner-share` independently).
 
 ## Abuse & Quota Protection (P0 + P1)
 
@@ -135,6 +135,8 @@ npm run dry-run:web
 npm run dry-run:web:nightly
 npm run dry-run:crash-proxy
 npm run dry-run:crash-proxy:nightly
+npm run dry-run:share
+npm run dry-run:share:nightly
 ```
 
 ## Optional: 24-Hour Fingerprint Deduplication with KV

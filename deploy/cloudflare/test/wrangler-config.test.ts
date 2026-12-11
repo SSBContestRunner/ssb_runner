@@ -168,7 +168,11 @@ function assertObservabilityEnabled(
 }
 
 test('wrangler compatibility_date is valid and never ahead of UTC today', () => {
-  for (const file of ['web/wrangler.jsonc', 'crash-proxy/wrangler.jsonc']) {
+  for (const file of [
+    'web/wrangler.jsonc',
+    'crash-proxy/wrangler.jsonc',
+    'share/wrangler.jsonc',
+  ]) {
     const config = loadConfig(file);
     assertValidCompatibilityDate(config.compatibility_date, file);
     for (const [envName, envConfig] of Object.entries(config.env ?? {})) {
@@ -179,6 +183,40 @@ test('wrangler compatibility_date is valid and never ahead of UTC today', () => 
         );
       }
     }
+  }
+});
+
+test('share config serves static assets on s.ssbrunner.com and s-nightly.ssbrunner.com', () => {
+  const share = loadConfig('share/wrangler.jsonc');
+  assert.equal(share.name, 'ssb-runner-share');
+
+  const channels: Array<{
+    name: string;
+    expectedHost: string;
+    cfg: WranglerEnvConfig;
+  }> = [
+    { name: 'stable', expectedHost: 's.ssbrunner.com', cfg: share },
+    {
+      name: 'nightly',
+      expectedHost: 's-nightly.ssbrunner.com',
+      cfg: share.env?.nightly ?? {},
+    },
+  ];
+
+  for (const { name, expectedHost, cfg } of channels) {
+    assert.equal(
+      cfg.assets?.directory,
+      './public',
+      `share (${name}) must point assets.directory to ./public`,
+    );
+    assert.equal(
+      cfg.assets?.not_found_handling,
+      'single-page-application',
+      `share (${name}) must use single-page-application handling`,
+    );
+    assert.deepEqual(cfg.routes, [
+      { pattern: expectedHost, custom_domain: true },
+    ]);
   }
 });
 

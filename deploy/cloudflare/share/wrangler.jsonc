@@ -1,0 +1,34 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ssb-runner-share",
+  // Always use a date <= today in UTC (Cloudflare API rejects future UTC dates with code 10021).
+  "compatibility_date": "2026-12-05",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [
+    {
+      "pattern": "s.ssbrunner.com",
+      "custom_domain": true
+    }
+  ],
+  "env": {
+    "nightly": {
+      "workers_dev": true,
+      "preview_urls": true,
+      "assets": {
+        "directory": "./public",
+        "not_found_handling": "single-page-application"
+      },
+      "routes": [
+        {
+          "pattern": "s-nightly.ssbrunner.com",
+          "custom_domain": true
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "note": "Golden v1 payload vectors shared by the Dart codec test and deploy/cloudflare/test/share-codec.test.ts. Do not edit tokens by hand; regenerate them from lib/training/share_payload.dart.",
+  "vectors": [
+    {
+      "name": "personal-run",
+      "token": "HY6xboMwFEX_5cyPyCYGzBvToV2rDGG1bEuR2pAEmwyt-u8VTEdXZ7jnlxdqhYjy9tlcLs35fEK4oSzrjJBQSg1zCktCCChhrXeEZ0Fte3RdP_jRCKGgox_6zh1bK6Qbao1QImpd643wRJ0X7l-o64SY0VbIeU9I645c0N4Y4RH3_Sho64S6vQ1jPxrvNx0LyundTtO0Zb1QzMEdDEJeUCrCN8rPtfkIc0GoV5TE3z8",
+      "json": {
+        "v": 1,
+        "c": "CQ-WW-SSB",
+        "m": "run",
+        "d": "standard",
+        "a": "auto",
+        "qs": 1234567890,
+        "as": 987654321,
+        "dm": 10,
+        "sc": 14280,
+        "q": 48,
+        "ok": 45,
+        "ce": 2,
+        "ee": 1,
+        "du": 1,
+        "es": 600,
+        "pc": 1,
+        "ps": 24,
+        "ts": 1796908800,
+        "cs": "BG1XXX",
+        "av": "0.4.0",
+        "er": "t",
+        "l": "zh-Hans",
+        "th": "d"
+      }
+    },
+    {
+      "name": "challenge-with-vs",
+      "token": "TY-7bsJAEEX_5dQTtOtHyN4uSZEWKuzSWq-UKIZAFtwg_h2tRUE1M8W958yVGXkjIj63L7tNh7FHHH-mdDlijIhhnIdDTCPGgLhkjFNGTWUMyyzbuEe-NXJE4W3tjBOqa-PvF9WVEdPCSgk5I2UUnDPOGfl1eA2hrcodM-Ljven7vgBnhFs1K4eR_hGFPiHSAeP8jZgw5oyuj-yX77rySDHxbiktKu1DpXmCP9Xfbnc",
+      "json": {
+        "v": 1,
+        "c": "CQ-WPX",
+        "m": "pileup",
+        "d": "advanced",
+        "a": "us",
+        "qs": 42,
+        "as": 4242,
+        "dm": 15,
+        "sc": 9870,
+        "q": 33,
+        "ok": 32,
+        "ce": 1,
+        "ee": 0,
+        "es": 900,
+        "ts": 1796995200,
+        "cs": "BA4YYY",
+        "av": "0.4.0",
+        "er": "s",
+        "l": "en",
+        "th": "l",
+        "vs": {
+          "cs": "BG1XXX",
+          "sc": 10200,
+          "q": 35,
+          "ok": 34,
+          "es": 900,
+          "av": "0.4.0"
+        }
+      }
+    }
+  ]
+}

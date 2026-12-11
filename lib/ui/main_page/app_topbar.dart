@@ -8,6 +8,7 @@ import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_readiness.dart';
+import 'package:ssb_runner/ui/main_page/challenge_accept_dialog.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_launcher.dart';
 import 'package:ssb_runner/ui/main_page/release_channel_controls.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
@@ -68,6 +69,11 @@ class AppTopbar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
+            IconButton(
+              tooltip: l10n.challengeEntryTooltip,
+              onPressed: () => showChallengeAcceptDialog(context),
+              icon: const Icon(Icons.emoji_events_outlined),
+            ),
             IconButton(
               tooltip: l10n.keyboardReference,
               onPressed: () => showKeyReferenceDialog(

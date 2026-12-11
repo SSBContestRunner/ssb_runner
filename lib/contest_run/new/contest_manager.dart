@@ -167,6 +167,7 @@ class ContestManager {
 
     final settings = _contestDataManager.appSettings;
     final pendingReplay = settings.pendingReplay;
+    final pendingChallenge = settings.pendingChallenge;
     final requestedContestId = settings.contestId;
     final requestedModeId = settings.contestModeId;
     final requestedDifficultyId = settings.difficulty.id;
@@ -220,10 +221,13 @@ class ContestManager {
 
     final plan = RunPlanResolver.resolve(
       pendingReplay: pendingReplay,
+      pendingChallenge: pendingChallenge,
       replayLog: replayLog,
       settingsContestId: requestedContestId,
       settingsModeId: requestedModeId,
       settingsDifficultyId: requestedDifficultyId,
+      settingsAccentId: settings.incomingAccent.id,
+      settingsDurationMinutes: settings.contestDuration,
       questionSeed: settingsQuestionSeed,
       audioSeed: settingsAudioSeed,
     );
@@ -271,7 +275,11 @@ class ContestManager {
     }
 
     if (plan.abortedReason != null) {
-      settings.clearPendingReplay();
+      if (plan.abortedReason == ReplayAbortReason.challengeInvalid) {
+        settings.clearPendingChallenge();
+      } else {
+        settings.clearPendingReplay();
+      }
       log.info(
         'contest.replay.abort',
         tag: 'contest',
@@ -280,6 +288,9 @@ class ContestManager {
           'pendingContestId': pendingReplay?.contestId,
           'pendingModeId': pendingReplay?.modeId,
           'pendingDifficultyId': pendingReplay?.difficultyId,
+          'challengeContestId': pendingChallenge?.contestId,
+          'challengeModeId': pendingChallenge?.modeId,
+          'challengeDifficultyId': pendingChallenge?.difficultyId,
           'recordedContestId': replayLog?.header?.contestId,
           'recordedModeId': replayLog?.header?.modeId,
           'recordedDifficultyId': replayLog?.header?.difficultyId,
@@ -290,6 +301,10 @@ class ContestManager {
       // Only a verified replay turns the pending snapshot into ordinary
       // settings. One bump covers all three values plus the cleared snapshot.
       settings.commitRunSpec(plan);
+    } else if (plan.source == RunPlanSource.challenge) {
+      // A challenge never overwrites the ordinary settings; only the armed
+      // snapshot is consumed so it cannot drive the run twice.
+      settings.clearPendingChallenge();
     }
 
     settings
@@ -308,8 +323,9 @@ class ContestManager {
       stationExchange: settings.stationExchangeConfig(definition.id),
     );
     // Session-level voice policy: fixed for the whole run, recorded with the
-    // result so a replay stays traceable.
-    final accentPolicy = AccentPolicy(settings.incomingAccent);
+    // result so a replay stays traceable. A challenge locks the challenger's
+    // accent; every other source uses the ordinary setting.
+    final accentPolicy = AccentPolicy(IncomingAccent.fromId(plan.accentId));
     _activeRun = TrainingRunMetadata(
       runId: runId,
       contestId: definition.id,
@@ -320,6 +336,10 @@ class ContestManager {
       audioSeed: audioSeed,
       accentId: accentPolicy.accent.id,
       appVersion: AppInfo.version ?? '',
+      configuredDurationMinutes: plan.durationMinutes > 0
+          ? plan.durationMinutes
+          : settings.contestDuration,
+      challengeTarget: plan.challengeTarget,
       startedAt: DateTime.now().toUtc(),
     );
     _activeContestType = contestType;
@@ -401,7 +421,7 @@ class ContestManager {
     // Warm the clips this session is most likely to need without delaying the
     // first question. Auto accent can draw any of the six voices, so cover all
     // of them; a pinned accent only needs Global plus its own set.
-    final pinnedAccent = settings.incomingAccent.assetDir;
+    final pinnedAccent = accentPolicy.accent.assetDir;
     unawaited(
       _contestDataManager.audioLoader.warmUp(
         accentDirs: pinnedAccent == null
@@ -414,8 +434,11 @@ class ContestManager {
     );
 
     // Reset the clock before the first answer is generated so the logged
-    // elapsed time starts at zero.
-    final durationInMinutes = settings.contestDuration;
+    // elapsed time starts at zero. A challenge locks the duration it was
+    // created with; an ordinary run follows the setting.
+    final durationInMinutes = plan.durationMinutes > 0
+        ? plan.durationMinutes
+        : settings.contestDuration;
     contestTimer.start(durationInMinutes);
 
     _contestTypeStreamController.sink.add(contestType);
@@ -603,20 +626,27 @@ class ContestManager {
   /// candidate is prepared and offered to the next run.
   void _prepareNoiseBedForNextRun() {
     final settings = appSettings;
+    final challenge = settings.pendingChallenge;
     final replay = settings.pendingReplay;
-    final difficulty = replay != null && replay.hasKnownDifficulty
-        ? TrainingDifficulty.fromId(replay.difficultyId)
-        : settings.difficulty;
-
+    final TrainingDifficulty difficulty;
     final int? audioSeed;
-    if (replay != null && replay.hasKnownDifficulty) {
-      audioSeed = replay.audioSeed;
-    } else if (settings.pendingAudioSeed != null) {
-      audioSeed = settings.pendingAudioSeed;
-    } else if (settings.lockAudioSeed) {
-      audioSeed = settings.audioSeed ?? settings.questionSeed;
+    if (challenge != null && challenge.hasKnownDifficulty) {
+      difficulty = TrainingDifficulty.fromId(challenge.difficultyId);
+      audioSeed = challenge.audioSeed;
     } else {
-      audioSeed = DateTime.now().microsecondsSinceEpoch & 0x7fffffff;
+      difficulty = replay != null && replay.hasKnownDifficulty
+          ? TrainingDifficulty.fromId(replay.difficultyId)
+          : settings.difficulty;
+
+      if (replay != null && replay.hasKnownDifficulty) {
+        audioSeed = replay.audioSeed;
+      } else if (settings.pendingAudioSeed != null) {
+        audioSeed = settings.pendingAudioSeed;
+      } else if (settings.lockAudioSeed) {
+        audioSeed = settings.audioSeed ?? settings.questionSeed;
+      } else {
+        audioSeed = DateTime.now().microsecondsSinceEpoch & 0x7fffffff;
+      }
     }
     if (audioSeed == null) {
       return;

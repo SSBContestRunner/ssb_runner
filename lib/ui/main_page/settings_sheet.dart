@@ -29,9 +29,11 @@ import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/diagnostics_actions.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_dialog.dart';
 import 'package:ssb_runner/ui/main_page/release_channel_controls.dart';
+import 'package:ssb_runner/ui/main_page/challenge_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/replay_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_settings/contest_rules_dialog.dart';
+import 'package:ssb_runner/ui/share/share_session_dialog.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
@@ -387,8 +389,10 @@ class _ContestStationPanel extends StatelessWidget {
     final settings = context.read<AppSettings>();
     final isRunning = context.watch<MainSettingsCubit>().state;
     final pendingReplay = settings.pendingReplay;
+    final pendingChallenge = settings.pendingChallenge;
     final enabled = !isRunning;
-    final contestLocked = isRunning || pendingReplay != null;
+    final contestLocked =
+        isRunning || pendingReplay != null || pendingChallenge != null;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
@@ -397,6 +401,10 @@ class _ContestStationPanel extends StatelessWidget {
         children: [
           if (pendingReplay != null) ...[
             ReplayArmedBanner(pending: pendingReplay, showLockHint: true),
+            const SizedBox(height: 16),
+          ],
+          if (pendingChallenge != null) ...[
+            ChallengeArmedBanner(pending: pendingChallenge, showLockHint: true),
             const SizedBox(height: 16),
           ],
           if (isRunning) ...[
@@ -434,9 +442,10 @@ class _TrainingPanel extends StatelessWidget {
     final settings = context.read<AppSettings>();
     final cubit = context.watch<TrainingOptionsCubit>();
     final pendingReplay = settings.pendingReplay;
+    final pendingChallenge = settings.pendingChallenge;
     final enabled = !context.watch<MainSettingsCubit>().state;
-    final replayLocked = pendingReplay != null;
-    final modeEnabled = enabled && !replayLocked;
+    final snapshotLocked = pendingReplay != null || pendingChallenge != null;
+    final modeEnabled = enabled && !snapshotLocked;
     final scheme = Theme.of(context).colorScheme;
     final durationIssue =
         focusedIssue?.focusKey == SettingsFocusKeys.trainingDuration
@@ -450,6 +459,10 @@ class _TrainingPanel extends StatelessWidget {
         children: [
           if (pendingReplay != null) ...[
             ReplayArmedBanner(pending: pendingReplay, showLockHint: true),
+            const SizedBox(height: 16),
+          ],
+          if (pendingChallenge != null) ...[
+            ChallengeArmedBanner(pending: pendingChallenge, showLockHint: true),
             const SizedBox(height: 16),
           ],
           _SectionTitle(l10n.trainingModeFieldLabel),
@@ -495,7 +508,7 @@ class _TrainingPanel extends StatelessWidget {
                   child: Semantics(
                     label: l10n.practiceDurationSemantics,
                     child: TextFormField(
-                      enabled: enabled,
+                      enabled: modeEnabled,
                       autofocus: durationIssue != null,
                       controller: cubit.durationController,
                       focusNode: cubit.durationFocusNode,
@@ -540,8 +553,8 @@ class _TrainingPanel extends StatelessWidget {
             subtitle: settings.practiceSeedSummary.isEmpty
                 ? l10n.practiceSeed
                 : l10n.practiceSeedWithSummary(settings.practiceSeedSummary),
-            enabled: enabled,
-            onTap: enabled
+            enabled: modeEnabled,
+            onTap: modeEnabled
                 ? () => showDialog<void>(
                     context: context,
                     builder: (_) => _PracticeSeedDialog(settings: settings),
@@ -561,7 +574,10 @@ class _AudioPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final cubit = context.watch<TrainingOptionsCubit>();
+    final settings = context.read<AppSettings>();
     final enabled = !context.watch<MainSettingsCubit>().state;
+    final accentLocked =
+        settings.pendingReplay != null || settings.pendingChallenge != null;
     final percent = (cubit.state.volume * 100).round();
 
     return SingleChildScrollView(
@@ -604,7 +620,7 @@ class _AudioPanel extends StatelessWidget {
           const SizedBox(height: 16),
           _menu<IncomingAccent>(
             context: context,
-            enabled: enabled,
+            enabled: enabled && !accentLocked,
             label: l10n.incomingAccentFieldLabel,
             value: cubit.state.incomingAccent,
             entries: IncomingAccent.values
@@ -1978,7 +1994,27 @@ class _SessionHistoryDialog extends StatelessWidget {
                             review.metadata.questionSeed,
                           ),
                         ),
-                        trailing: Text(l10n.sessionHistoryScore(review.score)),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(l10n.sessionHistoryScore(review.score)),
+                            const SizedBox(width: 4),
+                            IconButton(
+                              key: Key('historyShareButton_$index'),
+                              icon: const Icon(Icons.share_outlined, size: 18),
+                              tooltip: review.qsoCount == 0
+                                  ? l10n.shareQsoRequired
+                                  : l10n.shareScore,
+                              onPressed: review.qsoCount == 0
+                                  ? null
+                                  : () => showShareSessionDialog(
+                                      context,
+                                      review: review,
+                                      settings: settings,
+                                    ),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },
