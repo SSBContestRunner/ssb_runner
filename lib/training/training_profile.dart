@@ -16,11 +16,7 @@ enum TrainingMode {
     'S&P',
     'Find and work one station at a time',
   ),
-  pileup(
-    'pileup',
-    'Pile-up',
-    'Pull and work any caller from the pile-up',
-  );
+  pileup('pileup', 'Pile-up', 'Pull and work any caller from the pile-up');
 
   const TrainingMode(this.id, this.label, this.description);
   final String id;
@@ -448,8 +444,7 @@ Uint8List applyQsbEnvelope(
   final data = ByteData.sublistView(output);
   final angularRate = 2 * pi * rate / sampleRate;
   for (var index = 0; index < count; index++) {
-    final envelope =
-        1 - depth * (0.5 + 0.5 * sin(phase + index * angularRate));
+    final envelope = 1 - depth * (0.5 + 0.5 * sin(phase + index * angularRate));
     final value = (input.getInt16(index * 2, Endian.little) * envelope)
         .round()
         .clamp(-32768, 32767);

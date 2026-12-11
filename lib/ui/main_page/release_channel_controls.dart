@@ -86,15 +86,9 @@ class ReleaseChannelBadge extends StatelessWidget {
     final Color fgColor;
     final Color borderColor;
     if (isNightly) {
-      bgColor = isDark
-          ? const Color(0xFF4A3100)
-          : const Color(0xFFFFF3CD);
-      fgColor = isDark
-          ? const Color(0xFFFFD08A)
-          : const Color(0xFF7A4F01);
-      borderColor = isDark
-          ? const Color(0xFF8C5F00)
-          : const Color(0xFFE0B454);
+      bgColor = isDark ? const Color(0xFF4A3100) : const Color(0xFFFFF3CD);
+      fgColor = isDark ? const Color(0xFFFFD08A) : const Color(0xFF7A4F01);
+      borderColor = isDark ? const Color(0xFF8C5F00) : const Color(0xFFE0B454);
     } else {
       bgColor = scheme.surfaceContainerHighest;
       fgColor = scheme.onSurfaceVariant;
@@ -137,9 +131,7 @@ class ReleaseChannelBadge extends StatelessWidget {
       return pill;
     }
 
-    final switchLabel = isNightly
-        ? l10n.switchToStable
-        : l10n.switchToNightly;
+    final switchLabel = isNightly ? l10n.switchToStable : l10n.switchToNightly;
     final shortCommit = AppInfo.gitCommitShort;
 
     return PopupMenuButton<_ChannelMenuAction>(
@@ -205,10 +197,7 @@ class ReleaseChannelBadge extends StatelessWidget {
         }
         return items;
       },
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: pill,
-      ),
+      child: MouseRegion(cursor: SystemMouseCursors.click, child: pill),
     );
   }
 }

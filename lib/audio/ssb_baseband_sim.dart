@@ -288,7 +288,11 @@ class SsbBasebandSimulator {
         lowHz: config.lowHz,
         highHz: config.highHz,
       ) {
-    _noiseGain = _cachedNoiseGain(config.sampleRate, config.lowHz, config.highHz);
+    _noiseGain = _cachedNoiseGain(
+      config.sampleRate,
+      config.lowHz,
+      config.highHz,
+    );
     _noiseAmp = config.noiseFloorRms / _noiseGain;
 
     if (_isLayerOn(config.qrnDb) && config.qrnRate > 0) {
@@ -525,8 +529,7 @@ class SsbBasebandSimulator {
       if (i < fadeSamples) {
         final theta = (math.pi / 2.0) * i / fadeSamples;
         loop[i] =
-            raw[i] * math.sin(theta) +
-            raw[loopSamples + i] * math.cos(theta);
+            raw[i] * math.sin(theta) + raw[loopSamples + i] * math.cos(theta);
       } else {
         loop[i] = raw[i];
       }
@@ -604,8 +607,7 @@ class SsbBasebandSimulator {
         if (i < fadeSamples) {
           final theta = (math.pi / 2.0) * i / fadeSamples;
           loop[i] =
-              raw[i] * math.sin(theta) +
-              raw[loopSamples + i] * math.cos(theta);
+              raw[i] * math.sin(theta) + raw[loopSamples + i] * math.cos(theta);
         } else {
           loop[i] = raw[i];
         }
@@ -876,7 +878,6 @@ final Map<String, double> _sfericBetaCache = <String, double>{};
 final Map<String, (double, double)> _voiceBetaCache =
     <String, (double, double)>{};
 
-
 final Map<String, double> _noiseGainCache = <String, double>{};
 
 double _cachedNoiseGain(int fs, double lo, double hi) {
@@ -1029,11 +1030,8 @@ class _SfericSource {
 // ---------------------------------------------------------------------------
 
 class _HeterodyneSource {
-  _HeterodyneSource({
-    required this.fs,
-    required this.freqHz,
-    required int seed,
-  }) : _phase0 = math.Random(seed).nextDouble() * _twoPi;
+  _HeterodyneSource({required this.fs, required this.freqHz, required int seed})
+    : _phase0 = math.Random(seed).nextDouble() * _twoPi;
 
   final int fs;
   final double freqHz;

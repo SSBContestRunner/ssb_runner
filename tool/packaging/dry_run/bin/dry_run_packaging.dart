@@ -49,7 +49,9 @@ Future<void> main(List<String> argv) async {
 
   final name = _pubspecString('name');
   final version = _pubspecString('version');
-  final workRoot = p.absolute(p.join('build', 'packaging-dry-run', options.slug));
+  final workRoot = p.absolute(
+    p.join('build', 'packaging-dry-run', options.slug),
+  );
   final work = Directory(workRoot);
   if (work.existsSync()) work.deleteSync(recursive: true);
   final stub = Directory(p.join(workRoot, 'stub'))..createSync(recursive: true);
@@ -60,7 +62,9 @@ Future<void> main(List<String> argv) async {
   final dist = Directory('${p.join(workRoot, 'dist')}${Platform.pathSeparator}')
     ..createSync(recursive: true);
   final buildName = version.split('+').first;
-  final buildNumber = version.contains('+') ? '+${version.split('+').last}' : '';
+  final buildNumber = version.contains('+')
+      ? '+${version.split('+').last}'
+      : '';
   final expected = p.join(
     dist.path,
     version,
@@ -68,7 +72,9 @@ Future<void> main(List<String> argv) async {
     '${options.target == 'exe' ? '-setup' : ''}.${options.extension}',
   );
 
-  stdout.writeln('dry run: ${options.platform}/${options.target}, stub ${stub.path}');
+  stdout.writeln(
+    'dry run: ${options.platform}/${options.target}, stub ${stub.path}',
+  );
   stdout.writeln('      expecting $expected');
   if (options.platform == 'windows') _printIsccVersion();
 
@@ -90,10 +96,14 @@ Future<void> main(List<String> argv) async {
     final artifact = File(result.artifacts.first.path);
     _verifyArtifact(options, artifact, expected);
 
-    stdout.writeln('dry run: OK -> ${artifact.path} (${artifact.lengthSync()} bytes)');
+    stdout.writeln(
+      'dry run: OK -> ${artifact.path} (${artifact.lengthSync()} bytes)',
+    );
     work.deleteSync(recursive: true);
   } catch (error, stackTrace) {
-    stderr.writeln('::error::packaging dry run (${options.slug}) failed: $error');
+    stderr.writeln(
+      '::error::packaging dry run (${options.slug}) failed: $error',
+    );
     stderr.writeln(stackTrace);
     stderr.writeln('evidence kept at $workRoot');
     exitCode = 1;
@@ -107,14 +117,17 @@ void _enterRepoRoot() {
   while (true) {
     final isRepoRoot =
         File(p.join(directory.path, 'pubspec.yaml')).existsSync() &&
-            Directory(p.join(directory.path, 'windows', 'packaging')).existsSync() &&
-            Directory(p.join(directory.path, 'tool', 'packaging')).existsSync();
+        Directory(p.join(directory.path, 'windows', 'packaging'))
+            .existsSync() &&
+        Directory(p.join(directory.path, 'tool', 'packaging')).existsSync();
     if (isRepoRoot) {
       Directory.current = directory.path;
       return;
     }
     if (directory.parent.path == directory.path) {
-      stderr.writeln('::error::cannot find the repository root above ${Directory.current.path}');
+      stderr.writeln(
+        '::error::cannot find the repository root above ${Directory.current.path}',
+      );
       exit(2);
     }
     directory = directory.parent;
@@ -140,15 +153,17 @@ class _Options {
     'appimage': 'AppImage',
   };
 
-  static const Map<String, List<String>> _targetsByPlatform = <String, List<String>>{
-    'windows': <String>['exe'],
-    'linux': <String>['deb', 'appimage'],
-    'macos': <String>['dmg'],
-  };
+  static const Map<String, List<String>> _targetsByPlatform =
+      <String, List<String>>{
+        'windows': <String>['exe'],
+        'linux': <String>['deb', 'appimage'],
+        'macos': <String>['dmg'],
+      };
 
   String get extension => _extension[target]!;
 
-  String get slug => target == _defaultTarget[platform] ? platform : '$platform-$target';
+  String get slug =>
+      target == _defaultTarget[platform] ? platform : '$platform-$target';
 
   static _Options parse(List<String> argv) {
     String? platform;
@@ -164,7 +179,9 @@ class _Options {
       }
     }
     if (platform == null || !_targetsByPlatform.containsKey(platform)) {
-      stderr.writeln('::error::--platform must be one of ${_targetsByPlatform.keys.join(', ')}');
+      stderr.writeln(
+        '::error::--platform must be one of ${_targetsByPlatform.keys.join(', ')}',
+      );
       exit(2);
     }
     final resolvedTarget = target ?? _defaultTarget[platform]!;
@@ -209,11 +226,17 @@ String _pubspecString(String key) {
 }
 
 String _productName() {
-  final content = File('macos/Runner/Configs/AppInfo.xcconfig').readAsStringSync();
-  final match = RegExp(r'^\s*PRODUCT_NAME\s*=\s*(.*)$', multiLine: true).firstMatch(content);
+  final content = File('macos/Runner/Configs/AppInfo.xcconfig')
+      .readAsStringSync();
+  final match = RegExp(
+    r'^\s*PRODUCT_NAME\s*=\s*(.*)$',
+    multiLine: true,
+  ).firstMatch(content);
   final name = match?.group(1)?.trim();
   if (name == null || name.isEmpty) {
-    stderr.writeln('::error::macos/Runner/Configs/AppInfo.xcconfig has no PRODUCT_NAME');
+    stderr.writeln(
+      '::error::macos/Runner/Configs/AppInfo.xcconfig has no PRODUCT_NAME',
+    );
     exit(2);
   }
   return name;
@@ -226,7 +249,9 @@ String _linuxBinaryName() {
   final match = RegExp(r'set\(BINARY_NAME\s+"([^"]+)"\)').firstMatch(content);
   final name = match?.group(1);
   if (name == null || name.isEmpty) {
-    stderr.writeln('::error::linux/CMakeLists.txt has no set(BINARY_NAME "...")');
+    stderr.writeln(
+      '::error::linux/CMakeLists.txt has no set(BINARY_NAME "...")',
+    );
     exit(2);
   }
   return name;
@@ -238,7 +263,8 @@ String _linuxBinaryName() {
 /// and the tool invocation, not the contents of a real build: the makers copy
 /// this directory (or its .app) and hand it to the packaging tool.
 void _writeStub(_Options options, Directory stub) {
-  const stubText = 'stub artifact written by tool/packaging/dry_run_packaging.dart\n';
+  const stubText =
+      'stub artifact written by tool/packaging/dry_run_packaging.dart\n';
   switch (options.platform) {
     case 'windows':
       File(p.join(stub.path, 'ssb_runner.exe')).writeAsStringSync(stubText);
@@ -258,7 +284,9 @@ void _writeStub(_Options options, Directory stub) {
           '/usr/lib64/libm.so.6',
         ]);
         if (source == null) {
-          stderr.writeln('::error::no libm.so.6 found to use as the AppImage stub ELF');
+          stderr.writeln(
+            '::error::no libm.so.6 found to use as the AppImage stub ELF',
+          );
           exit(2);
         }
         final target = File(p.join(stub.path, 'lib', 'libflutter_linux_gtk.so'))
@@ -309,7 +337,9 @@ String? _firstExisting(List<String> paths) {
 
 void _verifyArtifact(_Options options, File artifact, String expectedPath) {
   if (!artifact.existsSync()) {
-    throw StateError('maker reported success but ${artifact.path} does not exist');
+    throw StateError(
+      'maker reported success but ${artifact.path} does not exist',
+    );
   }
   if (artifact.lengthSync() == 0) {
     throw StateError('${artifact.path} is empty');
@@ -317,7 +347,9 @@ void _verifyArtifact(_Options options, File artifact, String expectedPath) {
   // D8: the dry-run artifact name must match what the tag build produces.
   final expectedName = p.basename(expectedPath);
   if (p.basename(artifact.path) != expectedName) {
-    throw StateError('artifact name ${p.basename(artifact.path)} != $expectedName');
+    throw StateError(
+      'artifact name ${p.basename(artifact.path)} != $expectedName',
+    );
   }
 
   switch (options.target) {
@@ -362,11 +394,18 @@ void _verifyExe(File artifact) {
 }
 
 void _verifyDeb(File artifact) {
-  final fields = Process.runSync('dpkg-deb', <String>['--field', artifact.path, 'Package', 'Version']);
+  final fields = Process.runSync('dpkg-deb', <String>[
+    '--field',
+    artifact.path,
+    'Package',
+    'Version',
+  ]);
   if (fields.exitCode != 0) {
     throw StateError('dpkg-deb --field failed: ${fields.stderr}');
   }
-  final packageLine = '${fields.stdout}'.split('\n').firstWhere(
+  final packageLine = '${fields.stdout}'
+      .split('\n')
+      .firstWhere(
         (String line) => line.startsWith('Package:'),
         orElse: () => '',
       );
@@ -375,10 +414,15 @@ void _verifyDeb(File artifact) {
   ) as YamlMap;
   final expectedPackage = config['package_name'] as String;
   if (packageLine.trim() != 'Package: $expectedPackage') {
-    throw StateError('control Package is "$packageLine", expected "Package: $expectedPackage"');
+    throw StateError(
+      'control Package is "$packageLine", expected "Package: $expectedPackage"',
+    );
   }
 
-  final listing = Process.runSync('dpkg-deb', <String>['--contents', artifact.path]);
+  final listing = Process.runSync('dpkg-deb', <String>[
+    '--contents',
+    artifact.path,
+  ]);
   if (listing.exitCode != 0) {
     throw StateError('dpkg-deb --contents failed: ${listing.stderr}');
   }
@@ -402,14 +446,19 @@ void _verifyElf(File artifact) {
   final header = artifact.openSync()..setPositionSync(0);
   final magic = header.readSync(4);
   header.closeSync();
-  if (magic.length != 4 || magic[0] != 0x7f || magic[1] != 0x45 || magic[2] != 0x4c || magic[3] != 0x46) {
+  if (magic.length != 4 ||
+      magic[0] != 0x7f ||
+      magic[1] != 0x45 ||
+      magic[2] != 0x4c ||
+      magic[3] != 0x46) {
     throw StateError('${artifact.path} is not an ELF AppImage');
   }
   stdout.writeln('dry run: AppImage is an ELF image');
 }
 
 void _verifyDmg(File artifact) {
-  final mountPoint = Directory(p.join(p.dirname(artifact.path), 'mnt'))..createSync(recursive: true);
+  final mountPoint = Directory(p.join(p.dirname(artifact.path), 'mnt'))
+    ..createSync(recursive: true);
   final attach = Process.runSync('hdiutil', <String>[
     'attach',
     '-nobrowse',
@@ -422,15 +471,22 @@ void _verifyDmg(File artifact) {
     throw StateError('hdiutil attach failed: ${attach.stderr}');
   }
   try {
-    final entries = mountPoint.listSync().map((FileSystemEntity e) => p.basename(e.path)).toSet();
+    final entries = mountPoint
+        .listSync()
+        .map((FileSystemEntity e) => p.basename(e.path))
+        .toSet();
     if (!entries.contains('${_productName()}.app')) {
-      throw StateError('dmg volume has no ${_productName()}.app (found $entries)');
+      throw StateError(
+        'dmg volume has no ${_productName()}.app (found $entries)',
+      );
     }
     final link = Link(p.join(mountPoint.path, 'Applications'));
     if (!link.existsSync() || link.targetSync() != '/Applications') {
       throw StateError('dmg volume has no /Applications link');
     }
-    stdout.writeln('dry run: dmg volume has ${_productName()}.app and /Applications');
+    stdout.writeln(
+      'dry run: dmg volume has ${_productName()}.app and /Applications',
+    );
   } finally {
     Process.runSync('hdiutil', <String>['detach', mountPoint.path]);
     if (mountPoint.existsSync()) mountPoint.deleteSync(recursive: true);

@@ -47,9 +47,7 @@ class UnsupportedAudioOutputProbe implements AudioOutputProbe {
 /// Any platform failure (missing plugin, exception, malformed map) degrades to
 /// `unknown` instead of an alert.
 class PlatformChannelAudioOutputProbe implements AudioOutputProbe {
-  static const MethodChannel _method = MethodChannel(
-    'ssb_runner/audio_output',
-  );
+  static const MethodChannel _method = MethodChannel('ssb_runner/audio_output');
   static const EventChannel _event = EventChannel(
     'ssb_runner/audio_output/events',
   );
@@ -60,9 +58,8 @@ class PlatformChannelAudioOutputProbe implements AudioOutputProbe {
   bool get supportsEvents => true;
 
   @override
-  Stream<void> get events => _events ??= _event.receiveBroadcastStream().map(
-    (_) {},
-  );
+  Stream<void> get events =>
+      _events ??= _event.receiveBroadcastStream().map((_) {});
 
   @override
   Future<AudioOutputStatus> read() async {
@@ -165,9 +162,7 @@ class LinuxAudioOutputProbe implements AudioOutputProbe {
       String? defaultName;
       if (sinks.length > 1) {
         final rawInfo = await _runQuietly('pactl', ['--format=json', 'info']);
-        defaultName = rawInfo == null
-            ? null
-            : parsePactlDefaultSink(rawInfo);
+        defaultName = rawInfo == null ? null : parsePactlDefaultSink(rawInfo);
       }
 
       final sink = selectPactlSink(sinks, defaultName);
@@ -390,9 +385,8 @@ AudioOutputProbe createAudioOutputProbe() {
 Future<void> openSystemSoundSettings() async {
   try {
     if (Platform.isMacOS) {
-      await const MethodChannel(
-        'ssb_runner/audio_output',
-      ).invokeMethod<void>('openSoundSettings');
+      await const MethodChannel('ssb_runner/audio_output')
+          .invokeMethod<void>('openSoundSettings');
       return;
     }
     if (Platform.isWindows) {

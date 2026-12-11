@@ -1,0 +1,241 @@
+import 'config.dart';
+import 'lcov.dart';
+import 'metrics.dart';
+
+/// Everything the summary, PR comment and annotations are rendered from.
+class CoverageReport {
+  CoverageReport({
+    required this.thresholds,
+    required this.overall,
+    required this.directories,
+    required this.diff,
+    required this.misses,
+  });
+
+  final CoverageThresholds thresholds;
+  final CoverageStats overall;
+  final List<DirectoryResult> directories;
+
+  /// Null when the run has no PR base to diff against (push / merge_group).
+  final DiffResult? diff;
+
+  /// Thresholds that are currently not met. In `report_only` mode these are
+  /// displayed but never change the exit code.
+  final List<String> misses;
+
+  bool get diffGateApplicable =>
+      diff != null && diff!.stats.total >= thresholds.diff.minChangedLines;
+
+  bool get diffGatePassed =>
+      !diffGateApplicable || diff!.stats.percent >= thresholds.diff.minPercent;
+
+  bool get overallGateConfigured => thresholds.total.minPercent > 0;
+
+  bool get overallGatePassed =>
+      !overallGateConfigured || overall.percent >= thresholds.total.minPercent;
+}
+
+CoverageReport buildReport({
+  required CoverageThresholds thresholds,
+  required LcovFile filteredLcov,
+  required DiffResult? diff,
+}) {
+  final overall = overallStats(filteredLcov);
+  final directories = directoryResults(
+    lcov: filteredLcov,
+    thresholds: thresholds.directories,
+  );
+  final misses = <String>[];
+
+  if (diff != null &&
+      diff.stats.total >= thresholds.diff.minChangedLines &&
+      diff.stats.percent < thresholds.diff.minPercent) {
+    misses.add(
+      'PR diff coverage ${_percent(diff.stats)} is below '
+      '${_threshold(thresholds.diff.minPercent)}',
+    );
+  }
+
+  for (final directory in directories) {
+    if (directory.stats.total > 0 && !directory.passed) {
+      misses.add(
+        '`${directory.path}` coverage ${_percent(directory.stats)} is below '
+        '${_threshold(directory.minPercent)}',
+      );
+    }
+  }
+
+  if (thresholds.total.minPercent > 0 &&
+      overall.percent < thresholds.total.minPercent) {
+    misses.add(
+      'Total coverage ${_percent(overall)} is below '
+      '${_threshold(thresholds.total.minPercent)}',
+    );
+  }
+
+  return CoverageReport(
+    thresholds: thresholds,
+    overall: overall,
+    directories: directories,
+    diff: diff,
+    misses: misses,
+  );
+}
+
+/// Markdown shared by `$GITHUB_STEP_SUMMARY` and the sticky PR comment.
+String buildSummaryMarkdown(CoverageReport report, {String? runUrl}) {
+  final buffer = StringBuffer()
+    ..writeln('<!-- ssb-runner-coverage-report -->')
+    ..writeln('## Test coverage')
+    ..writeln();
+
+  if (report.thresholds.enforce) {
+    buffer.writeln(
+      '**Mode:** `enforce` — a missed threshold fails the '
+      '`Test & Coverage` job.',
+    );
+  } else {
+    buffer.writeln(
+      '**Mode:** `report_only` — thresholds are reported for observation and '
+      'do not block the merge yet '
+      '(`tool/ci/coverage_thresholds.yaml`).',
+    );
+  }
+  buffer
+    ..writeln()
+    ..writeln('| Scope | Coverage | Threshold | Status |')
+    ..writeln('| :--- | ---: | ---: | :--- |');
+  buffer.writeln(
+    '| `lib/` overall | ${_percent(report.overall)} '
+    '(${report.overall.covered}/${report.overall.total}) '
+    '| ${report.overallGateConfigured ? _threshold(report.thresholds.total.minPercent) : '–'} '
+    '| ${_status(report.overallGatePassed)} |',
+  );
+
+  if (report.diff == null) {
+    buffer.writeln('| PR diff | – | – | not a PR run |');
+  } else if (report.diff!.stats.total == 0) {
+    buffer.writeln('| PR diff | no executable changes | – | – |');
+  } else {
+    final diff = report.diff!;
+    final threshold = report.diffGateApplicable
+        ? '${_threshold(report.thresholds.diff.minPercent)} '
+              '(${diff.stats.total} changed lines)'
+        : 'ignored (< ${report.thresholds.diff.minChangedLines} lines)';
+    buffer.writeln(
+      '| PR diff | ${_percent(diff.stats)} '
+      '(${diff.stats.covered}/${diff.stats.total}) | $threshold '
+      '| ${_status(report.diffGatePassed)} |',
+    );
+  }
+
+  buffer
+    ..writeln()
+    ..writeln('### Directory floors')
+    ..writeln()
+    ..writeln('| Directory | Coverage | Floor | Status |')
+    ..writeln('| :--- | ---: | ---: | :--- |');
+  for (final directory in report.directories) {
+    buffer.writeln(
+      '| `${directory.path}` | ${_percent(directory.stats)} '
+      '(${directory.stats.covered}/${directory.stats.total}) '
+      '| ${_threshold(directory.minPercent)} '
+      '| ${directory.stats.total == 0 ? '–' : _status(directory.passed)} |',
+    );
+  }
+
+  if (report.diff != null && report.diff!.hasUncoveredLines) {
+    buffer
+      ..writeln()
+      ..writeln('### Uncovered lines in the PR diff')
+      ..writeln()
+      ..writeln('| File | Uncovered lines |')
+      ..writeln('| :--- | :--- |');
+    for (final file in report.diff!.files) {
+      if (file.uncoveredLines.isEmpty) {
+        continue;
+      }
+      buffer.writeln('| `${file.path}` | ${_ranges(file.uncoveredLines)} |');
+    }
+  } else if (report.diff != null) {
+    buffer
+      ..writeln()
+      ..writeln('No uncovered executable lines in the PR diff.');
+  }
+
+  if (report.misses.isEmpty) {
+    buffer
+      ..writeln()
+      ..writeln('All configured thresholds are met.');
+  } else {
+    buffer
+      ..writeln()
+      ..writeln('### Missed thresholds')
+      ..writeln();
+    for (final miss in report.misses) {
+      buffer.writeln('- $miss');
+    }
+  }
+
+  if (runUrl != null) {
+    buffer
+      ..writeln()
+      ..writeln('[Full run and HTML report]($runUrl)');
+  }
+
+  return buffer.toString();
+}
+
+/// `::warning` annotations rendered on the Files Changed tab. Contiguous
+/// uncovered lines collapse into one range so a file with a big untested block
+/// does not produce a wall of notices.
+List<String> buildAnnotations(CoverageReport report, {int limit = 50}) {
+  const message = 'Uncovered lines in PR diff';
+  final annotations = <String>[];
+
+  for (final file in report.diff?.files ?? const <DiffFileResult>[]) {
+    for (final range in _rangesOf(file.uncoveredLines)) {
+      annotations.add(
+        '::warning file=${file.path},line=${range.$1},endLine=${range.$2}'
+        '::$message',
+      );
+      if (annotations.length >= limit) {
+        return annotations;
+      }
+    }
+  }
+
+  return annotations;
+}
+
+String _percent(CoverageStats stats) => '${stats.percent.toStringAsFixed(1)}%';
+
+String _threshold(double value) => '${value.toStringAsFixed(1)}%';
+
+String _status(bool passed) => passed ? 'pass' : '**fail**';
+
+String _ranges(List<int> lines) => _rangesOf(lines)
+    .map((range) {
+      return range.$1 == range.$2 ? '${range.$1}' : '${range.$1}-${range.$2}';
+    })
+    .join(', ');
+
+List<(int, int)> _rangesOf(List<int> sortedLines) {
+  if (sortedLines.isEmpty) {
+    return const [];
+  }
+  final ranges = <(int, int)>[];
+  var start = sortedLines.first;
+  var end = start;
+  for (final line in sortedLines.skip(1)) {
+    if (line == end + 1) {
+      end = line;
+    } else {
+      ranges.add((start, end));
+      start = line;
+      end = line;
+    }
+  }
+  ranges.add((start, end));
+  return ranges;
+}

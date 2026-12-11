@@ -125,7 +125,7 @@ jobs:
             wrangler_env="nightly"
             switch_url="https://app.ssbrunner.com"
 
-            if printf '%s' "$HEAD_MESSAGE" | grep -qiE '\[(skip web|skip nightly|web skip|nightly skip)\]'; then
+            if grep -qiE '\[(skip web|skip nightly|web skip|nightly skip)\]' <<<"$HEAD_MESSAGE"; then
               reason="commit message requested skipping web nightly"
             else
               if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then

@@ -8,29 +8,26 @@ import 'package:ssb_runner/platform/audio/noise_bed_renderer_base.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 void main() {
-  test('prepares a bed and reports it for the matching difficulty/seed', () async {
-    final renderer = _FakeRenderer();
-    final prewarmer = NoiseBedPrewarmer(renderer: renderer);
+  test(
+    'prepares a bed and reports it for the matching difficulty/seed',
+    () async {
+      final renderer = _FakeRenderer();
+      final prewarmer = NoiseBedPrewarmer(renderer: renderer);
 
-    await prewarmer.prepare(
-      difficulty: TrainingDifficulty.standard,
-      audioSeed: 42,
-    );
+      await prewarmer.prepare(
+        difficulty: TrainingDifficulty.standard,
+        audioSeed: 42,
+      );
 
-    expect(renderer.calls, 1);
-    expect(renderer.lastDuration, const Duration(seconds: 30));
-    final prepared = prewarmer.preparedFor(TrainingDifficulty.standard, 42);
-    expect(prepared, isNotNull);
-    expect(prepared!.rms, noiseBedReferenceRms);
-    expect(
-      prewarmer.preparedFor(TrainingDifficulty.advanced, 42),
-      isNull,
-    );
-    expect(
-      prewarmer.preparedFor(TrainingDifficulty.standard, 43),
-      isNull,
-    );
-  });
+      expect(renderer.calls, 1);
+      expect(renderer.lastDuration, const Duration(seconds: 30));
+      final prepared = prewarmer.preparedFor(TrainingDifficulty.standard, 42);
+      expect(prepared, isNotNull);
+      expect(prepared!.rms, noiseBedReferenceRms);
+      expect(prewarmer.preparedFor(TrainingDifficulty.advanced, 42), isNull);
+      expect(prewarmer.preparedFor(TrainingDifficulty.standard, 43), isNull);
+    },
+  );
 
   test('re-preparing the current slot is a no-op', () async {
     final renderer = _FakeRenderer();

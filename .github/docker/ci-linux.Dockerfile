@@ -22,6 +22,10 @@ ENV DEBIAN_FRONTEND=noninteractive
 #   2. The Flutter Linux toolchain (docs.flutter.dev/platform-integration/linux).
 #   3. The makers fastforge drives: dpkg-deb, appimagetool (itself an AppImage
 #      run with APPIMAGE_EXTRACT_AND_RUN=1) and the zip maker.
+#   4. Coverage tooling: lcov/genhtml render the HTML coverage artifact and
+#      gnupg lets codecov-action verify the CLI it downloads. Installing them
+#      here keeps business CI at zero runtime `apt-get`
+#      (docs/design/ci_coverage_and_static_analysis_design.md §4.4).
 #
 # Deliberately absent:
 #   - Any JDK: the Android-only libdartjni.so scans libjvm.so on hosts that have
@@ -34,6 +38,7 @@ RUN apt-get update \
         ca-certificates \
         curl \
         git \
+        gnupg \
         jq \
         gzip \
         tar \
@@ -56,4 +61,5 @@ RUN apt-get update \
         desktop-file-utils \
         patchelf \
         file \
+        lcov \
     && rm -rf /var/lib/apt/lists/*

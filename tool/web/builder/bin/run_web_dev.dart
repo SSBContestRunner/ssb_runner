@@ -116,8 +116,10 @@ bool _isRepoRoot(Directory directory) {
   if (!pubspec.existsSync() || !index.existsSync()) {
     return false;
   }
-  return RegExp(r'^name:\s*ssb_runner\s*$', multiLine: true)
-      .hasMatch(pubspec.readAsStringSync());
+  return RegExp(
+    r'^name:\s*ssb_runner\s*$',
+    multiLine: true,
+  ).hasMatch(pubspec.readAsStringSync());
 }
 
 bool _workerNeedsCompile(String repoRoot) {
@@ -137,19 +139,15 @@ bool _workerNeedsCompile(String repoRoot) {
 
 Future<void> _compileWorker(String repoRoot) async {
   stdout.writeln('> compiling $_workerSource -> $_workerOutput');
-  final result = await Process.run(
-    Platform.resolvedExecutable,
-    <String>[
-      'compile',
-      'js',
-      '-O2',
-      '--packages=${p.join(repoRoot, '.dart_tool', 'package_config.json')}',
-      '-o',
-      p.join(repoRoot, _workerOutput),
-      _workerSource,
-    ],
-    workingDirectory: repoRoot,
-  );
+  final result = await Process.run(Platform.resolvedExecutable, <String>[
+    'compile',
+    'js',
+    '-O2',
+    '--packages=${p.join(repoRoot, '.dart_tool', 'package_config.json')}',
+    '-o',
+    p.join(repoRoot, _workerOutput),
+    _workerSource,
+  ], workingDirectory: repoRoot);
   if (result.exitCode != 0) {
     stderr.writeln(
       'error: dart compile js failed for the noise-bed worker:\n'

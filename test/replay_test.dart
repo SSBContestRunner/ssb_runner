@@ -335,7 +335,8 @@ void main() {
         first.pileupCallsigns.toSet().intersection(
           next.pileupCallsigns.skip(2).toSet(),
         ),
-        reason: 'the tail is filled from the abandoned batch returned to the pool',
+        reason:
+            'the tail is filled from the abandoned batch returned to the pool',
       );
     });
 
@@ -392,7 +393,11 @@ void main() {
         previousPrimary = next.callSign;
       }
 
-      expect(primaries, hasLength(4), reason: 'every abandon brings a new lead');
+      expect(
+        primaries,
+        hasLength(4),
+        reason: 'every abandon brings a new lead',
+      );
     });
 
     test('回放忽略 replacePileup，按录制内容原样播放', () {
@@ -416,10 +421,7 @@ void main() {
       final source = _generator(_loader(), 19);
       final first = source.generateAnswer();
       expect(first.pileupCallsigns, hasLength(4));
-      expect(
-        first.pileupExchanges.keys.toSet(),
-        first.pileupCallsigns.toSet(),
-      );
+      expect(first.pileupExchanges.keys.toSet(), first.pileupCallsigns.toSet());
 
       final workedNonPrimary = first.pileupCallsigns[1];
       final remainingFromFirst = [

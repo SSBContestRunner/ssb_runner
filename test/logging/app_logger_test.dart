@@ -85,31 +85,34 @@ void main() {
     expect(rendered, isNot(contains("Instance of 'LogMessage'")));
   });
 
-  test('writes INFO milestone records immediately without waiting for flush', () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'ssb_immediate_info_test',
-    );
-    addTearDown(() => directory.delete(recursive: true));
+  test(
+    'writes INFO milestone records immediately without waiting for flush',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'ssb_immediate_info_test',
+      );
+      addTearDown(() => directory.delete(recursive: true));
 
-    final appLogger = AppLogger.fileBacked(
-      directory: directory.path,
-      header: '# session header',
-    );
-    addTearDown(appLogger.flush);
-    await appLogger.ready;
+      final appLogger = AppLogger.fileBacked(
+        directory: directory.path,
+        header: '# session header',
+      );
+      addTearDown(appLogger.flush);
+      await appLogger.ready;
 
-    appLogger.info(
-      'Training started',
-      tag: 'contest',
-      fields: const <String, Object?>{'mode': 'pileup'},
-    );
+      appLogger.info(
+        'Training started',
+        tag: 'contest',
+        fields: const <String, Object?>{'mode': 'pileup'},
+      );
 
-    // Allow the underlying IOSink write to reach the file without waiting for
-    // the 2-second periodic buffer flush timer or calling appLogger.flush().
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+      // Allow the underlying IOSink write to reach the file without waiting for
+      // the 2-second periodic buffer flush timer or calling appLogger.flush().
+      await Future<void>.delayed(const Duration(milliseconds: 50));
 
-    final content = await File('${directory.path}/latest.log').readAsString();
-    expect(content, contains('msg="Training started"'));
-    expect(content, contains('mode="pileup"'));
-  });
+      final content = await File('${directory.path}/latest.log').readAsString();
+      expect(content, contains('msg="Training started"'));
+      expect(content, contains('mode="pileup"'));
+    },
+  );
 }

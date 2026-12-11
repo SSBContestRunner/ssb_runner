@@ -104,10 +104,7 @@ void main() {
 
     expect(player.installedProfile?.audioSeed, 4242);
     // The same candidate is still available to the next training run.
-    expect(
-      prewarmer.claimAudioSeed(TrainingDifficulty.standard),
-      4242,
-    );
+    expect(prewarmer.claimAudioSeed(TrainingDifficulty.standard), 4242);
     service.finish();
   });
 
@@ -153,30 +150,33 @@ void main() {
     expect(await loader.loadReplayRstAudio('XX'), isNotEmpty);
   });
 
-  test('concurrent callsign loads keep the phonic sequence deterministic', () async {
-    AudioLoader seeded() => AudioLoader()
-      ..setSessionRandom(SessionRandom(99))
-      ..beginRound();
+  test(
+    'concurrent callsign loads keep the phonic sequence deterministic',
+    () async {
+      AudioLoader seeded() => AudioLoader()
+        ..setSessionRandom(SessionRandom(99))
+        ..beginRound();
 
-    final first = seeded();
-    final second = seeded();
-    final payload = CallsignPayload(
-      callsign: 'K1ABC',
-      phonicType: PhonicType.mixed,
-    );
+      final first = seeded();
+      final second = seeded();
+      final payload = CallsignPayload(
+        callsign: 'K1ABC',
+        phonicType: PhonicType.mixed,
+      );
 
-    final firstPieces = await first.loadCallsignPieces('US', payload);
-    final secondPieces = await second.loadCallsignPieces('US', payload);
+      final firstPieces = await first.loadCallsignPieces('US', payload);
+      final secondPieces = await second.loadCallsignPieces('US', payload);
 
-    expect(firstPieces, hasLength(secondPieces.length));
-    for (var index = 0; index < firstPieces.length; index++) {
-      expect(firstPieces[index], orderedEquals(secondPieces[index]));
-    }
-    expect(
-      first.resolvePhonicDirs('US', 'K1ABC', PhonicType.mixed),
-      second.resolvePhonicDirs('US', 'K1ABC', PhonicType.mixed),
-    );
-  });
+      expect(firstPieces, hasLength(secondPieces.length));
+      for (var index = 0; index < firstPieces.length; index++) {
+        expect(firstPieces[index], orderedEquals(secondPieces[index]));
+      }
+      expect(
+        first.resolvePhonicDirs('US', 'K1ABC', PhonicType.mixed),
+        second.resolvePhonicDirs('US', 'K1ABC', PhonicType.mixed),
+      );
+    },
+  );
 
   test('same-round replay reuses the locked phonic directories', () async {
     final loader = AudioLoader()

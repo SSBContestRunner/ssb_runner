@@ -307,9 +307,7 @@ Uint8List applyTimbreTilt(
   final data = ByteData.sublistView(output);
   for (var index = 0; index < count; index++) {
     final sample = input.getInt16(index * 2, Endian.little) / 32768.0;
-    final value = (filter.process(sample) * 32767)
-        .round()
-        .clamp(-32768, 32767);
+    final value = (filter.process(sample) * 32767).round().clamp(-32768, 32767);
     data.setInt16(index * 2, value, Endian.little);
   }
   return output;

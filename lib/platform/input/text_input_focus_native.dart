@@ -6,5 +6,6 @@ bool get isTextInputDomFocused => true;
 String? inputFocusSnapshot() => null;
 
 /// Focus opportunities only exist on the web; the returned handle is a no-op.
-void Function() installTextInputFocusWatch(void Function() onFocusOpportunity) =>
-    () {};
+void Function() installTextInputFocusWatch(
+  void Function() onFocusOpportunity,
+) => () {};

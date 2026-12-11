@@ -1,0 +1,20 @@
+# Codecov only supplies the long-term trend graph and the README badge for this
+# public repository. Every pass/fail decision stays in GitHub Actions
+# (tool/ci/bin/coverage.dart + tool/ci/coverage_thresholds.yaml), so Codecov's
+# own status checks and PR comment are disabled to avoid duplicate or
+# contradictory gates (docs/design/ci_coverage_and_static_analysis_design.md
+# §3.4).
+coverage:
+  status:
+    project: off
+    patch: off
+
+comment: false
+
+ignore:
+  - "lib/**/*.g.dart"
+  - "lib/dxcc/generated/**"
+  - "lib/l10n/generated/**"
+  - "lib/**/*_web.dart"
+  - "lib/**/web/**"
+  - "test/**"

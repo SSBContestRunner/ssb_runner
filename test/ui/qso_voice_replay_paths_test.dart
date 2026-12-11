@@ -277,12 +277,14 @@ class _FakeReplayService extends QsoVoiceReplayService {
 /// Real service for the gate regression: only the composition is stubbed so the
 /// shared [AudioPlayer]'s queue, bed gate and idle notification are exercised.
 class _GatedReplayService extends QsoVoiceReplayService {
-  _GatedReplayService({required AppSettings settings, required AudioPlayer player})
-    : super(
-        audioLoader: AudioLoader(),
-        audioPlayer: player,
-        appSettings: settings,
-      );
+  _GatedReplayService({
+    required AppSettings settings,
+    required AudioPlayer player,
+  }) : super(
+         audioLoader: AudioLoader(),
+         audioPlayer: player,
+         appSettings: settings,
+       );
 
   @override
   Future<Uint8List> compose(QsoVoiceReplayRequest request) async =>

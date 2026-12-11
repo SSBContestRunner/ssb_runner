@@ -67,9 +67,7 @@ bool _shouldReport(Report report) {
   }
 
   final message = error.toString();
-  final ignored = _ignoredFrameworkDiagnosticPrefixes.any(
-    message.startsWith,
-  );
+  final ignored = _ignoredFrameworkDiagnosticPrefixes.any(message.startsWith);
   if (!ignored) {
     return true;
   }

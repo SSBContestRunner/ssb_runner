@@ -14,7 +14,10 @@ const String _envRepoUrl = String.fromEnvironment(
   defaultValue: 'https://github.com/SSBContestRunner/ssb_runner',
 );
 
-final RegExp _gitCommitPattern = RegExp(r'^[0-9a-f]{7,40}$', caseSensitive: false);
+final RegExp _gitCommitPattern = RegExp(
+  r'^[0-9a-f]{7,40}$',
+  caseSensitive: false,
+);
 
 /// Package and build metadata shown in the UI and attached to diagnostics.
 ///
@@ -80,7 +83,9 @@ abstract final class AppInfo {
 
   /// Release channel injected at build time (`stable`, `nightly`, or `local`).
   static ReleaseChannel get channel {
-    final raw = (_testReleaseChannel ?? _envReleaseChannel).trim().toLowerCase();
+    final raw = (_testReleaseChannel ?? _envReleaseChannel)
+        .trim()
+        .toLowerCase();
     return switch (raw) {
       'stable' => ReleaseChannel.stable,
       'nightly' => ReleaseChannel.nightly,

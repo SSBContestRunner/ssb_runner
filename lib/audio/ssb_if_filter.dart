@@ -165,11 +165,7 @@ Uint8List applySsbIfFilterPcm(
 
   final activeFilter =
       filter ??
-      SsbEllipticIfFilter(
-        sampleRate: sampleRate,
-        lowHz: lowHz,
-        highHz: highHz,
-      );
+      SsbEllipticIfFilter(sampleRate: sampleRate, lowHz: lowHz, highHz: highHz);
   final input = ByteData.sublistView(pcm);
   final work = Float64List(count);
   for (var i = 0; i < count; i++) {
@@ -234,8 +230,12 @@ List<SosSection> designEllipticBandpassSos({
       proto.gain * math.pow(bw, proto.poles.length - proto.zeros.length);
 
   // Bilinear transform: z = (1 + s) / (1 - s).
-  final zd = <_Complex>[for (final s in zBp) (_Complex.one + s) / (_Complex.one - s)];
-  final pd = <_Complex>[for (final s in pBp) (_Complex.one + s) / (_Complex.one - s)];
+  final zd = <_Complex>[
+    for (final s in zBp) (_Complex.one + s) / (_Complex.one - s),
+  ];
+  final pd = <_Complex>[
+    for (final s in pBp) (_Complex.one + s) / (_Complex.one - s),
+  ];
 
   var numProd = _Complex.one;
   for (final s in zBp) {
@@ -250,9 +250,14 @@ List<SosSection> designEllipticBandpassSos({
   // Pair conjugate poles (highest Q first for optimal pairing) with nearest
   // conjugate zeros, then sort sections ascending by pole radius (lowest Q
   // first) for optimal numerical stability in DF-II Transposed.
-  final pPos = <_Complex>[for (final p in pd) if (p.im >= 0) p]
-    ..sort((a, b) => b.abs().compareTo(a.abs()));
-  final zPos = <_Complex>[for (final z in zd) if (z.im >= 0) z];
+  final pPos = <_Complex>[
+    for (final p in pd)
+      if (p.im >= 0) p,
+  ]..sort((a, b) => b.abs().compareTo(a.abs()));
+  final zPos = <_Complex>[
+    for (final z in zd)
+      if (z.im >= 0) z,
+  ];
 
   final used = List<bool>.filled(zPos.length, false);
   final rawSections = <SosSection>[];
@@ -355,11 +360,7 @@ _Complex _sne(_Complex u, double k) {
   return w;
 }
 
-_AnalogPrototype _ellipticAnalogPrototype(
-  int n,
-  double rpDb,
-  double rsDb,
-) {
+_AnalogPrototype _ellipticAnalogPrototype(int n, double rpDb, double rsDb) {
   final ep = math.sqrt(math.pow(10.0, rpDb / 10.0).toDouble() - 1.0);
   final es = math.sqrt(math.pow(10.0, rsDb / 10.0).toDouble() - 1.0);
   final k1 = ep / es;

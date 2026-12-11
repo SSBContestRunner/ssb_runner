@@ -266,7 +266,8 @@ class SsbChannelSession {
     final outData = ByteData.sublistView(output);
     for (var i = 0; i < count; i++) {
       final sec = i / sampleRate;
-      final qsb = (!applySignalPlan || profile.qsbDepth <= 0 || profile.qsbRate <= 0)
+      final qsb =
+          (!applySignalPlan || profile.qsbDepth <= 0 || profile.qsbRate <= 0)
           ? 1.0
           : 1.0 -
                 profile.qsbDepth *
@@ -284,7 +285,8 @@ class SsbChannelSession {
           : _noiseShaper!.process(_noiseRandom.nextAudioUnit() * 2.0 - 1.0) *
                 _inSignalNoiseScale;
 
-      final combined = (samples[i] * stationGain * qsb * edge + clipNoise) * volume;
+      final combined =
+          (samples[i] * stationGain * qsb * edge + clipNoise) * volume;
       final limited = _softLimit(combined, _outputPeakCeiling);
       outData.setInt16(
         i * 2,
@@ -294,7 +296,8 @@ class SsbChannelSession {
     }
 
     if (applySignalPlan && profile.qsbRate > 0) {
-      _qsbPhase = (startPhase + (count / sampleRate) * angularRate) % (2.0 * math.pi);
+      _qsbPhase =
+          (startPhase + (count / sampleRate) * angularRate) % (2.0 * math.pi);
     }
 
     return output;

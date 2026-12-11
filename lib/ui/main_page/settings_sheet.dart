@@ -902,7 +902,8 @@ class _SystemPanelState extends State<_SystemPanel> {
               ),
             ],
           ),
-          if (AppInfo.commitUri != null || AppInfo.channelSwitchUri != null) ...[
+          if (AppInfo.commitUri != null ||
+              AppInfo.channelSwitchUri != null) ...[
             const SizedBox(height: 12),
             Divider(color: scheme.outlineVariant),
             const SizedBox(height: 8),

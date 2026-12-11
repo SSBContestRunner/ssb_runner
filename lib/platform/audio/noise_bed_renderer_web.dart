@@ -13,9 +13,7 @@ import 'package:web/web.dart' as web;
 /// back to the stable dev name produced by
 /// `dart run tool/web/builder/bin/run_web_dev.dart`, mirroring how
 /// `drift_worker.js` is resolved on web.
-const String _workerScriptEnv = String.fromEnvironment(
-  'NOISE_BED_WORKER_URL',
-);
+const String _workerScriptEnv = String.fromEnvironment('NOISE_BED_WORKER_URL');
 const String _devWorkerScript = 'noise_bed_worker.js';
 
 /// Web renderer backed by one long-lived dedicated worker.
@@ -71,15 +69,10 @@ class WebNoiseBedRenderer implements NoiseBedRenderer {
       }
     }
 
-    final pcm = await SsbBasebandSimulator(
-      config,
-    ).renderLoopPcmAsync(duration, isAudioActive: isAudioActive);
+    final pcm = await SsbBasebandSimulator(config)
+        .renderLoopPcmAsync(duration, isAudioActive: isAudioActive);
     final rms = await pcmRmsAsync(pcm, isAudioActive: isAudioActive);
-    return NoiseBedRenderResult(
-      pcm: pcm,
-      rms: rms,
-      offMainThread: false,
-    );
+    return NoiseBedRenderResult(pcm: pcm, rms: rms, offMainThread: false);
   }
 
   Future<NoiseBedRenderResult> _renderInWorker(

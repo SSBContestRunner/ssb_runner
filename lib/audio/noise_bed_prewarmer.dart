@@ -61,10 +61,7 @@ class NoiseBedPrewarmer {
   NoiseBedRenderer get renderer => _renderer;
 
   /// The bed prepared for exactly [difficulty] and [audioSeed], or null.
-  PreparedNoiseBed? preparedFor(
-    TrainingDifficulty difficulty,
-    int audioSeed,
-  ) {
+  PreparedNoiseBed? preparedFor(TrainingDifficulty difficulty, int audioSeed) {
     final prepared = _prepared;
     if (prepared == null || !prepared.matches(difficulty, audioSeed)) {
       return null;
@@ -183,4 +180,3 @@ class NoiseBedPrewarmer {
 
 /// Process-wide prewarmer shared by the app and the contest manager.
 final NoiseBedPrewarmer noiseBedPrewarmer = NoiseBedPrewarmer();
-

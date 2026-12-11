@@ -231,10 +231,7 @@ class AudioLoader {
     final pieces = await Future.wait(<Future<Uint8List>>[
       for (var index = 0; index < chars.length; index++)
         loadAssetsPcmData(
-          '$accentDir/${_audioPathForDir(
-            index < dirs.length ? dirs[index] : 'ICAO',
-            chars[index],
-          )}',
+          '$accentDir/${_audioPathForDir(index < dirs.length ? dirs[index] : 'ICAO', chars[index])}',
         ),
     ]);
     return _concatPieces(pieces);

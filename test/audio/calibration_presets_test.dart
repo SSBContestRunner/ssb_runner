@@ -76,10 +76,7 @@ void main() {
   });
 }
 
-Map<String, double> _snapshot(
-  SsbSimConfig config, {
-  required bool presets,
-}) {
+Map<String, double> _snapshot(SsbSimConfig config, {required bool presets}) {
   debugSetSsbCalibrationPresets(enabled: presets);
   debugClearSsbCalibrationCaches();
   final snapshot = debugSsbCalibrationSnapshot(config);

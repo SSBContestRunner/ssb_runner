@@ -475,9 +475,7 @@ class _MainAppCubit extends Cubit<_AppState> {
       // this call in place so the exit path can wait for a settled engine; the
       // browser only allows audio after a user gesture and starts on click.
       final audioReady = initializesAudioAtStartup
-          ? _audio.start(
-              () => boot.step('soloud_init', ensureAudioInitialized),
-            )
+          ? _audio.start(() => boot.step('soloud_init', ensureAudioInitialized))
           : Future<void>.value();
 
       final prefs = await boot.step(
@@ -735,9 +733,8 @@ class _BootSplash extends StatelessWidget {
               builder: (context, stage, _) => Text(
                 _bootStageLabel(l10n, stage),
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: colors.onSurfaceVariant),
               ),
             ),
           ],

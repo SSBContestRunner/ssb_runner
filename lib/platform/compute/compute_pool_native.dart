@@ -14,7 +14,7 @@ final ComputePool computePool = NativeComputePool();
 /// queued tasks iteratively without recursive microtask scheduling.
 class NativeComputePool implements ComputePool {
   NativeComputePool({int? processorCount})
-      : _processorCountOverride = processorCount;
+    : _processorCountOverride = processorCount;
 
   final int? _processorCountOverride;
   final List<_IsolateWorker> _workers = <_IsolateWorker>[];
@@ -404,12 +404,7 @@ void _workerMain(SendPort mainPort) {
       try {
         mainPort.send((id, true, result, null));
       } catch (sendError, sendStack) {
-        mainPort.send((
-          id,
-          false,
-          sendError.toString(),
-          sendStack.toString(),
-        ));
+        mainPort.send((id, false, sendError.toString(), sendStack.toString()));
       }
     } catch (error, stackTrace) {
       try {

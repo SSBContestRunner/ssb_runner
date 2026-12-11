@@ -15,12 +15,17 @@ void main(List<String> args) {
   final cwd = Directory.current.path;
   if (!File('pubspec.yaml').existsSync() ||
       !Directory('windows/packaging').existsSync()) {
-    stderr.writeln('::error::run this script from the repository root (CWD: $cwd)');
+    stderr.writeln(
+      '::error::run this script from the repository root (CWD: $cwd)',
+    );
     exit(2);
   }
 
   final fastforge = GlobalFastforge.read();
-  final issues = validatePackagingContract(const DiskRepo(), fastforge: fastforge);
+  final issues = validatePackagingContract(
+    const DiskRepo(),
+    fastforge: fastforge,
+  );
 
   for (final issue in issues) {
     stdout.writeln(issue.toAnnotation());
@@ -33,7 +38,9 @@ void main(List<String> args) {
 
   if (errors > 0) {
     stdout.writeln('');
-    stdout.writeln('packaging contract: $errors error(s), $warnings warning(s)');
+    stdout.writeln(
+      'packaging contract: $errors error(s), $warnings warning(s)',
+    );
     exit(1);
   }
 

@@ -57,7 +57,11 @@ class VoicePackRepository {
       log.warn(
         'voice pack entry out of range',
         tag: 'audio',
-        fields: <String, Object?>{'path': filePath, 'start': start, 'length': length},
+        fields: <String, Object?>{
+          'path': filePath,
+          'start': start,
+          'length': length,
+        },
       );
       return null;
     }
