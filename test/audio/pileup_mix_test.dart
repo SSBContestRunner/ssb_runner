@@ -286,15 +286,18 @@ void main() {
     );
   });
 
-  test('the interferer gain ladder is ordered from near-target to quietest', () {
-    for (final difficulty in TrainingDifficulty.values) {
-      final gains = difficulty.pileupInterfererGains;
-      for (var index = 1; index < gains.length; index++) {
-        expect(gains[index], lessThanOrEqualTo(gains[index - 1]));
+  test(
+    'the interferer gain ladder is ordered from near-target to quietest',
+    () {
+      for (final difficulty in TrainingDifficulty.values) {
+        final gains = difficulty.pileupInterfererGains;
+        for (var index = 1; index < gains.length; index++) {
+          expect(gains[index], lessThanOrEqualTo(gains[index - 1]));
+        }
+        expect(gains.first, lessThan(1.0));
       }
-      expect(gains.first, lessThan(1.0));
-    }
-  });
+    },
+  );
 
   test('timbre tilt and per-station QSB keep the clip length', () {
     final source = _tone(samples: 2400, amplitude: 8000, frequency: 900);
@@ -308,8 +311,7 @@ void main() {
 
   test('the quietest competitor stays within 3 dB of the target', () {
     for (final difficulty in TrainingDifficulty.values) {
-      final deepestDb =
-          20 * log(difficulty.pileupInterfererGains.last) / ln10;
+      final deepestDb = 20 * log(difficulty.pileupInterfererGains.last) / ln10;
       expect(
         deepestDb,
         greaterThanOrEqualTo(-3.0),
@@ -337,7 +339,11 @@ void main() {
       peakCeiling: 0.95,
     );
     final interferers = <PileupInterferer>[];
-    for (var index = 1; index <= difficulty.pileupInterfererGains.length; index++) {
+    for (
+      var index = 1;
+      index <= difficulty.pileupInterfererGains.length;
+      index++
+    ) {
       final gain = difficulty.pileupInterfererGains[index - 1];
       final pcm = normalizeSpeechPcm(
         _tone(samples: 9600, amplitude: 12000, frequency: 700 + index * 110),

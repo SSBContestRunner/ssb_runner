@@ -63,11 +63,10 @@ class CrashReportMode extends ReportMode {
 }
 
 /// Builder override for rendering the verification challenge in tests.
-typedef CrashVerificationBuilder =
-    Widget Function(
-      BuildContext context,
-      ValueChanged<String?> onTokenChanged,
-    );
+typedef CrashVerificationBuilder = Widget Function(
+  BuildContext context,
+  ValueChanged<String?> onTokenChanged,
+);
 
 /// Full-screen error page shown when an unhandled error reaches Catcher2.
 class CrashReportPage extends StatefulWidget {

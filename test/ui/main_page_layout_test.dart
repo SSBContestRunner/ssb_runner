@@ -27,7 +27,9 @@ import 'package:ssb_runner/ui/main_page/qso_console.dart';
 import 'package:ssb_runner/ui/main_page/qso_log_panel.dart';
 import 'package:ssb_runner/ui/main_page/session_panel.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
+
 import 'test_fonts.dart';
+
 import 'package:toastification/toastification.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences/shared_preferences.dart';
@@ -89,72 +91,70 @@ void main() {
   // Design §7.2: the badge may insert a 40 dp slot, but the topbar must stay
   // 64 dp high and overflow-free at the minimum window with the largest text.
   for (final locale in const [Locale('en'), Locale('ja')]) {
-    testWidgets(
-      'the audio badge keeps the topbar whole at 1108x796 '
-      '(${locale.languageCode}, 1.3x)',
-      (tester) async {
-        final monitor = AudioOutputMonitor(
-          probe: const UnsupportedAudioOutputProbe(),
-          readEngine: () => AudioEngineStatus.unknown,
-          disabled: true,
-        );
-        monitor.snapshot.value = const AudioMonitorSnapshot(
-          reason: AudioAlertReason.low,
-          volume: 0.05,
-          deviceName: 'Speakers',
-        );
+    testWidgets('the audio badge keeps the topbar whole at 1108x796 '
+        '(${locale.languageCode}, 1.3x)', (tester) async {
+      final monitor = AudioOutputMonitor(
+        probe: const UnsupportedAudioOutputProbe(),
+        readEngine: () => AudioEngineStatus.unknown,
+        disabled: true,
+      );
+      monitor.snapshot.value = const AudioMonitorSnapshot(
+        reason: AudioAlertReason.low,
+        volume: 0.05,
+        deviceName: 'Speakers',
+      );
 
-        await _pumpMainPage(
-          tester,
-          const Size(1108, 796),
-          locale: locale,
-          textScale: 1.3,
-          audioMonitor: monitor,
-        );
+      await _pumpMainPage(
+        tester,
+        const Size(1108, 796),
+        locale: locale,
+        textScale: 1.3,
+        audioMonitor: monitor,
+      );
 
-        expect(find.byKey(const Key('audioStatusBadge')), findsOneWidget);
-        expect(tester.getSize(find.byType(AppTopbar)).height, 64);
-        expect(tester.takeException(), isNull);
-        monitor.dispose();
-      },
-    );
+      expect(find.byKey(const Key('audioStatusBadge')), findsOneWidget);
+      expect(tester.getSize(find.byType(AppTopbar)).height, 64);
+      expect(tester.takeException(), isNull);
+      monitor.dispose();
+    });
   }
 
   // Issue #97: crossing the 1000 px threshold used to swap the console grid's
   // root widget, unmounting the console and re-subscribing to a stream that
   // only accepted one listener. The draft survives only if nothing was rebuilt.
-  testWidgets('resizing across 1000 px keeps the console mounted with its draft', (
-    tester,
-  ) async {
-    await _pumpMainPage(tester, const Size(1280, 800));
+  testWidgets(
+    'resizing across 1000 px keeps the console mounted with its draft',
+    (tester) async {
+      await _pumpMainPage(tester, const Size(1280, 800));
 
-    final callField = find.byKey(const Key('call-field'));
-    await tester.enterText(callField, 'BH4XYZ');
-    await tester.pump();
-    expect(tester.widget<TextField>(callField).controller!.text, 'BH4XYZ');
+      final callField = find.byKey(const Key('call-field'));
+      await tester.enterText(callField, 'BH4XYZ');
+      await tester.pump();
+      expect(tester.widget<TextField>(callField).controller!.text, 'BH4XYZ');
 
-    tester.view.physicalSize = const Size(900, 800);
-    await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(900, 800);
+      await tester.pumpAndSettle();
 
-    expect(find.byType(QsoConsole), findsOneWidget);
-    expect(find.byType(QsoLogPanel), findsOneWidget);
-    expect(
-      tester.widget<TextField>(callField).controller!.text,
-      'BH4XYZ',
-      reason: 'narrowing must not rebuild the console',
-    );
-    expect(tester.takeException(), isNull);
+      expect(find.byType(QsoConsole), findsOneWidget);
+      expect(find.byType(QsoLogPanel), findsOneWidget);
+      expect(
+        tester.widget<TextField>(callField).controller!.text,
+        'BH4XYZ',
+        reason: 'narrowing must not rebuild the console',
+      );
+      expect(tester.takeException(), isNull);
 
-    tester.view.physicalSize = const Size(1280, 800);
-    await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pumpAndSettle();
 
-    expect(
-      tester.widget<TextField>(callField).controller!.text,
-      'BH4XYZ',
-      reason: 'widening back must not rebuild the console either',
-    );
-    expect(tester.takeException(), isNull);
-  });
+      expect(
+        tester.widget<TextField>(callField).controller!.text,
+        'BH4XYZ',
+        reason: 'widening back must not rebuild the console either',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a muted output blocks RUN before the session starts', (
     tester,
@@ -945,7 +945,9 @@ Future<AppSettings> _pumpMainPage(
               value: contestManager.contestTimer,
             ),
             RepositoryProvider<ContestInputHandler>.value(value: inputHandler),
-            RepositoryProvider<AudioLoader>.value(value: dataManager.audioLoader),
+            RepositoryProvider<AudioLoader>.value(
+              value: dataManager.audioLoader,
+            ),
             if (audioMonitor != null)
               RepositoryProvider<AudioOutputMonitor>.value(value: audioMonitor),
           ],

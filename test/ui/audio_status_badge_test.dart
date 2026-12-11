@@ -9,9 +9,7 @@ import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/ui/main_page/audio_status_badge.dart';
 
 Widget _app({AudioOutputMonitor? monitor}) {
-  final badge = const Scaffold(
-    body: Center(child: AudioStatusBadge()),
-  );
+  final badge = const Scaffold(body: Center(child: AudioStatusBadge()));
 
   return MaterialApp(
     locale: const Locale('en'),

@@ -23,10 +23,7 @@ abstract interface class ComputePool {
 
 /// Computes a safe fixed worker count that never drops to zero on single-core
 /// machines while leaving headroom for the UI and audio threads.
-int resolveComputePoolSize({
-  required int processorCount,
-  int maxWorkers = 4,
-}) {
+int resolveComputePoolSize({required int processorCount, int maxWorkers = 4}) {
   if (maxWorkers <= 1) {
     return 1;
   }

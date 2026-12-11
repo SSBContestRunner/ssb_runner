@@ -116,7 +116,8 @@ class SoLoudAudioEngine implements AudioEngine {
         load: _loadLoopSource,
         dispose: (source) => SoLoud.instance.disposeSource(source),
         isActive: (source) =>
-            identical(source, _noiseSource) || identical(source, _retiringSource),
+            identical(source, _noiseSource) ||
+            identical(source, _retiringSource),
       );
 
   /// Bed being faded out after a progressive upgrade.
@@ -363,11 +364,7 @@ class SoLoudAudioEngine implements AudioEngine {
 /// source without any I/O. Replacing the cached buffer disposes the previous
 /// source unless [isActive] still reports it as playing.
 class LoopSourceSlot<T extends Object> {
-  LoopSourceSlot({
-    required this._load,
-    required this._dispose,
-    this._isActive,
-  });
+  LoopSourceSlot({required this._load, required this._dispose, this._isActive});
 
   final Future<T> Function(Uint8List pcm) _load;
   final Future<void> Function(T source) _dispose;

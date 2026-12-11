@@ -24,9 +24,21 @@ analyzer:
     # Analyzed in CI by the web-build and deploy-web jobs
     # (`cd tool/web/builder && dart analyze --fatal-infos`).
     - tool/web/builder/**
+    # Independent pure-Dart package with its own pubspec.yaml (analyzer, glob,
+    # yaml). `dart run` must not load the app's native build hooks, so CI analyzes
+    # it in its own directory inside static-analysis.
+    # (docs/design/ci_coverage_and_static_analysis_design.md)
+    - tool/ci/**
     # Local scratch/debug directory (gitignored).
     - debug/**
 include: package:flutter_lints/flutter.yaml
+
+# Lock the official Dart formatter width for `dart format` and the IDE. CI runs
+# `dart format --output=none --set-exit-if-changed lib test tool`, so this is the
+# single source of truth for line breaks
+# (docs/design/ci_coverage_and_static_analysis_design.md).
+formatter:
+  page_width: 80
 
 linter:
   # The lint rules applied to this project can be customized in the

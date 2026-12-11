@@ -1,0 +1,23 @@
+name: ssb_ci
+description: CI-only quality tooling that must not load the app's native build hooks.
+publish_to: none
+
+# Deliberately isolated from the app package. `dart run` executes the build
+# hooks of every dependency in the invoked package's graph, and the app graph
+# contains cnativeapi/flutter_soloud/sqlite3, which compile Linux C++ the CI
+# analysis and coverage jobs never link. Resolving only analyzer-free helpers
+# keeps this package runnable on a plain ubuntu-latest runner without GTK3/X11
+# (docs/design/ci_coverage_and_static_analysis_design.md).
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  args: ^2.7.0
+  glob: ^2.1.3
+  path: ^1.9.1
+  yaml: ^3.1.3
+
+dev_dependencies:
+  # Keeps `dart analyze --fatal-infos --fatal-warnings` on the same rule set as
+  # the app's `flutter analyze` (see analysis_options.yaml in this directory).
+  flutter_lints: ^6.0.0

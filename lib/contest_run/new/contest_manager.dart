@@ -360,30 +360,31 @@ class ContestManager {
     // the first question. Keep it pending and await it before any event write
     // so ordering is preserved.
     final headerWatch = Stopwatch()..start();
-    _pendingRunStartWrite = _persistRunStartHeader(
-      runId,
-      RecordedRunHeader(
-        contestId: definition.id,
-        contestName: definition.name,
-        modeId: mode.id,
-        difficultyId: difficulty.id,
-        questionSeed: questionSeed,
-        audioSeed: audioSeed,
-        accentId: accentPolicy.accent.id,
-        appVersion: AppInfo.version ?? '',
-        replayOfRunId: plan.replayRunId,
-      ),
-    ).then((_) {
-      final elapsed = headerWatch.elapsedMilliseconds;
-      if (_activeRun?.runId == runId) {
-        _audioPlayer.recordDbHeaderMs(elapsed);
-      }
-      log.info(
-        'run-start header persisted',
-        tag: 'audio.latency',
-        fields: <String, Object?>{'runId': runId, 'dbHeaderMs': elapsed},
-      );
-    });
+    _pendingRunStartWrite =
+        _persistRunStartHeader(
+          runId,
+          RecordedRunHeader(
+            contestId: definition.id,
+            contestName: definition.name,
+            modeId: mode.id,
+            difficultyId: difficulty.id,
+            questionSeed: questionSeed,
+            audioSeed: audioSeed,
+            accentId: accentPolicy.accent.id,
+            appVersion: AppInfo.version ?? '',
+            replayOfRunId: plan.replayRunId,
+          ),
+        ).then((_) {
+          final elapsed = headerWatch.elapsedMilliseconds;
+          if (_activeRun?.runId == runId) {
+            _audioPlayer.recordDbHeaderMs(elapsed);
+          }
+          log.info(
+            'run-start header persisted',
+            tag: 'audio.latency',
+            fields: <String, Object?>{'runId': runId, 'dbHeaderMs': elapsed},
+          );
+        });
 
     _audioPlayer.setTrainingProfile(
       AudioTrainingProfile.fromDifficulty(

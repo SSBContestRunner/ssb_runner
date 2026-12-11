@@ -35,7 +35,9 @@ void main() {
   const base = DiskRepo();
 
   test('the checked-in packaging configuration satisfies the contract', () {
-    final errors = _errors(validatePackagingContract(base, fastforge: _fastforge));
+    final errors = _errors(
+      validatePackagingContract(base, fastforge: _fastforge),
+    );
     expect(errors, isEmpty, reason: errors.join('\n'));
   });
 
@@ -45,24 +47,38 @@ void main() {
     // next line, which ISCC parses as a section header.
     final wrapped = template.replaceFirst(
       '  FVersionLabel.Caption := FmtMessage(\n'
-      "    CustomMessage('UpgradeVersionLine'), [Prev, PackageVersion]);",
+          "    CustomMessage('UpgradeVersionLine'), [Prev, PackageVersion]);",
       "  FVersionLabel.Caption := FmtMessage(CustomMessage('UpgradeVersionLine'),\n"
-      '    [Prev, PackageVersion]);',
+          '    [Prev, PackageVersion]);',
     );
-    expect(wrapped, isNot(template), reason: 'fixture did not apply; update the template excerpt');
+    expect(
+      wrapped,
+      isNot(template),
+      reason: 'fixture did not apply; update the template excerpt',
+    );
     // Derive the expected line from the mutated text: the contract is "reports
     // the continuation line", not "reports line 438". A hard-coded number goes
     // red whenever an unrelated edit shifts the template.
     final expectedLine =
-        wrapped.split('\n').indexWhere((String line) => line.trimLeft().startsWith('[Prev')) + 1;
-    expect(expectedLine, greaterThan(0), reason: 'fixture did not apply; update the template excerpt');
+        wrapped
+            .split('\n')
+            .indexWhere((String line) => line.trimLeft().startsWith('[Prev')) +
+        1;
+    expect(
+      expectedLine,
+      greaterThan(0),
+      reason: 'fixture did not apply; update the template excerpt',
+    );
 
     final issues = validatePackagingContract(
       _OverlayRepo(base, <String, String>{_templatePath: wrapped}),
       fastforge: _fastforge,
     );
     final reported = issues
-        .where((ContractIssue issue) => issue.message.contains('Invalid section tag'))
+        .where(
+          (ContractIssue issue) =>
+              issue.message.contains('Invalid section tag'),
+        )
         .toList();
     expect(reported, hasLength(1));
     expect(reported.single.file, _templatePath);
@@ -73,7 +89,8 @@ void main() {
   test('an indented "[" ends a section, matching ISCC', () {
     // The trap in the old smoke script: it ended sections on `^\[`, so an
     // indented `[` was invisible to every check that read a section body.
-    const fixture = '[Code]\n'
+    const fixture =
+        '[Code]\n'
         '  Value := 1;\n'
         '  [Prev, PackageVersion]);\n'
         '  Unreachable := 2;\n'
@@ -83,14 +100,17 @@ void main() {
   });
 
   test('an unknown Liquid variable is reported with its name', () {
-    final template = base.read(_templatePath).replaceFirst('[Setup]', '[Setup]\nBogus={{BOGUS}}');
+    final template = base
+        .read(_templatePath)
+        .replaceFirst('[Setup]', '[Setup]\nBogus={{BOGUS}}');
     final issues = validatePackagingContract(
       _OverlayRepo(base, <String, String>{_templatePath: template}),
       fastforge: _fastforge,
     );
     expect(
       issues.where(
-        (ContractIssue issue) => issue.message.contains('unknown Liquid variable {{BOGUS}}'),
+        (ContractIssue issue) =>
+            issue.message.contains('unknown Liquid variable {{BOGUS}}'),
       ),
       hasLength(1),
     );
@@ -99,7 +119,10 @@ void main() {
   test('a changed PRODUCT_NAME breaks the dmg layout', () {
     final appInfo = base
         .read(_appInfoPath)
-        .replaceFirst(RegExp(r'^PRODUCT_NAME.*$', multiLine: true), 'PRODUCT_NAME =  SSB Runner2 ');
+        .replaceFirst(
+          RegExp(r'^PRODUCT_NAME.*$', multiLine: true),
+          'PRODUCT_NAME =  SSB Runner2 ',
+        );
     final issues = validatePackagingContract(
       _OverlayRepo(base, <String, String>{_appInfoPath: appInfo}),
       fastforge: _fastforge,
@@ -115,7 +138,9 @@ void main() {
   });
 
   test('a missing Japanese translation is reported per language', () {
-    final template = base.read(_templatePath).replaceFirst(
+    final template = base
+        .read(_templatePath)
+        .replaceFirst(
           RegExp(r'^japanese\.UpgradeTargetLine=.*$\n?', multiLine: true),
           '',
         );
@@ -125,14 +150,17 @@ void main() {
     );
     expect(
       issues.where(
-        (ContractIssue issue) => issue.message.contains('"UpgradeTargetLine" has no "japanese"'),
+        (ContractIssue issue) =>
+            issue.message.contains('"UpgradeTargetLine" has no "japanese"'),
       ),
       hasLength(1),
     );
   });
 
   test('a missing deb maintainer is reported', () {
-    final deb = base.read(_debConfigPath).replaceFirst(
+    final deb = base
+        .read(_debConfigPath)
+        .replaceFirst(
           RegExp(r'^maintainer:\n(?:  .*\n)+', multiLine: true),
           '',
         );
@@ -142,14 +170,18 @@ void main() {
     );
     expect(
       issues.where(
-        (ContractIssue issue) => issue.file == _debConfigPath && issue.message.contains('maintainer'),
+        (ContractIssue issue) =>
+            issue.file == _debConfigPath &&
+            issue.message.contains('maintainer'),
       ),
       isNotEmpty,
     );
   });
 
   test('a display_name that drifts between platforms is reported', () {
-    final config = base.read(_windowsConfigPath).replaceFirst(
+    final config = base
+        .read(_windowsConfigPath)
+        .replaceFirst(
           RegExp(r'^display_name:\s*.*$', multiLine: true),
           'display_name: SSB Runner Dev',
         );
@@ -159,7 +191,8 @@ void main() {
     );
     expect(
       issues.where(
-        (ContractIssue issue) => issue.message.contains('display_name differs across platforms'),
+        (ContractIssue issue) =>
+            issue.message.contains('display_name differs across platforms'),
       ),
       hasLength(1),
     );
@@ -172,16 +205,20 @@ void main() {
     // the same dispatch that packages one of them for real.
     final mutated = ci.replaceFirst(
       "    if: >-\n"
-      "      github.event_name == 'pull_request' ||\n"
-      "      github.event_name == 'merge_group'\n"
-      '    runs-on: windows-latest',
+          "      github.event_name == 'pull_request' ||\n"
+          "      github.event_name == 'merge_group'\n"
+          '    runs-on: windows-latest',
       "    if: >-\n"
-      "      github.event_name == 'pull_request' ||\n"
-      "      github.event_name == 'merge_group' ||\n"
-      "      github.event_name == 'workflow_dispatch'\n"
-      '    runs-on: windows-latest',
+          "      github.event_name == 'pull_request' ||\n"
+          "      github.event_name == 'merge_group' ||\n"
+          "      github.event_name == 'workflow_dispatch'\n"
+          '    runs-on: windows-latest',
     );
-    expect(mutated, isNot(ci), reason: 'fixture did not apply; update the ci.yml excerpt');
+    expect(
+      mutated,
+      isNot(ci),
+      reason: 'fixture did not apply; update the ci.yml excerpt',
+    );
 
     final issues = validatePackagingContract(
       _OverlayRepo(base, <String, String>{ciPath: mutated}),
@@ -200,10 +237,13 @@ void main() {
     // block up to its own `runs-on`, then find the injected line inside it.
     final start = mutated.indexOf('  validate-packaging-windows:');
     final end = mutated.indexOf('    runs-on: windows-latest', start);
-    final expectedLine = mutated
+    final expectedLine =
+        mutated
             .substring(start, end)
             .split('\n')
-            .lastIndexWhere((String line) => line.contains('workflow_dispatch')) +
+            .lastIndexWhere(
+              (String line) => line.contains('workflow_dispatch'),
+            ) +
         1 +
         '\n'.allMatches(mutated.substring(0, start)).length;
     expect(reported.single.line, expectedLine);
@@ -236,5 +276,6 @@ class _OverlayRepo implements RepoView {
   List<String> listFiles(String directory) => base.listFiles(directory);
 
   @override
-  List<String> listDirectories(String directory) => base.listDirectories(directory);
+  List<String> listDirectories(String directory) =>
+      base.listDirectories(directory);
 }

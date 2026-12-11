@@ -36,16 +36,15 @@ void main() {
     JSObject reply = JSObject();
     int? requestId;
     try {
-      final message = jsonDecode((raw as JSString).toDart)
-          as Map<String, dynamic>;
+      final message =
+          jsonDecode((raw as JSString).toDart) as Map<String, dynamic>;
       requestId = (message['requestId'] as num?)?.toInt();
       final config = SsbSimConfig.fromJson(
         (message['config'] as Map).cast<String, dynamic>(),
       );
       final durationMs = (message['durationMs'] as num).toInt();
-      final pcm = SsbBasebandSimulator(
-        config,
-      ).renderLoopPcm(Duration(milliseconds: durationMs));
+      final pcm = SsbBasebandSimulator(config)
+          .renderLoopPcm(Duration(milliseconds: durationMs));
       final rms = pcmRms(pcm);
 
       reply = JSObject();

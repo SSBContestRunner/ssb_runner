@@ -33,8 +33,77 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  analyze:
-    name: Analyze & Test
+  # Split from the old single job so analyzer feedback returns in under a minute
+  # on a plain runner, while the toolchain-heavy test container runs in parallel
+  # (docs/design/ci_coverage_and_static_analysis_design.md §4.1-§4.2).
+  #
+  # The assets submodule is required even though the analyzer never reads a
+  # single audio file: without it `flutter analyze` reports every pubspec asset
+  # entry as `asset_directory_does_not_exist`, and `--fatal-warnings` turns
+  # those into a failure (design §4.2 risk table). A shallow checkout keeps the
+  # cost to a single commit of the audio repository.
+  static-analysis:
+    name: Static Analysis
+    runs-on: ubuntu-latest
+    steps:
+      # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
+      # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
+      - name: Clone submodules over HTTPS
+        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check formatting
+        # page_width: 80 is pinned in analysis_options.yaml, so CI and the IDE
+        # cannot disagree about line breaks. Every independent package under
+        # tool/ is checked in the same pass.
+        run: dart format --output=none --set-exit-if-changed lib test tool
+
+      - name: Analyze
+        # Info-level lints are gating too, so analyzer debt cannot pile up again
+        # (see docs/design/analyzer_infos_cleanup.md). tool/packaging/dry_run/**,
+        # tool/web/builder/** and tool/ci/** are excluded in root
+        # analysis_options.yaml because they are independent Dart packages and
+        # are analyzed by the step below.
+        run: flutter analyze --fatal-infos --fatal-warnings
+
+      - name: Analyze the independent Dart packages
+        run: |
+          set -euo pipefail
+          for dir in tool/packaging/dry_run tool/web/builder tool/ci; do
+            echo "::group::dart analyze $dir"
+            (cd "$dir" && dart pub get && dart analyze --fatal-infos --fatal-warnings)
+            echo "::endgroup::"
+          done
+
+      - name: Lint the workflows (actionlint)
+        # Validates expressions, input/output references, permissions and the
+        # inline run: scripts (shellcheck ships with ubuntu-latest) across every
+        # workflow file (docs/design/ci_coverage_and_static_analysis_design.md
+        # §2.4).
+        run: |
+          set -euo pipefail
+          bash <(curl --silent --show-error --fail --location \
+            https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash)
+          ./actionlint -color
+
+  # Runs the suite exactly once and reports real, non-inflated coverage
+  # (docs/design/ci_coverage_and_static_analysis_design.md §3-§4.3).
+  test-and-coverage:
+    name: Test & Coverage
     runs-on: ubuntu-latest
     # window_manager reaches nativeapi/cnativeapi, whose build hook links
     # GTK3/X11/Xi via pkg-config during `flutter test`. The prebuilt image
@@ -43,6 +112,11 @@ jobs:
     # (docs/design/ci_linux_deps_zero_apt_design.md).
     container:
       image: ghcr.io/ssbcontestrunner/ci-linux:22.04
+    permissions:
+      contents: read
+      # Only the sticky PR comment needs write access; everything else stays
+      # read-only. Fork PRs are auto-downgraded and simply skip the comment.
+      pull-requests: write
     steps:
       # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
       # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
@@ -63,25 +137,154 @@ jobs:
           cache: true
 
       # The job runs as root inside the container while the Flutter SDK cache
-      # mounted from the runner (/__t) belongs to the host user, and git 2.34
-      # (Ubuntu 22.04) has no wildcard support in safe.directory. Without this,
-      # `flutter pub get` aborts with "detected dubious ownership".
-      - name: Trust the Flutter SDK cache
-        run: git config --global --add safe.directory "$FLUTTER_ROOT"
+      # mounted from the runner (/__t) and the mounted workspace belong to the
+      # host user, and git 2.34 (Ubuntu 22.04) has no wildcard support in
+      # safe.directory. Without this, `flutter pub get` aborts with "detected
+      # dubious ownership" and so does the `git fetch` / `git diff` the diff
+      # coverage needs.
+      - name: Trust the Flutter SDK cache and workspace
+        run: |
+          git config --global --add safe.directory "$FLUTTER_ROOT"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Analyze
-        # Info-level lints are gating too, so analyzer debt cannot pile up again
-        # (see docs/design/analyzer_infos_cleanup.md). tool/packaging/dry_run/**
-        # is excluded in root analysis_options.yaml because it is an independent
-        # Dart package (archive ^3 vs app's ^4) and is analyzed by the
-        # packaging-contract job below.
-        run: flutter analyze --fatal-infos
+      - name: Install coverage tool dependencies
+        working-directory: tool/ci
+        run: dart pub get
 
-      - name: Test
-        run: flutter test
+      - name: Generate the full-coverage anchor
+        # Imports every VM-reachable lib/ library so `flutter test --coverage`
+        # also emits DA:<line>,0 for files no test loads. Without it the
+        # untested files disappear from the denominator and the percentage is
+        # inflated (docs/design/ci_coverage_and_static_analysis_design.md §3.1).
+        working-directory: tool/ci
+        run: dart run bin/coverage.dart anchor --repo ../..
+
+      - name: Test with coverage
+        # A random order surfaces tests that depend on leaked global state; the
+        # runner prints the seed so a failure is reproducible locally.
+        run: flutter test --coverage --test-randomize-ordering-seed random
+
+      - name: Remove the coverage anchor
+        if: always()
+        run: rm -f test/.coverage_all_files_test.dart
+
+      - name: Fetch the PR base for diff coverage
+        # A single shallow fetch is enough for `git diff <base> HEAD`; the job
+        # does not need the full history.
+        if: github.event_name == 'pull_request'
+        run: >-
+          git fetch --no-tags --depth=1 origin
+          "${{ github.event.pull_request.base.sha }}"
+
+      - name: Evaluate the coverage gates
+        # The report never fails in Phase 1 (`mode: report_only`); Phase 4 flips
+        # the mode in tool/ci/coverage_thresholds.yaml. bash is requested
+        # explicitly because container steps default to sh, which has no arrays.
+        shell: bash
+        working-directory: tool/ci
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          args=(--repo ../..)
+          if [ -n "${BASE_SHA:-}" ]; then
+            args+=(--base-ref "$BASE_SHA")
+          fi
+          if [ -n "${GITHUB_RUN_ID:-}" ]; then
+            args+=(--run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${GITHUB_RUN_ID}")
+          fi
+          dart run bin/coverage.dart report "${args[@]}"
+
+      - name: Render the HTML coverage report
+        # The lcov package that provides genhtml ships in the ci-linux image from
+        # the Dockerfile change in this PR on; the rolling tag is rebuilt on main
+        # and weekly. Skip loudly until the tag contains it so this PR's own CI
+        # is not blocked by the image it ships.
+        run: |
+          if command -v genhtml >/dev/null; then
+            genhtml coverage/lcov.filtered.info \
+              --output-directory coverage/html --quiet
+          else
+            echo "::warning::genhtml is not in ci-linux:22.04 yet; HTML report skipped until the image is rebuilt"
+          fi
+
+      - name: Upload the coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: |
+            coverage/lcov.filtered.info
+            coverage/report/**
+            coverage/html/**
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Update the PR coverage comment
+        # One sticky comment, updated in place. Fork PRs get a read-only token,
+        # so they fall back to the job summary only (never
+        # pull_request_target, which would run untrusted PR code with a write
+        # token).
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- ssb-runner-coverage-report -->';
+            const body = fs.readFileSync('coverage/report/pr-comment.md', 'utf8');
+            if (!body.includes(marker)) {
+              core.setFailed('coverage/report/pr-comment.md is missing the sticky marker');
+              return;
+            }
+            const {owner, repo} = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            const existing = comments.find(
+              (comment) => comment.body && comment.body.includes(marker),
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner, repo, comment_id: existing.id, body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number, body,
+              });
+            }
+
+      - name: Decide whether Codecov can verify its CLI
+        id: codecov
+        # codecov-action verifies the downloaded CLI with gpg, and a missing gpg
+        # aborts the whole upload. The rolling ci-linux tag predates the gnupg
+        # install added in this PR, so skip validation only until the image is
+        # rebuilt; after that the default (verified) path is used again.
+        run: |
+          if command -v gpg >/dev/null; then
+            echo "skip_validation=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::gpg is not in ci-linux:22.04 yet; Codecov CLI signature validation is skipped until the image is rebuilt"
+            echo "skip_validation=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload coverage to Codecov
+        # Trend visualisation only: every pass/fail decision is made by the
+        # GitHub-native report above, so an outage or a missing token in a fork
+        # PR must never turn CI red.
+        continue-on-error: true
+        uses: codecov/codecov-action@v5
+        with:
+          files: coverage/lcov.filtered.info
+          flags: dart-vm
+          fail_ci_if_error: false
+          skip_validation: ${{ steps.codecov.outputs.skip_validation }}
+          token: ${{ secrets.CODECOV_TOKEN }}
 
   # Resolves which platforms the package jobs should build. Tag pushes always build
   # everything; a manual dispatch can also request a single platform. This job runs
@@ -228,7 +431,7 @@ jobs:
   web-build:
     name: Web build (static)
     runs-on: ubuntu-latest
-    needs: analyze
+    needs: [static-analysis, test-and-coverage]
     if: >-
       github.event_name == 'pull_request' ||
       github.event_name == 'merge_group' ||
@@ -295,7 +498,7 @@ jobs:
           retention-days: 7
 
   # Native runner code otherwise has no gate until a tag is pushed: package-* only run on
-  # tags and manual dispatches, and `Analyze & Test` (ubuntu) only builds the Linux Dart
+  # tags and manual dispatches, and `Test & Coverage` (ubuntu) only builds the Linux Dart
   # test host -- it never compiles windows/runner, the Linux runner's own C++ or
   # macos/Runner. That is how run 43677974432 hit C3668 in audio_output_probe.h only at
   # release time. Compile each runner on every PR and branch push; macOS is additionally
@@ -313,7 +516,7 @@ jobs:
   # permanently pending (decision D1).
   compile-windows:
     name: Compile (windows)
-    needs: analyze
+    needs: [static-analysis, test-and-coverage]
     if: >-
       github.event_name == 'pull_request' ||
       github.event_name == 'merge_group' ||
@@ -353,7 +556,7 @@ jobs:
 
   compile-linux:
     name: Compile (linux)
-    needs: analyze
+    needs: [static-analysis, test-and-coverage]
     if: >-
       github.event_name == 'pull_request' ||
       github.event_name == 'merge_group' ||
@@ -385,7 +588,7 @@ jobs:
           cache: true
 
       # Root in the container versus the host-owned SDK cache in /__t; see the
-      # Analyze & Test job for the full explanation.
+      # Test & Coverage job for the full explanation.
       - name: Trust the Flutter SDK cache
         run: git config --global --add safe.directory "$FLUTTER_ROOT"
 
@@ -399,7 +602,7 @@ jobs:
 
   compile-macos:
     name: Compile (macos)
-    needs: [analyze, changes]
+    needs: [static-analysis, test-and-coverage, changes]
     # A PR only compiles the macOS runner when it touches code that is built into
     # the bundle; merge_group always runs it so a future merge queue keeps the
     # check (decision D1). Branch pushes are excluded deliberately: main only
@@ -585,7 +788,7 @@ jobs:
   # dispatch builds the one requested, and a push/PR builds none.
   package-linux:
     name: Package (linux)
-    needs: [analyze, setup, packaging-contract]
+    needs: [static-analysis, test-and-coverage, setup, packaging-contract]
     if: >-
       startsWith(github.ref, 'refs/tags/v') ||
       (github.event_name == 'workflow_dispatch' && contains(needs.setup.outputs.matrix, '"platform":"linux"'))
@@ -614,7 +817,7 @@ jobs:
           cache: true
 
       # Root in the container versus the host-owned SDK cache in /__t; see the
-      # Analyze & Test job for the full explanation.
+      # Test & Coverage job for the full explanation.
       - name: Trust the Flutter SDK cache
         run: git config --global --add safe.directory "$FLUTTER_ROOT"
 
@@ -680,7 +883,7 @@ jobs:
 
   package-windows:
     name: Package (windows)
-    needs: [analyze, setup, packaging-contract]
+    needs: [static-analysis, test-and-coverage, setup, packaging-contract]
     if: >-
       startsWith(github.ref, 'refs/tags/v') ||
       (github.event_name == 'workflow_dispatch' && contains(needs.setup.outputs.matrix, '"platform":"windows"'))
@@ -816,7 +1019,7 @@ jobs:
 
   package-macos:
     name: Package (macos)
-    needs: [analyze, setup, packaging-contract]
+    needs: [static-analysis, test-and-coverage, setup, packaging-contract]
     if: >-
       startsWith(github.ref, 'refs/tags/v') ||
       (github.event_name == 'workflow_dispatch' && contains(needs.setup.outputs.matrix, '"platform":"macos"'))

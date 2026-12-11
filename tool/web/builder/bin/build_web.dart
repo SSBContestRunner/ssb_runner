@@ -71,7 +71,12 @@ Future<void> main(List<String> args) async {
   _writeNoiseBedWorker(out, noiseWorker);
   _buildVoicePacks(out);
 
-  _writeIndexPreloads(out, mainJs: mainJs, sqliteName: sqlite, driftName: drift);
+  _writeIndexPreloads(
+    out,
+    mainJs: mainJs,
+    sqliteName: sqlite,
+    driftName: drift,
+  );
   _writeVersionJson(out, options);
   _writeServiceWorker(
     out,
@@ -124,10 +129,12 @@ class _Options {
     var turnstileSiteKey = Platform.environment['TURNSTILE_SITE_KEY'] ?? '';
     var releaseChannel = Platform.environment['APP_RELEASE_CHANNEL'] ?? 'local';
     var channelSwitchUrl = Platform.environment['APP_CHANNEL_SWITCH_URL'] ?? '';
-    var gitCommit = Platform.environment['APP_GIT_COMMIT'] ??
+    var gitCommit =
+        Platform.environment['APP_GIT_COMMIT'] ??
         Platform.environment['GITHUB_SHA'] ??
         '';
-    var repoUrl = Platform.environment['APP_REPO_URL'] ??
+    var repoUrl =
+        Platform.environment['APP_REPO_URL'] ??
         'https://github.com/SSBContestRunner/ssb_runner';
 
     for (final arg in args) {
@@ -186,7 +193,10 @@ class _Options {
       gitCommit = _detectGitCommit(repoRoot);
     }
     if (gitCommit.isNotEmpty &&
-        !RegExp(r'^[0-9a-f]{7,40}$', caseSensitive: false).hasMatch(gitCommit)) {
+        !RegExp(
+          r'^[0-9a-f]{7,40}$',
+          caseSensitive: false,
+        ).hasMatch(gitCommit)) {
       _fail('--git-commit must be a 7-40 character hex SHA: $gitCommit');
     }
 
@@ -205,11 +215,10 @@ class _Options {
 
   static String _detectGitCommit(String repoRoot) {
     try {
-      final result = Process.runSync(
-        'git',
-        <String>['rev-parse', 'HEAD'],
-        workingDirectory: repoRoot,
-      );
+      final result = Process.runSync('git', <String>[
+        'rev-parse',
+        'HEAD',
+      ], workingDirectory: repoRoot);
       if (result.exitCode == 0) {
         final sha = (result.stdout as String).trim();
         if (RegExp(r'^[0-9a-f]{7,40}$', caseSensitive: false).hasMatch(sha)) {
@@ -233,16 +242,22 @@ class _Options {
   static String _defaultFlutter(String repoRoot) {
     final root = Platform.environment['FLUTTER_ROOT'];
     if (root != null && root.isNotEmpty) {
-      return p.join(root, 'bin', Platform.isWindows ? 'flutter.bat' : 'flutter');
+      return p.join(
+        root,
+        'bin',
+        Platform.isWindows ? 'flutter.bat' : 'flutter',
+      );
     }
     // Local FVM checkouts keep this symlink even when `flutter` is not on PATH.
-    final fvm = File(p.join(
-      repoRoot,
-      '.fvm',
-      'flutter_sdk',
-      'bin',
-      Platform.isWindows ? 'flutter.bat' : 'flutter',
-    ));
+    final fvm = File(
+      p.join(
+        repoRoot,
+        '.fvm',
+        'flutter_sdk',
+        'bin',
+        Platform.isWindows ? 'flutter.bat' : 'flutter',
+      ),
+    );
     if (fvm.existsSync()) {
       return fvm.path;
     }
@@ -292,8 +307,10 @@ bool _isRepoRoot(Directory directory) {
   if (!pubspec.existsSync() || !index.existsSync()) {
     return false;
   }
-  return RegExp(r'^name:\s*ssb_runner\s*$', multiLine: true)
-      .hasMatch(pubspec.readAsStringSync());
+  return RegExp(
+    r'^name:\s*ssb_runner\s*$',
+    multiLine: true,
+  ).hasMatch(pubspec.readAsStringSync());
 }
 
 String _hashRootAsset(String repoRoot, String name) {
@@ -301,7 +318,10 @@ String _hashRootAsset(String repoRoot, String name) {
   if (!file.existsSync()) {
     _fail('missing web/$name');
   }
-  final hash = sha256.convert(file.readAsBytesSync()).toString().substring(0, 8);
+  final hash = sha256
+      .convert(file.readAsBytesSync())
+      .toString()
+      .substring(0, 8);
   final extension = p.extension(name);
   final stem = name.substring(0, name.length - extension.length);
   return '$stem.$hash$extension';
@@ -328,19 +348,15 @@ Future<_NoiseBedWorker> _compileNoiseBedWorker(String repoRoot) async {
   // The entry imports package:ssb_runner and package:web, so it must compile
   // with the app's package graph even though this script resolves its own.
   // The output is JavaScript; no native build hooks run.
-  final result = await Process.run(
-    Platform.resolvedExecutable,
-    <String>[
-      'compile',
-      'js',
-      '-O4',
-      '--packages=${p.join(repoRoot, '.dart_tool', 'package_config.json')}',
-      '-o',
-      output.path,
-      p.join('tool', 'web', 'noise_bed_worker_entry.dart'),
-    ],
-    workingDirectory: repoRoot,
-  );
+  final result = await Process.run(Platform.resolvedExecutable, <String>[
+    'compile',
+    'js',
+    '-O4',
+    '--packages=${p.join(repoRoot, '.dart_tool', 'package_config.json')}',
+    '-o',
+    output.path,
+    p.join('tool', 'web', 'noise_bed_worker_entry.dart'),
+  ], workingDirectory: repoRoot);
   if (result.exitCode != 0) {
     _fail(
       'dart compile js failed for the noise-bed worker:\n'
@@ -377,16 +393,17 @@ void _buildVoicePacks(Directory out) {
 
   for (final accentDirectory in accents) {
     final accent = p.basename(accentDirectory.path);
-    final files = accentDirectory
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((file) => file.path.toLowerCase().endsWith('.mp3'))
-        .toList()
-      ..sort((a, b) {
-        final left = p.relative(a.path, from: accentDirectory.path);
-        final right = p.relative(b.path, from: accentDirectory.path);
-        return left.compareTo(right);
-      });
+    final files =
+        accentDirectory
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((file) => file.path.toLowerCase().endsWith('.mp3'))
+            .toList()
+          ..sort((a, b) {
+            final left = p.relative(a.path, from: accentDirectory.path);
+            final right = p.relative(b.path, from: accentDirectory.path);
+            return left.compareTo(right);
+          });
 
     final builder = BytesBuilder(copy: false);
     final entries = <String, List<int>>{};
@@ -441,9 +458,7 @@ Future<void> _runBuild(
     command.add('--dart-define=CRASH_PROXY_URL=${options.crashProxyUrl}');
   }
   if (options.turnstileSiteKey.isNotEmpty) {
-    command.add(
-      '--dart-define=TURNSTILE_SITE_KEY=${options.turnstileSiteKey}',
-    );
+    command.add('--dart-define=TURNSTILE_SITE_KEY=${options.turnstileSiteKey}');
   }
   if (options.gitCommit.isNotEmpty) {
     command.add('--dart-define=APP_GIT_COMMIT=${options.gitCommit}');
@@ -479,7 +494,8 @@ void _prune(Directory out) {
       }
       final relative = p.relative(entity.path, from: out.path);
       final name = p.basename(entity.path);
-      final shouldDelete = name.endsWith('.symbols') ||
+      final shouldDelete =
+          name.endsWith('.symbols') ||
           name.startsWith('skwasm') ||
           name.startsWith('wimp') ||
           relative == p.join('canvaskit', 'canvaskit.wasm') ||
@@ -544,7 +560,10 @@ String _renameMainEntrypoint(Directory out) {
     _fail('missing build output: main.dart.js');
   }
 
-  final hash = sha256.convert(source.readAsBytesSync()).toString().substring(0, 8);
+  final hash = sha256
+      .convert(source.readAsBytesSync())
+      .toString()
+      .substring(0, 8);
   final name = 'main.$hash.js';
   final destination = File(p.join(out.path, name));
   source.renameSync(destination.path);
@@ -591,13 +610,15 @@ void _writeIndexPreloads(
     {'href': sqliteName, 'as': 'fetch', 'fetchPriority': 'low'},
     {'href': driftName, 'as': 'fetch', 'fetchPriority': 'low'},
     {
-      'href': 'assets/packages/flutter_soloud/web/'
+      'href':
+          'assets/packages/flutter_soloud/web/'
           'libflutter_soloud_plugin_mt.wasm',
       'as': 'fetch',
       'fetchPriority': 'low',
     },
   ];
-  final script = '<script>\n  window.__ssbPreloads = '
+  final script =
+      '<script>\n  window.__ssbPreloads = '
       '${const JsonEncoder.withIndent('  ').convert(manifest)};\n</script>';
 
   if (!html.contains('<!--SSB_PRELOADS-->')) {
@@ -627,9 +648,7 @@ void _writeVersionJson(Directory out, _Options options) {
         ? options.gitCommit.substring(0, 7)
         : options.gitCommit;
   }
-  file.writeAsStringSync(
-    const JsonEncoder.withIndent('  ').convert(version),
-  );
+  file.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(version));
 }
 
 String _buildId(Directory out) {
@@ -652,8 +671,7 @@ void _writeServiceWorker(
   required String driftName,
   required String noiseWorkerName,
 }) {
-  final template =
-      File(p.join(repoRoot, 'web', 'sw.js')).readAsStringSync();
+  final template = File(p.join(repoRoot, 'web', 'sw.js')).readAsStringSync();
   final shell = _shellUrls(
     out,
     mainJs: mainJs,
@@ -664,7 +682,10 @@ void _writeServiceWorker(
 
   final rendered = template
       .replaceAll('__SSB_BUILD_ID__', _buildId(out))
-      .replaceAll('__SSB_SHELL__', const JsonEncoder.withIndent('  ').convert(shell));
+      .replaceAll(
+        '__SSB_SHELL__',
+        const JsonEncoder.withIndent('  ').convert(shell),
+      );
   File(p.join(out.path, 'sw.js')).writeAsStringSync(rendered);
 }
 
@@ -779,8 +800,12 @@ void _validate(
   requireFile('assets/fonts/noto/NotoSansSC-zhHans-Regular-sub.otf');
   requireFile('assets/fonts/noto/NotoSansSC-zhHant-Regular-sub.otf');
   requireFile('assets/packages/flutter_soloud/web/init_soloud.js');
-  requireFile('assets/packages/flutter_soloud/web/libflutter_soloud_plugin_mt.js');
-  requireFile('assets/packages/flutter_soloud/web/libflutter_soloud_plugin_mt.wasm');
+  requireFile(
+    'assets/packages/flutter_soloud/web/libflutter_soloud_plugin_mt.js',
+  );
+  requireFile(
+    'assets/packages/flutter_soloud/web/libflutter_soloud_plugin_mt.wasm',
+  );
   requireFile('assets/packages/flutter_soloud/web/worker.dart.js');
 
   requireAbsent('main.dart.js');
@@ -795,8 +820,12 @@ void _validate(
   requireAbsent('canvaskit/skwasm.wasm');
   requireAbsent('canvaskit/wimp.wasm');
   requireAbsent('canvaskit/webparagraph');
-  requireAbsent('assets/packages/flutter_soloud/web/libflutter_soloud_plugin.js');
-  requireAbsent('assets/packages/flutter_soloud/web/libflutter_soloud_plugin.wasm');
+  requireAbsent(
+    'assets/packages/flutter_soloud/web/libflutter_soloud_plugin.js',
+  );
+  requireAbsent(
+    'assets/packages/flutter_soloud/web/libflutter_soloud_plugin.wasm',
+  );
 
   final voiceDirectory = Directory(
     p.join(out.path, 'assets', 'assets', 'voice'),
@@ -840,7 +869,8 @@ void _validate(
     _fail('index.html still references the unhashed entrypoint');
   }
 
-  final bootstrap = File(p.join(out.path, 'flutter_bootstrap.js')).readAsStringSync();
+  final bootstrap = File(p.join(out.path, 'flutter_bootstrap.js'))
+      .readAsStringSync();
   if (!bootstrap.contains('"mainJsPath":"$mainJs"')) {
     _fail('flutter_bootstrap.js still points at the unhashed entrypoint');
   }
@@ -852,7 +882,9 @@ void _validate(
       .where((name) => RegExp(r'^main\.dart\.js_\d+\.part\.js$').hasMatch(name))
       .toList();
   if (partFiles.isEmpty) {
-    _fail('no deferred part files: the settings/reference imports are not deferred');
+    _fail(
+      'no deferred part files: the settings/reference imports are not deferred',
+    );
   }
 
   final serviceWorker = File(p.join(out.path, 'sw.js')).readAsStringSync();
@@ -901,9 +933,7 @@ void _validate(
     final pack = entry.value as Map<String, dynamic>;
     final file = pack['file'] as String;
     final size = pack['size'] as num;
-    final packFile = File(
-      p.join(out.path, 'assets', 'voice_packs', file),
-    );
+    final packFile = File(p.join(out.path, 'assets', 'voice_packs', file));
     if (!packFile.existsSync()) {
       _fail('voice pack missing: ${packFile.path}');
     }
@@ -937,7 +967,9 @@ void _validate(
     }
   }
 
-  final version = jsonDecode(File(p.join(out.path, 'version.json')).readAsStringSync());
+  final version = jsonDecode(
+    File(p.join(out.path, 'version.json')).readAsStringSync(),
+  );
   if (version is! Map<String, dynamic> || version['build_id'] is! String) {
     _fail('version.json has no build_id');
   }
@@ -988,7 +1020,8 @@ String _mb(int bytes) => '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
 bool _isSingleThreadedSoloud(String name) {
   return name == 'libflutter_soloud_plugin.js' ||
       name == 'libflutter_soloud_plugin.wasm' ||
-      RegExp(r'^libflutter_soloud_plugin\.[0-9a-f]{8}\.(js|wasm)$').hasMatch(name);
+      RegExp(r'^libflutter_soloud_plugin\.[0-9a-f]{8}\.(js|wasm)$')
+          .hasMatch(name);
 }
 
 void _renameHashed(File source, File destination) {

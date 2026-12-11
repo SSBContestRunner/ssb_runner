@@ -51,9 +51,8 @@ void main() {
 
       // Mirrors warm-up plus a 4-station pile-up submitting overlapping decodes
       // (including 3-worker 4-core hosts such as i5-7300U).
-      await Future.wait([
-        for (var index = 0; index < 5; index++) chain(),
-      ]).timeout(const Duration(seconds: 15));
+      await Future.wait([for (var index = 0; index < 5; index++) chain()])
+          .timeout(const Duration(seconds: 15));
     });
   }
 }

@@ -70,9 +70,7 @@ Future<void> _load(AppFontScript script) async {
     }
     final loader = FontLoader(family);
     for (final weight in _weightSuffixes) {
-      loader.addFont(
-        rootBundle.load('fonts/noto/$prefix-$weight-sub.otf'),
-      );
+      loader.addFont(rootBundle.load('fonts/noto/$prefix-$weight-sub.otf'));
     }
     await loader.load();
     _loadedScripts.add(script);

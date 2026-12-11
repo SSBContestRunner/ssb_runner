@@ -390,7 +390,11 @@ class AudioOutputMonitor {
       log.warn('audio output alert', tag: 'audio.monitor', fields: fields);
       return;
     }
-    log.info('audio output state changed', tag: 'audio.monitor', fields: fields);
+    log.info(
+      'audio output state changed',
+      tag: 'audio.monitor',
+      fields: fields,
+    );
   }
 
   /// `unknown` is a confidence drop, not a fault: log the first degradation
@@ -448,6 +452,7 @@ class AudioOutputMonitor {
     );
   }
 
-  static Duration _defaultPollInterval() =>
-      Platform.isLinux ? const Duration(seconds: 3) : const Duration(seconds: 2);
+  static Duration _defaultPollInterval() => Platform.isLinux
+      ? const Duration(seconds: 3)
+      : const Duration(seconds: 2);
 }

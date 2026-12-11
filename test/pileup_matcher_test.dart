@@ -159,37 +159,40 @@ void main() {
       );
     });
 
-    test('single character matches primary prefix only, never switches away', () {
-      expect(
-        matchPileupCallsign(
-          submit: 'Y',
-          pileupCallsigns: const ['YB1JYL', 'DH8GHH', 'JE2OVG', 'KC3WX'],
-          primaryCallsign: 'YB1JYL',
-        ),
-        isA<PileupMatchPartial>().having(
-          (m) => m.callsign,
-          'callsign',
-          'YB1JYL',
-        ),
-      );
-      expect(
-        matchPileupCallsign(
-          submit: 'P',
-          pileupCallsigns: const ['UR3RAA', 'PY2PIC', 'K7ZZ', 'KA2LIM'],
-          primaryCallsign: 'UR3RAA',
-        ),
-        isA<PileupMatchNone>(),
-      );
-      // Single trailing letter of a longer suffix never hijacks in full pile-up.
-      expect(
-        matchPileupCallsign(
-          submit: 'B',
-          pileupCallsigns: diagnosticPileup,
-          primaryCallsign: 'AB4LD',
-        ),
-        isA<PileupMatchNone>(),
-      );
-    });
+    test(
+      'single character matches primary prefix only, never switches away',
+      () {
+        expect(
+          matchPileupCallsign(
+            submit: 'Y',
+            pileupCallsigns: const ['YB1JYL', 'DH8GHH', 'JE2OVG', 'KC3WX'],
+            primaryCallsign: 'YB1JYL',
+          ),
+          isA<PileupMatchPartial>().having(
+            (m) => m.callsign,
+            'callsign',
+            'YB1JYL',
+          ),
+        );
+        expect(
+          matchPileupCallsign(
+            submit: 'P',
+            pileupCallsigns: const ['UR3RAA', 'PY2PIC', 'K7ZZ', 'KA2LIM'],
+            primaryCallsign: 'UR3RAA',
+          ),
+          isA<PileupMatchNone>(),
+        );
+        // Single trailing letter of a longer suffix never hijacks in full pile-up.
+        expect(
+          matchPileupCallsign(
+            submit: 'B',
+            pileupCallsigns: diagnosticPileup,
+            primaryCallsign: 'AB4LD',
+          ),
+          isA<PileupMatchNone>(),
+        );
+      },
+    );
 
     test('exact 1-letter callsign suffix matches non-primary caller', () {
       expect(
@@ -198,11 +201,7 @@ void main() {
           pileupCallsigns: const ['UR3RAA', 'PY2PIC', 'S50P', 'KA2LIM'],
           primaryCallsign: 'UR3RAA',
         ),
-        isA<PileupMatchPartial>().having(
-          (m) => m.callsign,
-          'callsign',
-          'S50P',
-        ),
+        isA<PileupMatchPartial>().having((m) => m.callsign, 'callsign', 'S50P'),
       );
       expect(
         matchPileupCallsign(
@@ -223,11 +222,10 @@ void main() {
           pileupCallsigns: const ['AB4LD', 'K1X', '9A/LZ7X', '2M0NZB'],
           primaryCallsign: 'AB4LD',
         ),
-        isA<PileupMatchAmbiguous>().having(
-          (m) => m.candidates,
-          'candidates',
-          ['K1X', '9A/LZ7X'],
-        ),
+        isA<PileupMatchAmbiguous>().having((m) => m.candidates, 'candidates', [
+          'K1X',
+          '9A/LZ7X',
+        ]),
       );
       expect(
         matchPileupCallsign(
@@ -235,11 +233,10 @@ void main() {
           pileupCallsigns: const ['PY2PIC', 'S50P', 'UR3RAA', 'KA2LIM'],
           primaryCallsign: 'PY2PIC',
         ),
-        isA<PileupMatchAmbiguous>().having(
-          (m) => m.candidates,
-          'candidates',
-          ['PY2PIC', 'S50P'],
-        ),
+        isA<PileupMatchAmbiguous>().having((m) => m.candidates, 'candidates', [
+          'PY2PIC',
+          'S50P',
+        ]),
       );
     });
 
@@ -251,11 +248,7 @@ void main() {
           primaryCallsign: 'K7ZZ',
           isNarrowedSubset: true,
         ),
-        isA<PileupMatchPartial>().having(
-          (m) => m.callsign,
-          'callsign',
-          'W7ZZ',
-        ),
+        isA<PileupMatchPartial>().having((m) => m.callsign, 'callsign', 'W7ZZ'),
       );
       expect(
         matchPileupCallsign(
@@ -304,11 +297,10 @@ void main() {
           pileupCallsigns: const ['AB4LD', '2E0KDT/P', 'DT1AA'],
           primaryCallsign: 'AB4LD',
         ),
-        isA<PileupMatchAmbiguous>().having(
-          (m) => m.candidates,
-          'candidates',
-          ['2E0KDT/P', 'DT1AA'],
-        ),
+        isA<PileupMatchAmbiguous>().having((m) => m.candidates, 'candidates', [
+          '2E0KDT/P',
+          'DT1AA',
+        ]),
       );
       // Base callsign without /P is partial (not exact) so /P is not skipped.
       expect(
@@ -356,11 +348,10 @@ void main() {
           pileupCallsigns: const ['AB4LD', '2M0NZB', 'W1NZG'],
           primaryCallsign: 'AB4LD',
         ),
-        isA<PileupMatchAmbiguous>().having(
-          (m) => m.candidates,
-          'candidates',
-          ['2M0NZB', 'W1NZG'],
-        ),
+        isA<PileupMatchAmbiguous>().having((m) => m.candidates, 'candidates', [
+          '2M0NZB',
+          'W1NZG',
+        ]),
       );
     });
 
@@ -371,11 +362,11 @@ void main() {
           pileupCallsigns: const ['N8NCP', 'N0CU', 'N5LZI', 'W5CSM'],
           primaryCallsign: 'N8NCP',
         ),
-        isA<PileupMatchAmbiguous>().having(
-          (m) => m.candidates,
-          'candidates',
-          ['N8NCP', 'N0CU', 'N5LZI'],
-        ),
+        isA<PileupMatchAmbiguous>().having((m) => m.candidates, 'candidates', [
+          'N8NCP',
+          'N0CU',
+          'N5LZI',
+        ]),
       );
     });
 
@@ -386,11 +377,10 @@ void main() {
           pileupCallsigns: const ['AB4LD', 'K7ZZ', 'W7ZZ', 'N1AA'],
           primaryCallsign: 'AB4LD',
         ),
-        isA<PileupMatchAmbiguous>().having(
-          (m) => m.candidates,
-          'candidates',
-          ['K7ZZ', 'W7ZZ'],
-        ),
+        isA<PileupMatchAmbiguous>().having((m) => m.candidates, 'candidates', [
+          'K7ZZ',
+          'W7ZZ',
+        ]),
       );
     });
 
@@ -438,11 +428,7 @@ void main() {
           pileupCallsigns: const ['S50P'],
           primaryCallsign: 'S50P',
         ),
-        isA<PileupMatchPartial>().having(
-          (m) => m.callsign,
-          'callsign',
-          'S50P',
-        ),
+        isA<PileupMatchPartial>().having((m) => m.callsign, 'callsign', 'S50P'),
       );
       expect(
         matchPileupCallsign(

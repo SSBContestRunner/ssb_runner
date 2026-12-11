@@ -78,14 +78,12 @@ Future<void> _ensureTurnstileScriptLoaded() {
     }
   }
 
-  script.addEventListener(
-    'load',
-    ((web.Event _) => finishSuccess()).toJS,
-  );
+  script.addEventListener('load', ((web.Event _) => finishSuccess()).toJS);
   script.addEventListener(
     'error',
-    ((web.Event _) => finishError(StateError('Failed to load Turnstile script')))
-        .toJS,
+    ((web.Event _) => finishError(
+      StateError('Failed to load Turnstile script'),
+    )).toJS,
   );
 
   timer = Timer(_scriptLoadTimeout, () {
@@ -126,10 +124,7 @@ String _turnstileLanguage(Locale locale) {
 /// The Turnstile script is never loaded during normal app startup; it is only
 /// requested when this widget mounts on an actual crash page.
 class CrashVerificationWidget extends StatefulWidget {
-  const CrashVerificationWidget({
-    required this.onTokenChanged,
-    super.key,
-  });
+  const CrashVerificationWidget({required this.onTokenChanged, super.key});
 
   final ValueChanged<String?> onTokenChanged;
 
@@ -185,7 +180,10 @@ class _CrashVerificationWidgetState extends State<CrashVerificationWidget> {
   }
 
   Future<void> _mountTurnstile() async {
-    if (_disposed || !mounted || !_platformViewReady || !crashVerificationRequired) {
+    if (_disposed ||
+        !mounted ||
+        !_platformViewReady ||
+        !crashVerificationRequired) {
       return;
     }
 

@@ -38,7 +38,11 @@ AudioOutputMonitor _monitor() {
 }
 
 class _Harness {
-  _Harness({required this.settings, required this.monitor, required this.result});
+  _Harness({
+    required this.settings,
+    required this.monitor,
+    required this.result,
+  });
   final AppSettings settings;
   final AudioOutputMonitor monitor;
   final ValueNotifier<bool?> result;
@@ -55,10 +59,7 @@ Future<_Harness> _pumpHarness(
   final settings = AppSettings(prefs: prefs)
     ..audioPreflightLowVolumeWarning = lowVolumeWarning;
   final monitor = _monitor();
-  monitor.snapshot.value = AudioMonitorSnapshot(
-    reason: reason,
-    volume: 0.05,
-  );
+  monitor.snapshot.value = AudioMonitorSnapshot(reason: reason, volume: 0.05);
 
   final result = ValueNotifier<bool?>(null);
   await tester.pumpWidget(
@@ -95,10 +96,7 @@ void main() {
   });
 
   testWidgets('a healthy output starts without a dialog', (tester) async {
-    final harness = await _pumpHarness(
-      tester,
-      reason: AudioAlertReason.none,
-    );
+    final harness = await _pumpHarness(tester, reason: AudioAlertReason.none);
 
     await tester.tap(find.text('RUN'));
     await tester.pump();
@@ -124,10 +122,7 @@ void main() {
   testWidgets('a low volume blocks and start-anyway keeps the warning', (
     tester,
   ) async {
-    final harness = await _pumpHarness(
-      tester,
-      reason: AudioAlertReason.low,
-    );
+    final harness = await _pumpHarness(tester, reason: AudioAlertReason.low);
 
     await tester.tap(find.text('RUN'));
     await tester.pumpAndSettle();
@@ -145,10 +140,7 @@ void main() {
   testWidgets('ticking the checkbox writes the setting when starting', (
     tester,
   ) async {
-    final harness = await _pumpHarness(
-      tester,
-      reason: AudioAlertReason.low,
-    );
+    final harness = await _pumpHarness(tester, reason: AudioAlertReason.low);
 
     await tester.tap(find.text('RUN'));
     await tester.pumpAndSettle();
@@ -163,10 +155,7 @@ void main() {
   });
 
   testWidgets('a mute has no dismiss checkbox', (tester) async {
-    final harness = await _pumpHarness(
-      tester,
-      reason: AudioAlertReason.muted,
-    );
+    final harness = await _pumpHarness(tester, reason: AudioAlertReason.muted);
 
     await tester.tap(find.text('RUN'));
     await tester.pumpAndSettle();
@@ -202,10 +191,7 @@ void main() {
   testWidgets('a recovered output closes the dialog and starts', (
     tester,
   ) async {
-    final harness = await _pumpHarness(
-      tester,
-      reason: AudioAlertReason.muted,
-    );
+    final harness = await _pumpHarness(tester, reason: AudioAlertReason.muted);
 
     await tester.tap(find.text('RUN'));
     await tester.pumpAndSettle();

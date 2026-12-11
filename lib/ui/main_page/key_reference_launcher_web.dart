@@ -12,9 +12,7 @@ void showKeyReferenceDialog(
   required AppSettings settings,
   required bool canCustomize,
 }) {
-  unawaited(
-    _open(context, settings: settings, canCustomize: canCustomize),
-  );
+  unawaited(_open(context, settings: settings, canCustomize: canCustomize));
 }
 
 Future<void> _open(

@@ -55,15 +55,12 @@ void main() {
         hetDb: -8.0,
         cwDb: -4.0,
       );
-      final first = SsbBasebandSimulator(
-        cfg,
-      ).renderLoopPcm(const Duration(seconds: 4));
-      final second = SsbBasebandSimulator(
-        cfg,
-      ).renderLoopPcm(const Duration(seconds: 4));
-      final other = SsbBasebandSimulator(
-        cfg.copyWith(seed: 43),
-      ).renderLoopPcm(const Duration(seconds: 4));
+      final first = SsbBasebandSimulator(cfg)
+          .renderLoopPcm(const Duration(seconds: 4));
+      final second = SsbBasebandSimulator(cfg)
+          .renderLoopPcm(const Duration(seconds: 4));
+      final other = SsbBasebandSimulator(cfg.copyWith(seed: 43))
+          .renderLoopPcm(const Duration(seconds: 4));
 
       expect(first, orderedEquals(second));
       expect(first, isNot(orderedEquals(other)));
@@ -76,9 +73,8 @@ void main() {
         noiseFloorRms: noiseBedReferenceRms,
         qrnDb: ssbLayerOffDb,
       );
-      final pcm = SsbBasebandSimulator(
-        cfg,
-      ).renderLoopPcm(const Duration(seconds: 8));
+      final pcm = SsbBasebandSimulator(cfg)
+          .renderLoopPcm(const Duration(seconds: 8));
       expect(pcmRms(pcm), closeTo(noiseBedReferenceRms, 0.008));
     });
 
@@ -88,33 +84,32 @@ void main() {
         noiseFloorRms: noiseBedReferenceRms,
         qrnDb: ssbLayerOffDb,
       );
-      final first = SsbBasebandSimulator(
-        cfg,
-      ).renderLoopPcm(const Duration(seconds: 2));
-      final second = SsbBasebandSimulator(
-        cfg,
-      ).renderLoopPcm(const Duration(seconds: 2));
+      final first = SsbBasebandSimulator(cfg)
+          .renderLoopPcm(const Duration(seconds: 2));
+      final second = SsbBasebandSimulator(cfg)
+          .renderLoopPcm(const Duration(seconds: 2));
 
       expect(second, orderedEquals(first));
       expect(pcmRms(second), closeTo(noiseBedReferenceRms, 0.015));
     });
 
-    test('QRN produces crisp crash peaks well above the steady noise floor', () {
-      const quietCfg = SsbSimConfig(seed: 19, qrnDb: ssbLayerOffDb);
-      const qrnCfg = SsbSimConfig(seed: 19, qrnDb: 2.0, qrnRate: 5.0);
+    test(
+      'QRN produces crisp crash peaks well above the steady noise floor',
+      () {
+        const quietCfg = SsbSimConfig(seed: 19, qrnDb: ssbLayerOffDb);
+        const qrnCfg = SsbSimConfig(seed: 19, qrnDb: 2.0, qrnRate: 5.0);
 
-      final quiet = SsbBasebandSimulator(
-        quietCfg,
-      ).renderLoopPcm(const Duration(seconds: 8));
-      final stormy = SsbBasebandSimulator(
-        qrnCfg,
-      ).renderLoopPcm(const Duration(seconds: 8));
+        final quiet = SsbBasebandSimulator(quietCfg)
+            .renderLoopPcm(const Duration(seconds: 8));
+        final stormy = SsbBasebandSimulator(qrnCfg)
+            .renderLoopPcm(const Duration(seconds: 8));
 
-      final quietPeak = measurePcmLevel(quiet).peak;
-      final stormyPeak = measurePcmLevel(stormy).peak;
-      expect(stormyPeak, greaterThan(quietPeak));
-      expect(stormyPeak, lessThanOrEqualTo(0.892));
-    });
+        final quietPeak = measurePcmLevel(quiet).peak;
+        final stormyPeak = measurePcmLevel(stormy).peak;
+        expect(stormyPeak, greaterThan(quietPeak));
+        expect(stormyPeak, lessThanOrEqualTo(0.892));
+      },
+    );
 
     test('loop seam is smooth with no click', () {
       const cfg = SsbSimConfig(
@@ -128,9 +123,8 @@ void main() {
         adjLeakDb: 30.0,
         splatterDb: -6.0,
       );
-      final pcm = SsbBasebandSimulator(
-        cfg,
-      ).renderLoopPcm(const Duration(seconds: 6));
+      final pcm = SsbBasebandSimulator(cfg)
+          .renderLoopPcm(const Duration(seconds: 6));
       final data = ByteData.sublistView(pcm);
       final count = pcm.length ~/ 2;
       var meanStep = 0.0;
@@ -150,35 +144,38 @@ void main() {
   });
 
   group('SsbChannelSession', () {
-    test('maps difficulty tiers to clean beginner, standard, and crowded advanced', () {
-      SsbSimConfig cfgFor(TrainingDifficulty difficulty) =>
-          SsbChannelSession.simConfigFor(
-            AudioTrainingProfile(
-              difficulty: difficulty,
-              volume: 1.0,
-              questionSeed: 1,
-              audioSeed: 7,
-            ),
-          );
+    test(
+      'maps difficulty tiers to clean beginner, standard, and crowded advanced',
+      () {
+        SsbSimConfig cfgFor(TrainingDifficulty difficulty) =>
+            SsbChannelSession.simConfigFor(
+              AudioTrainingProfile(
+                difficulty: difficulty,
+                volume: 1.0,
+                questionSeed: 1,
+                audioSeed: 7,
+              ),
+            );
 
-      final beginner = cfgFor(TrainingDifficulty.beginner);
-      expect(beginner.qrnDb, greaterThan(-120.0));
-      expect(beginner.cwDb, lessThanOrEqualTo(-120.0));
-      expect(beginner.hetDb, lessThanOrEqualTo(-120.0));
-      expect(beginner.adjDb, lessThanOrEqualTo(-120.0));
+        final beginner = cfgFor(TrainingDifficulty.beginner);
+        expect(beginner.qrnDb, greaterThan(-120.0));
+        expect(beginner.cwDb, lessThanOrEqualTo(-120.0));
+        expect(beginner.hetDb, lessThanOrEqualTo(-120.0));
+        expect(beginner.adjDb, lessThanOrEqualTo(-120.0));
 
-      final standard = cfgFor(TrainingDifficulty.standard);
-      expect(standard.qrnDb, greaterThan(-120.0));
-      expect(standard.cwDb, greaterThan(-120.0));
-      expect(standard.hetDb, greaterThan(-120.0));
-      expect(standard.adjDb, greaterThan(-120.0));
-      expect(standard.rttyDb, lessThanOrEqualTo(-120.0));
+        final standard = cfgFor(TrainingDifficulty.standard);
+        expect(standard.qrnDb, greaterThan(-120.0));
+        expect(standard.cwDb, greaterThan(-120.0));
+        expect(standard.hetDb, greaterThan(-120.0));
+        expect(standard.adjDb, greaterThan(-120.0));
+        expect(standard.rttyDb, lessThanOrEqualTo(-120.0));
 
-      final advanced = cfgFor(TrainingDifficulty.advanced);
-      expect(advanced.qrnDb, greaterThan(standard.qrnDb));
-      expect(advanced.rttyDb, greaterThan(-120.0));
-      expect(advanced.voiceDb, greaterThan(standard.voiceDb));
-    });
+        final advanced = cfgFor(TrainingDifficulty.advanced);
+        expect(advanced.qrnDb, greaterThan(standard.qrnDb));
+        expect(advanced.rttyDb, greaterThan(-120.0));
+        expect(advanced.voiceDb, greaterThan(standard.voiceDb));
+      },
+    );
 
     test('calibrates resolvedBedVolume for Run and Pile-up modes', () {
       const runProfile = AudioTrainingProfile(
@@ -191,7 +188,10 @@ void main() {
         runProfile,
         bedDuration: const Duration(seconds: 4),
       );
-      expect(runSession.resolvedBedVolume(), closeTo(runProfile.bedVolume, 1e-6));
+      expect(
+        runSession.resolvedBedVolume(),
+        closeTo(runProfile.bedVolume, 1e-6),
+      );
 
       const pileupProfile = AudioTrainingProfile(
         difficulty: TrainingDifficulty.advanced,
@@ -212,29 +212,36 @@ void main() {
       );
     });
 
-    test('passes incoming speech through the 300–2700 Hz elliptic IF filter', () {
-      const profile = AudioTrainingProfile(
-        difficulty: TrainingDifficulty.beginner,
-        volume: 1.0,
-        questionSeed: 1,
-        audioSeed: 11,
-      );
-      final session = SsbChannelSession(
-        profile,
-        bedDuration: const Duration(seconds: 2),
-      );
+    test(
+      'passes incoming speech through the 300–2700 Hz elliptic IF filter',
+      () {
+        const profile = AudioTrainingProfile(
+          difficulty: TrainingDifficulty.beginner,
+          volume: 1.0,
+          questionSeed: 1,
+          audioSeed: 11,
+        );
+        final session = SsbChannelSession(
+          profile,
+          bedDuration: const Duration(seconds: 2),
+        );
 
-      // Composite clip: out-of-band 120 Hz rumble + in-band 1000 Hz + out-of-band 4500 Hz.
-      final raw = _compositeTonePcm(<double>[120, 1000, 4500], amplitude: 0.2);
-      final out = session.processIncoming(raw, sessionSeconds: 1.0);
+        // Composite clip: out-of-band 120 Hz rumble + in-band 1000 Hz + out-of-band 4500 Hz.
+        final raw = _compositeTonePcm(<double>[
+          120,
+          1000,
+          4500,
+        ], amplitude: 0.2);
+        final out = session.processIncoming(raw, sessionSeconds: 1.0);
 
-      final pLow = _goertzelPower(out, 120);
-      final pMid = _goertzelPower(out, 1000);
-      final pHigh = _goertzelPower(out, 4500);
+        final pLow = _goertzelPower(out, 120);
+        final pMid = _goertzelPower(out, 1000);
+        final pHigh = _goertzelPower(out, 4500);
 
-      expect(pMid, greaterThan(pLow * 1000));
-      expect(pMid, greaterThan(pHigh * 1000));
-    });
+        expect(pMid, greaterThan(pLow * 1000));
+        expect(pMid, greaterThan(pHigh * 1000));
+      },
+    );
 
     test('scales incoming speech linearly with user volume', () {
       final clip = _tonePcm(1000, amplitude: 0.2);
@@ -263,12 +270,20 @@ void main() {
   });
 }
 
-Uint8List _tonePcm(double freqHz, {double amplitude = 0.2, int samples = 24000}) {
+Uint8List _tonePcm(
+  double freqHz, {
+  double amplitude = 0.2,
+  int samples = 24000,
+}) {
   final bytes = Uint8List(samples * 2);
   final data = ByteData.sublistView(bytes);
   for (var i = 0; i < samples; i++) {
     final v = math.sin(2 * math.pi * freqHz * i / 24000.0) * amplitude;
-    data.setInt16(i * 2, (v * 32767).round().clamp(-32768, 32767), Endian.little);
+    data.setInt16(
+      i * 2,
+      (v * 32767).round().clamp(-32768, 32767),
+      Endian.little,
+    );
   }
   return bytes;
 }
@@ -286,7 +301,11 @@ Uint8List _compositeTonePcm(
       v += math.sin(2 * math.pi * f * i / 24000.0);
     }
     v = v / freqsHz.length * amplitude;
-    data.setInt16(i * 2, (v * 32767).round().clamp(-32768, 32767), Endian.little);
+    data.setInt16(
+      i * 2,
+      (v * 32767).round().clamp(-32768, 32767),
+      Endian.little,
+    );
   }
   return bytes;
 }

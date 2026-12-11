@@ -199,39 +199,42 @@ void main() {
       player.stopPlay();
     });
 
-    test('a reset during the gate unblocks the wait and the next segment', () async {
-      final renderer = _ControllableRenderer();
-      final engine = _FakeEngine();
-      final player = AudioPlayer(
-        engine: engine,
-        noiseBedRenderer: renderer,
-        gateFirstSegmentOnBed: true,
-      );
+    test(
+      'a reset during the gate unblocks the wait and the next segment',
+      () async {
+        final renderer = _ControllableRenderer();
+        final engine = _FakeEngine();
+        final player = AudioPlayer(
+          engine: engine,
+          noiseBedRenderer: renderer,
+          gateFirstSegmentOnBed: true,
+        );
 
-      player.setTrainingProfile(_profile);
-      await player.startPlay();
-      player.addAudioData(Uint8List(8));
-      await pumpEventQueue();
-      expect(player.isPlaying(), isTrue);
+        player.setTrainingProfile(_profile);
+        await player.startPlay();
+        player.addAudioData(Uint8List(8));
+        await pumpEventQueue();
+        expect(player.isPlaying(), isTrue);
 
-      var idle = false;
-      unawaited(player.waitUntilIdle().then((_) => idle = true));
+        var idle = false;
+        unawaited(player.waitUntilIdle().then((_) => idle = true));
 
-      player.resetStream();
-      expect(player.isPlaying(), isFalse);
-      await pumpEventQueue();
-      expect(idle, isTrue);
+        player.resetStream();
+        expect(player.isPlaying(), isFalse);
+        await pumpEventQueue();
+        expect(idle, isTrue);
 
-      // The new stream must not be blocked by the stale gate.
-      player.addAudioData(Uint8List(8));
-      await pumpEventQueue();
-      expect(engine.createdPcm, isEmpty);
+        // The new stream must not be blocked by the stale gate.
+        player.addAudioData(Uint8List(8));
+        await pumpEventQueue();
+        expect(engine.createdPcm, isEmpty);
 
-      renderer.complete();
-      await pumpEventQueue();
-      expect(engine.createdPcm, hasLength(1));
-      player.stopPlay();
-    });
+        renderer.complete();
+        await pumpEventQueue();
+        expect(engine.createdPcm, hasLength(1));
+        player.stopPlay();
+      },
+    );
 
     test('a stop and immediate restart still builds a bed', () async {
       final renderer = _ControllableRenderer();

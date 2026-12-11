@@ -96,10 +96,12 @@ class _AlertBadge extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (percent != null)
-                Text(l10n.audioBadgeVolumeLabel(percent)),
+              if (percent != null) Text(l10n.audioBadgeVolumeLabel(percent)),
               if (snapshot.deviceName != null)
-                Text(snapshot.deviceName!, style: Theme.of(dialogContext).textTheme.bodySmall),
+                Text(
+                  snapshot.deviceName!,
+                  style: Theme.of(dialogContext).textTheme.bodySmall,
+                ),
             ],
           ),
           actions: [

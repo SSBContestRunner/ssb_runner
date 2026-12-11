@@ -31,9 +31,8 @@ class NativeNoiseBedRenderer implements NoiseBedRenderer {
 }
 
 (Uint8List, double) _renderOffThread(SsbSimConfig config, int durationMs) {
-  final pcm = SsbBasebandSimulator(
-    config,
-  ).renderLoopPcm(Duration(milliseconds: durationMs));
+  final pcm = SsbBasebandSimulator(config)
+      .renderLoopPcm(Duration(milliseconds: durationMs));
   return (pcm, pcmRms(pcm));
 }
 

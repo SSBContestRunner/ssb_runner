@@ -6,10 +6,7 @@ bool get crashVerificationRequired => false;
 
 /// No-op placeholder on non-web platforms.
 class CrashVerificationWidget extends StatelessWidget {
-  const CrashVerificationWidget({
-    required this.onTokenChanged,
-    super.key,
-  });
+  const CrashVerificationWidget({required this.onTokenChanged, super.key});
 
   final ValueChanged<String?> onTokenChanged;
 

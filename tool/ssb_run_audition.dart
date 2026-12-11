@@ -19,35 +19,34 @@ void main() {
 
   // Pre-decode all MP3 clips used in the audition sequence to 24 kHz mono PCM16.
   final cache = <String, Uint8List>{};
-  Uint8List loadClip(String relativePath) => cache.putIfAbsent(relativePath, () {
-    final fullPath = 'assets/voice/$relativePath';
-    if (!File(fullPath).existsSync()) {
-      throw StateError('Missing voice asset: $fullPath');
-    }
-    final result = Process.runSync(
-      'ffmpeg',
-      <String>[
-        '-v',
-        'error',
-        '-i',
-        fullPath,
-        '-f',
-        's16le',
-        '-acodec',
-        'pcm_s16le',
-        '-ac',
-        '1',
-        '-ar',
-        '$_sampleRate',
-        '-',
-      ],
-      stdoutEncoding: null,
-    );
-    if (result.exitCode != 0) {
-      throw StateError('ffmpeg decode failed for $fullPath: ${result.stderr}');
-    }
-    return Uint8List.fromList(result.stdout as List<int>);
-  });
+  Uint8List loadClip(String relativePath) =>
+      cache.putIfAbsent(relativePath, () {
+        final fullPath = 'assets/voice/$relativePath';
+        if (!File(fullPath).existsSync()) {
+          throw StateError('Missing voice asset: $fullPath');
+        }
+        final result = Process.runSync('ffmpeg', <String>[
+          '-v',
+          'error',
+          '-i',
+          fullPath,
+          '-f',
+          's16le',
+          '-acodec',
+          'pcm_s16le',
+          '-ac',
+          '1',
+          '-ar',
+          '$_sampleRate',
+          '-',
+        ], stdoutEncoding: null);
+        if (result.exitCode != 0) {
+          throw StateError(
+            'ffmpeg decode failed for $fullPath: ${result.stderr}',
+          );
+        }
+        return Uint8List.fromList(result.stdout as List<int>);
+      });
 
   Uint8List spell(String accent, String text) {
     final builder = BytesBuilder(copy: false);
@@ -242,7 +241,9 @@ Uint8List _renderTimeline({
 
       final bedIndex = (cursor + i) % bedSamples;
       final bedVal =
-          bedData.getInt16(bedIndex * 2, Endian.little) / 32768.0 * currentBedGain;
+          bedData.getInt16(bedIndex * 2, Endian.little) /
+          32768.0 *
+          currentBedGain;
       final voiceVal = clipData == null
           ? 0.0
           : clipData.getInt16(i * 2, Endian.little) / 32768.0;

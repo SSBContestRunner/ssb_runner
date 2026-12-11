@@ -369,9 +369,7 @@ class AudioPlayer {
     }
   }
 
-  Future<
-    ({Uint8List pcm, double rms, bool offMainThread, int elapsedMs})?
-  >
+  Future<({Uint8List pcm, double rms, bool offMainThread, int elapsedMs})?>
   _renderBed(
     SsbChannelSession session,
     AudioTrainingProfile profile,
@@ -748,8 +746,7 @@ class AudioPlayer {
   /// The gate state must count as playing: `_pump()` removes the segment from
   /// the queue *before* it waits for the bed, so without [_bedGatePending] every
   /// caller would conclude the playback already finished and stop it.
-  bool isPlaying() =>
-      _active != null || _pending.isNotEmpty || _bedGatePending;
+  bool isPlaying() => _active != null || _pending.isNotEmpty || _bedGatePending;
 
   /// Resolves immediately when nothing is playing or queued, otherwise waits
   /// until the active segment and any queued segments drain (or are reset).
@@ -1028,10 +1025,7 @@ class AudioPlayer {
       return;
     }
 
-    _logSegmentTiming(
-      segment,
-      soloudQueueMs: queueWatch.elapsedMilliseconds,
-    );
+    _logSegmentTiming(segment, soloudQueueMs: queueWatch.elapsedMilliseconds);
 
     final generation = ++_generation;
     final watchdogDuration =

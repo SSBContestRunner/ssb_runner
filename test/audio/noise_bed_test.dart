@@ -266,35 +266,38 @@ void main() {
     expect(_peakModulationDb(pcm, 0.5, 8.0), lessThan(0.5));
   });
 
-  test('heterodyne carriers are audible and pitch-stable without whistling', () {
-    final pcm = generateNoiseBedPcm(
-      seed: 7,
-      duration: const Duration(seconds: 24),
-      qrnPerSecond: 0,
-      interference: const {NoiseInterference.heterodyneWhistle},
-    );
-    final slices = _strongToneSlices(pcm);
-    // Multiple active 0.5 s carrier slices across a 24 s loop keep the HF
-    // "哔~" presence clear instead of diluted to a single rare tone.
-    expect(slices.length, greaterThanOrEqualTo(4));
+  test(
+    'heterodyne carriers are audible and pitch-stable without whistling',
+    () {
+      final pcm = generateNoiseBedPcm(
+        seed: 7,
+        duration: const Duration(seconds: 24),
+        qrnPerSecond: 0,
+        interference: const {NoiseInterference.heterodyneWhistle},
+      );
+      final slices = _strongToneSlices(pcm);
+      // Multiple active 0.5 s carrier slices across a 24 s loop keep the HF
+      // "哔~" presence clear instead of diluted to a single rare tone.
+      expect(slices.length, greaterThanOrEqualTo(4));
 
-    // Consecutive active slices belonging to the same carrier must hold a
-    // rock-steady electronic pitch (no +/-10-20 Hz human-whistling vibrato).
-    var consecutivePairs = 0;
-    for (var i = 1; i < slices.length; i++) {
-      if (slices[i].sliceIndex == slices[i - 1].sliceIndex + 1) {
-        consecutivePairs++;
-        expect(
-          (slices[i].peakHz - slices[i - 1].peakHz).abs(),
-          lessThanOrEqualTo(4.0),
-          reason:
-              'carrier at slice ${slices[i].sliceIndex} drifted from '
-              '${slices[i - 1].peakHz} Hz to ${slices[i].peakHz} Hz',
-        );
+      // Consecutive active slices belonging to the same carrier must hold a
+      // rock-steady electronic pitch (no +/-10-20 Hz human-whistling vibrato).
+      var consecutivePairs = 0;
+      for (var i = 1; i < slices.length; i++) {
+        if (slices[i].sliceIndex == slices[i - 1].sliceIndex + 1) {
+          consecutivePairs++;
+          expect(
+            (slices[i].peakHz - slices[i - 1].peakHz).abs(),
+            lessThanOrEqualTo(4.0),
+            reason:
+                'carrier at slice ${slices[i].sliceIndex} drifted from '
+                '${slices[i - 1].peakHz} Hz to ${slices[i].peakHz} Hz',
+          );
+        }
       }
-    }
-    expect(consecutivePairs, greaterThanOrEqualTo(2));
-  });
+      expect(consecutivePairs, greaterThanOrEqualTo(2));
+    },
+  );
 
   test('adjacent-channel babble has no narrowband whistling peaks', () {
     final pcm = generateNoiseBedPcm(

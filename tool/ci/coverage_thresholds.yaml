@@ -1,0 +1,52 @@
+# Coverage policy for `dart run tool/ci/bin/coverage.dart report`.
+#
+# Phase 1 ships in `report_only` mode: every threshold is evaluated and shown in
+# the job summary / PR comment, but the job never fails on coverage. Phase 4
+# flips this to `enforce` once the real baseline is stable
+# (docs/design/ci_coverage_and_static_analysis_design.md §5).
+mode: report_only
+
+# Files removed from both the denominator and the diff calculation. Generated
+# code is not hand-tested, and the web-only implementations are unreachable on
+# the Dart VM, so counting them would only dilute the VM number.
+exclude:
+  - "lib/**/*.g.dart"
+  - "lib/dxcc/generated/**"
+  - "lib/l10n/generated/**"
+  - "lib/**/*_web.dart"
+  # Web-only implementations grouped in a `web/` directory instead of a
+  # `*_web.dart` filename (lib/platform/web/**, lib/platform/audio/web/**).
+  - "lib/**/web/**"
+
+# Dimension 1: coverage of the executable lines this PR adds or changes.
+diff:
+  min_percent: 75.0
+  # A 1-4 line change can swing between 0% and 100%, so it is reported but not
+  # gated.
+  min_changed_lines: 5
+
+# Dimension 2: per-directory floors. Floors only go up over time, never down.
+directories:
+  - path: "lib/training/"
+    min_percent: 85.0
+  - path: "lib/dxcc/"
+    min_percent: 85.0
+  - path: "lib/contest_type/"
+    min_percent: 80.0
+  - path: "lib/state_machine/"
+    min_percent: 80.0
+  - path: "lib/contest_run/"
+    min_percent: 75.0
+  - path: "lib/db/"
+    min_percent: 65.0
+  - path: "lib/settings/"
+    min_percent: 70.0
+  - path: "lib/audio/"
+    min_percent: 60.0
+
+# Dimension 3: global ratchet. `min_percent` is the floor backfilled from the
+# Phase 1 baseline; `max_drop_percent` is reserved for the Phase 4 baseline
+# comparison and is not enforced in `report_only` mode.
+total:
+  min_percent: 0.0
+  max_drop_percent: 0.5

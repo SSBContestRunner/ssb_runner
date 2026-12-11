@@ -90,17 +90,11 @@ void main() {
         );
       }
       expect(
-        classifyAudioAlert(
-          status: _status(volume: 0.10),
-          engine: _engineReady,
-        ),
+        classifyAudioAlert(status: _status(volume: 0.10), engine: _engineReady),
         AudioAlertReason.none,
       );
       expect(
-        classifyAudioAlert(
-          status: _status(volume: 0.2),
-          engine: _engineReady,
-        ),
+        classifyAudioAlert(status: _status(volume: 0.2), engine: _engineReady),
         AudioAlertReason.none,
       );
     });

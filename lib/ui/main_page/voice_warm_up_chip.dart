@@ -48,9 +48,8 @@ class VoiceWarmUpChip extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       AppLocalizations.of(context).voicePackageLoading,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: scheme.onSecondaryContainer,
-                      ),
+                      style: Theme.of(context).textTheme.labelMedium
+                          ?.copyWith(color: scheme.onSecondaryContainer),
                     ),
                   ],
                 ),
