@@ -5,7 +5,7 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
-import 'compute_pool_base.dart';
+import 'package:ssb_runner/platform/compute/compute_pool_base.dart';
 
 /// Process-wide fixed isolate pool for native platforms.
 final ComputePool computePool = NativeComputePool();
@@ -13,8 +13,7 @@ final ComputePool computePool = NativeComputePool();
 /// Fixed-size isolate worker pool that warms all workers up front and dispatches
 /// queued tasks iteratively without recursive microtask scheduling.
 class NativeComputePool implements ComputePool {
-  NativeComputePool({int? processorCount})
-    : _processorCountOverride = processorCount;
+  new({int? processorCount}) : _processorCountOverride = processorCount;
 
   final int? _processorCountOverride;
   final List<_IsolateWorker> _workers = <_IsolateWorker>[];
@@ -97,12 +96,7 @@ class NativeComputePool implements ComputePool {
     _queue.add(_QueuedTask<R>(task, completer));
 
     if (!_initialized) {
-      unawaited(
-        init().catchError(
-          (Object error, StackTrace stackTrace) =>
-              _failAllQueued(error, stackTrace),
-        ),
-      );
+      unawaited(init().catchError(_failAllQueued));
     } else {
       _drainQueue();
     }
@@ -199,7 +193,7 @@ class NativeComputePool implements ComputePool {
 }
 
 class _QueuedTask<R> {
-  _QueuedTask(this.task, this.completer);
+  new(this.task, this.completer);
 
   final ComputeTask<R> task;
   final Completer<R> completer;
@@ -220,7 +214,7 @@ class _QueuedTask<R> {
 typedef _WorkerResponse = (int id, bool ok, Object? payload, String? stack);
 
 class _IsolateWorker {
-  _IsolateWorker._(
+  new _(
     this._isolate,
     this._sendPort,
     this._receivePort,
@@ -253,7 +247,7 @@ class _IsolateWorker {
     final handshake = Completer<SendPort>();
     _IsolateWorker? worker;
 
-    receivePort.handler = (Object? message) {
+    void handleMessage(Object? message) {
       final activeWorker = worker;
       if (activeWorker == null) {
         if (message is SendPort && !handshake.isCompleted) {
@@ -262,9 +256,11 @@ class _IsolateWorker {
         return;
       }
       activeWorker._handleMessage(message);
-    };
+    }
 
-    exitPort.handler = (Object? _) {
+    receivePort.handler = handleMessage;
+
+    exitPort.handler = (_) {
       if (!handshake.isCompleted) {
         handshake.completeError(
           StateError('Compute worker isolate exited before handshake'),
@@ -281,7 +277,7 @@ class _IsolateWorker {
         onExit: exitPort.sendPort,
       );
       final sendPort = await handshake.future;
-      worker = _IsolateWorker._(
+      final created = _IsolateWorker._(
         isolate,
         sendPort,
         receivePort,
@@ -289,7 +285,8 @@ class _IsolateWorker {
         onIdle: onIdle,
         onUnexpectedExit: onUnexpectedExit,
       );
-      return worker;
+      worker = created;
+      return created;
     } catch (_) {
       receivePort.close();
       exitPort.close();
@@ -303,7 +300,7 @@ class _IsolateWorker {
     _activeTask = queued;
     try {
       _sendPort.send((id, queued.task));
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       _activeTaskId = null;
       _activeTask = null;
       queued.completeError(error, stackTrace);
@@ -394,7 +391,7 @@ void _workerMain(SendPort mainPort) {
   final receivePort = RawReceivePort();
   mainPort.send(receivePort.sendPort);
 
-  receivePort.handler = (Object? message) async {
+  Future<void> handleMessage(Object? message) async {
     if (message is! (int, ComputeTask<dynamic>)) {
       return;
     }
@@ -403,15 +400,17 @@ void _workerMain(SendPort mainPort) {
       final result = await task();
       try {
         mainPort.send((id, true, result, null));
-      } catch (sendError, sendStack) {
+      } on Object catch (sendError, sendStack) {
         mainPort.send((id, false, sendError.toString(), sendStack.toString()));
       }
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       try {
         mainPort.send((id, false, error, stackTrace.toString()));
-      } catch (_) {
+      } on Object catch (_) {
         mainPort.send((id, false, error.toString(), stackTrace.toString()));
       }
     }
-  };
+  }
+
+  receivePort.handler = handleMessage;
 }

@@ -34,12 +34,12 @@ import 'package:uuid/uuid.dart';
 enum ContestSessionPhase { idle, running, paused, resuming }
 
 class ContestManager {
-  final ContestDataManager _contestDataManager;
-
-  ContestManager({required ContestDataManager contestDataManager})
+  new({required ContestDataManager contestDataManager})
     : _contestDataManager = contestDataManager {
     contestDataManager.appSettings.contestRunningCheck = () => isContestRunning;
   }
+
+  final ContestDataManager _contestDataManager;
 
   late final ContestTimer contestTimer = ContestTimer(
     onContestEnd: () {
@@ -160,7 +160,7 @@ class ContestManager {
     final requestedAt = DateTime.now();
     _audioPlayer.setLatencyOrigin(requestedAt);
     resetAudioLoadStats();
-    final runId = Uuid().v4();
+    final runId = const Uuid().v4();
 
     _contestInputHandler.clear();
     _eventLog.clear();
@@ -175,20 +175,21 @@ class ContestManager {
     if (pendingReplay != null) {
       try {
         replayLog = await _loadRunLog(pendingReplay.runId);
-      } catch (error, stackTrace) {
+      } on Object catch (error, stackTrace) {
         // A missing log is an abort condition, not a silent seed fallback: the
         // resolver turns it into a settings run with an explicit notice.
-        log.warn(
-          'replay log unavailable; the replay will be abandoned',
-          tag: 'contest',
-          fields: {'replayRunId': pendingReplay.runId},
-        );
-        log.error(
-          'failed to load replay log',
-          tag: 'contest',
-          error: error,
-          stackTrace: stackTrace,
-        );
+        log
+          ..warn(
+            'replay log unavailable; the replay will be abandoned',
+            tag: 'contest',
+            fields: {'replayRunId': pendingReplay.runId},
+          )
+          ..error(
+            'failed to load replay log',
+            tag: 'contest',
+            error: error,
+            stackTrace: stackTrace,
+          );
       }
     }
 
@@ -484,8 +485,8 @@ class ContestManager {
     required TrainingMode mode,
     required TrainingDifficulty difficulty,
     required int seed,
-    AnswerSource? answerSource,
     required AccentPolicy accentPolicy,
+    AnswerSource? answerSource,
   }) {
     return ContestRunningManager(
       runId: runId,
@@ -575,8 +576,9 @@ class ContestManager {
     contestTimer.stop();
     contestRunningManager?.stop();
 
-    _audioPlayer.setTrainingProfile(null);
-    _audioPlayer.stopPlay();
+    _audioPlayer
+      ..setTrainingProfile(null)
+      ..stopPlay();
 
     _isContestRunning = false;
     _isContestRunningStreamController.sink.add(false);
@@ -668,7 +670,7 @@ class ContestManager {
               );
         }
       });
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.error(
         'failed to persist training event log',
         tag: 'contest',
@@ -717,18 +719,19 @@ class ContestManager {
               createdAtUtc: DateTime.now().toUtc().millisecondsSinceEpoch,
             ),
           );
-    } catch (error, stackTrace) {
-      log.warn(
-        'failed to persist the run-start header',
-        tag: 'contest',
-        fields: {'runId': runId, 'contestId': header.contestId},
-      );
-      log.error(
-        'failed to persist the run-start header',
-        tag: 'contest',
-        error: error,
-        stackTrace: stackTrace,
-      );
+    } on Object catch (error, stackTrace) {
+      log
+        ..warn(
+          'failed to persist the run-start header',
+          tag: 'contest',
+          fields: {'runId': runId, 'contestId': header.contestId},
+        )
+        ..error(
+          'failed to persist the run-start header',
+          tag: 'contest',
+          error: error,
+          stackTrace: stackTrace,
+        );
     }
   }
 
@@ -816,7 +819,7 @@ class ContestManager {
 /// Outcome of one `startContest` call, consumed by the RUN button so a replay
 /// that had to be abandoned is explained instead of silently replaced.
 class RunStartResult {
-  const RunStartResult({
+  const new({
     required this.started,
     required this.source,
     this.abortedReason,

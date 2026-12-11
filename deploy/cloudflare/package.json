@@ -5,6 +5,8 @@
   "scripts": {
     "types:crash-proxy": "wrangler types -c crash-proxy/wrangler.jsonc crash-proxy/worker-configuration.d.ts",
     "typecheck": "tsc --noEmit -p crash-proxy/tsconfig.json",
+    "lint": "biome ci .",
+    "format": "biome check --write .",
     "test": "npm run test:config && npm run test:waf && npm run test:web-gate && npm run test:crash-proxy",
     "test:config": "node --test test/wrangler-config.test.ts",
     "test:waf": "node --test test/waf-rules.test.ts",
@@ -24,6 +26,7 @@
     "deploy:crash-proxy:nightly": "wrangler deploy -c crash-proxy/wrangler.jsonc --env nightly"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
     "typescript": "^5.8.0",
     "wrangler": "^4.0.0"
   },

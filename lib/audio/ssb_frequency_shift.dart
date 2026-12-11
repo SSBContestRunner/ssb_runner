@@ -11,7 +11,7 @@ import 'package:ssb_runner/audio/ssb_passband.dart';
 /// Instead this builds the analytic signal with a windowed Hilbert FIR and
 /// applies a complex exponential:
 ///
-/// ```
+/// ```text
 /// y(t) = x(t)*cos(2*pi*delta*t) - x_hat(t)*sin(2*pi*delta*t)
 /// ```
 ///

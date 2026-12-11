@@ -21,17 +21,7 @@ import 'package:ssb_runner/logging/app_logger.dart';
 /// come back from the transition as [QsoEffect]s and are executed by the effect
 /// runner; nothing here touches audio, focus or timers.
 class ContestOperationEventHandler {
-  final String _contestRunId;
-  final ContestDataManager _contestDataManager;
-  final ContestType _contestType;
-  final ContestInputHandler _inputHandler;
-
-  /// Transitions the machine and returns the effects it produced.
-  final List<QsoEffect>? Function(QsoCommand command) _dispatchCommand;
-
-  late final AppDatabase _appDatabase = _contestDataManager.appDatabase;
-
-  ContestOperationEventHandler({
+  new({
     required String contestRunId,
     required ContestDataManager contestDataManager,
     required ContestType contestType,
@@ -42,6 +32,16 @@ class ContestOperationEventHandler {
        _contestType = contestType,
        _inputHandler = inputHandler,
        _dispatchCommand = dispatchCommand;
+
+  final String _contestRunId;
+  final ContestDataManager _contestDataManager;
+  final ContestType _contestType;
+  final ContestInputHandler _inputHandler;
+
+  /// Transitions the machine and returns the effects it produced.
+  final List<QsoEffect>? Function(QsoCommand command) _dispatchCommand;
+
+  late final AppDatabase _appDatabase = _contestDataManager.appDatabase;
 
   /// Serialises every command (and every internal completion event) so two
   /// fast key presses can never read the same stale state: the second one runs
@@ -104,46 +104,34 @@ class ContestOperationEventHandler {
     switch (event) {
       case OperationEvent.cq:
         command = CmdCq();
-        break;
       case OperationEvent.nil:
         command = CmdNoCopy();
-        break;
       case OperationEvent.agn:
         command = CmdAgain();
-        break;
       case OperationEvent.tu:
         command = CmdSendTu(input: input, myExchange: await _myExchange());
-        break;
       case OperationEvent.myCall:
         command = CmdSendMyCall(input: input);
-        break;
       case OperationEvent.hisCall:
         command = CmdSendHisCall(input: input);
-        break;
       case OperationEvent.b4:
         command = CmdWorkedBefore();
-        break;
       case OperationEvent.exch:
         command = CmdSendMyExchange(
           input: input,
           myExchange: await _myExchange(),
         );
-        break;
       case OperationEvent.submit:
         command = CmdEnter(input: input, myExchange: await _myExchange());
-        break;
       case OperationEvent.hisCallAndMyExchange:
         command = CmdSendCallAndMyExchange(
           input: input,
           myExchange: await _myExchange(),
         );
-        break;
       case OperationEvent.cancel:
         command = CmdCancel();
-        break;
       case OperationEvent.wipe:
         command = CmdWipe();
-        break;
     }
 
     if (_disposed || _isPaused) {

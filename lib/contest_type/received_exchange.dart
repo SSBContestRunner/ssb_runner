@@ -191,12 +191,12 @@ List<int> jidxPrefecturesFor(String callsign) {
 }
 
 int _pick(SessionRandom random, int length) {
-  assert(length > 0);
+  assert(length > 0, 'length must be positive');
   return random.nextExchange(length) - 1;
 }
 
 String? _firstDigit(String callsign) =>
-    RegExp(r'[0-9]').firstMatch(callsign)?.group(0);
+    RegExp('[0-9]').firstMatch(callsign)?.group(0);
 
 /// CQ zone of the caller, or a random 1..[fallbackMax] when unknown.
 /// US calls are refined by call area.

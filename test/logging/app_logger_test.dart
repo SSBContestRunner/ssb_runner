@@ -15,9 +15,10 @@ void main() {
     );
     await appLogger.ready;
 
-    appLogger.info('hello', tag: 'boot', fields: <String, Object?>{'durMs': 7});
-    appLogger.debug('before the failure', tag: 'audio');
-    appLogger.error('boom', tag: 'crash', error: StateError('nope'));
+    appLogger
+      ..info('hello', tag: 'boot', fields: <String, Object?>{'durMs': 7})
+      ..debug('before the failure', tag: 'audio')
+      ..error('boom', tag: 'crash', error: StateError('nope'));
 
     await appLogger.flush();
 

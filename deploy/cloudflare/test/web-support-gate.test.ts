@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
 // The support gate lives inline in web/index.html so it can run synchronously
 // before the preload scanner fetches any asset. These tests load that exact
@@ -382,10 +382,7 @@ test('locale dictionary falls back to English and resolves the four locales', ()
   ];
 
   for (const [language, expected] of cases) {
-    const { sandbox } = runGate(
-      { userAgent: UA.iphoneSafari },
-      { language },
-    );
+    const { sandbox } = runGate({ userAgent: UA.iphoneSafari }, { language });
     assert.equal(
       sandbox.__ssb.strings.phoneTitle,
       expected,

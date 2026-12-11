@@ -1,8 +1,7 @@
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:ssb_runner/logging/log_location.dart';
+import 'package:ssb_runner/logging/redaction.dart';
 import 'package:ssb_runner/platform/environment/environment.dart';
-
-import 'log_location.dart';
-import 'redaction.dart';
 
 /// Environment snapshot for the current process run.
 ///
@@ -15,7 +14,7 @@ class LogSession {
 
 /// Reads the package metadata once, or `null` when the plugin is unavailable.
 ///
-/// The result is shared with [AppInfo] so the platform channel is only hit
+/// The result is shared with `AppInfo` so the platform channel is only hit
 /// once per start.
 Future<PackageInfo?> readPackageInfo() async {
   try {
@@ -28,8 +27,8 @@ Future<PackageInfo?> readPackageInfo() async {
 /// Builds the session header written at the top of every log file.
 Future<List<String>> buildSessionHeader({
   required LogLocation location,
-  PackageInfo? packageInfo,
   required EnvironmentSnapshot environment,
+  PackageInfo? packageInfo,
 }) async {
   var packageName = 'ssb_runner';
   var version = 'unknown';

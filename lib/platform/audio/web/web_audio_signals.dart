@@ -26,7 +26,7 @@ WebAudioDeviceState webAudioDeviceState() {
       case AudioDeviceState.stopping:
         return WebAudioDeviceState.stopping;
     }
-  } catch (_) {
+  } on Object catch (_) {
     return WebAudioDeviceState.unknown;
   }
 }
@@ -51,7 +51,7 @@ String? webAudioContextState() {
 
     final webaudio = device.getProperty<JSObject?>('webaudio'.toJS);
     return webaudio?.getProperty<JSString?>('state'.toJS)?.toDart;
-  } catch (_) {
+  } on Object catch (_) {
     return null;
   }
 }

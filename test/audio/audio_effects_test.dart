@@ -1,5 +1,5 @@
-import 'dart:math';
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -68,8 +68,9 @@ void main() {
 
     final mine = _pcm();
     final theirs = _pcm();
-    player.addAudioData(mine, isMyAudio: true);
-    player.addAudioData(theirs, isMyAudio: false);
+    player
+      ..addAudioData(mine, isMyAudio: true)
+      ..addAudioData(theirs);
 
     expect(engine.createdPcm, hasLength(2));
     expect(engine.createdPcm[0], mine);

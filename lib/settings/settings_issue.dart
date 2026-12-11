@@ -27,7 +27,7 @@ abstract final class SettingsFocusKeys {
 /// Localized text is resolved in the UI layer; this model only carries stable
 /// ids so it can be produced and asserted without a `BuildContext`.
 class SettingsIssue {
-  const SettingsIssue({
+  const new({
     required this.kind,
     required this.tab,
     required this.fieldId,

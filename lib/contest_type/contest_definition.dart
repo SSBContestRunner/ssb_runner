@@ -13,7 +13,7 @@ import 'package:ssb_runner/training/session_random.dart';
 /// Metadata and factory for one contest.  The selector consumes this registry;
 /// contest code is never selected by a UI string or a hard-coded `if` chain.
 abstract class ContestDefinition {
-  const ContestDefinition();
+  const new();
   String get id;
   String get name;
   String get exchangeLabel;
@@ -83,7 +83,7 @@ StationExchangeField _cqZoneField() => StationExchangeField(
 );
 
 class CqWpxDefinition extends ContestDefinition {
-  const CqWpxDefinition();
+  const new();
   @override
   String get id => 'CQ-WPX';
   @override
@@ -102,7 +102,7 @@ class CqWpxDefinition extends ContestDefinition {
   MyExchangePlan myExchangePlan({
     required String stationCallsign,
     required DxccManager dxccManager,
-  }) => const MyExchangePlan(fields: [], sendsSerial: true, serialDigits: 3);
+  }) => const MyExchangePlan(fields: [], sendsSerial: true);
 
   @override
   ContestType create({
@@ -117,7 +117,7 @@ class CqWpxDefinition extends ContestDefinition {
 }
 
 class CqWwSsbDefinition extends _NumericContestDefinition {
-  const CqWwSsbDefinition();
+  const new();
   @override
   String get id => 'CQ-WW-SSB';
   @override
@@ -157,7 +157,7 @@ class CqWwSsbDefinition extends _NumericContestDefinition {
 }
 
 class ArrlDxDefinition extends _NumericContestDefinition {
-  const ArrlDxDefinition();
+  const new();
   @override
   String get id => 'ARRL-DX';
   @override
@@ -188,13 +188,12 @@ class ArrlDxDefinition extends _NumericContestDefinition {
     // configured (or derived) value is what gets transmitted, and RUN refuses
     // to start until the field for this role is filled in.
     if (isWveDxcc(dxccManager.findCallsignDxccId(stationCallsign))) {
-      return MyExchangePlan(
+      return const MyExchangePlan(
         fields: [
           StationExchangeField(
             id: 'stateProvince',
             label: 'State/Province',
             numeric: false,
-            audioDigits: 0,
             helperText: 'Two-letter state or province code',
             validator: isValidArrlStateProvince,
           ),
@@ -202,14 +201,13 @@ class ArrlDxDefinition extends _NumericContestDefinition {
         sendsSerial: false,
       );
     }
-    return MyExchangePlan(
+    return const MyExchangePlan(
       fields: [
         StationExchangeField(
           id: 'power',
           label: 'Power',
           min: 1,
           max: 1500,
-          audioDigits: 0,
           helperText: 'Transmitter output in watts',
         ),
       ],
@@ -222,7 +220,7 @@ class ArrlDxDefinition extends _NumericContestDefinition {
 }
 
 class IaruHfDefinition extends _NumericContestDefinition {
-  const IaruHfDefinition();
+  const new();
   @override
   String get id => 'IARU-HF';
   @override
@@ -270,7 +268,7 @@ class IaruHfDefinition extends _NumericContestDefinition {
 }
 
 class JidxSsbDefinition extends _NumericContestDefinition {
-  const JidxSsbDefinition();
+  const new();
   @override
   String get id => 'JIDX-SSB';
   @override
@@ -324,7 +322,7 @@ class JidxSsbDefinition extends _NumericContestDefinition {
 }
 
 abstract class _NumericContestDefinition extends ContestDefinition {
-  const _NumericContestDefinition();
+  const new();
   int get exchangeAudioDigits;
   int pointsFor(QsoTableData qso, DxccManager dxcc, String station);
 
@@ -360,7 +358,7 @@ abstract class _NumericContestDefinition extends ContestDefinition {
 }
 
 class _NumericContestType implements ContestType {
-  _NumericContestType({
+  new({
     required int exchangeAudioDigits,
     required ReceivedExchange receivedExchange,
     required this._allowExchangeRegex,
@@ -407,7 +405,7 @@ class _NumericContestType implements ContestType {
 }
 
 class _NumericExchangeManager implements ExchangeManager {
-  _NumericExchangeManager(this._receivedExchange, this._dxccManager);
+  new(this._receivedExchange, this._dxccManager);
 
   final ReceivedExchange _receivedExchange;
   final DxccManager _dxccManager;
@@ -424,7 +422,7 @@ class _NumericExchangeManager implements ExchangeManager {
 
   @override
   String processExchange(String exchange) =>
-      exchange.replaceFirst(RegExp(r'^0+(?=.)'), '');
+      exchange.replaceFirst(RegExp('^0+(?=.)'), '');
 }
 
 typedef _PointsFor = int Function(
@@ -434,7 +432,7 @@ typedef _PointsFor = int Function(
 );
 
 class _NumericScoreCalculator implements ScoreCalculator {
-  _NumericScoreCalculator(
+  new(
     this.stationCallsign,
     this.dxccManager,
     this._pointsFor,
@@ -455,10 +453,10 @@ class _NumericScoreCalculator implements ScoreCalculator {
 
   @override
   ScoreData calculateScore(List<QsoTableData> qsos) {
-    qsos = uniqueQsos(qsos);
+    final unique = uniqueQsos(qsos);
     final multipliers = <String>{};
     var points = 0;
-    for (final qso in qsos) {
+    for (final qso in unique) {
       points += _pointsFor(qso, dxccManager, stationCallsign);
       final dxccId = dxccManager.findCallsignDxccId(qso.callsign);
       if (dxccId >= 0) {
@@ -467,7 +465,7 @@ class _NumericScoreCalculator implements ScoreCalculator {
       multipliers.add('exchange-${qso.exchangeCorrect}');
     }
     return ScoreData(
-      count: qsos.length,
+      count: unique.length,
       multiple: multipliers.length,
       score: points * multipliers.length,
     );

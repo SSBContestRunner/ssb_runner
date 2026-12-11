@@ -132,7 +132,7 @@ void main() {
 
     await deleteBootTrace(directory.path);
 
-    expect(await own.exists(), isFalse);
-    expect(await other.exists(), isTrue);
+    expect(own.existsSync(), isFalse);
+    expect(other.existsSync(), isTrue);
   });
 }

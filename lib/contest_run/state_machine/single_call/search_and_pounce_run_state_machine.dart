@@ -20,285 +20,293 @@ QsoStateMachine initSearchAndPounceRunStateMachine({
   required QsoTransitionListener transitionListener,
 }) {
   return StateMachine.create((builder) {
-    builder.initialState(initialState);
+    builder
+      ..initialState = initialState
+      ..state(SpListeningCq, (definition) {
+        _registerSpPassive(definition);
 
-    builder.state(SpListeningCq, (definition) {
-      _registerSpPassive(definition);
+        // Esc during F8 playback cancels the pending skip and re-arms the
+        // listening timeout so the same CQ keeps repeating.
+        definition.on(CmdCancel, (state, event) {
+          return definition.transitionTo(state, [
+            StopAudio(),
+            UpdateRetryTimer(RetryTimerPolicy.arm),
+          ]);
+        });
 
-      // Esc during F8 playback cancels the pending skip and re-arms the
-      // listening timeout so the same CQ keeps repeating.
-      definition.on(CmdCancel, (state, event) {
-        return definition.transitionTo(state, [
-          StopAudio(),
-          UpdateRetryTimer(RetryTimerPolicy.arm),
-        ]);
-      });
+        definition.on(EvtRoundReplaced, (state, event) {
+          final eventVal = event as EvtRoundReplaced;
+          return _replaceSpRound(definition, eventVal);
+        });
 
-      definition.on(EvtRoundReplaced, (state, event) {
-        final eventVal = event as EvtRoundReplaced;
-        return _replaceSpRound(definition, eventVal);
-      });
+        definition.on(CmdEnter, (state, event) {
+          final stateVal = state as SpListeningCq;
+          final input = (event as CmdEnter).input;
+          if (!input.hasCall) {
+            return definition.transitionTo(stateVal, [_replaySpCq(stateVal)]);
+          }
+          return _pounce(definition, stateVal, autoFocusExchange: true);
+        });
 
-      definition.on(CmdEnter, (state, event) {
-        final stateVal = state as SpListeningCq;
-        final input = (event as CmdEnter).input;
-        if (!input.hasCall) {
-          return definition.transitionTo(stateVal, [_replaySpCq(stateVal)]);
-        }
-        return _pounce(definition, stateVal, autoFocusExchange: true);
-      });
-
-      definition.on(CmdSendCallAndMyExchange, (state, event) {
-        final stateVal = state as SpListeningCq;
-        final input = (event as CmdSendCallAndMyExchange).input;
-        if (!input.hasCall) {
-          return definition.transitionTo(stateVal, [_replaySpCq(stateVal)]);
-        }
-        // D6: a manual `;` never steals focus from the operator.
-        return _pounce(definition, stateVal, autoFocusExchange: false);
-      });
-
-      definition.on(CmdSendMyCall, (state, event) {
-        final stateVal = state as SpListeningCq;
-        final input = (event as CmdSendMyCall).input;
-        // D3: F4 with a copied callsign is equivalent to Enter, except that the
-        // manual key keeps the caret where the operator left it (D6).
-        if (input.hasCall) {
+        definition.on(CmdSendCallAndMyExchange, (state, event) {
+          final stateVal = state as SpListeningCq;
+          final input = (event as CmdSendCallAndMyExchange).input;
+          if (!input.hasCall) {
+            return definition.transitionTo(stateVal, [_replaySpCq(stateVal)]);
+          }
+          // D6: a manual `;` never steals focus from the operator.
           return _pounce(definition, stateVal, autoFocusExchange: false);
-        }
-        return definition.transitionTo(stateVal, [PlayMyAudio(spec: MyCall())]);
-      });
+        });
 
-      definition.on(CmdAgain, (state, event) {
-        final stateVal = state as SpListeningCq;
-        return definition.transitionTo(stateVal, [
-          PlayMyAudio(spec: MyAgn()),
-          PlayRemoteAudio(
-            playType: PlaySearchAndPounce(call: stateVal.currentCallAnswer),
-            targetCall: stateVal.currentCallAnswer,
-          ),
-          UpdateRetryTimer(RetryTimerPolicy.arm),
-        ]);
-      });
+        definition.on(CmdSendMyCall, (state, event) {
+          final stateVal = state as SpListeningCq;
+          final input = (event as CmdSendMyCall).input;
+          // D3: F4 with a copied callsign is equivalent to Enter, except that the
+          // manual key keeps the caret where the operator left it (D6).
+          if (input.hasCall) {
+            return _pounce(definition, stateVal, autoFocusExchange: false);
+          }
+          return definition.transitionTo(stateVal, [
+            PlayMyAudio(spec: MyCall()),
+          ]);
+        });
 
-      definition.on(CmdCq, (state, event) {
-        final stateVal = state as SpListeningCq;
-        return definition.transitionTo(stateVal, [
-          PlayMyAudio(spec: MyCq()),
-          PlayRemoteAudio(
-            playType: PlaySearchAndPounce(call: stateVal.currentCallAnswer),
-            targetCall: stateVal.currentCallAnswer,
-          ),
-          UpdateRetryTimer(RetryTimerPolicy.arm),
-        ]);
-      });
+        definition.on(CmdAgain, (state, event) {
+          final stateVal = state as SpListeningCq;
+          return definition.transitionTo(stateVal, [
+            PlayMyAudio(spec: MyAgn()),
+            PlayRemoteAudio(
+              playType: PlaySearchAndPounce(call: stateVal.currentCallAnswer),
+              targetCall: stateVal.currentCallAnswer,
+            ),
+            UpdateRetryTimer(RetryTimerPolicy.arm),
+          ]);
+        });
 
-      definition.on(CmdNoCopy, (state, event) {
-        return definition.transitionTo(state, [
-          PlayMyAudio(spec: MyNoCopy()),
-          AbandonAndFetchNext(
-            reason: AbandonReason.noCopy,
-            abandonedState: state,
-          ),
-        ]);
-      });
+        definition.on(CmdCq, (state, event) {
+          final stateVal = state as SpListeningCq;
+          return definition.transitionTo(stateVal, [
+            PlayMyAudio(spec: MyCq()),
+            PlayRemoteAudio(
+              playType: PlaySearchAndPounce(call: stateVal.currentCallAnswer),
+              targetCall: stateVal.currentCallAnswer,
+            ),
+            UpdateRetryTimer(RetryTimerPolicy.arm),
+          ]);
+        });
 
-      definition.on(EvtIdleTimeout, (state, event) {
-        return definition.transitionTo(state, [
-          _replaySpCq(state as SpListeningCq, resetStream: true),
-          UpdateRetryTimer(RetryTimerPolicy.arm),
-        ]);
-      });
+        definition.on(CmdNoCopy, (state, event) {
+          return definition.transitionTo(state, [
+            PlayMyAudio(spec: MyNoCopy()),
+            AbandonAndFetchNext(
+              reason: AbandonReason.noCopy,
+              abandonedState: state,
+            ),
+          ]);
+        });
 
-      // D3: F3 / F6 only play their clip while listening.
-      definition.on(CmdSendTu, (state, event) {
-        return definition.transitionTo(state, [PlayMyAudio(spec: MyTu())]);
-      });
-      definition.on(CmdWorkedBefore, (state, event) {
-        return definition.transitionTo(state, [PlayMyAudio(spec: MyBefore())]);
-      });
-    });
+        definition.on(EvtIdleTimeout, (state, event) {
+          return definition.transitionTo(state, [
+            _replaySpCq(state as SpListeningCq, resetStream: true),
+            UpdateRetryTimer(RetryTimerPolicy.arm),
+          ]);
+        });
 
-    builder.state(SpWaitingHisExchange, (definition) {
-      _registerSpPassive(definition);
+        // D3: F3 / F6 only play their clip while listening.
+        definition.on(CmdSendTu, (state, event) {
+          return definition.transitionTo(state, [PlayMyAudio(spec: MyTu())]);
+        });
+        definition.on(CmdWorkedBefore, (state, event) {
+          return definition.transitionTo(state, [
+            PlayMyAudio(spec: MyBefore()),
+          ]);
+        });
+      })
+      ..state(SpWaitingHisExchange, (definition) {
+        _registerSpPassive(definition);
 
-      // Esc during F8 playback cancels the pending skip and re-arms the
-      // listening timeout so the same station keeps repeating.
-      definition.on(CmdCancel, (state, event) {
-        return definition.transitionTo(state, [
-          StopAudio(),
-          UpdateRetryTimer(RetryTimerPolicy.arm),
-        ]);
-      });
+        // Esc during F8 playback cancels the pending skip and re-arms the
+        // listening timeout so the same station keeps repeating.
+        definition.on(CmdCancel, (state, event) {
+          return definition.transitionTo(state, [
+            StopAudio(),
+            UpdateRetryTimer(RetryTimerPolicy.arm),
+          ]);
+        });
 
-      definition.on(EvtRoundReplaced, (state, event) {
-        return _replaceSpRound(definition, event as EvtRoundReplaced);
-      });
+        definition.on(EvtRoundReplaced, (state, event) {
+          return _replaceSpRound(definition, event as EvtRoundReplaced);
+        });
 
-      definition.on(CmdEnter, (state, event) {
-        final eventVal = event as CmdEnter;
-        return _submitOrRetrySp(
-          definition,
-          state as SpWaitingHisExchange,
-          eventVal.input,
-          eventVal.myExchange,
-        );
-      });
-
-      definition.on(CmdSendCallAndMyExchange, (state, event) {
-        final eventVal = event as CmdSendCallAndMyExchange;
-        return _submitOrRetrySp(
-          definition,
-          state as SpWaitingHisExchange,
-          eventVal.input,
-          eventVal.myExchange,
-        );
-      });
-
-      definition.on(CmdSendMyExchange, (state, event) {
-        final eventVal = event as CmdSendMyExchange;
-        return _submitOrRetrySp(
-          definition,
-          state as SpWaitingHisExchange,
-          eventVal.input,
-          eventVal.myExchange,
-        );
-      });
-
-      definition.on(CmdSendTu, (state, event) {
-        final stateVal = state as SpWaitingHisExchange;
-        final eventVal = event as CmdSendTu;
-        if (eventVal.input.hasCall && eventVal.input.hasExchange) {
+        definition.on(CmdEnter, (state, event) {
+          final eventVal = event as CmdEnter;
           return _submitOrRetrySp(
             definition,
-            stateVal,
+            state as SpWaitingHisExchange,
             eventVal.input,
             eventVal.myExchange,
           );
-        }
-        return definition.transitionTo(stateVal, [PlayMyAudio(spec: MyTu())]);
-      });
+        });
 
-      definition.on(CmdSendHisCall, (state, event) {
-        final stateVal = state as SpWaitingHisExchange;
-        final input = (event as CmdSendHisCall).input;
-        if (!input.hasCall) {
+        definition.on(CmdSendCallAndMyExchange, (state, event) {
+          final eventVal = event as CmdSendCallAndMyExchange;
+          return _submitOrRetrySp(
+            definition,
+            state as SpWaitingHisExchange,
+            eventVal.input,
+            eventVal.myExchange,
+          );
+        });
+
+        definition.on(CmdSendMyExchange, (state, event) {
+          final eventVal = event as CmdSendMyExchange;
+          return _submitOrRetrySp(
+            definition,
+            state as SpWaitingHisExchange,
+            eventVal.input,
+            eventVal.myExchange,
+          );
+        });
+
+        definition.on(CmdSendTu, (state, event) {
+          final stateVal = state as SpWaitingHisExchange;
+          final eventVal = event as CmdSendTu;
+          if (eventVal.input.hasCall && eventVal.input.hasExchange) {
+            return _submitOrRetrySp(
+              definition,
+              stateVal,
+              eventVal.input,
+              eventVal.myExchange,
+            );
+          }
+          return definition.transitionTo(stateVal, [PlayMyAudio(spec: MyTu())]);
+        });
+
+        definition.on(CmdSendHisCall, (state, event) {
+          final stateVal = state as SpWaitingHisExchange;
+          final input = (event as CmdSendHisCall).input;
+          if (!input.hasCall) {
+            return definition.transitionTo(stateVal, [
+              NotifyIgnoredShortcut(OperationEvent.hisCall),
+            ]);
+          }
           return definition.transitionTo(stateVal, [
-            NotifyIgnoredShortcut(OperationEvent.hisCall),
-          ]);
-        }
-        return definition.transitionTo(stateVal, [
-          PlayMyAudio(
-            spec: MyHisCall(call: input.call),
-            onComplete: EvtTxCompleted(
-              kind: TxKind.hisCall,
-              sentCall: input.call,
+            PlayMyAudio(
+              spec: MyHisCall(call: input.call),
+              onComplete: EvtTxCompleted(
+                kind: TxKind.hisCall,
+                sentCall: input.call,
+              ),
             ),
-          ),
-        ]);
-      });
+          ]);
+        });
 
-      definition.on(CmdSendMyCall, (state, event) {
-        final stateVal = state as SpWaitingHisExchange;
-        return definition.transitionTo(stateVal, [
-          PlayMyAudio(spec: MyCall()),
-          _spReply(stateVal),
-        ]);
-      });
+        definition.on(CmdSendMyCall, (state, event) {
+          final stateVal = state as SpWaitingHisExchange;
+          return definition.transitionTo(stateVal, [
+            PlayMyAudio(spec: MyCall()),
+            _spReply(stateVal),
+          ]);
+        });
 
-      definition.on(CmdAgain, (state, event) {
-        final stateVal = state as SpWaitingHisExchange;
-        return definition.transitionTo(stateVal, [
-          PlayMyAudio(spec: MyAgn()),
-          _spReply(stateVal),
-          UpdateRetryTimer(RetryTimerPolicy.arm),
-        ]);
-      });
+        definition.on(CmdAgain, (state, event) {
+          final stateVal = state as SpWaitingHisExchange;
+          return definition.transitionTo(stateVal, [
+            PlayMyAudio(spec: MyAgn()),
+            _spReply(stateVal),
+            UpdateRetryTimer(RetryTimerPolicy.arm),
+          ]);
+        });
 
-      definition.on(CmdCq, (state, event) {
-        final stateVal = state as SpWaitingHisExchange;
-        return definition.transitionTo(stateVal, [
-          PlayMyAudio(spec: MyCq()),
-          _spReply(stateVal),
-          UpdateRetryTimer(RetryTimerPolicy.arm),
-        ]);
-      });
+        definition.on(CmdCq, (state, event) {
+          final stateVal = state as SpWaitingHisExchange;
+          return definition.transitionTo(stateVal, [
+            PlayMyAudio(spec: MyCq()),
+            _spReply(stateVal),
+            UpdateRetryTimer(RetryTimerPolicy.arm),
+          ]);
+        });
 
-      definition.on(CmdNoCopy, (state, event) {
-        return definition.transitionTo(state, [
-          PlayMyAudio(spec: MyNoCopy()),
-          AbandonAndFetchNext(
-            reason: AbandonReason.noCopy,
-            abandonedState: state,
-          ),
-        ]);
-      });
+        definition.on(CmdNoCopy, (state, event) {
+          return definition.transitionTo(state, [
+            PlayMyAudio(spec: MyNoCopy()),
+            AbandonAndFetchNext(
+              reason: AbandonReason.noCopy,
+              abandonedState: state,
+            ),
+          ]);
+        });
 
-      definition.on(EvtIdleTimeout, (state, event) {
-        final stateVal = state as SpWaitingHisExchange;
-        return definition.transitionTo(stateVal, [
-          _spReply(stateVal, resetStream: true),
-          UpdateRetryTimer(RetryTimerPolicy.arm),
-        ]);
-      });
+        definition.on(EvtIdleTimeout, (state, event) {
+          final stateVal = state as SpWaitingHisExchange;
+          return definition.transitionTo(stateVal, [
+            _spReply(stateVal, resetStream: true),
+            UpdateRetryTimer(RetryTimerPolicy.arm),
+          ]);
+        });
 
-      definition.on(EvtTxCompleted, (state, event) {
-        final stateVal = state as SpWaitingHisExchange;
-        final eventVal = event as EvtTxCompleted;
-        if (eventVal.kind != TxKind.hisCall) {
-          return definition.transitionTo(stateVal, const <QsoEffect>[]);
-        }
-        return definition.transitionTo(stateVal, [
-          _spReply(stateVal, resetStream: true),
-        ]);
-      });
+        definition.on(EvtTxCompleted, (state, event) {
+          final stateVal = state as SpWaitingHisExchange;
+          final eventVal = event as EvtTxCompleted;
+          if (eventVal.kind != TxKind.hisCall) {
+            return definition.transitionTo(stateVal, const <QsoEffect>[]);
+          }
+          return definition.transitionTo(stateVal, [
+            _spReply(stateVal, resetStream: true),
+          ]);
+        });
 
-      // D3: F6 only plays its clip while waiting for his serial.
-      definition.on(CmdWorkedBefore, (state, event) {
-        return definition.transitionTo(state, [PlayMyAudio(spec: MyBefore())]);
-      });
-    });
+        // D3: F6 only plays its clip while waiting for his serial.
+        definition.on(CmdWorkedBefore, (state, event) {
+          return definition.transitionTo(state, [
+            PlayMyAudio(spec: MyBefore()),
+          ]);
+        });
+      })
+      ..state(SpSigningOff, (definition) {
+        _registerSpPassive(definition);
 
-    builder.state(SpSigningOff, (definition) {
-      _registerSpPassive(definition);
+        definition.on(EvtRoundReplaced, (state, event) {
+          return _replaceSpRound(definition, event as EvtRoundReplaced);
+        });
 
-      definition.on(EvtRoundReplaced, (state, event) {
-        return _replaceSpRound(definition, event as EvtRoundReplaced);
-      });
-
-      // The QSO is already logged: only Esc may stop the sign-off audio.
-      definition.on(CmdWipe, (state, event) {
-        return definition.transitionTo(state, [ClearInput()]);
-      });
-    });
-
-    builder.onTransition((transition) {
-      if (transition
-          is TransitionValid<SingleCallRunState, QsoCommand, List<QsoEffect>>) {
-        log.info(
-          'onTransition: from=${transition.from.runtimeType} to=${transition.to.runtimeType} event=${transition.event.runtimeType}',
-          tag: 'contest.state',
-          fields: {
-            'call': switch (transition.to) {
-              SpListeningCq s => s.currentCallAnswer,
-              SpWaitingHisExchange s => s.currentCallAnswer,
-              SpSigningOff s => s.currentCallAnswer,
-              _ => null,
+        // The QSO is already logged: only Esc may stop the sign-off audio.
+        definition.on(CmdWipe, (state, event) {
+          return definition.transitionTo(state, [ClearInput()]);
+        });
+      })
+      ..onTransition((transition) {
+        if (transition
+            is TransitionValid<
+              SingleCallRunState,
+              QsoCommand,
+              List<QsoEffect>
+            >) {
+          log.info(
+            'onTransition: from=${transition.from.runtimeType} to=${transition.to.runtimeType} event=${transition.event.runtimeType}',
+            tag: 'contest.state',
+            fields: {
+              'call': switch (transition.to) {
+                SpListeningCq s => s.currentCallAnswer,
+                SpWaitingHisExchange s => s.currentCallAnswer,
+                SpSigningOff s => s.currentCallAnswer,
+                _ => null,
+              },
+              'effects': [
+                for (final effect
+                    in transition.sideEffect ?? const <QsoEffect>[])
+                  effect.runtimeType.toString(),
+              ],
             },
-            'effects': [
-              for (final effect in transition.sideEffect ?? const <QsoEffect>[])
-                effect.runtimeType.toString(),
-            ],
-          },
-        );
-      } else {
-        log.warn(
-          'dropped: no handler for ${transition.event.runtimeType} in ${transition.from.runtimeType}',
-          tag: 'contest.state',
-        );
-      }
-      transitionListener(transition);
-    });
+          );
+        } else {
+          log.warn(
+            'dropped: no handler for ${transition.event.runtimeType} in ${transition.from.runtimeType}',
+            tag: 'contest.state',
+          );
+        }
+        transitionListener(transition);
+      });
   });
 }
 
@@ -417,7 +425,6 @@ QsoTransitionDefinition _submitOrRetrySp(
     PlayRemoteAudio(
       playType: PlayReceivedTu(),
       targetCall: state.currentCallAnswer,
-      accentDir: null,
     ),
     ClearInput(),
     CommitQso(
@@ -425,7 +432,6 @@ QsoTransitionDefinition _submitOrRetrySp(
       correctExchange: state.currentExchangeAnswer,
       submitCall: input.call,
       submitExchange: input.exchange,
-      accentDir: null,
     ),
     AdvanceAfterSignOff(workedCallsign: state.currentCallAnswer),
   ]);

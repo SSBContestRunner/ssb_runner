@@ -62,7 +62,7 @@ void main() {
       startedAt: DateTime.utc(2026, 1, 1, 12),
     );
     final qsos = <QsoTableData>[
-      QsoTableData(
+      const QsoTableData(
         id: 1,
         utcInSeconds: 20,
         runId: 'run-1',
@@ -72,7 +72,7 @@ void main() {
         exchange: '12',
         exchangeCorrect: '12',
       ),
-      QsoTableData(
+      const QsoTableData(
         id: 2,
         utcInSeconds: 40,
         runId: 'run-1',

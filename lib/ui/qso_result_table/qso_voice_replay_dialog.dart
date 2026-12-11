@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.dart';
@@ -22,7 +22,7 @@ Future<void> showQsoVoiceReplayDialog(
 }
 
 class QsoVoiceReplayDialog extends StatelessWidget {
-  const QsoVoiceReplayDialog({super.key, required this.items});
+  const new({super.key, required this.items});
 
   final List<QsoResult> items;
 
@@ -115,7 +115,7 @@ class QsoVoiceReplayDialog extends StatelessWidget {
 }
 
 class _QsoVoiceReplayEntryRow extends StatelessWidget {
-  const _QsoVoiceReplayEntryRow({required this.item, required this.isPlaying});
+  const new({required this.item, required this.isPlaying});
 
   final QsoResult item;
   final bool isPlaying;
@@ -202,7 +202,7 @@ class _QsoVoiceReplayEntryRow extends StatelessWidget {
 }
 
 class _QsoVoiceReplayComparison extends StatelessWidget {
-  const _QsoVoiceReplayComparison({required this.item});
+  const new({required this.item});
 
   final QsoResult item;
 
@@ -267,7 +267,7 @@ class _QsoVoiceReplayComparison extends StatelessWidget {
 }
 
 class _QsoVoiceReplayPair extends StatelessWidget {
-  const _QsoVoiceReplayPair({
+  const new({
     required this.heard,
     required this.correct,
     required this.isCorrect,
@@ -312,7 +312,7 @@ class _QsoVoiceReplayPair extends StatelessWidget {
 }
 
 class _QsoVoiceReplayTag extends StatelessWidget {
-  const _QsoVoiceReplayTag({required this.label, required this.color});
+  const new({required this.label, required this.color});
 
   final String label;
   final Color color;

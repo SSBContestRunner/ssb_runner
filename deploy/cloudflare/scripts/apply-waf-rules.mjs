@@ -80,7 +80,9 @@ async function cfRequest(token, method, apiPath, body) {
   try {
     json = JSON.parse(text);
   } catch {
-    throw new Error(`Cloudflare API ${method} ${apiPath} returned HTTP ${res.status}`);
+    throw new Error(
+      `Cloudflare API ${method} ${apiPath} returned HTTP ${res.status}`,
+    );
   }
   return { status: res.status, json };
 }
@@ -91,7 +93,11 @@ async function resolveZoneId(token, zoneName) {
     'GET',
     `/zones?name=${encodeURIComponent(zoneName)}`,
   );
-  if (!json.success || !Array.isArray(json.result) || json.result.length === 0) {
+  if (
+    !json.success ||
+    !Array.isArray(json.result) ||
+    json.result.length === 0
+  ) {
     throw new Error(
       `Failed to resolve zone "${zoneName}": ${JSON.stringify(json.errors ?? [])}`,
     );
@@ -146,7 +152,9 @@ async function main() {
     );
     for (const [phase, config] of phaseEntries) {
       const selected = selectManagedRules(config.rules, { p0Only });
-      console.log(`\nPhase: ${phase} (${selected.length}/${config.free_plan_max_rules} Free-plan slots)`);
+      console.log(
+        `\nPhase: ${phase} (${selected.length}/${config.free_plan_max_rules} Free-plan slots)`,
+      );
       for (const rule of selected) {
         console.log(`  - [${rule.ref}] action=${rule.action}`);
         console.log(`    description: ${rule.description}`);

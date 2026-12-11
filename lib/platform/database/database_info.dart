@@ -1,7 +1,7 @@
 /// What the database layer needs to open storage, plus anything the UI should
 /// tell the user about history not being where they expect it.
 class DatabaseBootstrap {
-  const DatabaseBootstrap({
+  const new({
     required this.directory,
     required this.path,
     required this.fallbackIndex,
@@ -13,7 +13,7 @@ class DatabaseBootstrap {
     this.usage,
   });
 
-  const DatabaseBootstrap.inMemory({required this.warning})
+  const new inMemory({required this.warning})
     : directory = null,
       path = null,
       fallbackIndex = -1,
@@ -25,7 +25,7 @@ class DatabaseBootstrap {
 
   /// Browser storage metadata. The path-based fields are null because the
   /// database lives in OPFS or IndexedDB, not in a filesystem path.
-  const DatabaseBootstrap.web({
+  const new web({
     required this.implementation,
     this.warning,
     this.persistent = false,

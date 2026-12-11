@@ -15,10 +15,10 @@ import 'package:ssb_runner/logging/log_session.dart';
 void _mockSaveLocation(String? path) {
   const channel = MethodChannel('plugins.flutter.io/file_selector');
   final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(channel, (call) async {
-    return call.method == 'getSavePath' ? path : null;
-  });
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        ..setMockMethodCallHandler(channel, (call) async {
+          return call.method == 'getSavePath' ? path : null;
+        });
   addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 }
 

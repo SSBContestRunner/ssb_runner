@@ -32,15 +32,14 @@ void main(List<String> args) {
   }
 
   final errors = issues
-      .where((ContractIssue issue) => issue.severity == ContractSeverity.error)
+      .where((issue) => issue.severity == ContractSeverity.error)
       .length;
   final warnings = issues.length - errors;
 
   if (errors > 0) {
-    stdout.writeln('');
-    stdout.writeln(
-      'packaging contract: $errors error(s), $warnings warning(s)',
-    );
+    stdout
+      ..writeln()
+      ..writeln('packaging contract: $errors error(s), $warnings warning(s)');
     exit(1);
   }
 

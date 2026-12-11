@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
@@ -83,11 +83,7 @@ String formatReplayArmedTimeOnly(BuildContext context, DateTime armedAtUtc) {
 /// its anchored popover replaced it. The drawer keeps the full explanation
 /// because it also carries the lock hint.
 class ReplayArmedBanner extends StatelessWidget {
-  const ReplayArmedBanner({
-    super.key,
-    required this.pending,
-    this.showLockHint = false,
-  });
+  const new({super.key, required this.pending, this.showLockHint = false});
 
   final PendingReplay pending;
 
@@ -185,7 +181,7 @@ class ReplayArmedBanner extends StatelessWidget {
 /// The card reserves no body height: the popover lives in the [Overlay] and is
 /// positioned below the capsule, so opening it never moves the timer.
 class ReplayStatusCapsule extends StatefulWidget {
-  const ReplayStatusCapsule({
+  const new({
     super.key,
     required this.pending,
     required this.duration,
@@ -464,19 +460,19 @@ class _ReplayStatusCapsuleState extends State<ReplayStatusCapsule> {
     final hasScreen = screen.width > 0 && screen.height > 0;
 
     final panelWidth = hasScreen
-        ? math.min(320.0, screen.width - margin * 2)
+        ? math.min<double>(320, screen.width - margin * 2)
         : 320.0;
     // Vertical room below the capsule, always leaving a bottom margin.
     final belowSpace = !hasScreen || anchor == null
         ? 440.0
-        : math.max(0.0, screen.height - anchor.bottom - gap - margin);
-    final panelMaxHeight = math.min(440.0, belowSpace);
+        : math.max<double>(0, screen.height - anchor.bottom - gap - margin);
+    final panelMaxHeight = math.min<double>(440, belowSpace);
     // Right-aligned to the capsule, shifted left just enough to keep the
     // horizontal margin on both sides.
     final dx = !hasScreen || anchor == null
         ? 0.0
         : math.max(
-            math.min(0.0, screen.width - margin - anchor.right),
+            math.min<double>(0, screen.width - margin - anchor.right),
             margin + panelWidth - anchor.right,
           );
 
@@ -515,7 +511,7 @@ class _ReplayStatusCapsuleState extends State<ReplayStatusCapsule> {
 }
 
 class _ReplayDetailsPanel extends StatelessWidget {
-  const _ReplayDetailsPanel({
+  const new({
     required this.pending,
     required this.duration,
     required this.width,

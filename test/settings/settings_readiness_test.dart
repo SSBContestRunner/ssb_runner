@@ -1,13 +1,13 @@
 import 'package:drift/drift.dart' show LazyDatabase;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
 import 'package:ssb_runner/settings/settings_readiness.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 /// Shared by every fake so the process only ever holds one database instance.
 final AppDatabase _unusedDatabase = AppDatabase(
@@ -17,7 +17,7 @@ final AppDatabase _unusedDatabase = AppDatabase(
 );
 
 class _FakeDxccManager extends DxccManager {
-  _FakeDxccManager({this.cqZone = 24}) : super(database: _unusedDatabase);
+  new({this.cqZone = 24}) : super(database: _unusedDatabase);
 
   final int? cqZone;
 

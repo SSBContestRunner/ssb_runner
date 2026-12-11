@@ -9,8 +9,6 @@ Future<Uint8List> concatUint8List(List<Uint8List> lists) async =>
 Uint8List concatUint8ListSync(List<Uint8List> lists) {
   final bytesBuilder = BytesBuilder(copy: false);
 
-  for (final bytes in lists) {
-    bytesBuilder.add(bytes);
-  }
+  lists.forEach(bytesBuilder.add);
   return bytesBuilder.toBytes();
 }

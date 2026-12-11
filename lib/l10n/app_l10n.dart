@@ -18,16 +18,16 @@ const List<LocalizationsDelegate<dynamic>> appLocalizationsDelegates =
       ...GlobalMaterialLocalizations.delegates,
     ];
 
-/// Holds the active [AppLocalizations] for code paths without a [BuildContext],
+/// Holds the active [AppLocalizations] for code paths without a `BuildContext`,
 /// such as the Catcher2 crash-report callback. Updated from the MaterialApp
 /// builder whenever the locale changes.
 class AppL10n {
-  AppL10n._();
+  new _();
 
   static AppLocalizations? _current;
 
   static AppLocalizations get current =>
       _current ??= lookupAppLocalizations(const Locale('en'));
 
-  static void update(AppLocalizations value) => _current = value;
+  static set current(AppLocalizations value) => _current = value;
 }

@@ -4,7 +4,7 @@
 /// TSV parser and by a database snapshot read, so callers never depend on
 /// where the data came from.
 class PrefixRow {
-  const PrefixRow({
+  const new({
     required this.call,
     required this.dxccId,
     required this.continent,

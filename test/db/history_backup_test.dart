@@ -43,7 +43,6 @@ TrainingRunReview _review() {
     metadata: metadata,
     qsos: const <QsoTableData>[],
     score: 0,
-    endReason: 'stopped',
   );
 }
 

@@ -1,6 +1,6 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_button.dart';
@@ -15,7 +15,7 @@ const _locales = <Locale>[
   Locale('ja'),
 ];
 
-const _scales = <double>[1.0, 1.3];
+const _scales = <double>[1, 1.3];
 
 QsoResult _item({required bool withReplay}) {
   return QsoResult(
@@ -139,7 +139,7 @@ void main() {
       MaterialApp(
         theme: AppTheme.light,
         home: MediaQuery(
-          data: MediaQueryData(textScaler: const TextScaler.linear(1.3)),
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
           child: Scaffold(
             body: Align(
               alignment: Alignment.topLeft,

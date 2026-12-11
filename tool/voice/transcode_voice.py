@@ -132,13 +132,16 @@ def main() -> None:
             relative = source.relative_to(SOURCE).with_suffix(".mp3")
             destination = DESTINATION / relative
             total_source += source.stat().st_size
-            if destination.exists() and not args.force:
-                if destination.stat().st_mtime >= source.stat().st_mtime:
-                    total_encoded += destination.stat().st_size
-                    if args.remove_wav:
-                        validate(source, destination)
-                        source.unlink()
-                    continue
+            if (
+                destination.exists()
+                and not args.force
+                and destination.stat().st_mtime >= source.stat().st_mtime
+            ):
+                total_encoded += destination.stat().st_size
+                if args.remove_wav:
+                    validate(source, destination)
+                    source.unlink()
+                continue
             transcode(source, destination)
             validate(source, destination)
             total_encoded += destination.stat().st_size

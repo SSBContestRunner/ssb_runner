@@ -1,8 +1,7 @@
 import 'package:ssb_runner/common/app_info.dart';
+import 'package:ssb_runner/platform/environment/environment_snapshot.dart';
+import 'package:ssb_runner/platform/web/browser_storage.dart';
 import 'package:web/web.dart' as web;
-
-import '../web/browser_storage.dart';
-import 'environment_snapshot.dart';
 
 export 'environment_snapshot.dart';
 

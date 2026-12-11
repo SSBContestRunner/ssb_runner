@@ -12,7 +12,7 @@ const String unknownReplayField = 'unknown';
 /// It describes what to replay, not what the operator currently configured,
 /// so arming it never changes the ordinary contest/mode/difficulty settings.
 class PendingReplay {
-  const PendingReplay({
+  const new({
     required this.runId,
     required this.contestId,
     required this.contestName,
@@ -22,6 +22,28 @@ class PendingReplay {
     required this.audioSeed,
     required this.armedAtUtc,
   });
+  factory fromReview(TrainingRunReview review, {DateTime? armedAtUtc}) =>
+      PendingReplay(
+        runId: review.metadata.runId,
+        contestId: review.metadata.contestId,
+        contestName: review.metadata.contestName,
+        modeId: review.metadata.modeId,
+        difficultyId: review.metadata.difficultyId,
+        questionSeed: review.metadata.questionSeed,
+        audioSeed: review.metadata.audioSeed,
+        armedAtUtc: armedAtUtc ?? DateTime.now().toUtc(),
+      );
+
+  factory fromJson(Map<String, dynamic> json) => PendingReplay(
+    runId: _stringOrUnknown(json['runId']),
+    contestId: _stringOrUnknown(json['contestId']),
+    contestName: _stringOrUnknown(json['contestName']),
+    modeId: _stringOrUnknown(json['modeId']),
+    difficultyId: _stringOrUnknown(json['difficultyId']),
+    questionSeed: json['questionSeed'] as int? ?? 0,
+    audioSeed: json['audioSeed'] as int? ?? 0,
+    armedAtUtc: _parseDate(json['armedAtUtc']),
+  );
 
   final String runId;
   final String contestId;
@@ -36,20 +58,6 @@ class PendingReplay {
   bool get hasKnownMode => modeId != unknownReplayField;
   bool get hasKnownDifficulty => difficultyId != unknownReplayField;
 
-  factory PendingReplay.fromReview(
-    TrainingRunReview review, {
-    DateTime? armedAtUtc,
-  }) => PendingReplay(
-    runId: review.metadata.runId,
-    contestId: review.metadata.contestId,
-    contestName: review.metadata.contestName,
-    modeId: review.metadata.modeId,
-    difficultyId: review.metadata.difficultyId,
-    questionSeed: review.metadata.questionSeed,
-    audioSeed: review.metadata.audioSeed,
-    armedAtUtc: armedAtUtc ?? DateTime.now().toUtc(),
-  );
-
   Map<String, Object> toJson() => {
     'runId': runId,
     'contestId': contestId,
@@ -62,17 +70,6 @@ class PendingReplay {
   };
 
   String encode() => jsonEncode(toJson());
-
-  factory PendingReplay.fromJson(Map<String, dynamic> json) => PendingReplay(
-    runId: _stringOrUnknown(json['runId']),
-    contestId: _stringOrUnknown(json['contestId']),
-    contestName: _stringOrUnknown(json['contestName']),
-    modeId: _stringOrUnknown(json['modeId']),
-    difficultyId: _stringOrUnknown(json['difficultyId']),
-    questionSeed: json['questionSeed'] as int? ?? 0,
-    audioSeed: json['audioSeed'] as int? ?? 0,
-    armedAtUtc: _parseDate(json['armedAtUtc']),
-  );
 
   static String _stringOrUnknown(Object? value) {
     if (value is String && value.isNotEmpty) return value;

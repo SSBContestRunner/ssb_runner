@@ -50,10 +50,7 @@ void main() {
   test('a matching header allows the replay', () {
     final plan = _resolve(
       pending: _pending(),
-      log: ReplayLog(
-        answers: [_answer()],
-        header: _header(contestId: 'CQ-WPX'),
-      ),
+      log: ReplayLog(answers: [_answer()], header: _header()),
     );
 
     expect(plan.source, RunPlanSource.pending);
@@ -81,7 +78,7 @@ void main() {
       pending: _pending(),
       log: ReplayLog(
         answers: [_answer()],
-        header: _header(contestId: 'CQ-WPX', modeId: 'pileup'),
+        header: _header(modeId: 'pileup'),
       ),
     );
 
@@ -94,7 +91,7 @@ void main() {
       pending: _pending(),
       log: ReplayLog(
         answers: [_answer()],
-        header: _header(contestId: 'CQ-WPX', difficultyId: 'advanced'),
+        header: _header(difficultyId: 'advanced'),
       ),
     );
 
@@ -120,10 +117,7 @@ void main() {
         modeId: unknownReplayField,
         difficultyId: unknownReplayField,
       ),
-      log: ReplayLog(
-        answers: [_answer()],
-        header: _header(contestId: 'CQ-WPX'),
-      ),
+      log: ReplayLog(answers: [_answer()], header: _header()),
     );
 
     expect(plan.source, RunPlanSource.pending);
@@ -170,7 +164,7 @@ PendingReplay _pending({
   difficultyId: difficultyId,
   questionSeed: 42,
   audioSeed: 43,
-  armedAtUtc: DateTime.utc(2026, 1, 1),
+  armedAtUtc: DateTime.utc(2026),
 );
 
 TrainingRunEvent _answer() => const TrainingRunEvent(

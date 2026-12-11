@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' hide isNull;
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
@@ -29,13 +32,9 @@ import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
+import 'package:toastification/toastification.dart';
 
 import 'test_fonts.dart';
-
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
-import 'package:toastification/toastification.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -647,7 +646,7 @@ void main() {
             find.ancestor(of: lock, matching: find.byType(Tooltip)),
           )
           .message,
-      "Locked while the contest runs; stop to edit",
+      'Locked while the contest runs; stop to edit',
     );
 
     await tester.tap(lock);
@@ -918,7 +917,7 @@ Future<void> _ensureAppFonts(WidgetTester tester) async {
 }
 
 class _ContestManagerSpy extends ContestManager {
-  _ContestManagerSpy({required super.contestDataManager});
+  new({required super.contestDataManager});
 
   final _runningController = StreamController<bool>.broadcast();
 
@@ -931,10 +930,7 @@ class _ContestManagerSpy extends ContestManager {
 /// Reports a running session without building a real running manager, so the
 /// console's sent field can be exercised in its running branch.
 class _RunningContestManager extends ContestManager {
-  _RunningContestManager({
-    required super.contestDataManager,
-    required this.runningManager,
-  });
+  new({required super.contestDataManager, required this.runningManager});
 
   final ContestRunningManager runningManager;
 
@@ -951,7 +947,7 @@ class _RunningContestManager extends ContestManager {
 /// Reports a running session whose phase the test can drive, so the console's
 /// pause lock can be exercised without a real running manager.
 class _PhaseContestManager extends _RunningContestManager {
-  _PhaseContestManager({
+  new({
     required super.contestDataManager,
     required super.runningManager,
     required this.phaseController,
@@ -977,7 +973,7 @@ class _PhaseContestManager extends _RunningContestManager {
 class _FakeRunningManager
     with WidgetsBindingObserver
     implements ContestRunningManager {
-  _FakeRunningManager({
+  new({
     Stream<OperationEvent>? ignoredShortcutStream,
     SingleCallRunState? state,
     this.difficulty = TrainingDifficulty.beginner,
@@ -988,7 +984,6 @@ class _FakeRunningManager
            WaitingCallCopy(
              currentCallAnswer: 'A1AAA',
              currentExchangeAnswer: '59 001',
-             pileupCallsigns: const [],
            );
 
   final Stream<OperationEvent> _ignoredShortcutStream;
@@ -1057,10 +1052,7 @@ class _FakeOperationHandler implements ContestOperationEventHandler {
 /// Lets a test set the raw logged-row count (DUPE rows included) directly,
 /// because the real cubit only listens to the database.
 class _StubQsoRecordListCubit extends QsoRecordListCubit {
-  _StubQsoRecordListCubit({
-    required super.appDatabase,
-    required super.contestManager,
-  });
+  new({required super.appDatabase, required super.contestManager});
 
   void setRecords(int count) {
     emit([

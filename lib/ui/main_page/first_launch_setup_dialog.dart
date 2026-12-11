@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/common/constants.dart';
 import 'package:ssb_runner/common/normalize_callsign.dart';
 import 'package:ssb_runner/common/upper_case_formatter.dart';
@@ -30,7 +30,7 @@ Future<void> showFirstLaunchSetupDialog(
 }
 
 class _FirstLaunchSetupDialog extends StatefulWidget {
-  const _FirstLaunchSetupDialog({required this.settings});
+  const new({required this.settings});
 
   final AppSettings settings;
 

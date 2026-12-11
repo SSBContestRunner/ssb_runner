@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/common/app_info.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
@@ -15,7 +15,7 @@ import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 
 class AppTopbar extends StatelessWidget {
-  const AppTopbar({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -143,7 +143,7 @@ class AppTopbar extends StatelessWidget {
 }
 
 class _BrandMark extends StatelessWidget {
-  const _BrandMark();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -163,7 +163,6 @@ class _BrandMark extends StatelessWidget {
           child: Image.asset(
             'assets/logo/logo_mark.png',
             key: const Key('appBrandMark'),
-            filterQuality: FilterQuality.medium,
             color: scheme.onPrimary,
             colorBlendMode: BlendMode.srcIn,
           ),

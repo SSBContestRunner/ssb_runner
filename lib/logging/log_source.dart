@@ -1,6 +1,6 @@
 /// One log file inside the diagnostic archive.
 class LogFileContents {
-  const LogFileContents({required this.name, required this.bytes});
+  const new({required this.name, required this.bytes});
 
   final String name;
   final List<int> bytes;

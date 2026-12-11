@@ -64,7 +64,7 @@ void main() {
 }
 
 class _Language {
-  const _Language(this.id, this.arbFiles);
+  const new(this.id, this.arbFiles);
 
   final String id;
   final List<String> arbFiles;
@@ -142,13 +142,13 @@ Set<int> _arbCharacters(List<String> fileNames) {
 
 void _collectStrings(Object? node, Set<int> chars) {
   switch (node) {
-    case String value:
+    case final String value:
       chars.addAll(value.runes);
-    case Map<Object?, Object?> map:
+    case final Map<Object?, Object?> map:
       for (final value in map.values) {
         _collectStrings(value, chars);
       }
-    case List<Object?> list:
+    case final List<Object?> list:
       for (final value in list) {
         _collectStrings(value, chars);
       }

@@ -23,8 +23,9 @@ void main() {
       final duplicate = _qso(
         2,
       ).copyWith(callsign: ' ja1xyz ', exchange: '999', exchangeCorrect: '998');
-      manager.addQso([first], first);
-      manager.addQso([first, duplicate], duplicate);
+      manager
+        ..addQso([first], first)
+        ..addQso([first, duplicate], duplicate);
       await pumpEventQueue();
       for (final scores in [raw, verified]) {
         expect(scores.last.count, 1);

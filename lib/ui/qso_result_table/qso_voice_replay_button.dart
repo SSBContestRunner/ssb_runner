@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 /// 48 dp wide hit area around a 40 dp circle. The table row limits the height
 /// to 42 dp; the dialog rows can use the full 48 dp.
 class QsoVoiceReplayButton extends StatelessWidget {
-  const QsoVoiceReplayButton({
+  const new({
     super.key,
     required this.isPlaying,
     required this.onTap,
@@ -30,7 +30,6 @@ class QsoVoiceReplayButton extends StatelessWidget {
         onTap: onTap,
         radius: 24,
         containedInkWell: true,
-        highlightShape: BoxShape.circle,
         child: Center(
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),

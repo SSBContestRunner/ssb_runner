@@ -1,10 +1,13 @@
-import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
@@ -27,13 +30,9 @@ import 'package:ssb_runner/ui/main_page/qso_console.dart';
 import 'package:ssb_runner/ui/main_page/qso_log_panel.dart';
 import 'package:ssb_runner/ui/main_page/session_panel.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
+import 'package:toastification/toastification.dart';
 
 import 'test_fonts.dart';
-
-import 'package:toastification/toastification.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -779,7 +778,7 @@ void main() {
 }
 
 class _ReplayHeaderCase {
-  const _ReplayHeaderCase({
+  const new({
     required this.locale,
     required this.mode,
     required this.difficulty,

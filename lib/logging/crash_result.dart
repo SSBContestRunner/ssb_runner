@@ -4,7 +4,7 @@ enum CrashReportOutcome { disabled, created, duplicate, failed }
 /// Result of one submission attempt, including the issue URL when the backend
 /// returned one.
 class CrashSubmission {
-  const CrashSubmission({required this.outcome, this.issueUrl});
+  const new({required this.outcome, this.issueUrl});
 
   final CrashReportOutcome outcome;
   final Uri? issueUrl;

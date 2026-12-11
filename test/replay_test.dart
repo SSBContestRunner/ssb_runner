@@ -477,7 +477,7 @@ void main() {
       'modeId': 'run',
       'difficultyId': 'standard',
       'seed': 7,
-      'startedAt': DateTime.utc(2026, 1, 1).toIso8601String(),
+      'startedAt': DateTime.utc(2026).toIso8601String(),
       'endedAt': DateTime.utc(2026, 1, 1, 1).toIso8601String(),
       'qsoCount': 3,
       'correctCount': 2,

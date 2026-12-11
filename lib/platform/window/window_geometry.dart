@@ -71,7 +71,7 @@ Window? resolveAppWindow() {
       fields: <String, Object?>{'candidates': all.length},
     );
     return null;
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     if (!_windowManagerUnavailableLogged) {
       _windowManagerUnavailableLogged = true;
       log.warn(
@@ -105,12 +105,10 @@ void applyWindowGeometry(Window window) {
     frame.height - content.height,
   );
 
-  window.contentSize = kMinWindowContentSize.toNative();
-  window.minimumSize = minimumFrameFor(
-    kMinWindowContentSize,
-    chrome,
-  ).toNative();
-  window.center();
+  window
+    ..contentSize = kMinWindowContentSize.toNative()
+    ..minimumSize = minimumFrameFor(kMinWindowContentSize, chrome).toNative()
+    ..center();
 }
 
 /// Restores the saved content size once prefs are ready and tracks later user
@@ -154,8 +152,9 @@ class WindowGeometryController {
           workArea == null ? null : Size(workArea.width, workArea.height),
         );
         if (target != window.contentSize.toSize()) {
-          window.contentSize = target.toNative();
-          window.center();
+          window
+            ..contentSize = target.toNative()
+            ..center();
         }
         _lastSaved = target;
         log.info(
@@ -170,7 +169,7 @@ class WindowGeometryController {
 
       _listenerId = window.addListener(_onWindowEvent);
       return true;
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'window geometry unavailable',
         tag: 'boot',

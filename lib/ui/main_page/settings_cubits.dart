@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/common/constants.dart';
@@ -16,7 +16,7 @@ import 'package:toastification/toastification.dart';
 /// Whether a session is running. Every settings section uses this single
 /// switch so the read-only state cannot drift between panels.
 class MainSettingsCubit extends Cubit<bool> {
-  MainSettingsCubit({required ContestManager contestManager})
+  new({required ContestManager contestManager})
     : super(contestManager.isContestRunning) {
     _subscription = contestManager.isContestRunningStream.listen(emit);
   }
@@ -34,13 +34,13 @@ class MainSettingsCubit extends Cubit<bool> {
 /// that bypasses the cubits bumps [AppSettings.settingsRevision], so the
 /// projection can never lag behind the value the next run will use.
 class ContestSettingCubit extends Cubit<ContestDefinition> {
-  final AppSettings _appSettings;
-
-  ContestSettingCubit({required AppSettings appSettings})
+  new({required AppSettings appSettings})
     : _appSettings = appSettings,
       super(ContestRegistry.byId(appSettings.effectiveContestId)) {
     _appSettings.settingsRevision.addListener(_syncFromSettings);
   }
+
+  final AppSettings _appSettings;
 
   void _syncFromSettings() {
     final contest = ContestRegistry.byId(_appSettings.effectiveContestId);
@@ -70,13 +70,13 @@ class ContestSettingCubit extends Cubit<ContestDefinition> {
 }
 
 class StationCallsignCubit extends Cubit<String> {
-  final AppSettings _appSettings;
-
-  StationCallsignCubit({required AppSettings appSettings})
+  new({required AppSettings appSettings})
     : _appSettings = appSettings,
       super(appSettings.stationCallsign) {
     _appSettings.settingsRevision.addListener(_syncFromSettings);
   }
+
+  final AppSettings _appSettings;
 
   void _syncFromSettings() {
     final callSign = _appSettings.stationCallsign;
@@ -96,7 +96,7 @@ class StationCallsignCubit extends Cubit<String> {
 }
 
 class TrainingOptions {
-  const TrainingOptions({
+  const new({
     required this.mode,
     required this.duration,
     required this.phonicType,
@@ -123,18 +123,26 @@ class TrainingOptions {
 
 /// UI state for the Training/Audio tabs and the topbar metadata.
 class TrainingOptionsCubit extends Cubit<TrainingOptions> {
-  TrainingOptionsCubit(this._settings) : super(_readOptions(_settings)) {
-    durationController = TextEditingController(text: state.duration.toString());
-    durationFocusNode = FocusNode()..addListener(_handleDurationFocusChange);
+  new(this._settings) : super(_readOptions(_settings)) {
+    _durationController = TextEditingController(
+      text: state.duration.toString(),
+    );
+    _durationFocusNode = FocusNode()..addListener(_handleDurationFocusChange);
     _settings.settingsRevision.addListener(_syncFromSettings);
   }
 
   final AppSettings _settings;
 
   // Owned by the cubit so the field widget stays stateless while keeping its
-  // editing state and focus stable across rebuilds.
-  late final TextEditingController durationController;
-  late final FocusNode durationFocusNode;
+  // editing state and focus stable across rebuilds. Private because a Cubit
+  // must not expose public fields; the sheet reads them through the getters
+  // below (bloc_lint avoid_public_fields).
+  late final TextEditingController _durationController;
+  late final FocusNode _durationFocusNode;
+
+  TextEditingController get durationController => _durationController;
+
+  FocusNode get durationFocusNode => _durationFocusNode;
 
   static TrainingOptions _readOptions(AppSettings settings) => TrainingOptions(
     mode: TrainingMode.fromId(settings.effectiveModeId),
@@ -147,10 +155,10 @@ class TrainingOptionsCubit extends Cubit<TrainingOptions> {
 
   void _syncFromSettings() {
     final next = _readOptions(_settings);
-    if (next.duration != state.duration && !durationFocusNode.hasFocus) {
+    if (next.duration != state.duration && !_durationFocusNode.hasFocus) {
       final text = next.duration.toString();
-      if (durationController.text != text) {
-        durationController.value = TextEditingValue(
+      if (_durationController.text != text) {
+        _durationController.value = TextEditingValue(
           text: text,
           selection: TextSelection.collapsed(offset: text.length),
         );
@@ -167,11 +175,11 @@ class TrainingOptionsCubit extends Cubit<TrainingOptions> {
   bool get _isReplayArmed => _settings.pendingReplay != null;
 
   void _handleDurationFocusChange() {
-    if (durationFocusNode.hasFocus) return;
+    if (_durationFocusNode.hasFocus) return;
     // An empty box stays empty while it has focus; only fall back to the stored
     // value once focus leaves, so the field never displays a blank duration.
-    if (durationController.text.isEmpty) {
-      durationController.text = state.duration.toString();
+    if (_durationController.text.isEmpty) {
+      _durationController.text = state.duration.toString();
     }
   }
 
@@ -213,14 +221,14 @@ class TrainingOptionsCubit extends Cubit<TrainingOptions> {
         style: ToastificationStyle.fillColored,
       );
     }
-    final value = (parsed ?? 0).clamp(0, maxDurationInMinutesPerRun).toInt();
+    final value = (parsed ?? 0).clamp(0, maxDurationInMinutesPerRun);
     _settings.contestDuration = value;
     _syncFromSettings();
 
     // Show the clamped value immediately, e.g. typing 999 becomes 120.
     if (parsed != null && parsed > maxDurationInMinutesPerRun) {
       final text = value.toString();
-      durationController.value = TextEditingValue(
+      _durationController.value = TextEditingValue(
         text: text,
         selection: TextSelection.collapsed(offset: text.length),
       );
@@ -247,10 +255,10 @@ class TrainingOptionsCubit extends Cubit<TrainingOptions> {
   @override
   Future<void> close() {
     _settings.settingsRevision.removeListener(_syncFromSettings);
-    durationFocusNode
+    _durationFocusNode
       ..removeListener(_handleDurationFocusChange)
       ..dispose();
-    durationController.dispose();
+    _durationController.dispose();
     return super.close();
   }
 }

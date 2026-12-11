@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
@@ -18,11 +18,7 @@ Future<void> showKeyReferenceDialog(
 }
 
 class KeyReferenceDialog extends StatelessWidget {
-  const KeyReferenceDialog({
-    super.key,
-    required this.settings,
-    required this.canCustomize,
-  });
+  const new({super.key, required this.settings, required this.canCustomize});
 
   final AppSettings settings;
   final bool canCustomize;
@@ -161,7 +157,7 @@ class KeyReferenceDialog extends StatelessWidget {
 }
 
 class _FunctionKeyItem extends StatelessWidget {
-  const _FunctionKeyItem({required this.keyLabel, required this.actionLabel});
+  const new({required this.keyLabel, required this.actionLabel});
 
   final String keyLabel;
   final String actionLabel;
@@ -202,7 +198,7 @@ class _FunctionKeyItem extends StatelessWidget {
 }
 
 class _ShortcutRow extends StatelessWidget {
-  const _ShortcutRow({required this.description, required this.keys});
+  const new({required this.description, required this.keys});
 
   final String description;
   final List<String> keys;
@@ -242,7 +238,7 @@ class _ShortcutRow extends StatelessWidget {
 }
 
 class _Kbd extends StatelessWidget {
-  const _Kbd({required this.label, this.minWidth = 20});
+  const new({required this.label, this.minWidth = 20});
 
   final String label;
   final double minWidth;
@@ -278,7 +274,7 @@ class _Kbd extends StatelessWidget {
 /// Edits the F1–F12 bindings. Kept from the previous settings panel; saving
 /// writes through [AppSettings] so the console and reference refresh together.
 class KeyBindingsDialog extends StatefulWidget {
-  const KeyBindingsDialog({super.key, required this.settings});
+  const new({super.key, required this.settings});
 
   final AppSettings settings;
 

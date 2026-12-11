@@ -11,7 +11,7 @@ void main() {
   // The XML is only a build-time input now; the app ships the generated TSV.
   final xmlRows = parseDxccXml(
     utf8.decode(
-      GZipDecoder().decodeBytes(
+      const GZipDecoder().decodeBytes(
         File('assets/dxcc/cty.xml.gz').readAsBytesSync(),
       ),
     ),

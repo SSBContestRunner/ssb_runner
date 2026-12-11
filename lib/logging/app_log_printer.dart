@@ -5,7 +5,7 @@ import 'package:logger/logger.dart';
 /// Rendering lives in [AppLogPrinter] so that every output (file, console,
 /// ring buffer) receives identical, machine-readable content.
 class LogMessage {
-  const LogMessage({
+  const new({
     required this.tag,
     required this.text,
     this.fields = const <String, Object?>{},
@@ -24,7 +24,7 @@ class LogMessage {
 /// Errors and stack traces are appended as indented follow-up lines so the
 /// first line of every record stays greppable.
 class AppLogPrinter extends LogPrinter {
-  AppLogPrinter();
+  new();
 
   static const Map<Level, String> _levelNames = <Level, String>{
     Level.trace: 'TRACE',
@@ -82,9 +82,9 @@ class AppLogPrinter extends LogPrinter {
 
   static String _escape(String value) {
     return value
-        .replaceAll('\\', '\\\\')
-        .replaceAll('"', '\\"')
+        .replaceAll(r'\', r'\\')
+        .replaceAll('"', r'\"')
         .replaceAll('\r', '')
-        .replaceAll('\n', '\\n');
+        .replaceAll('\n', r'\n');
   }
 }

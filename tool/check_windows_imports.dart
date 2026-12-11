@@ -77,8 +77,9 @@ const String _defaultDirectory = 'build/windows/x64/runner/Release';
 void main(List<String> args) {
   final directory = Directory(args.isEmpty ? _defaultDirectory : args.first);
   if (!directory.existsSync()) {
-    stderr.writeln('error: ${directory.path} does not exist.');
-    stderr.writeln('Pass the Release directory produced by the Windows build.');
+    stderr
+      ..writeln('error: ${directory.path} does not exist.')
+      ..writeln('Pass the Release directory produced by the Windows build.');
     exit(2);
   }
 
@@ -132,16 +133,17 @@ void main(List<String> args) {
     return;
   }
 
-  stderr.writeln('');
+  stderr.writeln();
   for (final failure in failures) {
     stderr.writeln('::error::$failure');
   }
-  stderr.writeln('');
-  stderr.writeln(
-    'Raise the documented minimum Windows version (README.md, '
-    'windows/packaging/exe/installer.iss, windows/runner/main.cpp) or pin the '
-    'dependency that introduced the import.',
-  );
+  stderr
+    ..writeln()
+    ..writeln(
+      'Raise the documented minimum Windows version (README.md, '
+      'windows/packaging/exe/installer.iss, windows/runner/main.cpp) or pin '
+      'the dependency that introduced the import.',
+    );
   exitCode = 1;
 }
 
@@ -154,7 +156,7 @@ bool _isAllowed(String api) =>
 String _relativeName(Directory root, File file) => file.path
     .substring(root.path.length)
     .replaceFirst(RegExp(r'^[\\/]+'), '')
-    .replaceAll('\\', '/');
+    .replaceAll(r'\', '/');
 
 /// Returns every function name in [bytes]' static import table.
 ///
@@ -295,7 +297,7 @@ Set<String> readImportedNames(Uint8List bytes) {
 }
 
 class _Section {
-  const _Section({
+  const new({
     required this.virtualSize,
     required this.virtualAddress,
     required this.rawSize,

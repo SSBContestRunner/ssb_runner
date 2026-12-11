@@ -16,7 +16,7 @@ final AppDatabase _unusedDatabase = AppDatabase(_unusedExecutor());
 /// Avoids loading the real DXCC table; the definitions only need the lookups
 /// below.
 class _FakeDxccManager extends DxccManager {
-  _FakeDxccManager({this.dxccId = 0, this.cqZone = 24, this.ituZone})
+  new({this.dxccId = 0, this.cqZone = 24, this.ituZone})
     : super(database: _unusedDatabase);
 
   final int dxccId;
@@ -55,7 +55,7 @@ LazyDatabase _unusedExecutor() => LazyDatabase(
 
 void main() {
   test('every contest ignores duplicate calls even when exchanges differ', () {
-    final first = QsoTableData(
+    const first = QsoTableData(
       id: 1,
       utcInSeconds: 31,
       runId: 'run-1',
@@ -92,7 +92,7 @@ void main() {
   test(
     'every contest charges 2x for a busted call and NIL for a bad exchange',
     () {
-      final base = QsoTableData(
+      const base = QsoTableData(
         id: 1,
         utcInSeconds: 1,
         runId: 'run-1',
@@ -138,7 +138,7 @@ void main() {
   );
 
   test('unknown prefixes and DXCC ids cannot add multipliers', () {
-    final qso = QsoTableData(
+    const qso = QsoTableData(
       id: 1,
       utcInSeconds: 1,
       runId: 'run-1',
@@ -283,8 +283,7 @@ void main() {
 
   test('received exchange follows the caller for zone contests', () {
     expect(
-      _type('CQ-WW-SSB', dxccManager: _FakeDxccManager(cqZone: 24))
-          .exchangeManager
+      _type('CQ-WW-SSB', dxccManager: _FakeDxccManager()).exchangeManager
           .generateExchange(SessionRandom(1), callerCallsign: 'BI1ABC'),
       '24',
     );
@@ -315,8 +314,7 @@ void main() {
     );
     expect(prefecture, inInclusiveRange(10, 17));
     expect(
-      _type('JIDX-SSB', dxccManager: _FakeDxccManager(cqZone: 24))
-          .exchangeManager
+      _type('JIDX-SSB', dxccManager: _FakeDxccManager()).exchangeManager
           .generateExchange(SessionRandom(1), callerCallsign: 'BI1ABC'),
       '24',
     );

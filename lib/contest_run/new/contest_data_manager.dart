@@ -7,15 +7,7 @@ import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 
 class ContestDataManager {
-  final AudioLoader audioLoader;
-  final AudioPlayer audioPlayer;
-  final AppSettings appSettings;
-  final AppDatabase appDatabase;
-  final CallsignLoader callsignLoader;
-  final DxccManager dxccManager;
-  final ContestInputHandler inputHandler;
-
-  ContestDataManager({
+  new({
     required this.audioLoader,
     required this.audioPlayer,
     required this.appSettings,
@@ -24,4 +16,12 @@ class ContestDataManager {
     required this.dxccManager,
     required this.inputHandler,
   });
+
+  final AudioLoader audioLoader;
+  final AudioPlayer audioPlayer;
+  final AppSettings appSettings;
+  final AppDatabase appDatabase;
+  final CallsignLoader callsignLoader;
+  final DxccManager dxccManager;
+  final ContestInputHandler inputHandler;
 }

@@ -20,7 +20,7 @@ String _replaceHome(String text) {
   var redacted = text;
   for (final candidate in _homeCandidates) {
     redacted = redacted
-        .replaceAll(candidate.replaceAll('\\', '/'), '~')
+        .replaceAll(candidate.replaceAll(r'\', '/'), '~')
         .replaceAll(candidate, '~');
   }
   return redacted;

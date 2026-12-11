@@ -1,7 +1,6 @@
 import 'package:ssb_runner/db/app_database.dart';
+import 'package:ssb_runner/platform/database/database_status.dart';
 import 'package:ssb_runner/platform/database/web_database_state.dart';
-
-import 'database_status.dart';
 
 export 'database_status.dart';
 
@@ -12,7 +11,7 @@ export 'database_status.dart';
 Future<DatabaseHealth> verifyDatabaseHealth(AppDatabase database) async {
   try {
     await database.customSelect('SELECT 1').getSingle();
-  } catch (error) {
+  } on Object catch (error) {
     return DatabaseHealth(error: '$error', persistent: false);
   }
 

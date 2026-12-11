@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:ssb_runner/audio/ssb_if_filter.dart';
 
 /// Sentinel dB level meaning an interference source is disabled.
-const double ssbLayerOffDb = -200.0;
+const double ssbLayerOffDb = -200;
 
 const double _twoPi = 2.0 * math.pi;
 
@@ -28,7 +28,7 @@ enum SsbSideband { usb, lsb }
 ///   RMS, except [adjDb] which is pre-IF adjacent-channel level relative to
 ///   [noiseFloorRms]). Values <= -120 dB disable the layer.
 class SsbSimConfig {
-  const SsbSimConfig({
+  const new({
     this.sampleRate = 24000,
     this.blockSize = 256,
     this.sideband = SsbSideband.usb,
@@ -64,6 +64,50 @@ class SsbSimConfig {
     this.peakCeiling = 0.891,
     this.enableAgc = false,
   });
+  factory fromJson(Map<String, dynamic> json) {
+    double d(String key) => (json[key] as num).toDouble();
+    int i(String key) => (json[key] as num).toInt();
+    bool b(String key) => json[key] as bool;
+    return SsbSimConfig(
+      sampleRate: i('sampleRate'),
+      blockSize: i('blockSize'),
+      sideband: SsbSideband.values.firstWhere(
+        (value) => value.name == json['sideband'],
+        orElse: () => SsbSideband.usb,
+      ),
+      lowHz: d('lowHz'),
+      bandwidthHz: d('bandwidthHz'),
+      noiseFloorRms: d('noiseFloorRms'),
+      qrnDb: d('qrnDb'),
+      qrnRate: d('qrnRate'),
+      qrnSigma: d('qrnSigma'),
+      qrnTauFast: d('qrnTauFast'),
+      qrnTauSlow: d('qrnTauSlow'),
+      qrnSlowWeight: d('qrnSlowWeight'),
+      cwDb: d('cwDb'),
+      cwFreqHz: d('cwFreqHz'),
+      cwWpm: d('cwWpm'),
+      cwIntermittent: b('cwIntermittent'),
+      hetDb: d('hetDb'),
+      hetFreqHz: d('hetFreqHz'),
+      rttyDb: d('rttyDb'),
+      rttyMarkHz: d('rttyMarkHz'),
+      rttySpaceHz: d('rttySpaceHz'),
+      rttyIntermittent: b('rttyIntermittent'),
+      voiceDb: d('voiceDb'),
+      voiceOffsetHz: d('voiceOffsetHz'),
+      voiceTurnPauses: b('voiceTurnPauses'),
+      adjDb: d('adjDb'),
+      adjOffsetHz: d('adjOffsetHz'),
+      adjLeakDb: d('adjLeakDb'),
+      adjLeakOffsetHz: d('adjLeakOffsetHz'),
+      splatterDb: d('splatterDb'),
+      seed: i('seed'),
+      seamFadeMs: i('seamFadeMs'),
+      peakCeiling: d('peakCeiling'),
+      enableAgc: b('enableAgc'),
+    );
+  }
 
   final int sampleRate;
   final int blockSize;
@@ -226,51 +270,6 @@ class SsbSimConfig {
     'peakCeiling': peakCeiling,
     'enableAgc': enableAgc,
   };
-
-  factory SsbSimConfig.fromJson(Map<String, dynamic> json) {
-    double d(String key) => (json[key] as num).toDouble();
-    int i(String key) => (json[key] as num).toInt();
-    bool b(String key) => json[key] as bool;
-    return SsbSimConfig(
-      sampleRate: i('sampleRate'),
-      blockSize: i('blockSize'),
-      sideband: SsbSideband.values.firstWhere(
-        (value) => value.name == json['sideband'],
-        orElse: () => SsbSideband.usb,
-      ),
-      lowHz: d('lowHz'),
-      bandwidthHz: d('bandwidthHz'),
-      noiseFloorRms: d('noiseFloorRms'),
-      qrnDb: d('qrnDb'),
-      qrnRate: d('qrnRate'),
-      qrnSigma: d('qrnSigma'),
-      qrnTauFast: d('qrnTauFast'),
-      qrnTauSlow: d('qrnTauSlow'),
-      qrnSlowWeight: d('qrnSlowWeight'),
-      cwDb: d('cwDb'),
-      cwFreqHz: d('cwFreqHz'),
-      cwWpm: d('cwWpm'),
-      cwIntermittent: b('cwIntermittent'),
-      hetDb: d('hetDb'),
-      hetFreqHz: d('hetFreqHz'),
-      rttyDb: d('rttyDb'),
-      rttyMarkHz: d('rttyMarkHz'),
-      rttySpaceHz: d('rttySpaceHz'),
-      rttyIntermittent: b('rttyIntermittent'),
-      voiceDb: d('voiceDb'),
-      voiceOffsetHz: d('voiceOffsetHz'),
-      voiceTurnPauses: b('voiceTurnPauses'),
-      adjDb: d('adjDb'),
-      adjOffsetHz: d('adjOffsetHz'),
-      adjLeakDb: d('adjLeakDb'),
-      adjLeakOffsetHz: d('adjLeakOffsetHz'),
-      splatterDb: d('splatterDb'),
-      seed: i('seed'),
-      seamFadeMs: i('seamFadeMs'),
-      peakCeiling: d('peakCeiling'),
-      enableAgc: b('enableAgc'),
-    );
-  }
 }
 
 /// Complex-baseband HF SSB receiver noise & interference simulator.
@@ -280,7 +279,7 @@ class SsbSimConfig {
 /// sferic ringing, adjacent-channel leak and splatter share the exact same
 /// physical receiver response.
 class SsbBasebandSimulator {
-  SsbBasebandSimulator(this.config)
+  new(this.config)
     : _fs = config.sampleRate,
       _rng = _GaussianRng(config.seed),
       _ifChain = SsbEllipticIfFilter(
@@ -390,28 +389,28 @@ class SsbBasebandSimulator {
   late final double _noiseAmp;
 
   _SfericSource? _sferic;
-  double _qrnGain = 0.0;
+  double _qrnGain = 0;
 
   _HeterodyneSource? _het;
-  double _hetAmp = 0.0;
+  double _hetAmp = 0;
 
   _CwQrmSource? _cw;
-  double _cwAmp = 0.0;
+  double _cwAmp = 0;
 
   _RttyQrmSource? _rtty;
-  double _rttyAmp = 0.0;
+  double _rttyAmp = 0;
 
-  double _voiceBeta = 0.0;
-  double _voiceUnitRms = 1.0;
+  double _voiceBeta = 0;
+  double _voiceUnitRms = 1;
 
   _VoiceSynthSource? _voice;
-  double _voiceGain = 0.0;
+  double _voiceGain = 0;
 
   _VoiceSynthSource? _adj;
-  double _adjGain = 0.0;
-  double _adjLeakGain = 0.0;
-  double _splatterAmp = 0.0;
-  double _splEnv = 0.0;
+  double _adjGain = 0;
+  double _adjLeakGain = 0;
+  double _splatterAmp = 0;
+  double _splEnv = 0;
 
   _SimpleAgc? _agc;
 
@@ -475,7 +474,7 @@ class SsbBasebandSimulator {
         }
         final ar = math.sqrt(sumSq / n + 1e-20);
         _splEnv = 0.85 * _splEnv + 0.15 * ar;
-        final gate = math.min(2.0, _splEnv / (_voiceUnitRms + 1e-9));
+        final gate = math.min(2, _splEnv / (_voiceUnitRms + 1e-9));
         final splScale = _splatterAmp * gate * math.sqrt1_2;
         for (var i = 0; i < n; i++) {
           rfRe[i] += _rng.nextGaussian() * splScale;
@@ -675,7 +674,7 @@ class SsbBasebandSimulator {
   ) {
     final n = dst.length;
     final omega = _twoPi * fOffHz / _fs;
-    var theta = (omega * t0) % _twoPi;
+    final theta = (omega * t0) % _twoPi;
     var cosT = math.cos(theta);
     var sinT = math.sin(theta);
     final dCos = math.cos(omega);
@@ -729,8 +728,8 @@ class SsbBasebandSimulator {
     var totalSq = 0.0;
     var count = 0;
     for (var b = 0; b < blocks; b++) {
-      buf.fillRange(0, config.blockSize, 0.0);
-      src.addRealTo(buf, config.blockSize, 1.0);
+      buf.fillRange(0, config.blockSize, 0);
+      src.addRealTo(buf, config.blockSize, 1);
       chain.processInPlace(buf, config.blockSize);
       for (var i = 0; i < config.blockSize; i++) {
         totalSq += buf[i] * buf[i];
@@ -761,7 +760,6 @@ class SsbBasebandSimulator {
       fs: _fs,
       // Fixed calibration seed, shared by every session with this passband.
       rng: _GaussianRng(_voiceCalibrationSeed),
-      f0: 115.0,
       turnPauses: false,
       maxHarmonicHz: config.highHz,
     );
@@ -777,8 +775,8 @@ class SsbBasebandSimulator {
       for (var i = 0; i < config.blockSize; i++) {
         unitSq += vRe[i] * vRe[i] + vIm[i] * vIm[i];
       }
-      rf.fillRange(0, config.blockSize, 0.0);
-      _addPlacedReal(rf, vRe, vIm, 1000.0, t0, 1.0);
+      rf.fillRange(0, config.blockSize, 0);
+      _addPlacedReal(rf, vRe, vIm, 1000, t0, 1);
       chain.processInPlace(rf, config.blockSize);
       for (var i = 0; i < config.blockSize; i++) {
         totalSq += rf[i] * rf[i];
@@ -912,11 +910,11 @@ double _cachedNoiseGain(int fs, double lo, double hi) {
 // ---------------------------------------------------------------------------
 
 class _GaussianRng {
-  _GaussianRng(int seed) : _random = math.Random(seed);
+  new(int seed) : _random = math.Random(seed);
 
   final math.Random _random;
   bool _hasSpare = false;
-  double _spare = 0.0;
+  double _spare = 0;
 
   double nextDouble() => _random.nextDouble();
 
@@ -960,7 +958,7 @@ class _GaussianRng {
 // ---------------------------------------------------------------------------
 
 class _SfericSource {
-  _SfericSource({
+  new({
     required this.fs,
     required this.rate,
     required int seed,
@@ -983,8 +981,8 @@ class _SfericSource {
   final double _p2;
   final _GaussianRng _rng;
 
-  double _y1 = 0.0;
-  double _y2 = 0.0;
+  double _y1 = 0;
+  double _y2 = 0;
 
   void addRealTo(Float64List dst, int n, double gain) {
     final k = _rng.nextPoisson(rate * n / fs);
@@ -995,7 +993,7 @@ class _SfericSource {
         final idx = _rng.nextInt(n);
         // Heavy-tailed lognormal amplitude matching ssb_noise_sim.py (sigma=1.45),
         // with only a safety guard against extreme float outliers.
-        final amp = math.min(180.0, math.exp(_rng.nextGaussian() * sigma));
+        final amp = math.min(180, math.exp(_rng.nextGaussian() * sigma));
         final phase = _rng.nextDouble() * _twoPi;
         imp[idx] += amp * math.cos(phase);
       }
@@ -1030,7 +1028,7 @@ class _SfericSource {
 // ---------------------------------------------------------------------------
 
 class _HeterodyneSource {
-  _HeterodyneSource({required this.fs, required this.freqHz, required int seed})
+  new({required this.fs, required this.freqHz, required int seed})
     : _phase0 = math.Random(seed).nextDouble() * _twoPi;
 
   final int fs;
@@ -1068,7 +1066,7 @@ class _HeterodyneSource {
 // ---------------------------------------------------------------------------
 
 class _CwQrmSource {
-  _CwQrmSource({
+  new({
     required this.fs,
     required this.freqHz,
     required this.rng,
@@ -1093,13 +1091,13 @@ class _CwQrmSource {
   final double _edgeDecay;
   final double _phase0;
 
-  double _env = 0.0;
-  double _timer = 0.0;
+  double _env = 0;
+  double _timer = 0;
   bool _on = false;
-  double _amp = 1.0;
+  double _amp = 1;
 
   bool _burstActive = true;
-  double _burstLeft = 1e9;
+  double _burstLeft = 1000000000;
 
   static const List<int> _markChoices = <int>[1, 3];
   static const List<int> _gapChoices = <int>[1, 3, 7];
@@ -1110,9 +1108,7 @@ class _CwQrmSource {
       _burstLeft -= dt;
       if (_burstLeft <= 0) {
         _burstActive = !_burstActive;
-        _burstLeft = _burstActive
-            ? rng.uniform(2.0, 5.0)
-            : rng.uniform(2.5, 6.5);
+        _burstLeft = _burstActive ? rng.uniform(2, 5) : rng.uniform(2.5, 6.5);
         if (!_burstActive) {
           _on = false;
           _timer = 0.0;
@@ -1124,7 +1120,7 @@ class _CwQrmSource {
       if (_timer <= 0.0) {
         _on = !_on;
         if (_on) {
-          _amp = rng.uniform(0.55, 1.0);
+          _amp = rng.uniform(0.55, 1);
           _timer = _dit * _markChoices[rng.nextInt(_markChoices.length)];
         } else {
           _timer = _dit * _gapChoices[rng.nextInt(_gapChoices.length)];
@@ -1159,7 +1155,7 @@ class _CwQrmSource {
 // ---------------------------------------------------------------------------
 
 class _RttyQrmSource {
-  _RttyQrmSource({
+  new({
     required this.fs,
     required this.rng,
     this.markHz = 2125.0,
@@ -1171,7 +1167,7 @@ class _RttyQrmSource {
        _edgeDecay = math.exp(-1.0 / (0.012 * fs)) {
     if (intermittent) {
       _burstActive = rng.nextDouble() < 0.45;
-      _burstLeft = _burstActive ? rng.uniform(1.5, 3.5) : rng.uniform(2.0, 5.5);
+      _burstLeft = _burstActive ? rng.uniform(1.5, 3.5) : rng.uniform(2, 5.5);
     }
   }
 
@@ -1185,12 +1181,12 @@ class _RttyQrmSource {
   final double _sps;
   final double _edgeDecay;
 
-  double _left = 0.0;
+  double _left = 0;
   double _freq;
-  double _phase = 0.0;
-  double _env = 0.0;
+  double _phase = 0;
+  double _env = 0;
   bool _burstActive = true;
-  double _burstLeft = 1e9;
+  double _burstLeft = 1000000000;
 
   void addRealTo(Float64List dst, int n, double amp) {
     if (intermittent) {
@@ -1208,7 +1204,7 @@ class _RttyQrmSource {
     var env = _env;
     var left = _left;
     var freq = _freq;
-    var phase = _phase;
+    final phase = _phase;
     var cosP = math.cos(phase);
     var sinP = math.sin(phase);
     var dCos = math.cos(step * freq);
@@ -1241,7 +1237,7 @@ class _RttyQrmSource {
 // ---------------------------------------------------------------------------
 
 class _VoiceSynthSource {
-  _VoiceSynthSource({
+  new({
     required this.fs,
     required this.rng,
     this.f0 = 115.0,
@@ -1281,15 +1277,15 @@ class _VoiceSynthSource {
 
   static const int _nh = 32;
   static const List<List<double>> _vowels = <List<double>>[
-    <double>[730.0, 1090.0, 2440.0], // a
-    <double>[530.0, 1840.0, 2480.0], // e
-    <double>[270.0, 2290.0, 3010.0], // i
-    <double>[570.0, 840.0, 2410.0], // o
-    <double>[300.0, 870.0, 2240.0], // u
+    <double>[730, 1090, 2440], // a
+    <double>[530, 1840, 2480], // e
+    <double>[270, 2290, 3010], // i
+    <double>[570, 840, 2410], // o
+    <double>[300, 870, 2240], // u
   ];
-  static const List<double> _qs = <double>[9.0, 11.0, 13.0];
-  static const List<double> _gains = <double>[1.0, 0.70, 0.45];
-  static const List<double> _burstFreqs = <double>[1800.0, 2200.0, 2600.0];
+  static const List<double> _qs = <double>[9, 11, 13];
+  static const List<double> _gains = <double>[1, 0.70, 0.45];
+  static const List<double> _burstFreqs = <double>[1800, 2200, 2600];
 
   final int fs;
   final _GaussianRng rng;
@@ -1308,16 +1304,16 @@ class _VoiceSynthSource {
 
   late final List<double> _form;
   late List<double> _targetForm;
-  double _formLeft = 0.0;
+  double _formLeft = 0;
   late final List<Float64List> _ziRe;
   late final List<Float64List> _ziIm;
 
-  double _env = 0.0;
+  double _env = 0;
   bool _on = false;
-  double _segLeft = 0.0;
+  double _segLeft = 0;
   int _syllablesInTurn = 0;
-  double _amp = 1.0;
-  double _burstLeft = 0.0;
+  double _amp = 1;
+  double _burstLeft = 0;
   late final Float64List _burstPhase;
 
   (Float64List, Float64List) process(int n) {
@@ -1337,7 +1333,7 @@ class _VoiceSynthSource {
       } else {
         _on = true;
         _segLeft = rng.uniform(0.10, 0.32);
-        _amp = rng.uniform(0.45, 1.0);
+        _amp = rng.uniform(0.45, 1);
         _f0Target = f0 * rng.uniform(0.85, 1.15);
         _burstLeft = 0.04;
       }
@@ -1470,12 +1466,9 @@ class _VoiceSynthSource {
 // ---------------------------------------------------------------------------
 
 class _SimpleAgc {
-  _SimpleAgc({
-    required this.fs,
-    double targetDb = -18.0,
-    double maxGainDb = 30.0,
-  }) : _target = _db2lin(targetDb),
-       _maxGain = _db2lin(maxGainDb);
+  new({required this.fs, double targetDb = -18.0, double maxGainDb = 30.0})
+    : _target = _db2lin(targetDb),
+      _maxGain = _db2lin(maxGainDb);
 
   static const double _attack = 0.005;
   static const double _release = 0.30;
@@ -1485,7 +1478,7 @@ class _SimpleAgc {
   final double _maxGain;
 
   double _env = 1e-4;
-  double _gain = 1.0;
+  double _gain = 1;
 
   void processInPlace(Float64List buf, int n) {
     final dt = n / fs;
@@ -1563,8 +1556,8 @@ void _limitPeaksLookAhead(Float64List samples, double ceiling, int sampleRate) {
 }
 
 double _tanh(double x) {
-  if (x > 10) return 1.0;
-  if (x < -10) return -1.0;
+  if (x > 10) return 1;
+  if (x < -10) return -1;
   final e2x = math.exp(2.0 * x);
   return (e2x - 1.0) / (e2x + 1.0);
 }

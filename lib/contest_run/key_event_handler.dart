@@ -12,7 +12,7 @@ List<FunctionKeyBinding> get defaultFunctionKeyBindings => [
 ];
 
 class KeyEventHandler {
-  KeyEventHandler({List<FunctionKeyBinding>? bindings, this.isPaused})
+  new({List<FunctionKeyBinding>? bindings, this.isPaused})
     : _bindings = bindings ?? defaultFunctionKeyBindings;
 
   /// Gates every shortcut while the session is paused. Pause and resume are
@@ -33,12 +33,12 @@ class KeyEventHandler {
   bool _pausedKeyLogged = false;
 
   final StreamController<OperationEvent> _operationEventController =
-      StreamController.broadcast(sync: false);
+      StreamController.broadcast();
   Stream<OperationEvent> get operationEventStream =>
       _operationEventController.stream;
 
   final StreamController<InputAreaEvent> _inputAreaEventController =
-      StreamController.broadcast(sync: false);
+      StreamController.broadcast();
   Stream<InputAreaEvent> get inputAreaEventStream =>
       _inputAreaEventController.stream;
 
@@ -267,9 +267,9 @@ enum OperationEvent {
   cancel(btnText: ''),
   hisCallAndMyExchange(btnText: '');
 
-  final String btnText;
+  new({required this.btnText});
 
-  const OperationEvent({required this.btnText});
+  final String btnText;
 }
 
 enum InputAreaEvent { switchCallsignAndExchange }

@@ -1,4 +1,4 @@
-import 'database_status.dart';
+import 'package:ssb_runner/platform/database/database_status.dart';
 
 export 'database_status.dart';
 

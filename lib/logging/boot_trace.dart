@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
-import 'app_logger.dart';
+import 'package:ssb_runner/logging/app_logger.dart';
 
 /// Numbered startup instrumentation.
 ///

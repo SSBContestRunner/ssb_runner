@@ -98,17 +98,18 @@ def normalise(raw):
 
 def load_existing(path, stats):
     entries = []
-    for line in open(path, encoding="utf-8"):
-        raw = line.strip()
-        if not raw:
-            continue
-        fixed, dirty = normalise(raw)
-        if dirty:
-            stats["illegal_cleaned"] += 1
-        if fixed:
-            entries.append(fixed)
-        else:
-            stats["empty_dropped"] += 1
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            raw = line.strip()
+            if not raw:
+                continue
+            fixed, dirty = normalise(raw)
+            if dirty:
+                stats["illegal_cleaned"] += 1
+            if fixed:
+                entries.append(fixed)
+            else:
+                stats["empty_dropped"] += 1
     return entries
 
 
@@ -170,7 +171,7 @@ def main(argv=None):
             fh.write(f"{callsign}\n")
 
     slash = sum("/" in callsign for callsign in union)
-    now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
     print(f"generated at            : {now}")
     print(f"SCP metadata.generated  : {stats['scp_generated']}")
@@ -182,8 +183,7 @@ def main(argv=None):
         f"{stats['scp_non_phone_excluded']} (phone_only={args.phone_only})"
     )
     print(
-        f"  annual_rate < {args.min_rate} excluded : "
-        f"{stats['scp_low_rate_excluded']}"
+        f"  annual_rate < {args.min_rate} excluded : {stats['scp_low_rate_excluded']}"
     )
     print(f"  selected              : {stats['scp_selected']}")
     print(f"existing pool entries   : {len(existing_entries)}")

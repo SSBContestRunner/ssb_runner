@@ -99,7 +99,7 @@ Future<void> main(List<String> args) async {
 }
 
 class _Options {
-  const _Options({
+  const new({
     required this.baseHref,
     required this.output,
     required this.flutter,
@@ -111,17 +111,7 @@ class _Options {
     required this.repoUrl,
   });
 
-  final String baseHref;
-  final String output;
-  final String flutter;
-  final String crashProxyUrl;
-  final String turnstileSiteKey;
-  final String releaseChannel;
-  final String channelSwitchUrl;
-  final String gitCommit;
-  final String repoUrl;
-
-  static _Options parse(List<String> args, {required String repoRoot}) {
+  factory parse(List<String> args, {required String repoRoot}) {
     var baseHref = '/';
     var output = 'build/web';
     var flutter = _defaultFlutter(repoRoot);
@@ -212,6 +202,16 @@ class _Options {
       repoUrl: repoUrl,
     );
   }
+
+  final String baseHref;
+  final String output;
+  final String flutter;
+  final String crashProxyUrl;
+  final String turnstileSiteKey;
+  final String releaseChannel;
+  final String channelSwitchUrl;
+  final String gitCommit;
+  final String repoUrl;
 
   static String _detectGitCommit(String repoRoot) {
     try {
@@ -328,7 +328,7 @@ String _hashRootAsset(String repoRoot, String name) {
 }
 
 class _NoiseBedWorker {
-  const _NoiseBedWorker(this.name, this.file);
+  const new(this.name, this.file);
 
   final String name;
   final File file;
@@ -384,8 +384,8 @@ void _writeNoiseBedWorker(Directory out, _NoiseBedWorker worker) {
 void _buildVoicePacks(Directory out) {
   final source = Directory(p.join(out.path, 'assets', 'assets', 'voice'));
   _requireDirectory(source);
-  final target = Directory(p.join(out.path, 'assets', 'voice_packs'));
-  target.createSync(recursive: true);
+  final target = Directory(p.join(out.path, 'assets', 'voice_packs'))
+    ..createSync(recursive: true);
 
   final packs = <String, Map<String, Object?>>{};
   final accents = source.listSync().whereType<Directory>().toList()
@@ -583,7 +583,7 @@ String _renameMainEntrypoint(Directory out) {
 /// Seeds the support gate with the first-frame critical path.
 ///
 /// `main.dart.js` can only be named after the build, so this runs on the
-/// generated index.html. The gate in `<head>` reads [window.__ssbPreloads] and
+/// generated index.html. The gate in `<head>` reads `window.__ssbPreloads` and
 /// only then creates the `<link rel="preload">` tags, so blocked phones never
 /// download WASM/JS assets. See docs/design/web_phone_unsupported_design.md.
 void _writeIndexPreloads(
@@ -630,7 +630,7 @@ void _writeIndexPreloads(
 
 void _writeVersionJson(Directory out, _Options options) {
   final file = File(p.join(out.path, 'version.json'));
-  Map<String, dynamic> version = <String, dynamic>{};
+  var version = <String, dynamic>{};
   if (file.existsSync()) {
     final decoded = jsonDecode(file.readAsStringSync());
     if (decoded is Map<String, dynamic>) {
@@ -1006,13 +1006,14 @@ void _printSummary(Directory out) {
     }
   }
 
-  stdout.writeln('');
-  stdout.writeln('Web bundle: ${_mb(total)} total');
-  stdout.writeln('  canvaskit/:    ${_mb(canvaskit)}');
-  stdout.writeln('  assets/:       ${_mb(assets)}');
-  stdout.writeln('  voice/:        ${_mb(voice)}');
-  stdout.writeln('  root .js:      ${_mb(js)}');
-  stdout.writeln('  sw.js + version.json + index.html are ready.');
+  stdout
+    ..writeln()
+    ..writeln('Web bundle: ${_mb(total)} total')
+    ..writeln('  canvaskit/:    ${_mb(canvaskit)}')
+    ..writeln('  assets/:       ${_mb(assets)}')
+    ..writeln('  voice/:        ${_mb(voice)}')
+    ..writeln('  root .js:      ${_mb(js)}')
+    ..writeln('  sw.js + version.json + index.html are ready.');
 }
 
 String _mb(int bytes) => '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
@@ -1042,10 +1043,7 @@ void _deleteFile(String path) {
 }
 
 void _deleteEmptyDirectories(Directory directory) {
-  final children = directory.listSync().whereType<Directory>().toList();
-  for (final child in children) {
-    _deleteEmptyDirectories(child);
-  }
+  directory.listSync().whereType<Directory>().forEach(_deleteEmptyDirectories);
   if (directory.path != directory.parent.path && directory.listSync().isEmpty) {
     directory.deleteSync();
   }

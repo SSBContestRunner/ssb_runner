@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
 import 'package:ssb_runner/audio/audio_output_probe.dart';
@@ -11,7 +11,7 @@ import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 /// Its appearance shifts the settings button by one 40 dp slot, which the
 /// design accepts in exchange for a clean topbar.
 class AudioStatusBadge extends StatelessWidget {
-  const AudioStatusBadge({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +30,7 @@ class AudioStatusBadge extends StatelessWidget {
 }
 
 class _AlertBadge extends StatelessWidget {
-  const _AlertBadge({required this.snapshot});
+  const new({required this.snapshot});
 
   final AudioMonitorSnapshot snapshot;
 

@@ -5,12 +5,12 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:ssb_runner/common/app_info.dart';
 import 'package:ssb_runner/common/dirs.dart';
-import 'package:ssb_runner/platform/environment/environment.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
 import 'package:ssb_runner/logging/boot_trace_reader.dart';
 import 'package:ssb_runner/logging/log_paths.dart';
 import 'package:ssb_runner/logging/log_session.dart';
+import 'package:ssb_runner/platform/environment/environment.dart';
 
 const List<String> _libraryExtensions = <String>['.dll', '.so', '.dylib'];
 

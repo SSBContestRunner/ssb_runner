@@ -68,7 +68,7 @@ Uint8List _spikes({required int amplitude, int samples = 24000}) {
 }
 
 Uint8List _withSilence(Uint8List pcm, int leading, int trailing) {
-  final output = Uint8List(pcm.length + (leading + trailing) * 2);
-  output.setRange(leading * 2, leading * 2 + pcm.length, pcm);
+  final output = Uint8List(pcm.length + (leading + trailing) * 2)
+    ..setRange(leading * 2, leading * 2 + pcm.length, pcm);
   return output;
 }

@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 /// One `SF` record of an LCOV file: a repository-relative path plus the hit
 /// count of every instrumented executable line.
 class LcovRecord {
-  LcovRecord(this.path, this.lines);
+  new(this.path, this.lines);
 
   final String path;
   final Map<int, int> lines;
@@ -18,9 +18,9 @@ class LcovRecord {
 /// POSIX paths so the same tool works for local runs (absolute host paths) and
 /// CI (container paths).
 class LcovFile {
-  LcovFile(this.records);
+  new(this.records);
 
-  factory LcovFile.parse(String content, {required String repoRoot}) {
+  factory parse(String content, {required String repoRoot}) {
     final records = <LcovRecord>[];
     String? currentPath;
     var currentLines = <int, int>{};
@@ -55,7 +55,7 @@ class LcovFile {
     return LcovFile(records);
   }
 
-  factory LcovFile.read(String path, {required String repoRoot}) {
+  factory read(String path, {required String repoRoot}) {
     return LcovFile.parse(File(path).readAsStringSync(), repoRoot: repoRoot);
   }
 
@@ -81,14 +81,16 @@ class LcovFile {
     final buffer = StringBuffer();
     for (final record in records) {
       final lines = record.lines.keys.toList()..sort();
-      buffer.writeln('TN:');
-      buffer.writeln('SF:${record.path}');
+      buffer
+        ..writeln('TN:')
+        ..writeln('SF:${record.path}');
       for (final line in lines) {
         buffer.writeln('DA:$line,${record.lines[line]}');
       }
-      buffer.writeln('LF:${record.lines.length}');
-      buffer.writeln('LH:${record.hitLines}');
-      buffer.writeln('end_of_record');
+      buffer
+        ..writeln('LF:${record.lines.length}')
+        ..writeln('LH:${record.hitLines}')
+        ..writeln('end_of_record');
     }
     final file = File(path);
     file.parent.createSync(recursive: true);

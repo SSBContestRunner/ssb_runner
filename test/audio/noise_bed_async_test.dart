@@ -20,9 +20,8 @@ void main() {
   test('starts silent and fades in once the render arrives', () async {
     final renderer = _ControllableRenderer();
     final engine = _FakeEngine();
-    final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer);
-
-    player.setTrainingProfile(_profile);
+    final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
+      ..setTrainingProfile(_profile);
     await player.startPlay();
     renderer.complete();
     await pumpEventQueue();
@@ -37,9 +36,8 @@ void main() {
   test('a render that finishes after stopPlay is discarded', () async {
     final renderer = _ControllableRenderer();
     final engine = _FakeEngine();
-    final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer);
-
-    player.setTrainingProfile(_profile);
+    final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
+      ..setTrainingProfile(_profile);
     await player.startPlay();
     player.stopPlay();
     renderer.complete();
@@ -51,9 +49,8 @@ void main() {
   test('a render that finishes after a profile change is discarded', () async {
     final renderer = _ControllableRenderer();
     final engine = _FakeEngine();
-    final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer);
-
-    player.setTrainingProfile(_profile);
+    final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
+      ..setTrainingProfile(_profile);
     await player.startPlay();
     player.setTrainingProfile(
       const AudioTrainingProfile(
@@ -96,8 +93,9 @@ void main() {
     final engine = _FakeEngine();
     final player = AudioPlayer(engine: engine);
     unawaited(player.startPlay());
-    player.prepareNextAudio(Uint8List(16), key: 'next');
-    player.stopPlay();
+    player
+      ..prepareNextAudio(Uint8List(16), key: 'next')
+      ..stopPlay();
 
     expect(player.addPreparedAudio('next'), isFalse);
     expect(engine.createdPcm, isEmpty);
@@ -111,9 +109,7 @@ void main() {
         engine: engine,
         noiseBedRenderer: renderer,
         gateFirstSegmentOnBed: true,
-      );
-
-      player.setTrainingProfile(_profile);
+      )..setTrainingProfile(_profile);
       await player.startPlay();
       player.addAudioData(Uint8List(8));
       await pumpEventQueue();
@@ -134,9 +130,7 @@ void main() {
         engine: engine,
         noiseBedRenderer: renderer,
         gateFirstSegmentOnBed: true,
-      );
-
-      player.setTrainingProfile(_profile);
+      )..setTrainingProfile(_profile);
       await player.startPlay();
       player.addAudioData(Uint8List(8));
 
@@ -153,9 +147,7 @@ void main() {
         engine: engine,
         noiseBedRenderer: renderer,
         gateFirstSegmentOnBed: true,
-      );
-
-      player.setTrainingProfile(_profile);
+      )..setTrainingProfile(_profile);
       await player.startPlay();
       await pumpEventQueue();
       player.addAudioData(Uint8List(8), isMyAudio: true);
@@ -173,9 +165,7 @@ void main() {
         engine: engine,
         noiseBedRenderer: renderer,
         gateFirstSegmentOnBed: true,
-      );
-
-      player.setTrainingProfile(_profile);
+      )..setTrainingProfile(_profile);
       await player.startPlay();
       player.addAudioData(Uint8List(8));
       await pumpEventQueue();
@@ -208,9 +198,7 @@ void main() {
           engine: engine,
           noiseBedRenderer: renderer,
           gateFirstSegmentOnBed: true,
-        );
-
-        player.setTrainingProfile(_profile);
+        )..setTrainingProfile(_profile);
         await player.startPlay();
         player.addAudioData(Uint8List(8));
         await pumpEventQueue();
@@ -243,9 +231,7 @@ void main() {
         engine: engine,
         noiseBedRenderer: renderer,
         gateFirstSegmentOnBed: true,
-      );
-
-      player.setTrainingProfile(_profile);
+      )..setTrainingProfile(_profile);
       await player.startPlay();
       expect(renderer.pendingCount, 1);
 
@@ -278,9 +264,7 @@ void main() {
         engine: engine,
         noiseBedRenderer: renderer,
         gateFirstSegmentOnBed: true,
-      );
-
-      player.setTrainingProfile(_profile);
+      )..setTrainingProfile(_profile);
       await player.startPlay();
       player.addAudioData(Uint8List(8));
       await pumpEventQueue();
@@ -309,9 +293,7 @@ void main() {
         engine: engine,
         noiseBedRenderer: renderer,
         gateFirstSegmentOnBed: true,
-      );
-
-      player.setTrainingProfile(_profile);
+      )..setTrainingProfile(_profile);
       await player.startPlay();
       player.addAudioData(Uint8List(8));
       await pumpEventQueue();

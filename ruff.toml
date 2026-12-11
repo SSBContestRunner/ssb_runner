@@ -1,0 +1,13 @@
+# Static analysis and formatting for the Python helper scripts under `tool/`
+# (docs/design/ci_coverage_and_static_analysis_design.md §2.4). Pinning the rule
+# set here keeps CI deterministic across ruff releases.
+target-version = "py311"
+line-length = 88
+
+[lint]
+# pycodestyle errors, pyflakes, import sorting, bugbear and the modernisation
+# rules that catch Python 2 leftovers or dead branches.
+select = ["E4", "E7", "E9", "F", "I", "B", "SIM", "UP"]
+
+[lint.isort]
+known-first-party = []

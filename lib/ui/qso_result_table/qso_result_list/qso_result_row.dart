@@ -26,7 +26,7 @@ const double qsoReplayColumnMinWidth = 420;
 /// Long callsigns, corrections, or fallback glyphs must ellipsise instead of
 /// overflowing the row.
 class QsoRecordRow extends StatelessWidget {
-  const QsoRecordRow({
+  const new({
     super.key,
     required this.item,
     this.isLatest = false,

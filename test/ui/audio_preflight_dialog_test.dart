@@ -1,8 +1,10 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
 import 'package:ssb_runner/audio/audio_output_probe.dart';
@@ -10,8 +12,6 @@ import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/ui/main_page/audio_preflight_dialog.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 class _SilentProbe implements AudioOutputProbe {
   @override
@@ -36,11 +36,7 @@ AudioOutputMonitor _monitor() {
 }
 
 class _Harness {
-  _Harness({
-    required this.settings,
-    required this.monitor,
-    required this.result,
-  });
+  new({required this.settings, required this.monitor, required this.result});
   final AppSettings settings;
   final AudioOutputMonitor monitor;
   final ValueNotifier<bool?> result;
@@ -196,7 +192,7 @@ void main() {
     expect(find.byType(AlertDialog), findsOneWidget);
 
     // The monitor polled and found the output healthy again.
-    harness.monitor.snapshot.value = const AudioMonitorSnapshot();
+    harness.monitor.snapshot.value = AudioMonitorSnapshot.initial;
     await tester.pumpAndSettle();
 
     expect(find.byType(AlertDialog), findsNothing);

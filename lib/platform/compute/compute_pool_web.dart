@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'compute_pool_base.dart';
+import 'package:ssb_runner/platform/compute/compute_pool_base.dart';
 
 /// Process-wide compute pool instance for the web platform.
 final ComputePool computePool = _WebComputePool();

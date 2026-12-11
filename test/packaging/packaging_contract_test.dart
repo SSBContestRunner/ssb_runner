@@ -62,7 +62,7 @@ void main() {
     final expectedLine =
         wrapped
             .split('\n')
-            .indexWhere((String line) => line.trimLeft().startsWith('[Prev')) +
+            .indexWhere((line) => line.trimLeft().startsWith('[Prev')) +
         1;
     expect(
       expectedLine,
@@ -75,10 +75,7 @@ void main() {
       fastforge: _fastforge,
     );
     final reported = issues
-        .where(
-          (ContractIssue issue) =>
-              issue.message.contains('Invalid section tag'),
-        )
+        .where((issue) => issue.message.contains('Invalid section tag'))
         .toList();
     expect(reported, hasLength(1));
     expect(reported.single.file, _templatePath);
@@ -109,8 +106,7 @@ void main() {
     );
     expect(
       issues.where(
-        (ContractIssue issue) =>
-            issue.message.contains('unknown Liquid variable {{BOGUS}}'),
+        (issue) => issue.message.contains('unknown Liquid variable {{BOGUS}}'),
       ),
       hasLength(1),
     );
@@ -129,7 +125,7 @@ void main() {
     );
     expect(
       issues.where(
-        (ContractIssue issue) =>
+        (issue) =>
             issue.file == 'macos/packaging/dmg/make_config.yaml' &&
             issue.message.contains('SSB Runner.app'),
       ),
@@ -150,7 +146,7 @@ void main() {
     );
     expect(
       issues.where(
-        (ContractIssue issue) =>
+        (issue) =>
             issue.message.contains('"UpgradeTargetLine" has no "japanese"'),
       ),
       hasLength(1),
@@ -170,7 +166,7 @@ void main() {
     );
     expect(
       issues.where(
-        (ContractIssue issue) =>
+        (issue) =>
             issue.file == _debConfigPath &&
             issue.message.contains('maintainer'),
       ),
@@ -191,7 +187,7 @@ void main() {
     );
     expect(
       issues.where(
-        (ContractIssue issue) =>
+        (issue) =>
             issue.message.contains('display_name differs across platforms'),
       ),
       hasLength(1),
@@ -199,16 +195,16 @@ void main() {
   });
 
   test('running validation on workflow_dispatch is rejected', () {
-    const String ciPath = '.github/workflows/ci.yml';
+    const ciPath = '.github/workflows/ci.yml';
     final ci = base.read(ciPath);
     // Reintroduce the overlap: the validate job would dry-run every platform on
     // the same dispatch that packages one of them for real.
     final mutated = ci.replaceFirst(
-      "    if: >-\n"
+      '    if: >-\n'
           "      github.event_name == 'pull_request' ||\n"
           "      github.event_name == 'merge_group'\n"
           '    runs-on: windows-latest',
-      "    if: >-\n"
+      '    if: >-\n'
           "      github.event_name == 'pull_request' ||\n"
           "      github.event_name == 'merge_group' ||\n"
           "      github.event_name == 'workflow_dispatch'\n"
@@ -226,7 +222,7 @@ void main() {
     );
     final reported = issues
         .where(
-          (ContractIssue issue) =>
+          (issue) =>
               issue.message.contains('validate-packaging-windows') &&
               issue.message.contains('workflow_dispatch'),
         )
@@ -241,9 +237,7 @@ void main() {
         mutated
             .substring(start, end)
             .split('\n')
-            .lastIndexWhere(
-              (String line) => line.contains('workflow_dispatch'),
-            ) +
+            .lastIndexWhere((line) => line.contains('workflow_dispatch')) +
         1 +
         '\n'.allMatches(mutated.substring(0, start)).length;
     expect(reported.single.line, expectedLine);
@@ -251,14 +245,14 @@ void main() {
 }
 
 List<String> _errors(List<ContractIssue> issues) => issues
-    .where((ContractIssue issue) => issue.severity == ContractSeverity.error)
-    .map((ContractIssue issue) => issue.toString())
+    .where((issue) => issue.severity == ContractSeverity.error)
+    .map((issue) => issue.toString())
     .toList();
 
 /// [RepoView] over the real working tree with selected files replaced, so each
 /// fixture is a one-field mutation of the shipped configuration.
 class _OverlayRepo implements RepoView {
-  _OverlayRepo(this.base, this.overrides);
+  new(this.base, this.overrides);
 
   final RepoView base;
   final Map<String, String> overrides;

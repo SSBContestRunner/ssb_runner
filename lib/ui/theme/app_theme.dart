@@ -95,7 +95,7 @@ abstract final class AppColors {
 /// and only used for the running status.
 @immutable
 class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
-  const AppSemanticColors({
+  const new({
     required this.success,
     required this.onSuccess,
     required this.successContainer,

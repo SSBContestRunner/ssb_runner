@@ -1,7 +1,7 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.dart';
@@ -9,7 +9,7 @@ import 'package:ssb_runner/ui/theme/app_theme.dart';
 
 void main() {
   test('duplicate records stay visible with DUPE and exchange corrections', () {
-    final first = QsoTableData(
+    const first = QsoTableData(
       id: 1,
       utcInSeconds: 31,
       runId: 'run-1',

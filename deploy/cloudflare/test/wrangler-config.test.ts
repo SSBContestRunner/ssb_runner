@@ -64,7 +64,8 @@ function parseJsonc<T>(raw: string): T {
   let i = 0;
 
   while (i < raw.length) {
-    const ch = raw[i]!;
+    const ch = raw[i];
+    if (ch === undefined) break;
     const next = raw[i + 1];
 
     if (inString) {

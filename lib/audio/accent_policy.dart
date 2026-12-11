@@ -12,7 +12,7 @@ enum IncomingAccent {
   russia('ru', 'Russia', 'RU'),
   india('in', 'India / SEA', 'IN');
 
-  const IncomingAccent(this.id, this.label, this.assetDir);
+  new(this.id, this.label, this.assetDir);
 
   final String id;
   final String label;
@@ -27,7 +27,7 @@ enum IncomingAccent {
 /// Resolves the voice directory for a session. Built when the session starts,
 /// so a settings change mid-run cannot alter playback.
 class AccentPolicy {
-  const AccentPolicy(this.accent);
+  const new(this.accent);
 
   final IncomingAccent accent;
 

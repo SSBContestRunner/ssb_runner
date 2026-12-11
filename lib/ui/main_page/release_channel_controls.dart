@@ -68,7 +68,7 @@ bool _isContestRunning(BuildContext context) {
 /// stable and nightly builds it opens a small menu with the GitHub commit link
 /// and a one-click jump to the counterpart channel.
 class ReleaseChannelBadge extends StatelessWidget {
-  const ReleaseChannelBadge({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -204,12 +204,12 @@ class ReleaseChannelBadge extends StatelessWidget {
   }
 }
 
-/// Version line shown under the app title in [AppTopbar].
+/// Version line shown under the app title in `AppTopbar`.
 ///
 /// When a Git commit SHA was injected into the build (web CI builds), the short
 /// SHA renders as a clickable link to the exact GitHub commit.
 class AppVersionLabel extends StatelessWidget {
-  const AppVersionLabel({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {

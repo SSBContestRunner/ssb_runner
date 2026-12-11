@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  type CrashProxyEnv,
   formatGitHubIssue,
   handleCrashRequest,
   sanitizeCodeBlockContent,
   validateCrashPayload,
-  type CrashProxyEnv,
 } from '../src/index.ts';
 
 function validPayload(overrides: Record<string, unknown> = {}) {
@@ -64,9 +64,7 @@ function makeRequest(
     method,
     headers,
     body:
-      method === 'POST'
-        ? init.rawBody ?? JSON.stringify(body)
-        : undefined,
+      method === 'POST' ? (init.rawBody ?? JSON.stringify(body)) : undefined,
   });
 }
 
@@ -409,7 +407,8 @@ test('fails closed with 403 on Turnstile rejection, mismatch, or network error',
     },
     {
       name: 'action mismatch',
-      responder: async () => makeTurnstileOkResponse({ action: 'other_action' }),
+      responder: async () =>
+        makeTurnstileOkResponse({ action: 'other_action' }),
     },
     {
       name: 'hostname mismatch',
@@ -442,7 +441,11 @@ test('fails closed with 403 on Turnstile rejection, mismatch, or network error',
       },
     );
     assert.equal(res.status, 403, `expected 403 for ${tc.name}`);
-    assert.equal(githubCalled, false, `GitHub must not be called for ${tc.name}`);
+    assert.equal(
+      githubCalled,
+      false,
+      `GitHub must not be called for ${tc.name}`,
+    );
   }
 });
 
@@ -457,7 +460,8 @@ test('allows bypassing Turnstile only when TURNSTILE_REQUIRED is explicitly fals
       }
       return new Response(
         JSON.stringify({
-          html_url: 'https://github.com/SSBContestRunner/ssb_runner/issues/1002',
+          html_url:
+            'https://github.com/SSBContestRunner/ssb_runner/issues/1002',
         }),
         { status: 201, headers: { 'content-type': 'application/json' } },
       );

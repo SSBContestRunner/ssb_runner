@@ -6,6 +6,12 @@ import 'package:ssb_runner/contest_type/score_calculator.dart';
 import 'package:ssb_runner/db/app_database.dart';
 
 class ScoreManager {
+  new({
+    required this.contestId,
+    required this.stationCallsign,
+    required this.scoreCalculator,
+  });
+
   final String contestId;
   final String stationCallsign;
 
@@ -19,12 +25,6 @@ class ScoreManager {
   // again.
   final rawScoreDataStream = StreamController<ScoreData>.broadcast();
   final verifiedScoreDataStream = StreamController<ScoreData>.broadcast();
-
-  ScoreManager({
-    required this.contestId,
-    required this.stationCallsign,
-    required this.scoreCalculator,
-  });
 
   void addQso(List<QsoTableData> qsos, QsoTableData submitQso) {
     final newRawScoreData = scoreCalculator.calculateScore(uniqueQsos(qsos));
@@ -46,7 +46,6 @@ class ScoreManager {
             score: _verifiedScoreData.score + diffScore,
             multiple: _verifiedScoreData.multiple + diffMultiple,
           );
-          break;
         case Incorrect():
           break;
         case Penalty():
@@ -56,7 +55,6 @@ class ScoreManager {
                 newRawScoreData.score - correctness.penaltyMultiple * diffScore,
             multiple: _verifiedScoreData.multiple,
           );
-          break;
       }
     }
 

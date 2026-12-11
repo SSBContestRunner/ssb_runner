@@ -52,6 +52,24 @@ List<String>? _parsePhonicDirs(String? raw) {
 }
 
 class QsoResult {
+  new({
+    required this.call,
+    required this.exchange,
+    required this.utc,
+    required this.corrections,
+    this.id = 0,
+    this.correctCall = '',
+    this.correctExchange = '',
+    this.accentDir,
+    this.phonicTypeId,
+    this.callPhonicDirs,
+    this.exchangePhonicDirs,
+    this.hasCorrection = false,
+    this.isPureDupe = false,
+    this.isLegacy = false,
+    this.canReplay = false,
+  });
+
   final QsoResultField call;
   final QsoResultField exchange;
   final String utc;
@@ -71,24 +89,6 @@ class QsoResult {
   final bool isLegacy;
   final bool canReplay;
 
-  QsoResult({
-    required this.call,
-    required this.exchange,
-    required this.utc,
-    required this.corrections,
-    this.id = 0,
-    this.correctCall = '',
-    this.correctExchange = '',
-    this.accentDir,
-    this.phonicTypeId,
-    this.callPhonicDirs,
-    this.exchangePhonicDirs,
-    this.hasCorrection = false,
-    this.isPureDupe = false,
-    this.isLegacy = false,
-    this.canReplay = false,
-  });
-
   /// Serial number announced by the station (correct value when known).
   String get serial =>
       correctExchange.isNotEmpty ? correctExchange : exchange.data;
@@ -99,8 +99,8 @@ class QsoResult {
 }
 
 class QsoResultField {
+  new({required this.data, required this.isCorrect});
+
   final String data;
   final bool isCorrect;
-
-  QsoResultField({required this.data, required this.isCorrect});
 }

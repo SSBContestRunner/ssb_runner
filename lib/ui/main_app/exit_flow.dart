@@ -20,7 +20,7 @@ Future<bool> runBoundedExitStep({
   try {
     await action().timeout(timeout);
     return true;
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     onError?.call(step, error, stackTrace);
     return false;
   }

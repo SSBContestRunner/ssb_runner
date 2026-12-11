@@ -26,6 +26,26 @@ import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 class ContestRunningManager with WidgetsBindingObserver {
+  new({
+    required this.runId,
+    required this._contestTimer,
+    required this._contestType,
+    required this._contestDataManager,
+    required this._scoreCalculator,
+    required this._mode,
+    required this._difficulty,
+    required this._seed,
+    required this._accentPolicy,
+    AnswerSource? answerSource,
+    this._onAnswerGenerated,
+    this._onAnswersExhausted,
+  }) : _answerSourceOverride = answerSource {
+    _contestDataManager.audioLoader.setSessionRandom(_sessionRandom);
+    WidgetsBinding.instance.addObserver(this);
+    _setupStateMachine();
+    _setupKeyboardListener();
+  }
+
   final String runId;
   final ContestType _contestType;
   final ContestDataManager _contestDataManager;
@@ -131,26 +151,6 @@ class ContestRunningManager with WidgetsBindingObserver {
   late final KeyEventCallback _keyEventCallback = _onKeyEvent;
 
   bool _onKeyEvent(KeyEvent event) => _keyEventManager.onKeyEvent(event);
-
-  ContestRunningManager({
-    required this.runId,
-    required this._contestTimer,
-    required this._contestType,
-    required this._contestDataManager,
-    required this._scoreCalculator,
-    required this._mode,
-    required this._difficulty,
-    required this._seed,
-    AnswerSource? answerSource,
-    required this._accentPolicy,
-    this._onAnswerGenerated,
-    this._onAnswersExhausted,
-  }) : _answerSourceOverride = answerSource {
-    _contestDataManager.audioLoader.setSessionRandom(_sessionRandom);
-    WidgetsBinding.instance.addObserver(this);
-    _setupStateMachine();
-    _setupKeyboardListener();
-  }
 
   void _setupStateMachine() {
     // First question starts a fresh phonic-lock round.

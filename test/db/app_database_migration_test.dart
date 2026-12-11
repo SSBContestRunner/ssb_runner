@@ -19,45 +19,46 @@ QueryExecutor _legacyDatabase(
 }) {
   return NativeDatabase.memory(
     setup: (db) {
-      db.execute(
-        'CREATE TABLE "prefix_table" ('
-        '"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, '
-        '"call" TEXT NOT NULL, '
-        '"dxcc_id" INTEGER NOT NULL, '
-        '"continent" TEXT NOT NULL'
-        '${version >= 3 ? ', "cqz" INTEGER, "ituz" INTEGER' : ''}'
-        ')',
-      );
-      db.execute(
-        'CREATE TABLE "qso_table" ('
-        '"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, '
-        '"utc_in_seconds" INTEGER NOT NULL, '
-        '"run_id" TEXT NOT NULL, '
-        '"station_callsign" TEXT NOT NULL, '
-        '"callsign" TEXT NOT NULL, '
-        '"callsign_correct" TEXT NOT NULL, '
-        '"exchange" TEXT NOT NULL, '
-        '"exchange_correct" TEXT NOT NULL'
-        ')',
-      );
-      db.execute(
-        'CREATE TABLE "event_log_table" ('
-        '"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, '
-        '"run_id" TEXT NOT NULL, '
-        '"elapsed_ms" INTEGER NOT NULL, '
-        '"event_type" TEXT NOT NULL, '
-        '"payload" TEXT NOT NULL, '
-        '"created_at_utc" INTEGER NOT NULL'
-        ')',
-      );
+      db
+        ..execute(
+          'CREATE TABLE "prefix_table" ( '
+          '"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, '
+          '"call" TEXT NOT NULL, '
+          '"dxcc_id" INTEGER NOT NULL, '
+          '"continent" TEXT NOT NULL'
+          '${version >= 3 ? ', "cqz" INTEGER, "ituz" INTEGER' : ''}'
+          ')',
+        )
+        ..execute(
+          'CREATE TABLE "qso_table" ( '
+          '"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, '
+          '"utc_in_seconds" INTEGER NOT NULL, '
+          '"run_id" TEXT NOT NULL, '
+          '"station_callsign" TEXT NOT NULL, '
+          '"callsign" TEXT NOT NULL, '
+          '"callsign_correct" TEXT NOT NULL, '
+          '"exchange" TEXT NOT NULL, '
+          '"exchange_correct" TEXT NOT NULL '
+          ')',
+        )
+        ..execute(
+          'CREATE TABLE "event_log_table" ( '
+          '"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, '
+          '"run_id" TEXT NOT NULL, '
+          '"elapsed_ms" INTEGER NOT NULL, '
+          '"event_type" TEXT NOT NULL, '
+          '"payload" TEXT NOT NULL, '
+          '"created_at_utc" INTEGER NOT NULL '
+          ')',
+        );
 
       if (withPrefixRows) {
         db.execute(
           version >= 3
-              ? "INSERT INTO prefix_table "
-                    "(call, dxcc_id, continent, cqz, ituz) "
+              ? 'INSERT INTO prefix_table '
+                    '(call, dxcc_id, continent, cqz, ituz) '
                     "VALUES ('K', 291, 'NA', 5, 8)"
-              : "INSERT INTO prefix_table (call, dxcc_id, continent) "
+              : 'INSERT INTO prefix_table (call, dxcc_id, continent) '
                     "VALUES ('K', 291, 'NA')",
         );
       }

@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
@@ -16,7 +16,7 @@ import 'package:toastification/toastification.dart';
 /// recovery resets the allowance — but consumes the web monitor instead of the
 /// `dart:io`-bound desktop one.
 class WebAudioAlertToaster extends StatefulWidget {
-  const WebAudioAlertToaster({
+  const new({
     super.key,
     required this.source,
     this.sessionRunning,

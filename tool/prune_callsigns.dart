@@ -14,8 +14,8 @@
 /// `DxccManager` uses, so this stays in sync with runtime behaviour. Filtering
 /// is idempotent: running it again on an already pruned pool removes nothing.
 ///
-/// Usage: prune_callsigns.dart [input] [output]
-/// (both default to assets/callsign/callsigns.txt)
+/// Usage: `prune_callsigns.dart [input] [output]`
+/// (both default to `assets/callsign/callsigns.txt`)
 library;
 
 import 'dart:io';

@@ -7,7 +7,7 @@ import 'package:ssb_runner/logging/log_source.dart';
 const LogSource logSource = _MemoryLogSource();
 
 class _MemoryLogSource implements LogSource {
-  const _MemoryLogSource();
+  const new();
 
   @override
   Future<List<String>> latestLogLines() async => log.diagnosticLines;

@@ -37,8 +37,9 @@ void main() {
 
   test('queues later segments until the active one finishes', () async {
     unawaited(player.startPlay());
-    player.addAudioData(_pcm());
-    player.addAudioData(_pcm());
+    player
+      ..addAudioData(_pcm())
+      ..addAudioData(_pcm());
 
     expect(engine.segments, hasLength(1));
     expect(player.isPlaying(), isTrue);
@@ -63,9 +64,10 @@ void main() {
 
   test('reset interrupts the active segment and drops the queue', () async {
     unawaited(player.startPlay());
-    player.addAudioData(_pcm()); // A
-    player.addAudioData(_pcm()); // B, queued behind A
-    player.addAudioData(_pcm(), isResetCurrentStream: true); // C, interrupts
+    player
+      ..addAudioData(_pcm()) // A
+      ..addAudioData(_pcm()) // B, queued behind A
+      ..addAudioData(_pcm(), isResetCurrentStream: true); // C, interrupts
 
     expect(engine.segments, hasLength(2)); // A and C only
     expect(engine.segments[0].stopped, isTrue);
@@ -81,7 +83,7 @@ void main() {
 
   test('isMePlaying reflects the active segment', () async {
     unawaited(player.startPlay());
-    player.addAudioData(_pcm(), isMyAudio: false);
+    player.addAudioData(_pcm());
     expect(player.isMePlaying(), isFalse);
 
     player.addAudioData(_pcm(), isMyAudio: true);
@@ -93,8 +95,9 @@ void main() {
 
   test('resetStream stops everything', () {
     unawaited(player.startPlay());
-    player.addAudioData(_pcm());
-    player.resetStream();
+    player
+      ..addAudioData(_pcm())
+      ..resetStream();
 
     expect(player.isPlaying(), isFalse);
     expect(engine.segments.single.stopped, isTrue);
@@ -103,9 +106,10 @@ void main() {
 
   test('stopPlay drops queued work and ignores later adds', () {
     unawaited(player.startPlay());
-    player.addAudioData(_pcm());
-    player.stopPlay();
-    player.addAudioData(_pcm());
+    player
+      ..addAudioData(_pcm())
+      ..stopPlay()
+      ..addAudioData(_pcm());
 
     expect(engine.segments, hasLength(1));
     expect(player.isPlaying(), isFalse);
@@ -114,8 +118,9 @@ void main() {
   test('skips a segment when the engine allocates no voice', () async {
     engine.hasVoice = (index) => index != 0; // only the first allocation fails
     unawaited(player.startPlay());
-    player.addAudioData(_pcm()); // A, no voice
-    player.addAudioData(_pcm()); // B, has a voice
+    player
+      ..addAudioData(_pcm()) // A, no voice
+      ..addAudioData(_pcm()); // B, has a voice
 
     await pumpEventQueue();
 
@@ -132,8 +137,9 @@ void main() {
       watchdogMargin: Duration.zero,
     );
     unawaited(player.startPlay());
-    player.addAudioData(_pcm()); // A never reports completion
-    player.addAudioData(_pcm()); // B
+    player
+      ..addAudioData(_pcm()) // A never reports completion
+      ..addAudioData(_pcm()); // B
 
     expect(engine.segments, hasLength(1));
 
@@ -166,8 +172,9 @@ void main() {
 
     test('waits for queued segments to drain before resolving', () async {
       unawaited(player.startPlay());
-      player.addAudioData(_pcm()); // A
-      player.addAudioData(_pcm()); // B
+      player
+        ..addAudioData(_pcm()) // A
+        ..addAudioData(_pcm()); // B
 
       var completed = false;
       final future = player.waitUntilIdle().then((_) => completed = true);
@@ -260,7 +267,7 @@ class FakeAudioEngine implements AudioEngine {
   @override
   bool isInitialized = true;
 
-  /// Whether the segment at [index] should get a voice.
+  /// Whether the segment at `index` should get a voice.
   bool Function(int index) hasVoice = (_) => true;
 
   @override
@@ -322,7 +329,7 @@ class FakeAudioEngine implements AudioEngine {
 }
 
 class FakeAudioSegment implements AudioSegment {
-  FakeAudioSegment({required this.hasVoice});
+  new({required this.hasVoice});
 
   final StreamController<void> _finished = StreamController<void>.broadcast();
 

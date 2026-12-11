@@ -1,10 +1,10 @@
-import 'config.dart';
-import 'lcov.dart';
-import 'metrics.dart';
+import 'package:ssb_ci/src/config.dart';
+import 'package:ssb_ci/src/lcov.dart';
+import 'package:ssb_ci/src/metrics.dart';
 
 /// Everything the summary, PR comment and annotations are rendered from.
 class CoverageReport {
-  CoverageReport({
+  new({
     required this.thresholds,
     required this.overall,
     required this.directories,
@@ -104,13 +104,13 @@ String buildSummaryMarkdown(CoverageReport report, {String? runUrl}) {
   buffer
     ..writeln()
     ..writeln('| Scope | Coverage | Threshold | Status |')
-    ..writeln('| :--- | ---: | ---: | :--- |');
-  buffer.writeln(
-    '| `lib/` overall | ${_percent(report.overall)} '
-    '(${report.overall.covered}/${report.overall.total}) '
-    '| ${report.overallGateConfigured ? _threshold(report.thresholds.total.minPercent) : '–'} '
-    '| ${_status(report.overallGatePassed)} |',
-  );
+    ..writeln('| :--- | ---: | ---: | :--- |')
+    ..writeln(
+      '| `lib/` overall | ${_percent(report.overall)} '
+      '(${report.overall.covered}/${report.overall.total}) '
+      '| ${report.overallGateConfigured ? _threshold(report.thresholds.total.minPercent) : '–'} '
+      '| ${_status(report.overallGatePassed)} |',
+    );
 
   if (report.diff == null) {
     buffer.writeln('| PR diff | – | – | not a PR run |');

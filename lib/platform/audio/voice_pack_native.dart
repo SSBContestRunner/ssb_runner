@@ -3,7 +3,7 @@ import 'dart:typed_data';
 /// Native builds load MP3 clips through the Flutter asset bundle; there is no
 /// Voice Pack deployment step outside the web build.
 class VoicePackRepository {
-  const VoicePackRepository();
+  const new();
 
   /// No pack manifest exists natively.
   Future<Set<String>?> availableClipPaths() async => null;

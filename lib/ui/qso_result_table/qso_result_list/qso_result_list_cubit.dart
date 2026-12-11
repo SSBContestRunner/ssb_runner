@@ -7,18 +7,7 @@ import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 
 class QsoRecordListCubit extends Cubit<List<QsoResult>> {
-  final AppDatabase _appDatabase;
-  final ContestManager _contestManager;
-
-  StreamSubscription<List<QsoTableData>>? _qsoTableDataStream;
-  StreamSubscription<ContestSessionPhase>? _phaseSubscription;
-  List<QsoTableData> _qsos = [];
-  bool _sessionIdle = true;
-
-  QsoRecordListCubit({
-    required this._appDatabase,
-    required this._contestManager,
-  }) : super([]) {
+  new({required this._appDatabase, required this._contestManager}) : super([]) {
     _sessionIdle = !_contestManager.isContestRunning;
     _phaseSubscription = _contestManager.sessionPhaseStream.listen((phase) {
       final idle = phase == ContestSessionPhase.idle;
@@ -41,11 +30,17 @@ class QsoRecordListCubit extends Cubit<List<QsoResult>> {
               }))
               .watch();
 
-      _qsoTableDataStream = qsoStream.listen((qsos) {
-        _onQsosUpdate(qsos);
-      });
+      _qsoTableDataStream = qsoStream.listen(_onQsosUpdate);
     });
   }
+
+  final AppDatabase _appDatabase;
+  final ContestManager _contestManager;
+
+  StreamSubscription<List<QsoTableData>>? _qsoTableDataStream;
+  StreamSubscription<ContestSessionPhase>? _phaseSubscription;
+  List<QsoTableData> _qsos = [];
+  bool _sessionIdle = true;
 
   void _onQsosUpdate(List<QsoTableData> qsos) {
     _qsos = qsos;
@@ -56,6 +51,6 @@ class QsoRecordListCubit extends Cubit<List<QsoResult>> {
   Future<void> close() async {
     await _phaseSubscription?.cancel();
     await _qsoTableDataStream?.cancel();
-    return super.close();
+    return await super.close();
   }
 }

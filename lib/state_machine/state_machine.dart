@@ -1,19 +1,16 @@
 part 'state_machine_definition.dart';
 
 class StateMachine<S, E, Side> {
-  factory StateMachine.create(
-    void Function(StateMachineBuilder<S, E, Side>) builderBlock,
-  ) {
-    final builder = StateMachineBuilder<S, E, Side>();
-    builderBlock(builder);
-    return builder._build();
-  }
-
-  StateMachine({
+  new({
     required S initialState,
     required this._stateDefinitionMap,
     required this._transitionListeners,
   }) : currentState = initialState;
+  factory create(void Function(StateMachineBuilder<S, E, Side>) builderBlock) {
+    final builder = StateMachineBuilder<S, E, Side>();
+    builderBlock(builder);
+    return builder._build();
+  }
 
   S currentState;
 
@@ -78,13 +75,13 @@ class StateMachine<S, E, Side> {
 }
 
 class Transition<S, E, Side> {
-  Transition(this.event, this.from, [this.sideEffect]);
+  new(this.event, this.from, [this.sideEffect]);
   final E event;
   final S from;
   final Side? sideEffect;
 }
 
 class TransitionValid<S, E, Side> extends Transition<S, E, Side> {
-  TransitionValid(super.event, super.from, this.to, super.side);
+  new(super.event, super.from, this.to, super.sideEffect);
   final S to;
 }

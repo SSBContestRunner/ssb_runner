@@ -10,7 +10,7 @@ enum AudioProbeSource { coreAudio, wasapi, pactl, wpctl, unsupported, error }
 /// as a fault (design §4.2.2, §4.3.3).
 @immutable
 class AudioOutputStatus {
-  const AudioOutputStatus({
+  const new({
     this.hasDevice,
     this.deviceName,
     this.volume,
@@ -47,7 +47,7 @@ class AudioOutputStatus {
 /// (design §4.2.1).
 @immutable
 class AudioEngineStatus {
-  const AudioEngineStatus({this.initialized, this.deviceUninitialized = false});
+  const new({this.initialized, this.deviceUninitialized = false});
 
   static const AudioEngineStatus unknown = AudioEngineStatus();
 
@@ -58,10 +58,10 @@ class AudioEngineStatus {
 /// What the badge should say. `none` is the healthy state.
 enum AudioAlertReason { none, low, muted, noDevice, engineDown }
 
-/// Immutable snapshot published by [AudioOutputMonitor].
+/// Immutable snapshot published by `AudioOutputMonitor`.
 @immutable
 class AudioMonitorSnapshot {
-  const AudioMonitorSnapshot({
+  const new({
     this.reason = AudioAlertReason.none,
     this.volume,
     this.muted,
@@ -151,7 +151,7 @@ AudioAlertReason classifyAudioAlert({
 ///   consecutive samples, which keeps the badge from flickering while a volume
 ///   slider is dragged or a device is re-enumerated.
 class AudioAlertAdjudicator {
-  AudioAlertAdjudicator({
+  new({
     this.lowVolumeThreshold = 0.10,
     this.quietWindow = const Duration(milliseconds: 600),
     this.stableSamples = 2,

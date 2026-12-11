@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list.dart';
@@ -8,7 +8,7 @@ import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.da
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_dialog.dart';
 
 class QsoLogPanel extends StatelessWidget {
-  const QsoLogPanel({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +82,7 @@ class QsoLogPanel extends StatelessWidget {
               ),
               Divider(height: 1, color: scheme.outlineVariant),
               const _LogHeader(),
-              Expanded(child: QsoRecordList()),
+              const Expanded(child: QsoRecordList()),
             ],
           ),
         );
@@ -92,7 +92,7 @@ class QsoLogPanel extends StatelessWidget {
 }
 
 class _LogChip extends StatelessWidget {
-  const _LogChip({
+  const new({
     required this.label,
     required this.background,
     required this.foreground,
@@ -143,7 +143,7 @@ class _LogChip extends StatelessWidget {
 }
 
 class _LogHeader extends StatelessWidget {
-  const _LogHeader();
+  const new();
 
   @override
   Widget build(BuildContext context) {

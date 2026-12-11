@@ -11,7 +11,7 @@ import 'package:ssb_runner/training/training_profile.dart';
 /// Everything needed to reproduce one logged QSO: the correct callsign, the
 /// serial and the per-character phonic directories captured during the run.
 class QsoVoiceReplayRequest {
-  const QsoVoiceReplayRequest({
+  const new({
     required this.callsign,
     required this.exchangeAudioText,
     required this.accentDir,
@@ -35,7 +35,7 @@ class QsoVoiceReplayRequest {
 /// contest pause chain is untouched: starting a training run replaces this
 /// profile and resets the stream.
 class QsoVoiceReplayService {
-  QsoVoiceReplayService({
+  new({
     required this._audioLoader,
     required this._audioPlayer,
     required this._appSettings,
@@ -120,7 +120,8 @@ class QsoVoiceReplayService {
       return;
     }
     _prepared = false;
-    _audioPlayer.setTrainingProfile(null);
-    _audioPlayer.stopPlay();
+    _audioPlayer
+      ..setTrainingProfile(null)
+      ..stopPlay();
   }
 }

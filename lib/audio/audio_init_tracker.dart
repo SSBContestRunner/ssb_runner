@@ -60,7 +60,7 @@ class AudioInitTracker {
   /// so the process must not answer the exit request and let `ExitProcess` run.
   Future<bool> settledWithin(Duration timeout) {
     if (_state != AudioInitState.running) {
-      return Future<bool>.value(true);
+      return Future<bool>.syncValue(true);
     }
     return settled.then((_) => true).timeout(timeout, onTimeout: () => false);
   }

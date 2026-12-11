@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
@@ -17,34 +17,7 @@ import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 class AppSettings {
-  final SharedPreferencesWithCache _prefs;
-
-  /// Owned by [MainApp], which listens to it to rebuild [MaterialApp.locale].
-  /// AppSettings never disposes it.
-  final ValueNotifier<AppLanguage> languageNotifier;
-
-  /// Owned by [MainApp], which listens to it to rebuild the theme mode.
-  /// AppSettings never disposes it.
-  final ValueNotifier<ThemeMode> themeModeNotifier;
-
-  /// Bumped when the F1–F12 bindings change so the console and the keyboard
-  /// reference refresh while they stay open.
-  final ValueNotifier<int> functionKeysRevision = ValueNotifier(0);
-
-  /// Bumped when a persisted setting that affects whether a run can start
-  /// changes. Station exchange values are written straight to storage without a
-  /// cubit, so the readiness views need their own signal to stay in sync.
-  final ValueNotifier<int> settingsRevision = ValueNotifier(0);
-
-  /// Installed by [ContestManager] so arming a replay can be refused while a
-  /// session is already running. AppSettings does not own the manager.
-  bool Function()? contestRunningCheck;
-
-  /// Set once per instance when a stored F1–F12 table had to be repaired, so
-  /// the warning is logged and the notice queued exactly once.
-  bool _functionKeyRepairReported = false;
-
-  AppSettings({
+  new({
     required SharedPreferencesWithCache prefs,
     ValueNotifier<AppLanguage>? languageNotifier,
     ValueNotifier<ThemeMode>? themeModeNotifier,
@@ -62,6 +35,33 @@ class AppSettings {
       prefs.getString(_settingThemeMode),
     );
   }
+
+  final SharedPreferencesWithCache _prefs;
+
+  /// Owned by `MainApp`, which listens to it to rebuild [MaterialApp.locale].
+  /// AppSettings never disposes it.
+  final ValueNotifier<AppLanguage> languageNotifier;
+
+  /// Owned by `MainApp`, which listens to it to rebuild the theme mode.
+  /// AppSettings never disposes it.
+  final ValueNotifier<ThemeMode> themeModeNotifier;
+
+  /// Bumped when the F1–F12 bindings change so the console and the keyboard
+  /// reference refresh while they stay open.
+  final ValueNotifier<int> functionKeysRevision = ValueNotifier(0);
+
+  /// Bumped when a persisted setting that affects whether a run can start
+  /// changes. Station exchange values are written straight to storage without a
+  /// cubit, so the readiness views need their own signal to stay in sync.
+  final ValueNotifier<int> settingsRevision = ValueNotifier(0);
+
+  /// Installed by `ContestManager` so arming a replay can be refused while a
+  /// session is already running. AppSettings does not own the manager.
+  bool Function()? contestRunningCheck;
+
+  /// Set once per instance when a stored F1–F12 table had to be repaired, so
+  /// the warning is logged and the notice queued exactly once.
+  bool _functionKeyRepairReported = false;
 
   AppLanguage get language => languageNotifier.value;
 
@@ -117,7 +117,7 @@ class AppSettings {
       return StationExchangeConfig.fromJson(
         jsonDecode(raw) as Map<String, dynamic>,
       );
-    } catch (_) {
+    } on Object catch (_) {
       return StationExchangeConfig.empty;
     }
   }
@@ -193,7 +193,7 @@ class AppSettings {
   double get audioVolume => _prefs.getDouble(_settingAudioVolume) ?? 1.0;
 
   set audioVolume(double value) =>
-      _prefs.setDouble(_settingAudioVolume, value.clamp(0.2, 1.2).toDouble());
+      _prefs.setDouble(_settingAudioVolume, value.clamp(0.2, 1.2));
 
   /// Whether a low system volume still blocks starting a session.
   ///
@@ -417,7 +417,7 @@ class AppSettings {
 
   set audioSeed(int? value) => _setOptionalInt(_settingAudioSeed, value);
 
-  /// One-shot seeds consumed by the next [ContestManager.startContest] call
+  /// One-shot seeds consumed by the next `ContestManager.startContest` call
   /// (used by "Replay this session" and the session-history list).
   int? get pendingQuestionSeed => _prefs.getInt(_settingPendingQuestionSeed);
 
@@ -451,7 +451,7 @@ class AppSettings {
         if (decoded is Map<String, dynamic>) {
           return PendingReplay.fromJson(decoded);
         }
-      } catch (error) {
+      } on Object catch (error) {
         log.warn(
           'unreadable pending replay snapshot',
           tag: 'settings',
@@ -698,7 +698,7 @@ enum AppLanguage {
   traditionalChinese('zh_Hant'),
   japanese('ja');
 
-  const AppLanguage(this.id);
+  new(this.id);
 
   final String id;
 
@@ -717,7 +717,7 @@ enum OperationAction {
   noCopy('no-copy', 'NIL'),
   wipe('wipe', 'Wipe');
 
-  const OperationAction(this.id, this.label);
+  new(this.id, this.label);
   final String id;
   final String label;
 
@@ -745,7 +745,7 @@ enum FunctionKey {
   f11('F11', LogicalKeyboardKey.f11, null),
   f12('F12', LogicalKeyboardKey.f12, OperationAction.wipe);
 
-  const FunctionKey(this.label, this.logicalKey, this.defaultAction);
+  new(this.label, this.logicalKey, this.defaultAction);
 
   final String label;
   final LogicalKeyboardKey logicalKey;
@@ -760,7 +760,7 @@ enum FunctionKey {
 }
 
 class FunctionKeyBinding {
-  const FunctionKeyBinding(this.key, this.action);
+  const new(this.key, this.action);
 
   final FunctionKey key;
   final OperationAction? action;
@@ -784,12 +784,7 @@ enum FunctionKeyIssueType {
 /// that keeps [action]. [action] is null for
 /// [FunctionKeyIssueType.invalidActionId] because the id could not be resolved.
 class FunctionKeyIssue {
-  const FunctionKeyIssue({
-    required this.type,
-    required this.key,
-    this.action,
-    this.winner,
-  });
+  const new({required this.type, required this.key, this.action, this.winner});
 
   final FunctionKeyIssueType type;
   final FunctionKey key;
@@ -800,10 +795,7 @@ class FunctionKeyIssue {
 /// A complete, conflict-free table plus the problems that had to be repaired
 /// to reach it.
 class FunctionKeyNormalization {
-  const FunctionKeyNormalization({
-    required this.bindings,
-    required this.issues,
-  });
+  const new({required this.bindings, required this.issues});
 
   final List<FunctionKeyBinding> bindings;
   final List<FunctionKeyIssue> issues;

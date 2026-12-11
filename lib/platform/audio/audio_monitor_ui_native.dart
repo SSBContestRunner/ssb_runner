@@ -1,8 +1,8 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
+import 'package:ssb_runner/platform/window/window_visibility.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/ui/main_app/window_visibility.dart';
 import 'package:ssb_runner/ui/main_page/audio_alert_toaster.dart';
 import 'package:ssb_runner/ui/main_page/audio_preflight_dialog.dart';
 import 'package:ssb_runner/ui/main_page/audio_status_badge.dart';
@@ -43,7 +43,7 @@ void disposeAudioMonitor() {
 Future<bool> confirmRunAudioPreflight(BuildContext context) {
   final monitor = context.read<AudioOutputMonitor?>();
   if (monitor == null) {
-    return Future<bool>.value(true);
+    return Future<bool>.syncValue(true);
   }
   return confirmAudioPreflight(
     context: context,

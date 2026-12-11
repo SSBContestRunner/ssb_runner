@@ -26,8 +26,8 @@ void main() {
   });
 
   test('ready but not initialised is engineDown', () {
-    final harness = _Harness(initState: AudioInitState.ready);
-    harness.engineInitialized = false;
+    final harness = _Harness(initState: AudioInitState.ready)
+      ..engineInitialized = false;
     addTearDown(harness.dispose);
 
     harness.monitor.start();
@@ -37,9 +37,9 @@ void main() {
 
   for (final state in ['suspended', 'closed']) {
     test('a $state audio context is engineDown', () {
-      final harness = _Harness(initState: AudioInitState.ready);
-      harness.engineInitialized = true;
-      harness.contextState = state;
+      final harness = _Harness(initState: AudioInitState.ready)
+        ..engineInitialized = true
+        ..contextState = state;
       addTearDown(harness.dispose);
 
       harness.monitor.start();
@@ -52,9 +52,9 @@ void main() {
   }
 
   test('a running context is healthy', () {
-    final harness = _Harness(initState: AudioInitState.ready);
-    harness.engineInitialized = true;
-    harness.contextState = 'running';
+    final harness = _Harness(initState: AudioInitState.ready)
+      ..engineInitialized = true
+      ..contextState = 'running';
     addTearDown(harness.dispose);
 
     harness.monitor.start();
@@ -63,9 +63,9 @@ void main() {
   });
 
   test('an unreadable context degrades silently', () {
-    final harness = _Harness(initState: AudioInitState.ready);
-    harness.engineInitialized = true;
-    harness.contextState = null;
+    final harness = _Harness(initState: AudioInitState.ready)
+      ..engineInitialized = true
+      ..contextState = null;
     addTearDown(harness.dispose);
 
     harness.monitor.start();
@@ -74,8 +74,8 @@ void main() {
   });
 
   test('a throwing engine reading is not a fault', () {
-    final harness = _Harness(initState: AudioInitState.ready);
-    harness.engineThrows = true;
+    final harness = _Harness(initState: AudioInitState.ready)
+      ..engineThrows = true;
     addTearDown(harness.dispose);
 
     harness.monitor.start();
@@ -84,9 +84,9 @@ void main() {
   });
 
   test('an uninitialized device with a live engine is engineDown', () {
-    final harness = _Harness(initState: AudioInitState.ready);
-    harness.engineInitialized = true;
-    harness.deviceState = WebAudioDeviceState.uninitialized;
+    final harness = _Harness(initState: AudioInitState.ready)
+      ..engineInitialized = true
+      ..deviceState = WebAudioDeviceState.uninitialized;
     addTearDown(harness.dispose);
 
     harness.monitor.start();
@@ -107,8 +107,8 @@ void main() {
   });
 
   test('recovery waits for the 600 ms quiet window', () async {
-    final harness = _Harness(initState: AudioInitState.ready);
-    harness.engineInitialized = false;
+    final harness = _Harness(initState: AudioInitState.ready)
+      ..engineInitialized = false;
     addTearDown(harness.dispose);
     harness.monitor.start();
     expect(harness.monitor.snapshot.value.reason, AudioAlertReason.engineDown);
@@ -131,8 +131,8 @@ void main() {
   });
 
   test('a failed re-sample keeps the alert', () async {
-    final harness = _Harness(initState: AudioInitState.ready);
-    harness.engineInitialized = false;
+    final harness = _Harness(initState: AudioInitState.ready)
+      ..engineInitialized = false;
     addTearDown(harness.dispose);
     harness.monitor.start();
 
@@ -150,8 +150,8 @@ void main() {
   });
 
   test('retry is single-flight and reports recovery', () async {
-    final harness = _Harness(initState: AudioInitState.ready);
-    harness.engineInitialized = false;
+    final harness = _Harness(initState: AudioInitState.ready)
+      ..engineInitialized = false;
     addTearDown(harness.dispose);
     harness.monitor.start();
 
@@ -171,8 +171,8 @@ void main() {
   });
 
   test('a failed retry stays in engineDown', () async {
-    final harness = _Harness(initState: AudioInitState.ready);
-    harness.engineInitialized = false;
+    final harness = _Harness(initState: AudioInitState.ready)
+      ..engineInitialized = false;
     addTearDown(harness.dispose);
     harness.monitor.start();
 
@@ -182,7 +182,7 @@ void main() {
 }
 
 class _Harness {
-  _Harness({AudioInitState initState = AudioInitState.notAttempted})
+  new({AudioInitState initState = AudioInitState.notAttempted})
     : initState = ValueNotifier<AudioInitState>(initState);
 
   final ValueNotifier<AudioInitState> initState;
@@ -212,7 +212,7 @@ class _Harness {
       retryCalls++;
       final gate = retryGate;
       if (gate != null) return gate.future;
-      return Future<bool>.value(retryResult);
+      return Future<bool>.syncValue(retryResult);
     },
     scheduleTimer: scheduler.schedule,
   );
@@ -241,7 +241,7 @@ class _FakeScheduler {
 }
 
 class _FakeTask implements WebAudioTimer {
-  _FakeTask(this.delay, this.callback);
+  new(this.delay, this.callback);
 
   final Duration delay;
   final void Function() callback;

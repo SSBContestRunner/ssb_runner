@@ -1,5 +1,5 @@
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:catcher_2/model/report.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:ssb_runner/logging/log_export.dart';
 import 'package:ssb_runner/logging/log_session.dart';
 import 'package:ssb_runner/logging/redaction.dart';
@@ -29,7 +29,7 @@ Map<String, dynamic> safeDeviceParameters(Map<String, dynamic> parameters) {
 /// Title/body pair sent to GitHub, plus the short comment used when the crash
 /// matches an issue that is already open.
 class CrashIssuePayload {
-  const CrashIssuePayload({
+  const new({
     required this.title,
     required this.body,
     required this.duplicateComment,

@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
@@ -21,11 +21,11 @@ import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_c
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_cubit.dart';
 
 class MainPage extends StatefulWidget {
-  const MainPage({super.key, this.enableFirstLaunchPrompt = false});
+  const new({super.key, this.enableFirstLaunchPrompt = false});
 
   /// Opens the first-launch setup dialog when the saved configuration is
   /// incomplete. Defaults to off so layout tests and embedded uses stay
-  /// untouched; [HomePage] opts in explicitly.
+  /// untouched; `HomePage` opts in explicitly.
   final bool enableFirstLaunchPrompt;
 
   @override
@@ -102,7 +102,7 @@ class _MainPageState extends State<MainPage> {
       child: _HiddenPauseGuard(
         child: Stack(
           children: [
-            Column(
+            const Column(
               children: [
                 AppTopbar(),
                 Expanded(
@@ -127,7 +127,7 @@ class _MainPageState extends State<MainPage> {
 /// delivering timers and audio callbacks. The run is paused instead of
 /// pretending it kept going; resuming is an explicit action.
 class _HiddenPauseGuard extends StatefulWidget {
-  const _HiddenPauseGuard({required this.child});
+  const new({required this.child});
 
   final Widget child;
 
@@ -162,7 +162,7 @@ class _HiddenPauseGuardState extends State<_HiddenPauseGuard> {
 }
 
 class _ConsoleGrid extends StatelessWidget {
-  const _ConsoleGrid();
+  const new();
 
   /// Narrowest console width that keeps every fixed column readable.
   ///
@@ -218,9 +218,9 @@ class _ConsoleGrid extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
+        const Expanded(
           child: Column(
-            children: const [
+            children: [
               Expanded(child: QsoLogPanel()),
               SizedBox(height: 12),
               QsoConsole(),

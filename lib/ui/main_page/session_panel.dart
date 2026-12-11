@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/common/time_format.dart';
 import 'package:ssb_runner/contest_run/data/score_data.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
@@ -25,7 +25,7 @@ import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
 class SessionPanel extends StatelessWidget {
-  const SessionPanel({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +51,7 @@ class SessionPanel extends StatelessWidget {
 }
 
 class _SessionCard extends StatelessWidget {
-  const _SessionCard();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -138,7 +138,7 @@ class _SessionCard extends StatelessWidget {
 }
 
 class _SessionHeader extends StatelessWidget {
-  const _SessionHeader({
+  const new({
     required this.phase,
     required this.issues,
     required this.pendingReplay,
@@ -295,17 +295,13 @@ class _SessionHeader extends StatelessWidget {
 enum _HeaderItem { contest, mode, difficulty, duration }
 
 class _HeaderMetadataLine extends StatelessWidget {
-  const _HeaderMetadataLine({
-    required this.items,
-    required this.style,
-    required this.maxWidth,
-  });
+  const new({required this.items, required this.style, required this.maxWidth});
 
   final Map<_HeaderItem, String> items;
   final TextStyle? style;
   final double maxWidth;
 
-  static const _hideOrder = [
+  static const List<_HeaderItem> _hideOrder = [
     _HeaderItem.duration,
     _HeaderItem.contest,
     _HeaderItem.difficulty,
@@ -352,11 +348,7 @@ class _HeaderMetadataLine extends StatelessWidget {
 }
 
 class _StatusChip extends StatelessWidget {
-  const _StatusChip({
-    required this.phase,
-    required this.issues,
-    this.compact = false,
-  });
+  const new({required this.phase, required this.issues, this.compact = false});
 
   final ContestSessionPhase phase;
   final List<SettingsIssue> issues;
@@ -549,7 +541,7 @@ class _StatusChip extends StatelessWidget {
 /// The contest clock is frozen, so nothing else rebuilds this subtree; a
 /// one-second ticker only runs while the paused chip is mounted.
 class _PauseDurationTooltip extends StatefulWidget {
-  const _PauseDurationTooltip({
+  const new({
     required this.contestTimer,
     required this.label,
     required this.child,
@@ -597,7 +589,7 @@ class _PauseDurationTooltipState extends State<_PauseDurationTooltip> {
 }
 
 class _TimerBlock extends StatelessWidget {
-  const _TimerBlock({required this.totalDuration});
+  const new({required this.totalDuration});
 
   /// Frozen at start by [_SessionCard], so a settings edit cannot re-scale the
   /// remaining time mid-run.
@@ -677,7 +669,7 @@ class _TimerBlock extends StatelessWidget {
 }
 
 class _ProgressBlock extends StatelessWidget {
-  const _ProgressBlock({required this.totalDuration});
+  const new({required this.totalDuration});
 
   final Duration totalDuration;
 
@@ -724,7 +716,7 @@ class _ProgressBlock extends StatelessWidget {
 }
 
 class _SessionStatsBlock extends StatelessWidget {
-  const _SessionStatsBlock();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -742,11 +734,7 @@ class _SessionStatsBlock extends StatelessWidget {
       letterSpacing: 0.4,
       color: scheme.onSurfaceVariant,
     );
-    final scoreNumberStyle = AppDataText.style(
-      context,
-      fontSize: 12.5,
-      letterSpacing: 0.3,
-    );
+    final scoreNumberStyle = AppDataText.style(context, fontSize: 12.5);
 
     return BlocBuilder<_ScoreCubit, _ScoreData>(
       builder: (context, data) {
@@ -921,7 +909,7 @@ class _SessionStatsBlock extends StatelessWidget {
 }
 
 class _SideStat extends StatelessWidget {
-  const _SideStat({required this.label, required this.value});
+  const new({required this.label, required this.value});
 
   final String label;
   final String value;
@@ -965,7 +953,7 @@ class _SideStat extends StatelessWidget {
 /// shared by the status chip and the start button, so clicking start always
 /// explains the same set of blockers the chip is showing.
 class _RunSection extends StatelessWidget {
-  const _RunSection({
+  const new({
     required this.phase,
     required this.issues,
     required this.hasPendingReplay,
@@ -1002,7 +990,7 @@ class _RunSection extends StatelessWidget {
 }
 
 class _RunButton extends StatefulWidget {
-  const _RunButton({
+  const new({
     required this.phase,
     required this.issues,
     required this.hasPendingReplay,
@@ -1132,7 +1120,7 @@ class _RunButtonState extends State<_RunButton> {
 /// paused. Ending always discards the remaining run, so both states ask first
 /// through the same dialog; only the body copy differs.
 class _EndButton extends StatelessWidget {
-  const _EndButton({required this.isPaused});
+  const new({required this.isPaused});
 
   final bool isPaused;
 
@@ -1208,7 +1196,7 @@ class _EndButton extends StatelessWidget {
 /// occupying a second line, so the session body never has to scroll while the
 /// countdown runs.
 class _ResumeStrip extends StatefulWidget {
-  const _ResumeStrip();
+  const new();
 
   @override
   State<_ResumeStrip> createState() => _ResumeStripState();
@@ -1321,7 +1309,7 @@ class _ResumeStripState extends State<_ResumeStrip> {
 }
 
 class _RunNote extends StatelessWidget {
-  const _RunNote({required this.phase});
+  const new({required this.phase});
 
   final ContestSessionPhase phase;
 
@@ -1345,7 +1333,7 @@ class _RunNote extends StatelessWidget {
 }
 
 class _ScoreData {
-  const _ScoreData({required this.rawScore, required this.verifiedScore});
+  const new({required this.rawScore, required this.verifiedScore});
 
   final ScoreData rawScore;
   final ScoreData verifiedScore;
@@ -1359,12 +1347,7 @@ class _ScoreData {
 }
 
 class _ScoreCubit extends Cubit<_ScoreData> {
-  StreamSubscription<ScoreData>? _rawScoreDataSubscription;
-  StreamSubscription<ScoreData>? _verifiedScoreDataSubscription;
-  ScoreManager? _subscribedScoreManager;
-  late final StreamSubscription<String> _runSubscription;
-
-  _ScoreCubit({required BuildContext context})
+  new({required BuildContext context})
     : super(
         _ScoreData(
           rawScore: ScoreData.initial(),
@@ -1390,6 +1373,11 @@ class _ScoreCubit extends Cubit<_ScoreData> {
       _subscribeScoreUpdate(contestRunningManager.scoreManager);
     });
   }
+
+  StreamSubscription<ScoreData>? _rawScoreDataSubscription;
+  StreamSubscription<ScoreData>? _verifiedScoreDataSubscription;
+  ScoreManager? _subscribedScoreManager;
+  late final StreamSubscription<String> _runSubscription;
 
   void _subscribeScoreUpdate(ScoreManager scoreManager) {
     if (identical(_subscribedScoreManager, scoreManager)) {
@@ -1427,11 +1415,11 @@ class _ScoreCubit extends Cubit<_ScoreData> {
 }
 
 class _TimerCubit extends Cubit<Duration> {
-  late final StreamSubscription<Duration> _subscription;
-
-  _TimerCubit({required ContestTimer contestTimer}) : super(Duration.zero) {
+  new({required ContestTimer contestTimer}) : super(Duration.zero) {
     _subscription = contestTimer.elapseTimeStream.listen(emit);
   }
+
+  late final StreamSubscription<Duration> _subscription;
 
   @override
   Future<void> close() {
@@ -1441,14 +1429,14 @@ class _TimerCubit extends Cubit<Duration> {
 }
 
 class _QsoSpeedCubit extends Cubit<double?> {
-  final ContestTimer _contestTimer;
-  final ContestManager _contestManager;
-  late final StreamSubscription<Duration> _subscription;
-
-  _QsoSpeedCubit({required this._contestTimer, required this._contestManager})
+  new({required this._contestTimer, required this._contestManager})
     : super(null) {
     _subscription = _contestTimer.elapseTimeStream.listen(_updateQsoSpeed);
   }
+
+  final ContestTimer _contestTimer;
+  final ContestManager _contestManager;
+  late final StreamSubscription<Duration> _subscription;
 
   Future<void> _updateQsoSpeed(Duration elapseTime) async {
     final totalSeconds = elapseTime.inSeconds;
@@ -1484,9 +1472,7 @@ class _QsoSpeedCubit extends Cubit<double?> {
 }
 
 class _RunBtnCubit extends Cubit<ContestSessionPhase> {
-  late final StreamSubscription<ContestSessionPhase> _subscription;
-
-  _RunBtnCubit({required ContestManager contestManager})
+  new({required ContestManager contestManager})
     : super(contestManager.sessionPhase) {
     _subscription = contestManager.sessionPhaseStream.listen((phase) {
       emit(phase);
@@ -1495,6 +1481,8 @@ class _RunBtnCubit extends Cubit<ContestSessionPhase> {
       }
     });
   }
+
+  late final StreamSubscription<ContestSessionPhase> _subscription;
 
   @override
   Future<void> close() {

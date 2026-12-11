@@ -416,20 +416,21 @@ void _press(
   LogicalKeyboardKey logicalKey,
   PhysicalKeyboardKey physicalKey,
 ) {
-  handler.onKeyEvent(
-    KeyDownEvent(
-      logicalKey: logicalKey,
-      physicalKey: physicalKey,
-      timeStamp: Duration.zero,
-    ),
-  );
-  handler.onKeyEvent(
-    KeyUpEvent(
-      logicalKey: logicalKey,
-      physicalKey: physicalKey,
-      timeStamp: Duration.zero,
-    ),
-  );
+  handler
+    ..onKeyEvent(
+      KeyDownEvent(
+        logicalKey: logicalKey,
+        physicalKey: physicalKey,
+        timeStamp: Duration.zero,
+      ),
+    )
+    ..onKeyEvent(
+      KeyUpEvent(
+        logicalKey: logicalKey,
+        physicalKey: physicalKey,
+        timeStamp: Duration.zero,
+      ),
+    );
 }
 
 /// Feeds the framework's own pressed state, which is what the handler reads to

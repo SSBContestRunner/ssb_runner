@@ -19,10 +19,7 @@ void main() {
       beat: (value, index) => calls.add((value, index)),
       phase: () => phase,
       step: () => step,
-      interval: const Duration(seconds: 2),
-    );
-
-    beat.start();
+    )..start();
     expect(calls, <(int, int)>[(beatPhasePreFrame, 0)]);
     expect(beat.isRunning, isTrue);
 
@@ -48,15 +45,15 @@ void main() {
 
   testWidgets('start is idempotent and stop cancels the timer', (tester) async {
     final calls = <(int, int)>[];
-    final beat = BootBeat(
-      beat: (value, index) => calls.add((value, index)),
-      phase: () => 'booting',
-      step: () => 1,
-      interval: const Duration(seconds: 1),
-    );
-
-    beat.start();
-    beat.start();
+    final beat =
+        BootBeat(
+            beat: (value, index) => calls.add((value, index)),
+            phase: () => 'booting',
+            step: () => 1,
+            interval: const Duration(seconds: 1),
+          )
+          ..start()
+          ..start();
     expect(calls.length, 1);
 
     beat.stop();

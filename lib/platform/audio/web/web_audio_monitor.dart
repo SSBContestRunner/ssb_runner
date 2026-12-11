@@ -44,7 +44,7 @@ typedef WebAudioTimerScheduler = WebAudioTimer Function(
 /// system mute and the output device list are not observable from a page, so
 /// claiming to know them would produce false alarms.
 class WebAudioMonitor implements WebAudioAlertSource {
-  WebAudioMonitor({
+  new({
     required ValueListenable<AudioInitState> initState,
     required bool Function() engineInitialized,
     required WebAudioDeviceState Function() deviceState,
@@ -204,7 +204,7 @@ class WebAudioMonitor implements WebAudioAlertSource {
     final bool initialized;
     try {
       initialized = _engineInitialized();
-    } catch (_) {
+    } on Object catch (_) {
       // An unreadable engine is not evidence of a fault.
       return AudioAlertReason.none;
     }
@@ -213,7 +213,7 @@ class WebAudioMonitor implements WebAudioAlertSource {
     WebAudioDeviceState device;
     try {
       device = _deviceState();
-    } catch (_) {
+    } on Object catch (_) {
       device = WebAudioDeviceState.unknown;
     }
     if (device == WebAudioDeviceState.uninitialized) {
@@ -223,7 +223,7 @@ class WebAudioMonitor implements WebAudioAlertSource {
     String? context;
     try {
       context = _audioContextState();
-    } catch (_) {
+    } on Object catch (_) {
       context = null;
     }
     if (context == 'suspended' || context == 'closed') {
@@ -235,7 +235,7 @@ class WebAudioMonitor implements WebAudioAlertSource {
   bool _readVisibility() {
     try {
       return _isVisible();
-    } catch (_) {
+    } on Object catch (_) {
       return true;
     }
   }
@@ -257,7 +257,7 @@ WebAudioTimer _scheduleWithTimer(Duration delay, void Function() callback) {
 }
 
 class _TimerHandle implements WebAudioTimer {
-  _TimerHandle(this._timer);
+  new(this._timer);
 
   final Timer _timer;
 

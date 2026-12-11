@@ -2,24 +2,24 @@ import 'package:ssb_runner/contest_run/data/score_data.dart';
 import 'package:ssb_runner/db/app_database.dart';
 
 abstract interface class ScoreCalculator {
-  final String stationCallsign;
+  new({required this.stationCallsign});
 
-  ScoreCalculator({required this.stationCallsign});
+  final String stationCallsign;
 
   CorrectnessType calculateCorrectness(QsoTableData submitQso);
   ScoreData calculateScore(List<QsoTableData> qsos);
 }
 
-sealed class CorrectnessType {}
+sealed class CorrectnessType;
 
-final class Correct extends CorrectnessType {}
+final class Correct extends CorrectnessType;
 
-final class Incorrect extends CorrectnessType {}
+final class Incorrect extends CorrectnessType;
 
 final class Penalty extends CorrectnessType {
-  final int penaltyMultiple;
+  new({required this.penaltyMultiple});
 
-  Penalty({required this.penaltyMultiple});
+  final int penaltyMultiple;
 }
 
 /// Contest log check: a wrong callsign is NIL plus a fixed QSO-point penalty,

@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
@@ -7,9 +7,9 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 
 class HomePage extends StatelessWidget {
-  final AppSettings _settings;
+  const new({super.key, required this._settings});
 
-  const HomePage({super.key, required this._settings});
+  final AppSettings _settings;
 
   @override
   Widget build(BuildContext context) {

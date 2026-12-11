@@ -1,10 +1,10 @@
 import 'dart:convert';
 
-import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/contest_run/qso_duplicates.dart';
+import 'package:ssb_runner/db/app_database.dart';
 
 class TrainingRunMetadata {
-  const TrainingRunMetadata({
+  const new({
     required this.runId,
     required this.contestId,
     required this.contestName,
@@ -39,7 +39,7 @@ class TrainingRunMetadata {
 /// answers rather than recomputing them, so history stays replayable even if
 /// the generation algorithm changes later (design §5.5).
 class TrainingRunEvent {
-  const TrainingRunEvent({
+  const new({
     required this.elapsedMs,
     required this.type,
     required this.callsign,
@@ -48,6 +48,23 @@ class TrainingRunEvent {
     this.pileupExchanges = const {},
     this.modeId = '',
   });
+  factory fromJson(Map<String, dynamic> json) => TrainingRunEvent(
+    elapsedMs: json['elapsedMs'] as int? ?? 0,
+    type: json['type'] as String? ?? 'answer',
+    callsign: json['callsign'] as String? ?? '',
+    exchange: json['exchange'] as String? ?? '',
+    pileupCallsigns:
+        (json['pileupCallsigns'] as List<dynamic>?)
+            ?.map((item) => item as String)
+            .toList() ??
+        const [],
+    pileupExchanges:
+        (json['pileupExchanges'] as Map<String, dynamic>?)?.map(
+          (key, value) => MapEntry(key, value as String),
+        ) ??
+        const {},
+    modeId: json['modeId'] as String? ?? '',
+  );
 
   final int elapsedMs;
 
@@ -68,29 +85,10 @@ class TrainingRunEvent {
     if (pileupExchanges.isNotEmpty) 'pileupExchanges': pileupExchanges,
     'modeId': modeId,
   };
-
-  factory TrainingRunEvent.fromJson(Map<String, dynamic> json) =>
-      TrainingRunEvent(
-        elapsedMs: json['elapsedMs'] as int? ?? 0,
-        type: json['type'] as String? ?? 'answer',
-        callsign: json['callsign'] as String? ?? '',
-        exchange: json['exchange'] as String? ?? '',
-        pileupCallsigns:
-            (json['pileupCallsigns'] as List<dynamic>?)
-                ?.map((item) => item as String)
-                .toList() ??
-            const [],
-        pileupExchanges:
-            (json['pileupExchanges'] as Map<String, dynamic>?)?.map(
-              (key, value) => MapEntry(key, value as String),
-            ) ??
-            const {},
-        modeId: json['modeId'] as String? ?? '',
-      );
 }
 
 class TrainingRunLog {
-  const TrainingRunLog({
+  const new({
     required this.metadata,
     required this.events,
     required this.review,
@@ -102,7 +100,7 @@ class TrainingRunLog {
 }
 
 class TrainingRunReview {
-  const TrainingRunReview({
+  const new({
     required this.metadata,
     required this.endedAt,
     required this.qsoCount,
@@ -115,36 +113,7 @@ class TrainingRunReview {
     this.pauseCount = 0,
     this.pausedDuration = Duration.zero,
   });
-
-  final TrainingRunMetadata metadata;
-  final DateTime endedAt;
-  final int qsoCount;
-  final int correctCount;
-  final int callsignErrors;
-  final int exchangeErrors;
-  final int score;
-  final int duplicateCount;
-  final String endReason;
-
-  /// How many times the run was paused, and how long it stayed paused.
-  final int pauseCount;
-
-  final Duration pausedDuration;
-
-  double get accuracy => qsoCount == 0 ? 0 : correctCount / qsoCount;
-
-  /// Effective practice time: wall-clock span minus paused time. QSO rate uses
-  /// this, so a long pause cannot inflate the score per hour.
-  Duration get duration {
-    final wall = endedAt.difference(metadata.startedAt);
-    final effective = wall - pausedDuration;
-    return effective.isNegative ? Duration.zero : effective;
-  }
-
-  double get qsosPerHour =>
-      duration.inSeconds == 0 ? 0 : qsoCount * 3600 / duration.inSeconds;
-
-  factory TrainingRunReview.fromQsos({
+  factory fromQsos({
     required TrainingRunMetadata metadata,
     required List<QsoTableData> qsos,
     required int score,
@@ -153,8 +122,8 @@ class TrainingRunReview {
     Duration pausedDuration = Duration.zero,
   }) {
     final originalCount = qsos.length;
-    qsos = uniqueQsos(qsos);
-    final correct = qsos
+    final unique = uniqueQsos(qsos);
+    final correct = unique
         .where(
           (qso) =>
               qso.callsign == qso.callsignCorrect &&
@@ -164,48 +133,23 @@ class TrainingRunReview {
     return TrainingRunReview(
       metadata: metadata,
       endedAt: DateTime.now().toUtc(),
-      qsoCount: qsos.length,
+      qsoCount: unique.length,
       correctCount: correct,
-      callsignErrors: qsos
+      callsignErrors: unique
           .where((qso) => qso.callsign != qso.callsignCorrect)
           .length,
-      exchangeErrors: qsos
+      exchangeErrors: unique
           .where((qso) => qso.exchange != qso.exchangeCorrect)
           .length,
       score: score,
-      duplicateCount: originalCount - qsos.length,
+      duplicateCount: originalCount - unique.length,
       endReason: endReason,
       pauseCount: pauseCount,
       pausedDuration: pausedDuration,
     );
   }
 
-  Map<String, Object> toJson() => {
-    'runId': metadata.runId,
-    'contestId': metadata.contestId,
-    'contestName': metadata.contestName,
-    'modeId': metadata.modeId,
-    'difficultyId': metadata.difficultyId,
-    'questionSeed': metadata.questionSeed,
-    'audioSeed': metadata.audioSeed,
-    'appVersion': metadata.appVersion,
-    'accentId': metadata.accentId,
-    'startedAt': metadata.startedAt.toIso8601String(),
-    'endedAt': endedAt.toIso8601String(),
-    'qsoCount': qsoCount,
-    'correctCount': correctCount,
-    'callsignErrors': callsignErrors,
-    'exchangeErrors': exchangeErrors,
-    'score': score,
-    'duplicateCount': duplicateCount,
-    'endReason': endReason,
-    'pauseCount': pauseCount,
-    'pausedDurationMs': pausedDuration.inMilliseconds,
-  };
-
-  String encode() => jsonEncode(toJson());
-
-  factory TrainingRunReview.decode(String source) {
+  factory decode(String source) {
     final json = jsonDecode(source) as Map<String, dynamic>;
     // Backward compatibility: pre-seed versions stored a single `seed`.
     final legacySeed = json['seed'] as int? ?? 0;
@@ -238,4 +182,57 @@ class TrainingRunReview {
       ),
     );
   }
+
+  final TrainingRunMetadata metadata;
+  final DateTime endedAt;
+  final int qsoCount;
+  final int correctCount;
+  final int callsignErrors;
+  final int exchangeErrors;
+  final int score;
+  final int duplicateCount;
+  final String endReason;
+
+  /// How many times the run was paused, and how long it stayed paused.
+  final int pauseCount;
+
+  final Duration pausedDuration;
+
+  double get accuracy => qsoCount == 0 ? 0 : correctCount / qsoCount;
+
+  /// Effective practice time: wall-clock span minus paused time. QSO rate uses
+  /// this, so a long pause cannot inflate the score per hour.
+  Duration get duration {
+    final wall = endedAt.difference(metadata.startedAt);
+    final effective = wall - pausedDuration;
+    return effective.isNegative ? Duration.zero : effective;
+  }
+
+  double get qsosPerHour =>
+      duration.inSeconds == 0 ? 0 : qsoCount * 3600 / duration.inSeconds;
+
+  Map<String, Object> toJson() => {
+    'runId': metadata.runId,
+    'contestId': metadata.contestId,
+    'contestName': metadata.contestName,
+    'modeId': metadata.modeId,
+    'difficultyId': metadata.difficultyId,
+    'questionSeed': metadata.questionSeed,
+    'audioSeed': metadata.audioSeed,
+    'appVersion': metadata.appVersion,
+    'accentId': metadata.accentId,
+    'startedAt': metadata.startedAt.toIso8601String(),
+    'endedAt': endedAt.toIso8601String(),
+    'qsoCount': qsoCount,
+    'correctCount': correctCount,
+    'callsignErrors': callsignErrors,
+    'exchangeErrors': exchangeErrors,
+    'score': score,
+    'duplicateCount': duplicateCount,
+    'endReason': endReason,
+    'pauseCount': pauseCount,
+    'pausedDurationMs': pausedDuration.inMilliseconds,
+  };
+
+  String encode() => jsonEncode(toJson());
 }

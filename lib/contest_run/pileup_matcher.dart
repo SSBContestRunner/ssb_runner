@@ -7,19 +7,19 @@ import 'package:ssb_runner/common/constants.dart';
 /// Outcome of matching an operator's (possibly partial) callsign against the
 /// callers currently audible in a round.
 sealed class PileupMatchResult {
-  const PileupMatchResult();
+  const new();
 }
 
 /// The submitted callsign exactly matches one caller.
 class PileupMatchExact extends PileupMatchResult {
-  const PileupMatchExact(this.callsign);
+  const new(this.callsign);
 
   final String callsign;
 }
 
 /// The submitted partial callsign uniquely identifies one caller.
 class PileupMatchPartial extends PileupMatchResult {
-  const PileupMatchPartial(this.callsign);
+  const new(this.callsign);
 
   final String callsign;
 }
@@ -27,14 +27,14 @@ class PileupMatchPartial extends PileupMatchResult {
 /// Multiple callers match at the highest matching tier, so the operator must
 /// disambiguate instead of locking onto a guess.
 class PileupMatchAmbiguous extends PileupMatchResult {
-  const PileupMatchAmbiguous(this.candidates);
+  const new(this.candidates);
 
   final List<String> candidates;
 }
 
 /// No caller matches the submitted text.
 class PileupMatchNone extends PileupMatchResult {
-  const PileupMatchNone();
+  const new();
 }
 
 /// Resolves which caller (if any) [submit] targets among [pileupCallsigns].

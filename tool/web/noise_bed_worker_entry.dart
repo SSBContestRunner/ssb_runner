@@ -25,6 +25,8 @@ external _WorkerScope get _scope;
 extension type _WorkerScope._(JSObject _) implements JSObject {
   external set onmessage(JSFunction value);
 
+  external JSFunction get onmessage;
+
   external void postMessage(JSAny? message, [JSObject optionsOrTransfer]);
 }
 
@@ -33,7 +35,7 @@ void main() {
     final raw = event.data;
     if (raw == null) return;
 
-    JSObject reply = JSObject();
+    var reply = JSObject();
     int? requestId;
     try {
       final message =
@@ -55,7 +57,7 @@ void main() {
       final buffer = pcm.buffer;
       reply.setProperty('pcm'.toJS, buffer.toJS);
       _scope.postMessage(reply, <JSArrayBuffer>[buffer.toJS].toJS);
-    } catch (error) {
+    } on Object catch (error) {
       // Report the failure against its own request so a newer request in
       // flight is never failed by an older one.
       final failure = JSObject();

@@ -1,15 +1,15 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/contest_run/new/run_plan.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -22,12 +22,8 @@ void main() {
   test('PendingReplay json roundtrip keeps every field', () {
     final pending = _pending(
       runId: 'run-1',
-      contestId: 'CQ-WPX',
-      contestName: 'CQ WPX',
       modeId: TrainingMode.pileup.id,
       difficultyId: TrainingDifficulty.advanced.id,
-      questionSeed: 42,
-      audioSeed: 43,
     );
 
     final decoded = PendingReplay.fromJson(
@@ -107,7 +103,7 @@ void main() {
         ..difficulty = TrainingDifficulty.advanced;
       final before = settings.settingsRevision.value;
 
-      settings.armReplay(_pending(runId: 'wpx-run', contestId: 'CQ-WPX'));
+      settings.armReplay(_pending(runId: 'wpx-run'));
 
       expect(settings.pendingReplay, isNotNull);
       expect(settings.pendingReplay!.runId, 'wpx-run');
@@ -123,16 +119,14 @@ void main() {
     settings
       ..contestId = 'CQ-WW-SSB'
       ..contestModeId = TrainingMode.run.id
-      ..difficulty = TrainingDifficulty.standard;
-
-    settings.armReplay(
-      _pending(
-        runId: 'wpx-run',
-        contestId: 'CQ-WPX',
-        modeId: TrainingMode.pileup.id,
-        difficultyId: TrainingDifficulty.beginner.id,
-      ),
-    );
+      ..difficulty = TrainingDifficulty.standard
+      ..armReplay(
+        _pending(
+          runId: 'wpx-run',
+          modeId: TrainingMode.pileup.id,
+          difficultyId: TrainingDifficulty.beginner.id,
+        ),
+      );
 
     expect(settings.effectiveContestId, 'CQ-WPX');
     expect(settings.effectiveModeId, TrainingMode.pileup.id);
@@ -144,8 +138,8 @@ void main() {
     settings
       ..contestId = 'CQ-WW-SSB'
       ..contestModeId = TrainingMode.run.id
-      ..difficulty = TrainingDifficulty.advanced;
-    settings.armReplay(_pending(runId: 'wpx-run', contestId: 'CQ-WPX'));
+      ..difficulty = TrainingDifficulty.advanced
+      ..armReplay(_pending(runId: 'wpx-run'));
     final before = settings.settingsRevision.value;
 
     settings.clearPendingReplay();
@@ -162,8 +156,8 @@ void main() {
     settings
       ..contestId = 'CQ-WW-SSB'
       ..contestModeId = TrainingMode.run.id
-      ..difficulty = TrainingDifficulty.standard;
-    settings.armReplay(_pending(runId: 'wpx-run', contestId: 'CQ-WPX'));
+      ..difficulty = TrainingDifficulty.standard
+      ..armReplay(_pending(runId: 'wpx-run'));
     final before = settings.settingsRevision.value;
 
     settings.commitRunSpec(
@@ -188,14 +182,14 @@ void main() {
   test('arming a replay is refused while a session runs', () async {
     final settings = await _settings();
     var running = false;
-    settings.contestRunningCheck = () => running;
-
-    settings.armReplay(_pending(runId: 'wpx-run', contestId: 'CQ-WPX'));
+    settings
+      ..contestRunningCheck = (() => running)
+      ..armReplay(_pending(runId: 'wpx-run'));
     expect(settings.pendingReplay, isNotNull);
 
     settings.clearPendingReplay();
     running = true;
-    settings.armReplay(_pending(runId: 'second-run', contestId: 'CQ-WPX'));
+    settings.armReplay(_pending(runId: 'second-run'));
 
     expect(settings.pendingReplay, isNull);
   });
@@ -205,8 +199,12 @@ void main() {
     final before = settings.settingsRevision.value;
 
     settings.difficulty = TrainingDifficulty.advanced;
-    settings.incomingAccent = settings.incomingAccent;
-    settings.phonicType = settings.phonicType;
+    final accent = settings.incomingAccent;
+    final phonicType = settings.phonicType;
+    // Writing an unchanged value still counts as a revision bump.
+    settings
+      ..incomingAccent = accent
+      ..phonicType = phonicType;
 
     expect(settings.settingsRevision.value, before + 3);
   });
@@ -243,7 +241,7 @@ TrainingRunMetadata _metadata({
   difficultyId: TrainingDifficulty.standard.id,
   questionSeed: 7,
   audioSeed: 8,
-  startedAt: DateTime.utc(2026, 1, 1),
+  startedAt: DateTime.utc(2026),
 );
 
 Future<AppSettings> _settings() async {

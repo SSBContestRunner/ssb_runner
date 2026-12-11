@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:catcher_2/catcher_2.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
@@ -31,12 +31,12 @@ import 'package:ssb_runner/platform/exit/exit_port.dart';
 import 'package:ssb_runner/platform/multi_tab/multi_tab_monitor.dart';
 import 'package:ssb_runner/platform/multi_tab/multi_tab_status.dart';
 import 'package:ssb_runner/platform/restart/restart_app.dart';
+import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/platform/window/window_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/diagnostics_actions.dart';
 import 'package:ssb_runner/ui/main_app/home_page.dart';
-import 'package:ssb_runner/ui/main_app/window_geometry.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_launcher.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 import 'package:ssb_runner/ui/theme/app_fonts.dart';
@@ -44,7 +44,7 @@ import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
 class MainApp extends StatefulWidget {
-  const MainApp({super.key});
+  const new({super.key});
 
   @override
   State<StatefulWidget> createState() {
@@ -218,7 +218,7 @@ class _MainAppState extends State<MainApp> {
                 localizationsDelegates: appLocalizationsDelegates,
                 supportedLocales: AppLocalizations.supportedLocales,
                 builder: (context, child) {
-                  AppL10n.update(AppLocalizations.of(context));
+                  AppL10n.current = AppLocalizations.of(context);
                   return child ?? const SizedBox.shrink();
                 },
                 theme: AppTheme.light,
@@ -325,7 +325,7 @@ class _MainAppState extends State<MainApp> {
 /// Sits below `MultiRepositoryProvider` and inside `BlocProvider`, so it can
 /// read the dependencies without touching them in `initState`.
 class _BootGate extends StatefulWidget {
-  const _BootGate({required this.geometry, required this.child});
+  const new({required this.geometry, required this.child});
 
   final WindowGeometryController geometry;
   final Widget child;
@@ -346,7 +346,7 @@ class _BootGateState extends State<_BootGate> {
   Future<void> _start() async {
     try {
       await bootstrapLoggingAfterFirstFrame();
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       // File logging is optional; the app must start without it. This record
       // still reaches the in-memory buffer.
       log.error(
@@ -391,30 +391,30 @@ class _BootGateState extends State<_BootGate> {
 }
 
 class _AppDeps {
+  new({required this.settings, this.warning});
+
   final AppSettings settings;
 
   /// Non-fatal problem to surface once the main page is up.
   final String? warning;
-
-  _AppDeps({required this.settings, this.warning});
 }
 
 sealed class _AppState {
-  const _AppState();
+  const new();
 }
 
 class _Loading extends _AppState {
-  const _Loading();
+  const new();
 }
 
 class _Ready extends _AppState {
-  const _Ready(this.deps);
+  const new(this.deps);
 
   final _AppDeps deps;
 }
 
 class _Failed extends _AppState {
-  const _Failed(this.message, {this.retryable = false, this.storage = false});
+  const new(this.message, {this.retryable = false, this.storage = false});
 
   final String message;
 
@@ -435,6 +435,13 @@ class _ExitSignal {
 }
 
 class _MainAppCubit extends Cubit<_AppState> {
+  new({
+    required this._language,
+    required this._themeMode,
+    required this._audio,
+    required this._exitSignal,
+  }) : super(const _Loading());
+
   final ValueNotifier<AppLanguage> _language;
   final ValueNotifier<ThemeMode> _themeMode;
 
@@ -444,13 +451,6 @@ class _MainAppCubit extends Cubit<_AppState> {
 
   /// Shared with `_MainAppState` so a close during startup stops the sequence.
   final _ExitSignal _exitSignal;
-
-  _MainAppCubit({
-    required this._language,
-    required this._themeMode,
-    required this._audio,
-    required this._exitSignal,
-  }) : super(const _Loading());
 
   Future<void> load({
     required AppDatabase database,
@@ -481,7 +481,7 @@ class _MainAppCubit extends Cubit<_AppState> {
       final prefs = await boot.step(
         'prefs_ready',
         () => SharedPreferencesWithCache.create(
-          cacheOptions: SharedPreferencesWithCacheOptions(),
+          cacheOptions: const SharedPreferencesWithCacheOptions(),
         ),
       );
       if (aborted()) {
@@ -564,7 +564,7 @@ class _MainAppCubit extends Cubit<_AppState> {
 
       try {
         await boot.step('dxcc_loaded', dxccManager.loadDxcc);
-      } catch (_) {
+      } on Object catch (_) {
         // BootTrace logged the error already. Callsign lookups stay disabled
         // rather than keeping the whole app from starting.
         warnings.add('Callsign lookups are unavailable.');
@@ -594,7 +594,7 @@ class _MainAppCubit extends Cubit<_AppState> {
         ),
       );
       log.info('application ready', tag: 'boot');
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.fatal(
         'startup failed',
         tag: 'boot',
@@ -703,7 +703,7 @@ void _showStartupWarning(String message) {
 /// text comes from [BootTrace.stage], so a slow database or DXCC import is
 /// visible instead of looking like a stuck spinner.
 class _BootSplash extends StatelessWidget {
-  const _BootSplash();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -715,12 +715,7 @@ class _BootSplash extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Image.asset(
-              'assets/logo/logo_mark.png',
-              width: 96,
-              height: 96,
-              filterQuality: FilterQuality.medium,
-            ),
+            Image.asset('assets/logo/logo_mark.png', width: 96, height: 96),
             const SizedBox(height: 28),
             const SizedBox(
               width: 28,
@@ -765,7 +760,7 @@ String _bootStageLabel(AppLocalizations l10n, String? stage) {
 }
 
 class _StartupFailure extends StatelessWidget {
-  const _StartupFailure({
+  const new({
     required this.message,
     required this.retryable,
     required this.storage,
@@ -810,7 +805,7 @@ class _StartupFailure extends StatelessWidget {
                 children: [
                   if (retryable)
                     FilledButton.icon(
-                      onPressed: () => onRetry(),
+                      onPressed: onRetry,
                       icon: const Icon(Icons.refresh),
                       label: Text(l10n.retry),
                     ),

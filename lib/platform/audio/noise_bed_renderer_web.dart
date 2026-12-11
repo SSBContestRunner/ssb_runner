@@ -25,7 +25,7 @@ const String _devWorkerScript = 'noise_bed_worker.js';
 /// started (for example a bare `flutter run -d chrome` with no compiled
 /// worker), the renderer degrades to the time-budgeted main-thread path.
 class WebNoiseBedRenderer implements NoiseBedRenderer {
-  WebNoiseBedRenderer();
+  new();
 
   final String _workerScript = _workerScriptEnv.isEmpty
       ? _devWorkerScript
@@ -54,7 +54,7 @@ class WebNoiseBedRenderer implements NoiseBedRenderer {
     if (!_workerFailed) {
       try {
         return await _renderInWorker(config, duration);
-      } catch (error, stackTrace) {
+      } on Object catch (error, stackTrace) {
         _workerFailed = true;
         if (!_failureLogged) {
           _failureLogged = true;
@@ -99,7 +99,7 @@ class WebNoiseBedRenderer implements NoiseBedRenderer {
           'durationMs': duration.inMilliseconds,
         }).toJS,
       );
-    } catch (error) {
+    } on Object catch (error) {
       fail(error);
       return completer.future;
     }
@@ -121,55 +121,54 @@ class WebNoiseBedRenderer implements NoiseBedRenderer {
       return existing;
     }
 
-    final worker = web.Worker(_workerScript.toJS);
-    worker.onmessage = ((web.MessageEvent event) {
-      final data = event.data as JSObject;
-      final rawId = data.getProperty<JSAny?>('requestId'.toJS);
-      final requestId = (rawId as JSNumber?)?.toDartInt;
-      if (requestId == null) {
-        return;
-      }
-      final completer = _pending.remove(requestId);
-      if (completer == null || completer.isCompleted) {
-        // A superseded request whose reply arrived late.
-        return;
-      }
-      try {
-        final rawError = data.getProperty<JSAny?>('error'.toJS);
-        final error = (rawError as JSString?)?.toDart;
-        if (error != null) {
-          completer.completeError(StateError(error));
+    final worker = web.Worker(_workerScript.toJS)
+      ..onmessage = ((web.MessageEvent event) {
+        final data = event.data! as JSObject;
+        final rawId = data.getProperty<JSAny?>('requestId'.toJS);
+        final requestId = (rawId as JSNumber?)?.toDartInt;
+        if (requestId == null) {
           return;
         }
-        final buffer = data.getProperty<JSArrayBuffer>('pcm'.toJS).toDart;
-        final rms = data.getProperty<JSNumber>('rms'.toJS).toDartDouble;
-        completer.complete(
-          NoiseBedRenderResult(
-            pcm: buffer.asUint8List(),
-            rms: rms,
-            offMainThread: true,
-          ),
-        );
-      } catch (error, stackTrace) {
-        completer.completeError(error);
-        log.error(
-          'noise bed worker reply could not be read',
-          tag: 'audio.bed',
-          error: error,
-          stackTrace: stackTrace,
-        );
-      }
-    }).toJS;
-
-    worker.onerror = ((web.Event event) {
-      _workerFailed = true;
-      if (!_failureLogged) {
-        _failureLogged = true;
-        log.warn('noise bed worker failed to start', tag: 'audio.bed');
-      }
-      _failAllPending(StateError('noise bed worker failed'));
-      _disposeWorker();
-    }).toJS;
+        final completer = _pending.remove(requestId);
+        if (completer == null || completer.isCompleted) {
+          // A superseded request whose reply arrived late.
+          return;
+        }
+        try {
+          final rawError = data.getProperty<JSAny?>('error'.toJS);
+          final error = (rawError as JSString?)?.toDart;
+          if (error != null) {
+            completer.completeError(StateError(error));
+            return;
+          }
+          final buffer = data.getProperty<JSArrayBuffer>('pcm'.toJS).toDart;
+          final rms = data.getProperty<JSNumber>('rms'.toJS).toDartDouble;
+          completer.complete(
+            NoiseBedRenderResult(
+              pcm: buffer.asUint8List(),
+              rms: rms,
+              offMainThread: true,
+            ),
+          );
+        } catch (error, stackTrace) {
+          completer.completeError(error);
+          log.error(
+            'noise bed worker reply could not be read',
+            tag: 'audio.bed',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+      }).toJS
+      ..onerror = ((web.Event event) {
+        _workerFailed = true;
+        if (!_failureLogged) {
+          _failureLogged = true;
+          log.warn('noise bed worker failed to start', tag: 'audio.bed');
+        }
+        _failAllPending(StateError('noise bed worker failed'));
+        _disposeWorker();
+      }).toJS;
 
     _worker = worker;
     if (!_started) {
@@ -199,11 +198,12 @@ class WebNoiseBedRenderer implements NoiseBedRenderer {
     if (worker == null) {
       return;
     }
-    worker.onmessage = null;
-    worker.onerror = null;
+    worker
+      ..onmessage = null
+      ..onerror = null;
     try {
       worker.terminate();
-    } catch (_) {
+    } on Object catch (_) {
       // The worker may already be gone.
     }
   }

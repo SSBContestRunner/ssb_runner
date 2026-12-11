@@ -8,14 +8,13 @@ import 'package:ssb_runner/logging/app_logger.dart';
 
 /// Plays a short sample so the operator can confirm the output is audible.
 ///
-/// Uses [AudioEngine.createSegment] directly instead of the [AudioPlayer] queue,
+/// Uses [AudioEngine.createSegment] directly instead of the `AudioPlayer` queue,
 /// because no session is running while the settings drawer is open. The sample
 /// carries the asset's own level: the in-app "receiver volume" is a PCM-layer
 /// gain inside a training profile and deliberately not applied here
 /// (design §5 E2, D6).
 class AudioCheckService {
-  AudioCheckService({AudioEngine? engine})
-    : _engine = engine ?? SoLoudAudioEngine();
+  new({AudioEngine? engine}) : _engine = engine ?? SoLoudAudioEngine();
 
   /// A fixed, already shipped clip: it also proves the asset decode path works.
   static const String _sampleAsset = 'Global/Common/CQ.mp3';
@@ -59,7 +58,7 @@ class AudioCheckService {
 
       await finished.timeout(_playbackTimeout, onTimeout: () {});
       return true;
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'audio check playback failed',
         tag: 'audio.check',
@@ -70,7 +69,7 @@ class AudioCheckService {
     } finally {
       try {
         await segment?.dispose();
-      } catch (_) {
+      } on Object catch (_) {
         // The voice is already gone on a failed start.
       }
       _playing = false;
@@ -108,8 +107,8 @@ Uint8List generateTestTonePcm({
     final halfLength = isSecondTone
         ? sampleCount - sampleCount ~/ 2
         : sampleCount ~/ 2;
-    final fadeIn = min(1.0, positionInHalf / fadeSamples);
-    final fadeOut = min(1.0, (halfLength - positionInHalf) / fadeSamples);
+    final fadeIn = min(1, positionInHalf / fadeSamples);
+    final fadeOut = min(1, (halfLength - positionInHalf) / fadeSamples);
     final envelope = min(fadeIn, fadeOut);
 
     final value = sin(2 * pi * frequency * seconds) * amplitude * envelope;

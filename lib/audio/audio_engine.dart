@@ -6,7 +6,7 @@ import 'package:ssb_runner/audio/pcm_to_wav.dart';
 
 /// A single, already-queued audio segment.
 ///
-/// Implementations wrap the engine's per-segment playback state. [AudioPlayer]
+/// Implementations wrap the engine's per-segment playback state. `AudioPlayer`
 /// subscribes to [finished] before calling [start], so a completion event can
 /// never be missed.
 abstract interface class AudioSegment {
@@ -37,7 +37,7 @@ abstract interface class AudioSegment {
 
 /// Creates and plays short PCM segments.
 ///
-/// The indirection keeps [AudioPlayer]'s queueing logic independent of the
+/// The indirection keeps `AudioPlayer`'s queueing logic independent of the
 /// native engine, which makes it unit-testable.
 abstract interface class AudioEngine {
   bool get isInitialized;
@@ -48,7 +48,7 @@ abstract interface class AudioEngine {
 
   /// Uploads [pcm] as a looping-ready source without playing it.
   ///
-  /// The idle prewarmer calls this so the RUN tap only has to call [play]
+  /// The idle prewarmer calls this so the RUN tap only has to call `play`
   /// (design "web_first_launch_audio_sync_design.md" §2.1.2). A later
   /// [startNoiseBed] with the identical buffer reuses the uploaded source.
   Future<bool> preloadNoiseBed(Uint8List pcm);
@@ -65,7 +65,7 @@ abstract interface class AudioEngine {
   ///
   /// The bed lives outside the segment queue on purpose: if it were queued,
   /// silent gaps would look like "incoming audio playing" and would distort
-  /// [AudioPlayer.isPlaying], the watchdog and the state machine timing
+  /// `AudioPlayer.isPlaying`, the watchdog and the state machine timing
   /// (design §5.1).
   Future<bool> startNoiseBed(Uint8List pcm, {double volume = 0.0});
 
@@ -101,7 +101,7 @@ abstract interface class AudioEngine {
 /// complete with [SoLoud.setDataIsEnded] and played exactly once. Completion is
 /// reported by [AudioSource.allInstancesFinished].
 class SoLoudAudioEngine implements AudioEngine {
-  SoLoudAudioEngine();
+  new();
 
   AudioSource? _noiseSource;
   SoundHandle? _noiseHandle;
@@ -114,7 +114,7 @@ class SoLoudAudioEngine implements AudioEngine {
   late final LoopSourceSlot<AudioSource> _bedSources =
       LoopSourceSlot<AudioSource>(
         load: _loadLoopSource,
-        dispose: (source) => SoLoud.instance.disposeSource(source),
+        dispose: SoLoud.instance.disposeSource,
         isActive: (source) =>
             identical(source, _noiseSource) ||
             identical(source, _retiringSource),
@@ -124,7 +124,7 @@ class SoLoudAudioEngine implements AudioEngine {
   AudioSource? _retiringSource;
   SoundHandle? _retiringHandle;
 
-  /// Bumped whenever the bed is (re)started or stopped, so a slow [loadMem]
+  /// Bumped whenever the bed is (re)started or stopped, so a slow `loadMem`
   /// that loses the race is disposed instead of playing behind a newer bed.
   int _noiseGeneration = 0;
 
@@ -135,7 +135,6 @@ class SoLoudAudioEngine implements AudioEngine {
   AudioSegment? createSegment(Uint8List pcm) {
     final source = SoLoud.instance.setBufferStream(
       bufferingType: BufferingType.released,
-      channels: Channels.mono,
       bufferingTimeNeeds: 0.1,
     );
 
@@ -199,7 +198,7 @@ class SoLoudAudioEngine implements AudioEngine {
       _noiseSource = source;
       _noiseHandle = handle;
       return true;
-    } catch (_) {
+    } on Object catch (_) {
       return false;
     }
   }
@@ -226,7 +225,7 @@ class SoLoudAudioEngine implements AudioEngine {
       return false;
     }
 
-    final handle = SoLoud.instance.play(source, looping: true, volume: 0.0);
+    final handle = SoLoud.instance.play(source, looping: true, volume: 0);
     if (source.handles.isEmpty) {
       // Keep the source cached: only the voice allocation failed.
       return false;
@@ -236,7 +235,7 @@ class SoLoudAudioEngine implements AudioEngine {
     _noiseHandle = handle;
     try {
       SoLoud.instance.fadeVolume(handle, volume, crossfade);
-    } catch (_) {
+    } on Object catch (_) {
       SoLoud.instance.setVolume(handle, volume);
     }
 
@@ -256,7 +255,7 @@ class SoLoudAudioEngine implements AudioEngine {
   ) {
     try {
       SoLoud.instance.fadeVolume(handle, 0, crossfade);
-    } catch (_) {
+    } on Object catch (_) {
       // The fade is best-effort; the stop below is still safe.
     }
     final retiredHandle = _retiringHandle;
@@ -317,7 +316,7 @@ class SoLoudAudioEngine implements AudioEngine {
     }
     try {
       SoLoud.instance.fadeVolume(handle, volume, time);
-    } catch (_) {
+    } on Object catch (_) {
       // A fade on a just-stopped voice is harmless; the next mute/restore
       // recomputes the target anyway.
     }
@@ -362,9 +361,9 @@ class SoLoudAudioEngine implements AudioEngine {
 /// Concurrent [obtain] calls for the identical buffer share one upload, and a
 /// sequential [obtain] of the buffer that is already cached returns the hot
 /// source without any I/O. Replacing the cached buffer disposes the previous
-/// source unless [isActive] still reports it as playing.
+/// source unless `isActive` still reports it as playing.
 class LoopSourceSlot<T extends Object> {
-  LoopSourceSlot({required this._load, required this._dispose, this._isActive});
+  new({required this._load, required this._dispose, this._isActive});
 
   final Future<T> Function(Uint8List pcm) _load;
   final Future<void> Function(T source) _dispose;
@@ -386,7 +385,7 @@ class LoopSourceSlot<T extends Object> {
     }
     final pending = _pending;
     if (pending != null && identical(pcm, _pendingPcm)) {
-      return pending;
+      return await pending;
     }
 
     final generation = ++_generation;
@@ -422,7 +421,7 @@ class LoopSourceSlot<T extends Object> {
     T source;
     try {
       source = await _load(pcm);
-    } catch (_) {
+    } on Object catch (_) {
       return null;
     }
     if (generation != _generation) {
@@ -444,14 +443,14 @@ class LoopSourceSlot<T extends Object> {
   Future<void> _disposeSource(T source) async {
     try {
       await _dispose(source);
-    } catch (_) {
+    } on Object catch (_) {
       // A failed disposal must not break the caller.
     }
   }
 }
 
 class _SoLoudAudioSegment implements AudioSegment {
-  _SoLoudAudioSegment(this._source);
+  new(this._source);
 
   final AudioSource _source;
   SoundHandle? _handle;
@@ -497,7 +496,7 @@ class _SoLoudAudioSegment implements AudioSegment {
     if (SoLoud.instance.isInitialized) {
       try {
         SoLoud.instance.setVolume(handle, 0);
-      } catch (_) {
+      } on Object catch (_) {
         // The voice may already be gone; the stop below is still safe.
       }
     }

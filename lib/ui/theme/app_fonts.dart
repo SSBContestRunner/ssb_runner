@@ -74,7 +74,7 @@ Future<void> _load(AppFontScript script) async {
     }
     await loader.load();
     _loadedScripts.add(script);
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     log.warn(
       'CJK font subset failed to load',
       tag: 'ui',

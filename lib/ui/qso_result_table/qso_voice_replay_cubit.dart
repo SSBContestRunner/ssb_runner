@@ -12,7 +12,7 @@ import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 enum QsoVoiceReplayNoticeKind { interrupted, stopped }
 
 class QsoVoiceReplayNotice {
-  const QsoVoiceReplayNotice({
+  const new({
     required this.seq,
     required this.kind,
     required this.fromCall,
@@ -26,7 +26,7 @@ class QsoVoiceReplayNotice {
 }
 
 class QsoVoiceReplayState {
-  const QsoVoiceReplayState({this.playingId, this.notice});
+  const new({this.playingId, this.notice});
 
   /// Id of the row currently playing. Only one row can hold it (last wins).
   final int? playingId;
@@ -35,7 +35,7 @@ class QsoVoiceReplayState {
 }
 
 class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
-  QsoVoiceReplayCubit({
+  new({
     required ContestManager contestManager,
     required AudioLoader audioLoader,
     required AudioPlayer audioPlayer,
@@ -72,7 +72,7 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
     if (identical(_contestManager.sessionPhase, ContestSessionPhase.idle)) {
       _service.finish();
     }
-    return super.close();
+    return await super.close();
   }
 
   void _onPhase(ContestSessionPhase phase) {
@@ -167,9 +167,9 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
       _finishState(token);
       return;
     }
-    _service.preArmNoiseBed();
-
-    _service.prepare();
+    _service
+      ..preArmNoiseBed()
+      ..prepare();
     final pcm = await _service.compose(request);
     if (token != _token) {
       return;
@@ -225,8 +225,9 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
       tag: 'qso.replay',
       fields: <String, Object?>{'call': current.correctCall},
     );
-    _service.interrupt();
-    _service.finish();
+    _service
+      ..interrupt()
+      ..finish();
     _noticeSeq++;
     emit(
       QsoVoiceReplayState(

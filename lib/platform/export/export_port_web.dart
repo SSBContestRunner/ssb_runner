@@ -3,9 +3,8 @@ import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart' show XTypeGroup, openFile;
+import 'package:ssb_runner/platform/export/export_result.dart';
 import 'package:web/web.dart' as web;
-
-import 'export_result.dart';
 
 export 'export_result.dart';
 
@@ -31,8 +30,9 @@ Future<ExportResult?> saveBytes({
     ..style.display = 'none';
 
   web.document.body?.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
+  anchor
+    ..click()
+    ..remove();
 
   // Revoking immediately can cancel the download in some browsers.
   unawaited(

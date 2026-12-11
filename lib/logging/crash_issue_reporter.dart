@@ -19,7 +19,7 @@ bool get crashIssueReportingEnabled => platform.crashIssueReportingEnabled;
 /// Catcher2 only invokes handlers when the user accepts the report page, so
 /// nothing is sent unless the user explicitly confirms.
 class CrashIssueReporter extends ReportHandler {
-  CrashIssueReporter({this.onResult});
+  new({this.onResult});
 
   /// Called after a submission attempt so the UI can show feedback. The
   /// handler never throws into Catcher2, regardless of network failures.

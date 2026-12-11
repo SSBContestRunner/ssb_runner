@@ -1,8 +1,11 @@
 import 'package:drift/drift.dart' show LazyDatabase;
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
@@ -18,9 +21,6 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import 'test_fonts.dart';
 
@@ -229,7 +229,7 @@ void main() {
     Locale('ja'),
   ]) {
     for (final size in const [Size(1108, 772), Size(900, 640)]) {
-      testWidgets('the dialog fits ${locale.toString()} at '
+      testWidgets('the dialog fits $locale at '
           '${size.width.toInt()}x${size.height.toInt()} (1.3x)', (
         tester,
       ) async {

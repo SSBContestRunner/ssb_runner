@@ -1,9 +1,12 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart' hide isNull, isNotNull;
-import 'package:material_ui/material_ui.dart';
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
@@ -22,9 +25,6 @@ import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:toastification/toastification.dart';
 
 void main() {
@@ -332,19 +332,19 @@ void main() {
             ..contestId = 'CQ-WW-SSB'
             ..stationCallsign = 'BI1QJQ'
             ..contestDuration = 30
-            ..setStationExchangeValue('CQ-WW-SSB', 'cqZone', '5');
-          settings.armReplay(
-            PendingReplay(
-              runId: 'wpx-run',
-              contestId: 'CQ-WPX',
-              contestName: 'CQ WPX',
-              modeId: 'run',
-              difficultyId: 'standard',
-              questionSeed: 42,
-              audioSeed: 43,
-              armedAtUtc: DateTime.utc(2026, 1, 1, 10, 30),
-            ),
-          );
+            ..setStationExchangeValue('CQ-WW-SSB', 'cqZone', '5')
+            ..armReplay(
+              PendingReplay(
+                runId: 'wpx-run',
+                contestId: 'CQ-WPX',
+                contestName: 'CQ WPX',
+                modeId: 'run',
+                difficultyId: 'standard',
+                questionSeed: 42,
+                audioSeed: 43,
+                armedAtUtc: DateTime.utc(2026, 1, 1, 10, 30),
+              ),
+            );
         },
       );
 
@@ -746,7 +746,7 @@ Future<_Harness> _pumpSheet(
 }
 
 class _RunningContestManager extends ContestManager {
-  _RunningContestManager({required super.contestDataManager});
+  new({required super.contestDataManager});
 
   @override
   bool get isContestRunning => true;

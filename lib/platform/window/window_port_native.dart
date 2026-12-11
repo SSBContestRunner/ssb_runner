@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ssb_runner/logging/app_logger.dart';
-import 'package:ssb_runner/ui/main_app/window_geometry.dart';
+import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:window_manager/window_manager.dart';
 
 /// Keeps the window invisible until the first frame is painted.
@@ -16,7 +16,7 @@ Future<void> hideWindowUntilFirstFrame() async {
   try {
     final window = WindowManager.instance.getCurrent();
     window?.opacity = 0;
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     log.warn(
       'window hide failed',
       tag: 'boot',
@@ -50,7 +50,7 @@ Future<void> revealWindow() async {
         },
       );
     }
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     log.warn(
       'window configure failed',
       tag: 'boot',
@@ -65,11 +65,12 @@ Future<void> revealWindow() async {
       if (window.isMinimized) {
         window.restore();
       }
-      window.opacity = 1;
-      window.show();
-      window.focus();
+      window
+        ..opacity = 1
+        ..show()
+        ..focus();
     }
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     log.error(
       'window show failed',
       tag: 'boot',
@@ -99,7 +100,7 @@ void scheduleTestWindowClose() {
     log.warn('closing window by test hook', tag: 'exit');
     try {
       WindowManager.instance.getCurrent()?.close();
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'test window close failed',
         tag: 'exit',

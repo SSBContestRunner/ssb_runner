@@ -61,9 +61,7 @@ void main() {
 
   Uint8List concat(List<Uint8List> parts) {
     final builder = BytesBuilder(copy: false);
-    for (final p in parts) {
-      builder.add(p);
-    }
+    parts.forEach(builder.add);
     return builder.toBytes();
   }
 
@@ -141,13 +139,13 @@ void main() {
     const _RunEvent.listen(0.30),
     _RunEvent.tx(tuQrz),
     // 4.0 s trailing band listening so QRN/QRM can also be auditioned solo.
-    const _RunEvent.listen(4.0),
+    const _RunEvent.listen(4),
   ];
 
   for (final difficulty in TrainingDifficulty.values) {
     final profile = AudioTrainingProfile(
       difficulty: difficulty,
-      volume: 1.0,
+      volume: 1,
       questionSeed: 1,
       audioSeed: seed,
     );
@@ -278,13 +276,13 @@ String _db(double linear) =>
 enum _RunEventKind { listen, tx, rx }
 
 class _RunEvent {
-  const _RunEvent.listen(this.listenSeconds)
+  const new listen(this.listenSeconds)
     : kind = _RunEventKind.listen,
       pcm = null;
 
-  const _RunEvent.tx(this.pcm) : kind = _RunEventKind.tx, listenSeconds = 0;
+  const new tx(this.pcm) : kind = _RunEventKind.tx, listenSeconds = 0;
 
-  const _RunEvent.rx(this.pcm) : kind = _RunEventKind.rx, listenSeconds = 0;
+  const new rx(this.pcm) : kind = _RunEventKind.rx, listenSeconds = 0;
 
   final _RunEventKind kind;
   final Uint8List? pcm;

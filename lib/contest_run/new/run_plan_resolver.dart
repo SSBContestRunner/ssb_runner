@@ -6,7 +6,7 @@ import 'package:ssb_runner/training/session_review.dart';
 
 /// Recorded events loaded for a replay, plus its optional run-start header.
 class ReplayLog {
-  const ReplayLog({required this.answers, this.header});
+  const new({required this.answers, this.header});
 
   final List<TrainingRunEvent> answers;
   final RecordedRunHeader? header;
@@ -194,7 +194,6 @@ class RunPlanResolver {
     difficultyId: settingsPlan.difficultyId,
     questionSeed: settingsPlan.questionSeed,
     audioSeed: settingsPlan.audioSeed,
-    source: RunPlanSource.settings,
     abortedReason: reason,
     abortedContestName: pendingReplay.contestName,
     warnings: warnings,

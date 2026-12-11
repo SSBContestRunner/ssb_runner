@@ -7,7 +7,7 @@ import 'package:ssb_runner/training/training_profile.dart';
 
 /// One rendered receiver floor held ready for the next run.
 class PreparedNoiseBed {
-  const PreparedNoiseBed({
+  const new({
     required this.difficulty,
     required this.audioSeed,
     required this.pcm,
@@ -33,7 +33,7 @@ class PreparedNoiseBed {
 /// uploaded source. A miss is not fatal: the player falls back to the bounded
 /// sync gate and the progressive two-stage bed.
 class NoiseBedPrewarmer {
-  NoiseBedPrewarmer({NoiseBedRenderer? renderer})
+  new({NoiseBedRenderer? renderer})
     : _renderer = renderer ?? createNoiseBedRenderer();
 
   final NoiseBedRenderer _renderer;
@@ -150,7 +150,7 @@ class NoiseBedPrewarmer {
         );
         _prepared = prepared;
         onPrepared?.call(prepared);
-      } catch (_) {
+      } on Object catch (_) {
         // Prewarming is opportunistic: a failure just leaves the slot empty
         // and the player's sync gate handles the cold path.
       } finally {

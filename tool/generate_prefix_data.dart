@@ -13,7 +13,7 @@ import 'package:ssb_runner/dxcc/prefix_data.dart';
 Future<void> main() async {
   final source = File('assets/dxcc/cty.xml.gz');
   final rows = parseDxccXml(
-    utf8.decode(GZipDecoder().decodeBytes(source.readAsBytesSync())),
+    utf8.decode(const GZipDecoder().decodeBytes(source.readAsBytesSync())),
   );
 
   final tsv = StringBuffer(

@@ -38,7 +38,7 @@ Future<Uint8List> loadAssetsPcmData(String filePath) async {
   if (_inFlight.containsKey(canonical)) {
     _hitCount++;
   }
-  return _loadShared(canonical);
+  return await _loadShared(canonical);
 }
 
 /// Loads a clip without the global accent fallback, so callers can run their
@@ -60,12 +60,12 @@ Future<Uint8List> loadExactAssetsPcmData(String filePath) async {
   if (_inFlight.containsKey(filePath)) {
     _hitCount++;
   }
-  return _loadShared(filePath);
+  return await _loadShared(filePath);
 }
 
 /// Aggregate fetch/decode counters for the latency log.
 class AudioLoadStats {
-  const AudioLoadStats({
+  const new({
     required this.requests,
     required this.hits,
     required this.loads,
@@ -138,7 +138,7 @@ Future<Set<String>?> _loadAvailablePaths() async {
         if (asset.startsWith('$_assetRoot/'))
           asset.substring(_assetRoot.length + 1),
     };
-  } catch (_) {
+  } on Object catch (_) {
     // The test bundle has no AssetManifest; callers fall back to try/load.
     return null;
   }
@@ -232,7 +232,7 @@ Future<Uint8List> _loadCanonicalBytes(String filePath) async {
       bytes = Uint8List.sublistView(
         await rootBundle.load('$_assetRoot/$filePath'),
       );
-    } on FlutterError catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.error(
         'audio asset missing',
         tag: 'audio',
