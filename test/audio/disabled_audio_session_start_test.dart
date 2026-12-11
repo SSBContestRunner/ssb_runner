@@ -125,8 +125,8 @@ void main() {
 
       final running = contestManager.contestRunningManager;
       expect(running, isNotNull);
-      expect(running!.currentState, isA<WaitingSubmitCall>());
-      final state = running.currentState as WaitingSubmitCall;
+      expect(running!.currentState, isA<WaitingCallCopy>());
+      final state = running.currentState as WaitingCallCopy;
       expect(state.pileupCallsigns.length, greaterThanOrEqualTo(3));
 
       // Wait for the concurrent background audio warm-up triggered by

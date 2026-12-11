@@ -18,7 +18,7 @@ abstract interface class AnswerSource {
   /// callers remain in the queue for the next round.
   ///
   /// [replacePileup] asks for a completely fresh pile-up batch (F1 / F8 in
-  /// `WaitingSubmitCall`): the whole current batch returns to the pool and a
+  /// `WaitingCallCopy`): the whole current batch returns to the pool and a
   /// new batch is drawn first, so the next round cannot be a permutation of
   /// the one the operator just gave up on. Ignored outside pile-up mode.
   ContestAnswer generateAnswer({
@@ -131,7 +131,7 @@ class ContestAnswerGenerator implements AnswerSource {
     final desiredCount = max(2, _difficulty.pileupCallers + 1);
 
     if (replacePileup) {
-      // F1 / F8 in `WaitingSubmitCall`: drop the whole batch and draw a fresh
+      // F1 / F8 in `WaitingCallCopy`: drop the whole batch and draw a fresh
       // one. The old batch is returned to the pool only *after* the new draw,
       // so with a normal pool the next batch can never overlap the abandoned
       // one (repeated F1/F8 always brings a brand-new set of callers).

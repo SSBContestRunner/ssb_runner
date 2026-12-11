@@ -42,3 +42,22 @@ class PlayCallExchange extends AudioPlayType {
     required this.isMe,
   }) : exchangeToPlay = exchange;
 }
+
+/// He asks for our serial (`NR?`), optionally preceded by our callsign.
+/// Played with the caller's accent, so it is remote audio even though the
+/// callsign inside it is ours.
+class PlayNrRequest extends AudioPlayType {
+  PlayNrRequest({required this.includeMyCall});
+  final bool includeMyCall;
+}
+
+/// He replies with our callsign and his serial. The caller's callsign is ours,
+/// so the effect runner substitutes the configured station callsign.
+class PlayReplyToMyCall extends AudioPlayType {
+  PlayReplyToMyCall({required this.exchange});
+  final String exchange;
+}
+
+/// His `TU` at the end of a Search & Pounce QSO. No received-TU clip exists, so
+/// the operator's own TU clip is reused as a received signal.
+class PlayReceivedTu extends AudioPlayType {}

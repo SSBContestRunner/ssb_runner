@@ -1,3 +1,7 @@
+// Private named parameters cannot use initializing formals, so the constructor
+// assigns them explicitly.
+// ignore_for_file: prefer_initializing_formals
+
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
@@ -15,36 +19,42 @@ import 'package:ssb_runner/common/concat_bytes.dart';
 import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
-import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart'
-    show AbandonReason;
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
 import 'package:ssb_runner/contest_run/qso_duplicates.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/state_machine/state_machine.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 import '../../dxcc/dxcc_manager.dart';
 
 const _defaultTimeoutDuration = Duration(seconds: 10);
 
+/// The single place where QSO side effects happen.
+///
+/// It executes the declarative [QsoEffect] list produced by a transition and
+/// owns the transaction generation that makes every "wait for our audio, then
+/// advance" step cancellable. Nothing else may call the audio player, move the
+/// caret or arm the retry timer.
 class ContestStateChangeHandler {
   final String _contestRunId;
   final ContestTimer _contestTimer;
   final ContestType _contestType;
   final ContestDataManager _contestDataManager;
-  final StateMachine<SingleCallRunState, SingleCallRunEvent, Null>
-  _stateMachine;
   final ScoreManager _scoreManager;
   final AnswerSource _answerGenerator;
   final void Function(String reason)? _onAnswersExhausted;
   final Duration _retryTimeout;
+
+  /// Feeds internal completion events back into the coordinator, which applies
+  /// them in arrival order against the current state.
+  final Future<void> Function(QsoCommand command) _dispatch;
   bool _disposed = false;
 
   late final AudioLoader _audioLoader = _contestDataManager.audioLoader;
@@ -62,18 +72,13 @@ class ContestStateChangeHandler {
   final AccentPolicy _accentPolicy;
 
   Timer? _retryTimer;
-  SingleCallRunState? _retryState;
-  SingleCallRunEvent? _retryEvent;
+  bool _retryArmed = false;
   bool _isPaused = false;
 
-  /// Monotonic token for the current round skip. Every F1/F8 bumps it, so a
-  /// skip still waiting for our own clip retires as soon as the operator
-  /// presses another key or Esc.
-  int _abandonToken = 0;
-
-  /// How many round skips are currently in flight. While > 0 an input edit
-  /// must not re-arm the retry timer (the round is changing).
-  int _pendingAbandonCount = 0;
+  /// Monotonic token for the current transmission. Starting a transmission or
+  /// stopping all audio bumps it, so a completion that arrives afterwards is
+  /// silently discarded instead of advancing a state the operator left.
+  int _txGeneration = 0;
 
   Completer<void>? _resumeCompleter;
 
@@ -86,18 +91,27 @@ class ContestStateChangeHandler {
   int _roundGeneration = 0;
 
   ContestStateChangeHandler({
-    required this._contestRunId,
-    required this._contestTimer,
-    required this._contestType,
-    required this._contestDataManager,
-    required this._stateMachine,
-    required this._scoreManager,
+    required String contestRunId,
+    required ContestTimer contestTimer,
+    required ContestType contestType,
+    required ContestDataManager contestDataManager,
+    required ScoreManager scoreManager,
     required AnswerSource contestAnswerGenerator,
-    this._onAnswersExhausted,
-    required this._accentPolicy,
-    this._retryTimeout = _defaultTimeoutDuration,
-  }) : _answerGenerator = contestAnswerGenerator {
-    _inputHandler.onInputChanged = _resetRetryTimer;
+    required AccentPolicy accentPolicy,
+    required Future<void> Function(QsoCommand command) dispatch,
+    void Function(String reason)? onAnswersExhausted,
+    Duration retryTimeout = _defaultTimeoutDuration,
+  }) : _contestRunId = contestRunId,
+       _contestTimer = contestTimer,
+       _contestType = contestType,
+       _contestDataManager = contestDataManager,
+       _scoreManager = scoreManager,
+       _accentPolicy = accentPolicy,
+       _answerGenerator = contestAnswerGenerator,
+       _onAnswersExhausted = onAnswersExhausted,
+       _retryTimeout = retryTimeout,
+       _dispatch = dispatch {
+    _inputHandler.onInputChanged = _onInputChanged;
   }
 
   void _completeResumeWaiter() {
@@ -111,9 +125,11 @@ class ContestStateChangeHandler {
   void dispose() {
     _disposed = true;
     _isPaused = false;
+    _txGeneration++;
     _cancelPreparedAudio();
     _completeResumeWaiter();
     _retryTimer?.cancel();
+    _retryTimer = null;
     _inputHandler.onInputChanged = null;
   }
 
@@ -133,356 +149,272 @@ class ContestStateChangeHandler {
     }
     _isPaused = false;
     _completeResumeWaiter();
-    final state = _retryState;
-    if (state != null) {
-      _setupRetryTimer(state, _retryEvent);
+    if (_retryArmed) {
+      _armRetryTimer();
     }
   }
 
-  // region state change handler
-  Future<void> handleToState(
-    SingleCallRunState toState, {
-    SingleCallRunEvent? event,
-  }) async {
-    if (_disposed) return;
-    _setupRetryTimer(toState, event);
-    await _waitUntilResumed();
-    if (_disposed) return;
+  // region effect execution
 
+  /// Executes every effect of one transition, in order.
+  ///
+  /// Invocations are not chained: a stop or a new transmission must be able to
+  /// interrupt an effect list that is waiting for audio, which the transaction
+  /// generation (the "batch token") makes safe. Effects are split in two:
+  ///
+  /// * **cancellable** effects (audio, focus, timers, round skipping) are
+  ///   skipped once an [Esc] or a newer transmission bumped [_txGeneration], so
+  ///   a stopped clip can never trigger the wrong follow-up;
+  /// * **mandatory** effects ([CommitQso], [ClearInput], [AdvanceAfterSignOff],
+  ///   [StopAudio]) always run, so a signed-off QSO is never lost and the
+  ///   machine never parks in the sign-off state.
+  Future<void> runEffects(List<QsoEffect> effects) async {
+    int? batchGen;
+    for (final effect in effects) {
+      if (!_isMandatoryEffect(effect)) {
+        if (_disposed) {
+          return;
+        }
+        if (batchGen != null && batchGen != _txGeneration) {
+          continue;
+        }
+      }
+      if (effect is PlayMyAudio) {
+        batchGen = await _playMyAudio(effect);
+        continue;
+      }
+      await _runEffect(effect, batchGen: batchGen);
+    }
+  }
+
+  /// Whether [effect] must run even after Esc, a new transmission or dispose.
+  bool _isMandatoryEffect(QsoEffect effect) =>
+      effect is CommitQso ||
+      effect is ClearInput ||
+      effect is AdvanceAfterSignOff ||
+      effect is StopAudio;
+
+  Future<void> _runEffect(QsoEffect effect, {int? batchGen}) async {
+    await _waitUntilResumed();
+    if (_disposed && !_isMandatoryEffect(effect)) {
+      return;
+    }
+
+    switch (effect) {
+      case PlayMyAudio():
+        // Handled directly by [runEffects] so its generation becomes the batch
+        // token; kept exhaustive here for safety.
+        break;
+      case PlayRemoteAudio():
+        await _playRemoteAudio(effect, batchGen: batchGen);
+        break;
+      case StopAudio():
+        _txGeneration++;
+        _audioPlayer.resetStream();
+        break;
+      case MoveFocus(:final target):
+        if (target == QsoFocusTarget.exchange) {
+          _inputHandler.requestFocusExchange();
+        }
+        break;
+      case ClearInput():
+        _inputHandler.clear();
+        break;
+      case UpdateRetryTimer(:final policy):
+        _retryArmed = policy == RetryTimerPolicy.arm;
+        if (_retryArmed) {
+          _armRetryTimer();
+        } else {
+          _retryTimer?.cancel();
+          _retryTimer = null;
+        }
+        break;
+      case CommitQso():
+        await _commitQso(effect);
+        break;
+      case AdvanceAfterSignOff():
+        await _advanceAfterSignOff(effect);
+        break;
+      case AbandonAndFetchNext():
+        await _abandonAndFetchNext(effect, batchGen: batchGen);
+        break;
+      case NotifyIgnoredShortcut():
+        break;
+    }
+  }
+
+  /// Enqueues one of our transmissions and returns its generation.
+  ///
+  /// Composition is awaited, but playback is not: the caller continues with the
+  /// rest of the effect list (clear, commit, prefetch) while the clip plays. A
+  /// completion callback, if any, is observed off the critical path.
+  Future<int> _playMyAudio(PlayMyAudio effect) async {
+    final generation = ++_txGeneration;
+    final loadWatch = Stopwatch()..start();
+    log.debug(
+      'transmission started',
+      tag: 'contest.tx',
+      fields: <String, Object?>{
+        'txGen': generation,
+        'spec': effect.spec.runtimeType.toString(),
+        'postDelayMs': effect.postDelay.inMilliseconds,
+      },
+    );
+
+    Uint8List pcm;
     try {
-      await _playAudioByStateChange(toState, event);
+      pcm = await _composeMyAudio(effect.spec);
     } catch (error, stackTrace) {
-      // Audio is presentation only: a failed clip must never block QSO
-      // logging or the state-machine follow-up below.
+      // Audio is presentation only: a failed clip must never block the QSO.
       log.error(
-        'Failed to play audio for state change',
+        'Failed to compose my audio',
         tag: 'contest.state',
-        fields: <String, Object?>{'to': '$toState', 'event': '$event'},
+        fields: {'spec': effect.spec.runtimeType.toString()},
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return generation;
+    }
+    if (_disposed || generation != _txGeneration) {
+      return generation;
+    }
+
+    _audioPlayer.addAudioData(
+      pcm,
+      isResetCurrentStream: true,
+      isMyAudio: true,
+      loadMs: loadWatch.elapsedMilliseconds,
+    );
+
+    final onComplete = effect.onComplete;
+    if (onComplete != null) {
+      unawaited(
+        _watchTxCompletion(
+          generation: generation,
+          postDelay: effect.postDelay,
+          onComplete: onComplete,
+        ),
+      );
+    }
+    return generation;
+  }
+
+  /// Waits for one transmission to finish, then routes its completion event.
+  ///
+  /// Runs off the effect loop so a long clip never delays the mandatory effects
+  /// that follow it. Any stop, Esc or newer transmission bumps the generation
+  /// and silently cancels this watcher.
+  Future<void> _watchTxCompletion({
+    required int generation,
+    required Duration postDelay,
+    required QsoCommand onComplete,
+  }) async {
+    await _waitAudioNotPlaying();
+    if (_disposed || generation != _txGeneration) {
+      return;
+    }
+    if (postDelay > Duration.zero) {
+      await Future<void>.delayed(postDelay);
+      await _waitUntilResumed();
+      if (_disposed || generation != _txGeneration) {
+        return;
+      }
+    }
+    if (_disposed) {
+      return;
+    }
+    await _dispatch(onComplete);
+  }
+
+  Future<void> _playRemoteAudio(PlayRemoteAudio effect, {int? batchGen}) async {
+    if (batchGen != null && batchGen != _txGeneration) {
+      return;
+    }
+    try {
+      await _playAudioByPlayType(
+        effect.playType,
+        _dxccManager.findCallsignDxccId(effect.targetCall),
+        isResetAudioStream: effect.resetStream,
+        accentDirOverride: effect.accentDir,
+        pileupAccents: effect.pileupAccents,
+        batchGen: batchGen,
+      );
+    } catch (error, stackTrace) {
+      log.error(
+        'Failed to play state change audio',
+        tag: 'contest.state',
+        fields: {'to': effect.playType.runtimeType.toString()},
         error: error,
         stackTrace: stackTrace,
       );
     }
+  }
 
-    if (_disposed) return;
-    switch (toState) {
-      case ReportMyExchange():
-        await _handleReportMyExchange(toState);
-        break;
-      case QsoEnd():
-        // Commit from the state snapshot rather than the live input: this
-        // state's sign-off audio loads asynchronously, and the operator may
-        // still be editing the fields while it does.
-        await _logQsoAndAdvance(
-          correctCall: toState.currentCallAnswer,
-          correctExchange: toState.currentExchangeAnswer,
-          submitCall: toState.correctedCall ?? toState.submitCall,
-          submitExchange: toState.submitExchange,
-          accentDirOverride: toState.accentDir,
-        );
-        break;
-      case SpQsoEnd():
-        // The second Enter commits the QSO; his TU and the next CQ follow.
-        // SpQsoEnd carries no copy of the runner's call, so read it here; the
-        // submit handler already refuses to enter without it.
-        await _logQsoAndAdvance(
-          correctCall: toState.currentCallAnswer,
-          correctExchange: toState.currentExchangeAnswer,
-          submitCall: _inputHandler.hisCall,
-          submitExchange: _inputHandler.exchange,
-        );
-        break;
-      default:
-        break;
+  // endregion
+
+  // region my audio composition
+
+  Future<Uint8List> _composeMyAudio(MyAudioSpec spec) {
+    final phonicType = _appSettings.phonicType;
+    Future<Uint8List> loadCommon(String fileName) => _audioLoader.loadAudio(
+      myAudioAccentDir,
+      CommonPayload(fileName: fileName),
+    );
+    Future<Uint8List> loadCall(String call) => _audioLoader.loadAudio(
+      myAudioAccentDir,
+      CallsignPayload(callsign: call, phonicType: phonicType),
+    );
+
+    switch (spec) {
+      case MyCq():
+        return () async {
+          final pieces = await Future.wait([
+            loadCommon('CQ.mp3'),
+            loadCall(_stationCallsign),
+          ]);
+          return concatUint8List(pieces);
+        }();
+      case MyAgn():
+        return loadCommon('AGN.mp3');
+      case MyNoCopy():
+        return loadCommon('NO_COPY.mp3');
+      case MyCall():
+        return loadCall(_stationCallsign);
+      case MyBefore():
+        return loadCommon('BEFORE.mp3');
+      case MyHisCall(:final call):
+        return loadCall(call);
+      case MyCallAndExchange(:final call, :final myExchange):
+        return () async {
+          final pieces = await Future.wait([
+            loadCall(call),
+            loadCommon('EXCH.mp3'),
+            loadCall(myExchange),
+          ]);
+          return concatUint8List(pieces);
+        }();
+      case MyExchangeOnly(:final myExchange):
+        return () async {
+          final pieces = await Future.wait([
+            loadCommon('EXCH.mp3'),
+            loadCall(myExchange),
+          ]);
+          return concatUint8List(pieces);
+        }();
+      case MyTu(:final correctedCall):
+        return () async {
+          final pieces = await Future.wait([
+            if (correctedCall != null) loadCall(correctedCall),
+            loadCommon('TU_QRZ.mp3'),
+          ]);
+          return concatUint8List(pieces);
+        }();
     }
   }
 
-  /// Invalidates a round skip that is still waiting for our own CQ / `NO COPY`
-  /// clip to finish. Esc and any newer operation event call this so the old
-  /// skip can never fire after the operator changed their mind.
-  void invalidatePendingAbandon() {
-    _abandonToken++;
-    if (_disposed || _isPaused || _pendingAbandonCount == 0) {
-      return;
-    }
-    // Skipping cancelled the listening timeout; restore it so the round does
-    // not stall waiting for input that may never come.
-    final state = _retryState;
-    if (state != null) {
-      _setupRetryTimer(state, _retryEvent);
-    }
-  }
+  // endregion
 
-  /// F1 (`cq`) / F8 (`noCopy`) in a live round: drop the round without logging
-  /// it, then start a fresh question. The abandoned station goes back into the
-  /// pool and, in pile-up mode, stays audible as an interferer — except in
-  /// `WaitingSubmitCall`, where the whole batch is replaced. The operator's
-  /// input is left untouched — F12 is the explicit "clear input" key.
-  Future<void> abandonRound({AbandonReason reason = AbandonReason.cq}) async {
-    if (_disposed) return;
-    final token = ++_abandonToken;
-    _pendingAbandonCount++;
-    // The round is changing: a prepared next question for the abandoned round
-    // must not survive into the new one.
-    _cancelPreparedAudio();
-
-    try {
-      final abandonedState = _stateMachine.currentState;
-      _retryTimer?.cancel();
-      _retryTimer = null;
-
-      // Let the CQ / NO COPY the operator just sent finish before announcing
-      // the new question. A newer key or Esc invalidates this skip and the
-      // newest intent wins.
-      await _waitAudioNotPlaying();
-      if (_disposed ||
-          token != _abandonToken ||
-          !identical(_stateMachine.currentState, abandonedState)) {
-        return;
-      }
-
-      final requeuedCallsign = _abandonedCallsign(abandonedState);
-      final replacePileup = abandonedState is WaitingSubmitCall;
-      log.info(
-        'round abandoned',
-        tag: 'contest.state',
-        fields: <String, Object?>{
-          'runId': _contestRunId,
-          'reason': reason.name,
-          'from': '${abandonedState.runtimeType}',
-          'requeuedCallsign': requeuedCallsign,
-          'replacePileup': replacePileup,
-        },
-      );
-
-      final contestAnswer = await _generateNextAnswer(
-        requeueCallsign: requeuedCallsign,
-        replacePileup: replacePileup,
-      );
-      if (contestAnswer == null || _disposed || token != _abandonToken) return;
-
-      final pileupAccents = resolvePileupAccentMap(
-        contestAnswer.pileupCallsigns,
-        accentPolicy: _accentPolicy,
-        dxccManager: _dxccManager,
-      );
-      final SingleCallRunEvent event = reason == AbandonReason.noCopy
-          ? NoCopy(
-              nextCallAnswer: contestAnswer.callSign,
-              nextExchangeAnswer: contestAnswer.exchange,
-              pileupCallsigns: contestAnswer.pileupCallsigns,
-              pileupExchanges: contestAnswer.pileupExchanges,
-              pileupAccents: pileupAccents,
-            )
-          : AbandonQso(
-              nextCallAnswer: contestAnswer.callSign,
-              nextExchangeAnswer: contestAnswer.exchange,
-              pileupCallsigns: contestAnswer.pileupCallsigns,
-              pileupExchanges: contestAnswer.pileupExchanges,
-              pileupAccents: pileupAccents,
-            );
-
-      _stateMachine.transition(event);
-    } finally {
-      _pendingAbandonCount--;
-    }
-  }
-
-  /// The station currently being worked or heard, or null outside a question.
-  String? _abandonedCallsign(SingleCallRunState state) => switch (state) {
-    WaitingSubmitCall s => s.currentCallAnswer,
-    HeRepeatCorrectCallAnswer s => s.currentCallAnswer,
-    HeAskForExchange s => s.currentCallAnswer,
-    WaitingSubmitMyExchange s => s.currentCallAnswer,
-    ReportMyExchange s => s.currentCallAnswer,
-    SpListeningCq s => s.currentCallAnswer,
-    SpWaitingHisExchange s => s.currentCallAnswer,
-    _ => null,
-  };
-
-  Future<void> _playAudioByStateChange(
-    SingleCallRunState toState,
-    SingleCallRunEvent? event,
-  ) async {
-    switch (toState) {
-      case WaitingSubmitCall():
-        final dxccId = _dxccManager.findCallsignDxccId(
-          toState.currentCallAnswer,
-        );
-        await _playAudioByPlayType(
-          toState.audioPlayType,
-          dxccId,
-          isResetAudioStream:
-              event is SubmitCallAndHisExchange && event.isOperateInput,
-          pileupAccents: toState.pileupAccents,
-        );
-        break;
-      case WaitingSubmitMyExchange():
-        final dxccId = _dxccManager.findCallsignDxccId(
-          toState.currentCallAnswer,
-        );
-        await _playAudioByPlayType(
-          toState.audioPlayType,
-          dxccId,
-          isResetAudioStream: event is SubmitCallAndHisExchange,
-          accentDirOverride: toState.accentDir,
-        );
-        break;
-      case QsoEnd():
-        // When the operator fixed the callsign while copying the exchange, read
-        // the corrected call before signing off so both sides agree on it.
-        final correctedCall = toState.correctedCall;
-        final loadWatch = Stopwatch()..start();
-        final list = await Future.wait(<Future<Uint8List>>[
-          if (correctedCall != null)
-            _audioLoader.loadAudio(
-              myAudioAccentDir,
-              CallsignPayload(
-                callsign: correctedCall,
-                phonicType: _appSettings.phonicType,
-              ),
-            ),
-          _audioLoader.loadAudio(
-            myAudioAccentDir,
-            CommonPayload(fileName: 'TU_QRZ.mp3'),
-          ),
-        ]);
-        final pcmData = await concatUint8List(list);
-        _audioPlayer.addAudioData(
-          pcmData,
-          isResetCurrentStream: true,
-          isMyAudio: true,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
-        break;
-      case ReportMyExchange():
-        final dxccId = _dxccManager.findCallsignDxccId(
-          toState.currentCallAnswer,
-        );
-        await _playAudioByPlayType(
-          toState.audioPlayType,
-          dxccId,
-          isResetAudioStream: true,
-          accentDirOverride: toState.accentDir,
-        );
-        break;
-      case HeAskForExchange():
-        final dxccId = _dxccManager.findCallsignDxccId(
-          toState.currentCallAnswer,
-        );
-        final accent =
-            toState.accentDir ??
-            _accentPolicy.resolve(isMe: false, dxccId: dxccId);
-        final loadWatch = Stopwatch()..start();
-        final list = await Future.wait(<Future<Uint8List>>[
-          if (toState.isPlayMyCall)
-            _audioLoader.loadAudio(
-              accent,
-              CallsignPayload(
-                callsign: _stationCallsign,
-                phonicType: _appSettings.phonicType,
-              ),
-            ),
-          _audioLoader.loadAudio(accent, CommonPayload(fileName: 'NR.mp3')),
-        ]);
-
-        final pcmData = await concatUint8List(list);
-        // Replace whatever is playing so "press once = hear once": queuing
-        // would let a retry stack another clip behind the operator's CQ.
-        _audioPlayer.addAudioData(
-          pcmData,
-          isResetCurrentStream: true,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
-        break;
-      case HeRepeatCorrectCallAnswer():
-        final dxccId = _dxccManager.findCallsignDxccId(
-          toState.currentCallAnswer,
-        );
-
-        final loadWatch = Stopwatch()..start();
-        final pcmData = await _audioLoader.loadAudio(
-          toState.accentDir ??
-              _accentPolicy.resolve(isMe: false, dxccId: dxccId),
-          CallsignPayload(
-            callsign: toState.currentCallAnswer,
-            phonicType: _appSettings.phonicType,
-          ),
-        );
-
-        _audioPlayer.addAudioData(
-          pcmData,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
-        break;
-      case SpListeningCq():
-        // A runner calling CQ; pressing Enter pounces with our callsign. On a
-        // Retry (the operator pressed AGN/CQ for a repeat) our own clip is
-        // already playing, so the runner's CQ is queued behind it instead of
-        // resetting the stream — otherwise the AGN is cut off unheard. Entering
-        // the state fresh replaces whatever came before.
-        await _playAudioByPlayType(
-          PlaySearchAndPounce(call: toState.currentCallAnswer),
-          _dxccManager.findCallsignDxccId(toState.currentCallAnswer),
-          isResetAudioStream: event is! Retry,
-        );
-        break;
-      case SpWaitingHisExchange():
-        final dxccId = _dxccManager.findCallsignDxccId(
-          toState.currentCallAnswer,
-        );
-        // On the initial pounce, send our callsign before the runner answers;
-        // on Retry the callsign has already been sent, so replay only the answer.
-        if (event is SpPounce) {
-          final loadWatch = Stopwatch()..start();
-          final myCallPcmData = await _audioLoader.loadAudio(
-            myAudioAccentDir,
-            CallsignPayload(
-              callsign: _stationCallsign,
-              phonicType: _appSettings.phonicType,
-            ),
-          );
-          _audioPlayer.addAudioData(
-            myCallPcmData,
-            isResetCurrentStream: true,
-            isMyAudio: true,
-            loadMs: loadWatch.elapsedMilliseconds,
-          );
-        }
-        // The runner answers with our call + his exchange.
-        await _playAudioByPlayType(
-          PlayCallExchange(
-            call: _stationCallsign,
-            exchange: toState.currentExchangeAnswer,
-            isMe: false,
-          ),
-          dxccId,
-        );
-        break;
-      case SpQsoEnd():
-        final dxccId = _dxccManager.findCallsignDxccId(
-          toState.currentCallAnswer,
-        );
-        // Step 4: we send "Roger + our serial", interrupting whatever is still
-        // playing since the operator sent it with Enter.
-        await _playAudioByPlayType(
-          PlayExchange(exchange: toState.myExchange, isMe: true),
-          dxccId,
-          isResetAudioStream: true,
-        );
-        // Step 5: he signs off with TU. No received-TU clip exists, so the
-        // operator's own TU clip is reused as a received signal.
-        final loadWatch = Stopwatch()..start();
-        final tuPcmData = await _audioLoader.loadAudio(
-          myAudioAccentDir,
-          CommonPayload(fileName: 'TU_QRZ.mp3'),
-        );
-        _audioPlayer.addAudioData(
-          tuPcmData,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
-        break;
-    }
-  }
+  // region remote audio
 
   Future<void> _playAudioByPlayType(
     AudioPlayType playType,
@@ -490,6 +422,7 @@ class ContestStateChangeHandler {
     bool isResetAudioStream = false,
     String? accentDirOverride,
     Map<String, String> pileupAccents = const {},
+    int? batchGen,
   }) async {
     String resolveAssetDir({required bool isMe}) {
       if (!isMe && accentDirOverride != null) {
@@ -511,7 +444,7 @@ class ContestStateChangeHandler {
       if (task != null && task.key == preparedKey) {
         _preparedAudioTask = null;
         final ready = await task.ready;
-        if (_disposed) {
+        if (_disposed || (batchGen != null && batchGen != _txGeneration)) {
           return;
         }
         if (ready && _audioPlayer.addPreparedAudio(preparedKey)) {
@@ -524,6 +457,30 @@ class ContestStateChangeHandler {
     }
 
     final loadWatch = Stopwatch()..start();
+
+    // A load can outlive the transmission it belongs to. Re-check the batch
+    // token right before queueing, so a remote clip loaded during Esc is dropped
+    // instead of playing over the next state.
+    void queue(
+      Uint8List pcm, {
+      bool reset = false,
+      bool isMy = false,
+      bool levelNormalized = false,
+      bool qsbApplied = false,
+    }) {
+      if (batchGen != null && batchGen != _txGeneration) {
+        return;
+      }
+      _audioPlayer.addAudioData(
+        pcm,
+        isResetCurrentStream: reset,
+        isMyAudio: isMy,
+        isLevelNormalized: levelNormalized,
+        isQsbApplied: qsbApplied,
+        loadMs: loadWatch.elapsedMilliseconds,
+      );
+    }
+
     switch (playType) {
       case NoPlay():
         // play nothing
@@ -550,12 +507,7 @@ class ContestStateChangeHandler {
 
         final pcmData = await concatUint8List(pieces);
 
-        _audioPlayer.addAudioData(
-          pcmData,
-          isResetCurrentStream: isResetAudioStream,
-          isMyAudio: playType.isMe,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
+        queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
         break;
       case PlayCallExchange():
         final assetDir = resolveAssetDir(isMe: playType.isMe);
@@ -589,12 +541,7 @@ class ContestStateChangeHandler {
 
         final pcmData = await concatUint8List(pieces);
 
-        _audioPlayer.addAudioData(
-          pcmData,
-          isResetCurrentStream: isResetAudioStream,
-          isMyAudio: playType.isMe,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
+        queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
         break;
       case PlayCall():
         final pcmData = await _audioLoader.loadAudio(
@@ -604,12 +551,7 @@ class ContestStateChangeHandler {
             phonicType: _appSettings.phonicType,
           ),
         );
-        _audioPlayer.addAudioData(
-          pcmData,
-          isResetCurrentStream: isResetAudioStream,
-          isMyAudio: playType.isMe,
-          loadMs: loadWatch.elapsedMilliseconds,
-        );
+        queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
         break;
       case PlayPileup():
         // Every caller resolves its own DXCC and accent. In `auto` accent mode a
@@ -627,14 +569,13 @@ class ContestStateChangeHandler {
           break;
         }
 
-        _audioPlayer.addAudioData(
+        queue(
           pcm,
-          isResetCurrentStream: isResetAudioStream,
-          isLevelNormalized: true,
+          reset: isResetAudioStream,
+          levelNormalized: true,
           // QSB was already applied per station; the player must not fade the
           // whole mix a second time.
-          isQsbApplied: true,
-          loadMs: loadWatch.elapsedMilliseconds,
+          qsbApplied: true,
         );
         break;
       case PlaySearchAndPounce():
@@ -652,12 +593,306 @@ class ContestStateChangeHandler {
             ),
           ),
         ]);
-        _audioPlayer.addAudioData(
-          await concatUint8List(pieces),
-          isResetCurrentStream: isResetAudioStream,
-          loadMs: loadWatch.elapsedMilliseconds,
+        queue(await concatUint8List(pieces), reset: isResetAudioStream);
+        break;
+      case PlayNrRequest():
+        final assetDir = resolveAssetDir(isMe: false);
+        final pieces = await Future.wait(<Future<Uint8List>>[
+          if (playType.includeMyCall)
+            _audioLoader.loadAudio(
+              assetDir,
+              CallsignPayload(
+                callsign: _stationCallsign,
+                phonicType: _appSettings.phonicType,
+              ),
+            ),
+          _audioLoader.loadAudio(assetDir, CommonPayload(fileName: 'NR.mp3')),
+        ]);
+        queue(await concatUint8List(pieces), reset: isResetAudioStream);
+        break;
+      case PlayReplyToMyCall():
+        final assetDir = resolveAssetDir(isMe: false);
+        final pieces = await Future.wait(<Future<Uint8List>>[
+          _audioLoader.loadAudio(
+            assetDir,
+            CallsignPayload(
+              callsign: _stationCallsign,
+              phonicType: _appSettings.phonicType,
+            ),
+          ),
+          _audioLoader.loadAudio(
+            assetDir,
+            CommonPayload(
+              fileName: obtainRstAudioFileName(false, isCallsignCorrect: false),
+            ),
+          ),
+          _audioLoader.loadAudio(
+            assetDir,
+            CallsignPayload(
+              callsign: _contestType.formatExchangeForAudio(playType.exchange),
+              phonicType: _appSettings.phonicType,
+            ),
+          ),
+        ]);
+        queue(await concatUint8List(pieces), reset: isResetAudioStream);
+        break;
+      case PlayReceivedTu():
+        queue(
+          await _audioLoader.loadAudio(
+            myAudioAccentDir,
+            CommonPayload(fileName: 'TU_QRZ.mp3'),
+          ),
+          reset: isResetAudioStream,
         );
         break;
+    }
+  }
+
+  // endregion
+
+  // region round commit / abandon
+
+  /// Writes the QSO to the database and updates the score.
+  ///
+  /// This never waits for audio and is never cancelled by Esc or a newer
+  /// transmission, so a signed-off QSO is on screen and in the log immediately.
+  /// A failed insert or scoring error is logged and swallowed; it is never
+  /// allowed to block [AdvanceAfterSignOff].
+  Future<void> _commitQso(CommitQso effect) async {
+    if (effect.submitCall.isEmpty || effect.submitExchange.isEmpty) {
+      log.warn(
+        'QSO skipped: his call or exchange is empty',
+        tag: 'contest.state',
+        fields: <String, Object?>{
+          'call': effect.submitCall,
+          'exchange': effect.submitExchange,
+        },
+      );
+    } else {
+      try {
+        final accentDir =
+            effect.accentDir ??
+            _accentPolicy.resolve(
+              isMe: false,
+              dxccId: _dxccManager.findCallsignDxccId(effect.correctCall),
+            );
+        final phonicType = _appSettings.phonicType;
+        final callPhonicDirs = _audioLoader.resolvePhonicDirs(
+          accentDir,
+          effect.correctCall,
+          phonicType,
+        );
+        final exchangePhonicDirs = _audioLoader.resolvePhonicDirs(
+          accentDir,
+          _contestType.formatExchangeForAudio(effect.correctExchange),
+          phonicType,
+        );
+
+        final submitQso = await _appDatabase.qsoTable.insertReturningOrNull(
+          QsoTableCompanion.insert(
+            utcInSeconds: _contestTimer.elapseTime.inSeconds,
+            runId: _contestRunId,
+            stationCallsign: _stationCallsign,
+            callsign: effect.submitCall,
+            callsignCorrect: effect.correctCall,
+            exchange: _contestType.exchangeManager.processExchange(
+              effect.submitExchange,
+            ),
+            exchangeCorrect: effect.correctExchange,
+            accentDir: Value(accentDir),
+            phonicType: Value(phonicType.name),
+            callPhonicDirs: Value(callPhonicDirs.join(',')),
+            exchangePhonicDirs: Value(exchangePhonicDirs.join(',')),
+          ),
+        );
+
+        if (submitQso == null) {
+          log.warn('QSO was not inserted', tag: 'contest.state');
+        } else {
+          final latestQsos =
+              await (_appDatabase.qsoTable.select()..where((qsoTable) {
+                    return qsoTable.runId.equals(_contestRunId);
+                  }))
+                  .get();
+
+          final duplicate = isDuplicateQso(latestQsos, submitQso);
+          log.info(
+            'QSO logged',
+            tag: 'contest.qso',
+            fields: {
+              'runId': _contestRunId,
+              'qsoId': submitQso.id,
+              'elapsedSeconds': submitQso.utcInSeconds,
+              'call': effect.submitCall,
+              'exchange': submitQso.exchange,
+              'correctCall': effect.correctCall,
+              'correctExchange': effect.correctExchange,
+              'duplicate': duplicate,
+            },
+          );
+          _scoreManager.addQso(latestQsos, submitQso);
+        }
+      } catch (error, stackTrace) {
+        log.error(
+          'failed to log the QSO',
+          tag: 'contest.state',
+          fields: <String, Object?>{'call': effect.submitCall},
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+  }
+
+  /// Rolls into the next question once the signed-off QSO left the machine.
+  ///
+  /// The next question is drawn immediately so its clips are pre-synthesised
+  /// while the sign-off is still audible; only the transition waits for that
+  /// audio to finish (or for Esc to stop it). Never cancelled, so Esc during the
+  /// sign-off still leaves the state machine and cannot freeze the run.
+  Future<void> _advanceAfterSignOff(AdvanceAfterSignOff effect) async {
+    if (_disposed) return;
+    final contestAnswer = await _generateNextAnswer(
+      workedCallsign: effect.workedCallsign,
+    );
+    if (contestAnswer == null || _disposed) return;
+
+    final nextPileupAccents = resolvePileupAccentMap(
+      contestAnswer.pileupCallsigns,
+      accentPolicy: _accentPolicy,
+      dxccManager: _dxccManager,
+    );
+    // Use the sign-off window to fetch and decode the next question's clips, so
+    // the transition starts from the shared cache instead of the network.
+    unawaited(
+      _prefetchAnswerAudio(contestAnswer, pileupAccents: nextPileupAccents),
+    );
+
+    await _waitAudioNotPlaying();
+    if (_disposed) return;
+    await _dispatch(
+      EvtRoundReplaced(
+        nextAnswer: contestAnswer,
+        pileupAccents: nextPileupAccents,
+        reason: RoundReplaceReason.nextCall,
+      ),
+    );
+  }
+
+  /// F1 (`cq`) / F8 (`noCopy`) in a live round: drop the round without logging
+  /// it, then start a fresh question. The abandoned station goes back into the
+  /// pool and, in pile-up mode, stays audible as an interferer — except in
+  /// `WaitingCallCopy`, where the whole batch is replaced.
+  Future<void> _abandonAndFetchNext(
+    AbandonAndFetchNext effect, {
+    int? batchGen,
+  }) async {
+    // The CQ / NO COPY clip started in the same effect list already bumped the
+    // generation and became this batch's token. Any newer key that stops the
+    // audio invalidates the skip, so Esc can never pull in the next question.
+    final generation = batchGen ?? _txGeneration;
+    _cancelPreparedAudio();
+    _retryTimer?.cancel();
+    _retryTimer = null;
+
+    await _waitAudioNotPlaying();
+    if (_disposed || generation != _txGeneration) {
+      return;
+    }
+
+    final abandonedState = effect.abandonedState;
+    final requeuedCallsign = _abandonedCallsign(abandonedState);
+    final replacePileup = abandonedState is WaitingCallCopy;
+    log.info(
+      'round abandoned',
+      tag: 'contest.state',
+      fields: <String, Object?>{
+        'runId': _contestRunId,
+        'reason': effect.reason.name,
+        'from': '${abandonedState.runtimeType}',
+        'requeuedCallsign': requeuedCallsign,
+        'replacePileup': replacePileup,
+      },
+    );
+
+    final contestAnswer = await _generateNextAnswer(
+      requeueCallsign: requeuedCallsign,
+      replacePileup: replacePileup,
+    );
+    if (contestAnswer == null || _disposed || generation != _txGeneration) {
+      return;
+    }
+
+    final pileupAccents = resolvePileupAccentMap(
+      contestAnswer.pileupCallsigns,
+      accentPolicy: _accentPolicy,
+      dxccManager: _dxccManager,
+    );
+    await _dispatch(
+      EvtRoundReplaced(
+        nextAnswer: contestAnswer,
+        pileupAccents: pileupAccents,
+        reason: effect.reason == AbandonReason.cq
+            ? RoundReplaceReason.abandonCq
+            : RoundReplaceReason.noCopy,
+      ),
+    );
+  }
+
+  /// The station currently being worked or heard, or null outside a question.
+  String? _abandonedCallsign(SingleCallRunState state) => switch (state) {
+    WaitingCallCopy s => s.currentCallAnswer,
+    HeRepeatingCall s => s.currentCallAnswer,
+    HeAskingMyExchange s => s.currentCallAnswer,
+    WaitingHisExchange s => s.currentCallAnswer,
+    SendingMyReport s => s.currentCallAnswer,
+    SpListeningCq s => s.currentCallAnswer,
+    SpWaitingHisExchange s => s.currentCallAnswer,
+    _ => null,
+  };
+
+  // endregion
+
+  // region retry timer
+
+  void _armRetryTimer() {
+    _retryTimer?.cancel();
+    _retryTimer = Timer(_retryTimeout, () {
+      _retryTimer = null;
+      if (_disposed || _isPaused) {
+        return;
+      }
+      unawaited(_dispatch(EvtIdleTimeout()));
+    });
+  }
+
+  /// Typing must not be interrupted by an automatic re-send, so an edit
+  /// restarts the timeout instead of letting it fire mid-copy.
+  void _onInputChanged() {
+    if (_disposed || _isPaused || !_retryArmed) {
+      return;
+    }
+    _armRetryTimer();
+  }
+
+  // endregion
+
+  // region helpers
+
+  /// Parks the caller while the session is paused. Audio keeps its active
+  /// segment, so waiting here is what prevents a paused run from advancing.
+  Future<void> _waitUntilResumed() async {
+    while (!_disposed && _isPaused) {
+      final completer = _resumeCompleter ??= Completer<void>();
+      await completer.future;
+    }
+  }
+
+  Future<void> _waitAudioNotPlaying() async {
+    await _waitUntilResumed();
+    while (!_disposed && _audioPlayer.isPlaying()) {
+      await _audioPlayer.waitUntilIdle();
+      await _waitUntilResumed();
     }
   }
 
@@ -841,6 +1076,9 @@ class ContestStateChangeHandler {
             '${_accentForCall(playType.call)}';
       case PlayExchange():
       case PlayCallExchange():
+      case PlayNrRequest():
+      case PlayReplyToMyCall():
+      case PlayReceivedTu():
       case NoPlay():
         return null;
     }
@@ -878,221 +1116,6 @@ class ContestStateChangeHandler {
       dxccManager: _dxccManager,
     );
     return [for (final callsign in callsigns) map[callsign]!];
-  }
-
-  void _setupRetryTimer(SingleCallRunState toState, SingleCallRunEvent? event) {
-    _retryTimer?.cancel();
-    _retryTimer = null;
-    _retryState = null;
-    _retryEvent = null;
-
-    if (_isPaused) {
-      return;
-    }
-
-    switch (toState) {
-      case WaitingSubmitCall():
-      case SpListeningCq():
-      case SpWaitingHisExchange():
-        _armRetryTimer(toState, event);
-        break;
-      case WaitingSubmitMyExchange():
-      case HeAskForExchange():
-      case HeRepeatCorrectCallAnswer():
-        // An in-flight QSO is replayed automatically once after the first
-        // silence. A Retry that already replayed must not arm the timer again,
-        // or the round would repeat itself every 10 s forever.
-        if (event is! Retry) {
-          _armRetryTimer(toState, event);
-        }
-        break;
-      case QsoEnd():
-      case ReportMyExchange():
-      case SpQsoEnd():
-        break;
-    }
-  }
-
-  void _armRetryTimer(SingleCallRunState toState, SingleCallRunEvent? event) {
-    _retryState = toState;
-    _retryEvent = event;
-    _retryTimer = Timer(_retryTimeout, () {
-      _stateMachine.transition(Retry());
-    });
-  }
-
-  /// Restarts the listening timeout for the current state. Typing must not
-  /// be interrupted by an automatic re-send, and a round skip in progress
-  /// must not have its timer re-armed behind its back by an input edit.
-  void _resetRetryTimer() {
-    if (_disposed || _pendingAbandonCount > 0) return;
-    _setupRetryTimer(_stateMachine.currentState, null);
-  }
-
-  Future<void> _handleReportMyExchange(ReportMyExchange toState) async {
-    log.debug('_handleReportMyExchange!', tag: 'contest');
-    await _waitAudioNotPlaying();
-
-    final currentState = _stateMachine.currentState;
-    log.debug('currentState: $currentState', tag: 'contest');
-    if (_disposed || !identical(_stateMachine.currentState, toState)) {
-      return;
-    }
-
-    await Future.delayed(Duration(milliseconds: 500));
-    await _waitUntilResumed();
-    if (_disposed || !identical(_stateMachine.currentState, toState)) return;
-
-    // A contest simulator is unforgiving: every non-empty submission is a
-    // logged copy. A wrong callsign is not rejected here; it flows through the
-    // QSO and is scored as a busted call, just like a real log check.
-    _stateMachine.transition(ReceiveExchange());
-  }
-
-  /// Parks the caller while the session is paused. Audio keeps its active
-  /// segment, so waiting here is what prevents a paused run from advancing.
-  Future<void> _waitUntilResumed() async {
-    while (!_disposed && _isPaused) {
-      final completer = _resumeCompleter ??= Completer<void>();
-      await completer.future;
-    }
-  }
-
-  Future<void> _waitAudioNotPlaying() async {
-    await _waitUntilResumed();
-    while (!_disposed && _audioPlayer.isPlaying()) {
-      await _audioPlayer.waitUntilIdle();
-      await _waitUntilResumed();
-    }
-  }
-
-  /// Commits the QSO and rolls into the next one. Run mode (`QsoEnd`) and S&P
-  /// (`SpQsoEnd`) share this; only the sign-off audio differs.
-  ///
-  /// Committing is best effort, advancing is not: an empty copy, a failed
-  /// insert or a scoring error must never leave the machine parked in the
-  /// sign-off state, which handles nothing but `NextCall` and arms no retry
-  /// timer.
-  Future<void> _logQsoAndAdvance({
-    required String correctCall,
-    required String correctExchange,
-    required String submitCall,
-    required String submitExchange,
-    String? accentDirOverride,
-  }) async {
-    if (submitCall.isEmpty || submitExchange.isEmpty) {
-      log.warn(
-        'QSO skipped: his call or exchange is empty',
-        tag: 'contest.state',
-        fields: <String, Object?>{
-          'call': submitCall,
-          'exchange': submitExchange,
-        },
-      );
-    } else {
-      try {
-        final accentDir =
-            accentDirOverride ??
-            _accentPolicy.resolve(
-              isMe: false,
-              dxccId: _dxccManager.findCallsignDxccId(correctCall),
-            );
-        final phonicType = _appSettings.phonicType;
-        final callPhonicDirs = _audioLoader.resolvePhonicDirs(
-          accentDir,
-          correctCall,
-          phonicType,
-        );
-        final exchangePhonicDirs = _audioLoader.resolvePhonicDirs(
-          accentDir,
-          _contestType.formatExchangeForAudio(correctExchange),
-          phonicType,
-        );
-
-        final submitQso = await _appDatabase.qsoTable.insertReturningOrNull(
-          QsoTableCompanion.insert(
-            utcInSeconds: _contestTimer.elapseTime.inSeconds,
-            runId: _contestRunId,
-            stationCallsign: _stationCallsign,
-            callsign: submitCall,
-            callsignCorrect: correctCall,
-            exchange: _contestType.exchangeManager.processExchange(
-              submitExchange,
-            ),
-            exchangeCorrect: correctExchange,
-            accentDir: Value(accentDir),
-            phonicType: Value(phonicType.name),
-            callPhonicDirs: Value(callPhonicDirs.join(',')),
-            exchangePhonicDirs: Value(exchangePhonicDirs.join(',')),
-          ),
-        );
-
-        if (submitQso == null) {
-          log.warn('QSO was not inserted', tag: 'contest.state');
-        } else {
-          final latestQsos =
-              await (_appDatabase.qsoTable.select()..where((qsoTable) {
-                    return qsoTable.runId.equals(_contestRunId);
-                  }))
-                  .get();
-
-          final duplicate = isDuplicateQso(latestQsos, submitQso);
-          log.info(
-            'QSO logged',
-            tag: 'contest.qso',
-            fields: {
-              'runId': _contestRunId,
-              'qsoId': submitQso.id,
-              'elapsedSeconds': submitQso.utcInSeconds,
-              'call': submitCall,
-              'exchange': submitQso.exchange,
-              'correctCall': correctCall,
-              'correctExchange': correctExchange,
-              'duplicate': duplicate,
-            },
-          );
-          _scoreManager.addQso(latestQsos, submitQso);
-        }
-      } catch (error, stackTrace) {
-        log.error(
-          'failed to log the QSO, advancing anyway',
-          tag: 'contest.state',
-          fields: <String, Object?>{'call': submitCall},
-          error: error,
-          stackTrace: stackTrace,
-        );
-      }
-    }
-
-    if (_disposed) return;
-    _inputHandler.clear();
-    final contestAnswer = await _generateNextAnswer(
-      workedCallsign: correctCall,
-    );
-    if (contestAnswer == null) return;
-
-    final nextPileupAccents = resolvePileupAccentMap(
-      contestAnswer.pileupCallsigns,
-      accentPolicy: _accentPolicy,
-      dxccManager: _dxccManager,
-    );
-    // Use the TU_QRZ window to fetch and decode the next question's clips, so
-    // the transition starts from the shared cache instead of the network.
-    unawaited(
-      _prefetchAnswerAudio(contestAnswer, pileupAccents: nextPileupAccents),
-    );
-
-    await _waitAudioNotPlaying();
-    if (_disposed) return;
-    _stateMachine.transition(
-      NextCall(
-        callAnswer: contestAnswer.callSign,
-        exchangeAnswer: contestAnswer.exchange,
-        pileupCallsigns: contestAnswer.pileupCallsigns,
-        pileupExchanges: contestAnswer.pileupExchanges,
-        pileupAccents: nextPileupAccents,
-      ),
-    );
   }
 
   /// Best-effort pre-synthesis of the audio the next state will immediately

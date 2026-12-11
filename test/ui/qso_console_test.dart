@@ -16,7 +16,6 @@ import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_running_manager.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/db/app_database.dart';
@@ -309,11 +308,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('F2 only moves focus to the received exchange', (tester) async {
+  testWidgets('the ESM completion effect moves focus to the received exchange', (
+    tester,
+  ) async {
     final harness = await _createHarness();
     await _pumpConsole(tester, harness, width: 1024, consoleWidth: 668);
 
-    harness.inputHandler.onRstFilled(true);
+    // Only `Enter` (ESM) produces this effect; `;`, F2 and F4 never do (D6).
+    harness.inputHandler.requestFocusExchange();
     // The stream event, the post-frame focus request and the focus change each
     // need their own frame: focus is applied after the frame so the web build
     // can attach its hidden text input to the newly focused field.
@@ -328,6 +330,33 @@ void main() {
     );
     expect(received.focusNode!.hasFocus, isTrue);
 
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('signing off clears both fields and focuses the callsign', (
+    tester,
+  ) async {
+    final harness = await _createHarness();
+    await _pumpConsole(tester, harness, width: 1024, consoleWidth: 668);
+
+    final callField = find.byKey(const Key('call-field'));
+    final received = find.byKey(const Key('received-exchange-field'));
+    await tester.enterText(callField, 'JA1ABC');
+    await tester.enterText(received, '495');
+    await tester.pump();
+    expect(_callText(tester), 'JA1ABC');
+    expect(tester.widget<TextField>(received).controller!.text, '495');
+
+    // The sign-off emits a single clear-input effect: both fields are emptied
+    // and the caret returns to the callsign, ready for the next question.
+    harness.inputHandler.clear();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+    }
+
+    expect(_callText(tester), '');
+    expect(tester.widget<TextField>(received).controller!.text, '');
+    expect(tester.widget<TextField>(callField).focusNode!.hasFocus, isTrue);
     expect(tester.takeException(), isNull);
   });
 
@@ -588,7 +617,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // The reborn console still receives input control events.
-    harness.inputHandler.onRstFilled(true);
+    harness.inputHandler.requestFocusExchange();
     await tester.pumpAndSettle();
 
     final exchangeField = find.byKey(const Key('received-exchange-field'));
@@ -632,12 +661,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Beginner WaitingSubmitCall 显示放弃本轮按钮并派发 CQ', (
-    tester,
-  ) async {
+  testWidgets('Beginner WaitingCallCopy 显示放弃本轮按钮并派发 CQ', (tester) async {
     final harness = await _createHarness();
     final running = _FakeRunningManager(
-      state: WaitingSubmitCall(
+      state: WaitingCallCopy(
         currentCallAnswer: 'A1AAA',
         currentExchangeAnswer: '59 001',
       ),
@@ -675,7 +702,7 @@ void main() {
     ]) {
       final harness = await _createHarness();
       final running = _FakeRunningManager(
-        state: WaitingSubmitCall(
+        state: WaitingCallCopy(
           currentCallAnswer: 'A1AAA',
           currentExchangeAnswer: '59 001',
         ),
@@ -713,37 +740,38 @@ void main() {
       Locale('ja'),
     ];
     final states = <SingleCallRunState>[
-      WaitingSubmitCall(
+      WaitingCallCopy(
         currentCallAnswer: 'A1AAA',
         currentExchangeAnswer: '59 001',
       ),
-      HeRepeatCorrectCallAnswer(
+      HeRepeatingCall(
         currentCallAnswer: 'A1AAA',
         currentExchangeAnswer: '59 001',
-        submitCall: 'A1AAA',
+        lastSentCall: 'A1AAA',
       ),
-      HeAskForExchange(
+      HeAskingMyExchange(
         currentCallAnswer: 'A1AAA',
         currentExchangeAnswer: '59 001',
-        submitCall: 'A1AAA',
+        lastSentCall: 'A1AAA',
         isPlayMyCall: false,
       ),
-      WaitingSubmitMyExchange(
+      WaitingHisExchange(
         currentCallAnswer: 'A1AAA',
         currentExchangeAnswer: '59 001',
-        submitCall: 'A1AAA',
-        audioPlayType: NoPlay(),
-        isOperateInput: true,
+        lastSentCall: 'A1AAA',
       ),
-      ReportMyExchange(
+      SendingMyReport(
         currentCallAnswer: 'A1AAA',
         currentExchangeAnswer: '59 001',
         submitCall: 'A1AAA',
         myExchange: '59 001',
-        audioPlayType: NoPlay(),
-        isOperateInput: true,
+        includeCall: false,
+        returnState: WaitingCallCopy(
+          currentCallAnswer: 'A1AAA',
+          currentExchangeAnswer: '59 001',
+        ),
       ),
-      QsoEnd(
+      SigningOff(
         currentCallAnswer: 'A1AAA',
         currentExchangeAnswer: '59 001',
         submitCall: 'A1AAA',
@@ -757,9 +785,11 @@ void main() {
         currentCallAnswer: 'A1AAA',
         currentExchangeAnswer: '59 001',
       ),
-      SpQsoEnd(
+      SpSigningOff(
         currentCallAnswer: 'A1AAA',
         currentExchangeAnswer: '59 001',
+        submitCall: 'A1AAA',
+        submitExchange: '59 001',
         myExchange: '59 001',
       ),
     ];
@@ -958,7 +988,7 @@ class _FakeRunningManager
            ignoredShortcutStream ?? const Stream<OperationEvent>.empty(),
        _state =
            state ??
-           WaitingSubmitCall(
+           WaitingCallCopy(
              currentCallAnswer: 'A1AAA',
              currentExchangeAnswer: '59 001',
              pileupCallsigns: const [],
@@ -1015,17 +1045,7 @@ class _FakeOperationHandler implements ContestOperationEventHandler {
   }
 
   @override
-  Future<Uint8List> obtainMyCqAudioData() async => Uint8List(0);
-
-  @override
-  Future<Uint8List> obtainMySentExchangeAudioData() async => Uint8List(0);
-
-  @override
-  Future<Uint8List> obtainHisCallAndMyExchange(String hisCall) async =>
-      Uint8List(0);
-
-  @override
-  void transition(SingleCallRunEvent event) {}
+  Future<void> dispatch(QsoCommand command) async {}
 
   @override
   void pause() {}

@@ -264,27 +264,27 @@ class _PhaseHintBar extends StatelessWidget {
 String _phaseHint(AppLocalizations l10n, SingleCallRunState? state) {
   return switch (state) {
     null => '',
-    WaitingSubmitCall() => l10n.phaseHintListening,
-    HeRepeatCorrectCallAnswer() => l10n.phaseHintCallNotCopied,
-    HeAskForExchange() => l10n.phaseHintHeWantsSerial,
-    WaitingSubmitMyExchange() => l10n.phaseHintReportSent,
-    ReportMyExchange() => l10n.phaseHintSendingReport,
-    QsoEnd() => l10n.phaseHintQsoComplete,
+    WaitingCallCopy() => l10n.phaseHintListening,
+    HeRepeatingCall() => l10n.phaseHintCallNotCopied,
+    HeAskingMyExchange() => l10n.phaseHintHeWantsSerial,
+    WaitingHisExchange() => l10n.phaseHintReportSent,
+    SendingMyReport() => l10n.phaseHintSendingReport,
+    SigningOff() => l10n.phaseHintQsoComplete,
     SpListeningCq() => l10n.phaseHintSpListening,
     SpWaitingHisExchange() => l10n.phaseHintSpHeAnswered,
-    SpQsoEnd() => l10n.phaseHintSpSigningOff,
+    SpSigningOff() => l10n.phaseHintSpSigningOff,
   };
 }
 
 bool _canAbandon(SingleCallRunState? state) {
   return switch (state) {
-    // F1 in `WaitingSubmitCall` now skips the whole question (F7 owns the
+    // F1 in `WaitingCallCopy` now skips the whole question (F7 owns the
     // replay), so the hint button stays available while listening too.
-    WaitingSubmitCall() ||
-    HeRepeatCorrectCallAnswer() ||
-    HeAskForExchange() ||
-    WaitingSubmitMyExchange() ||
-    ReportMyExchange() => true,
+    WaitingCallCopy() ||
+    HeRepeatingCall() ||
+    HeAskingMyExchange() ||
+    WaitingHisExchange() ||
+    SendingMyReport() => true,
     _ => false,
   };
 }

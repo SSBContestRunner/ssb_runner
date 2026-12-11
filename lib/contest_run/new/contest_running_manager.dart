@@ -12,6 +12,7 @@ import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart'
 import 'package:ssb_runner/contest_run/new/contest_state_change_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
@@ -44,8 +45,7 @@ class ContestRunningManager with WidgetsBindingObserver {
 
   late final AudioPlayer _audioPlayer = _contestDataManager.audioPlayer;
 
-  late final StateMachine<SingleCallRunState, SingleCallRunEvent, Null>
-  _stateMachine;
+  late final QsoStateMachine _stateMachine;
 
   final _stateStreamController =
       StreamController<SingleCallRunState>.broadcast();
@@ -77,30 +77,39 @@ class ContestRunningManager with WidgetsBindingObserver {
     _onAnswerGenerated,
   );
 
-  late final ContestStateChangeHandler _contestStateChangeHandler =
-      ContestStateChangeHandler(
-        contestRunId: runId,
-        contestTimer: _contestTimer,
-        contestType: _contestType,
-        contestDataManager: _contestDataManager,
-        stateMachine: _stateMachine,
-        scoreManager: scoreManager,
-        contestAnswerGenerator: _answerGenerator,
-        onAnswersExhausted: _onAnswersExhausted,
-        accentPolicy: _accentPolicy,
-      );
+  /// Effects of the transition that ran last, so the coordinator can tell an
+  /// ignored key (`NotifyIgnoredShortcut`) from a handled one.
+  List<QsoEffect>? _lastEffects;
+
+  List<QsoEffect>? _dispatchCommand(QsoCommand command) {
+    _lastEffects = null;
+    final nextState = _stateMachine.transition(command);
+    if (nextState == null) {
+      return null;
+    }
+    return _lastEffects;
+  }
 
   late final ContestOperationEventHandler contestOperationEventHandler =
       ContestOperationEventHandler(
         contestRunId: runId,
         contestDataManager: _contestDataManager,
         contestType: _contestType,
-        stateMachine: _stateMachine,
         inputHandler: _inputHandler,
-        onAbandonRound: (reason) =>
-            _contestStateChangeHandler.abandonRound(reason: reason),
-        onCancelPendingAbandon:
-            _contestStateChangeHandler.invalidatePendingAbandon,
+        dispatchCommand: _dispatchCommand,
+      );
+
+  late final ContestStateChangeHandler _contestStateChangeHandler =
+      ContestStateChangeHandler(
+        contestRunId: runId,
+        contestTimer: _contestTimer,
+        contestType: _contestType,
+        contestDataManager: _contestDataManager,
+        scoreManager: scoreManager,
+        contestAnswerGenerator: _answerGenerator,
+        onAnswersExhausted: _onAnswersExhausted,
+        accentPolicy: _accentPolicy,
+        dispatch: (command) => contestOperationEventHandler.dispatch(command),
       );
 
   bool _isPaused = false;
@@ -149,36 +158,21 @@ class ContestRunningManager with WidgetsBindingObserver {
     final contestAnswer = _answerGenerator.generateAnswer();
 
     void transitionListener(
-      Transition<SingleCallRunState, SingleCallRunEvent, Null> transition,
+      Transition<SingleCallRunState, QsoCommand, List<QsoEffect>> transition,
     ) {
       if (transition
-          is! TransitionValid<SingleCallRunState, SingleCallRunEvent, Null>) {
+          is! TransitionValid<
+            SingleCallRunState,
+            QsoCommand,
+            List<QsoEffect>
+          >) {
         return;
       }
 
       final toState = transition.to;
+      _lastEffects = transition.sideEffect ?? const <QsoEffect>[];
       _stateStreamController.add(toState);
-      _contestStateChangeHandler.handleToState(
-        toState,
-        event: transition.event,
-      );
-
-      if (transition.event is AbandonQso || transition.event is NoCopy) {
-        // F1 / F8 abandon a round without clearing the text fields, so reset
-        // the auto-focus latch so the next round still jumps to exchange.
-        _inputHandler.isRstFilled = false;
-      }
-
-      if (toState is WaitingSubmitMyExchange &&
-          toState.isOperateInput &&
-          !_inputHandler.isRstFilled) {
-        _inputHandler.onRstFilled(true);
-      } else if (toState is SpWaitingHisExchange &&
-          !_inputHandler.isRstFilled) {
-        // S&P copies the runner's serial into the exchange field, so prefill
-        // the report and move focus there to start copying.
-        _inputHandler.onRstFilled(true);
-      }
+      unawaited(_contestStateChangeHandler.runEffects(_lastEffects!));
     }
 
     if (contestAnswer.isSearchAndPounce) {
@@ -193,11 +187,13 @@ class ContestRunningManager with WidgetsBindingObserver {
         transitionListener: transitionListener,
       );
       _stateStreamController.add(initialState);
-      _contestStateChangeHandler.handleToState(initialState);
+      unawaited(
+        _contestStateChangeHandler.runEffects(initialEffectsFor(initialState)),
+      );
       return;
     }
 
-    final initialState = WaitingSubmitCall(
+    final initialState = WaitingCallCopy(
       currentCallAnswer: contestAnswer.callSign,
       currentExchangeAnswer: contestAnswer.exchange,
       pileupCallsigns: contestAnswer.pileupCallsigns,
@@ -215,7 +211,9 @@ class ContestRunningManager with WidgetsBindingObserver {
     );
 
     _stateStreamController.add(initialState);
-    _contestStateChangeHandler.handleToState(initialState);
+    unawaited(
+      _contestStateChangeHandler.runEffects(initialEffectsFor(initialState)),
+    );
   }
 
   void _setupKeyboardListener() {
@@ -229,9 +227,6 @@ class ContestRunningManager with WidgetsBindingObserver {
     });
 
     _keyEventManager.inputAreaEventStream.listen((event) {
-      // Space toggles focus manually without setting the auto-focus latch;
-      // setting `isRstFilled` here used to suppress the later Enter -> exchange
-      // focus jump whenever the operator pressed Space while copying a call.
       _inputHandler.onSwitchCallsignAndExchange();
     });
 
