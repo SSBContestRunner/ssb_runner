@@ -73,6 +73,7 @@ dev_dependencies:
   bloc_lint: ^0.4.5
   build_runner: ^2.17.1
   drift_dev: ^2.35.3
+  fake_async: ^1.3.3
   flutter_test:
     sdk: flutter
   # Used by tool/packaging/ (the static packaging contract and its fixtures).

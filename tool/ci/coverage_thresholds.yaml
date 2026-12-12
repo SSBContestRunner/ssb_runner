@@ -7,8 +7,9 @@
 #
 # Phase A of docs/design/test_coverage_95_design.md added the domain, DSP and
 # pure-UI tests; Phase B added Seam #1, Seam #2, `app_fonts` seam and UI
-# integration tests, raising overall to 90.5% (91.7% measured), diff to 88.0%,
-# `lib/audio/` to 92.0%, and `lib/ui/` to 95.0%.
+# integration tests; Phase C added Seam #3, Seam #4, and native audio port
+# tests, raising overall to 92.0% (93.2% measured) and `lib/audio/` to 95.5%
+# (99.6% measured).
 mode: enforce
 
 # Files removed from both the denominator and the diff calculation. Generated
@@ -54,13 +55,13 @@ directories:
   - path: "lib/settings/"
     min_percent: 97.0
   - path: "lib/audio/"
-    min_percent: 92.0
+    min_percent: 95.5
   - path: "lib/ui/"
     min_percent: 95.0
 
 # Dimension 3: global ratchet. The floor is the lowest baseline of the current
 # phase minus a tolerance, so small coverage drift from refactors or skipped
 # platform tests does not fail a build while a real regression does. Raise it
-# whenever the baseline on `main` moves up; Phase B measured 91.7%.
+# whenever the baseline on `main` moves up; Phase C measured 93.2%.
 total:
-  min_percent: 90.5
+  min_percent: 92.0

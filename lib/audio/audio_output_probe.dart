@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
+import 'package:ssb_runner/audio/audio_engine.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 
 /// Reads the system output state once.
@@ -80,7 +81,10 @@ class PlatformChannelAudioOutputProbe implements AudioOutputProbe {
 /// Maps the native `read` reply onto [AudioOutputStatus].
 ///
 /// Exposed for tests; every absent or mistyped field stays `null`.
-AudioOutputStatus statusFromPlatformMap(Map<String, Object?>? raw) {
+AudioOutputStatus statusFromPlatformMap(
+  Map<String, Object?>? raw, {
+  bool? isMacOS,
+}) {
   if (raw == null) return AudioOutputStatus.unknown;
 
   final volume = raw['volume'];
@@ -93,7 +97,7 @@ AudioOutputStatus statusFromPlatformMap(Map<String, Object?>? raw) {
     deviceName: deviceName is String ? deviceName : null,
     volume: volume is num ? volume.toDouble().clamp(0.0, 1.0) : null,
     muted: muted is bool ? muted : null,
-    source: Platform.isMacOS
+    source: (isMacOS ?? Platform.isMacOS)
         ? AudioProbeSource.coreAudio
         : AudioProbeSource.wasapi,
   );
@@ -104,6 +108,24 @@ AudioOutputStatus statusFromPlatformMap(Map<String, Object?>? raw) {
 /// No native code. A missing audio stack (the Debian smoke container) answers
 /// `unknown` quietly (design §4.2.2).
 class LinuxAudioOutputProbe implements AudioOutputProbe {
+  new({
+    Future<ProcessResult> Function(String executable, List<String> arguments)?
+    runProcess,
+    Future<Process> Function(String executable, List<String> arguments)?
+    startProcess,
+    this.restartDelay = const Duration(seconds: 5),
+  }) : _runProcess = runProcess ?? Process.run,
+       _startProcess = startProcess ?? Process.start;
+
+  final Future<ProcessResult> Function(
+    String executable,
+    List<String> arguments,
+  )
+  _runProcess;
+  final Future<Process> Function(String executable, List<String> arguments)
+  _startProcess;
+  final Duration restartDelay;
+
   StreamController<void>? _controller;
   Process? _subscribe;
   Timer? _restartTimer;
@@ -202,7 +224,7 @@ class LinuxAudioOutputProbe implements AudioOutputProbe {
 
   Future<String?> _runQuietly(String command, List<String> arguments) async {
     try {
-      final result = await Process.run(command, arguments);
+      final result = await _runProcess(command, arguments);
       if (result.exitCode != 0) return null;
       return '${result.stdout}';
     } on ProcessException {
@@ -215,7 +237,7 @@ class LinuxAudioOutputProbe implements AudioOutputProbe {
 
     final Process process;
     try {
-      process = await Process.start('pactl', ['subscribe']);
+      process = await _startProcess('pactl', const ['subscribe']);
     } on ProcessException {
       // No event source: the monitor polls, which is always running anyway.
       return;
@@ -238,10 +260,7 @@ class LinuxAudioOutputProbe implements AudioOutputProbe {
         if (!identical(_subscribe, process)) return;
         _subscribe = null;
         _restartTimer?.cancel();
-        _restartTimer = Timer(
-          const Duration(seconds: 5),
-          () => unawaited(_startSubscribe()),
-        );
+        _restartTimer = Timer(restartDelay, () => unawaited(_startSubscribe()));
       }),
     );
   }
@@ -368,9 +387,13 @@ AudioOutputStatus parseWpctlVolume(String output) {
 }
 
 /// Creates the probe for the current platform.
-AudioOutputProbe createAudioOutputProbe() {
-  if (Platform.isLinux) return LinuxAudioOutputProbe();
-  if (Platform.isMacOS || Platform.isWindows) {
+AudioOutputProbe createAudioOutputProbe({
+  bool? isLinux,
+  bool? isMacOS,
+  bool? isWindows,
+}) {
+  if (isLinux ?? Platform.isLinux) return LinuxAudioOutputProbe();
+  if ((isMacOS ?? Platform.isMacOS) || (isWindows ?? Platform.isWindows)) {
     return PlatformChannelAudioOutputProbe();
   }
   return const UnsupportedAudioOutputProbe();
@@ -382,15 +405,26 @@ AudioOutputProbe createAudioOutputProbe() {
 /// spawn `open`, but `NSWorkspace` may open the settings URL. Windows and Linux
 /// use the shell, and a failure on Linux (no `pavucontrol`) is harmless because
 /// the dialog text is the remaining guidance (design §4.4.2).
-Future<void> openSystemSoundSettings() async {
+Future<void> openSystemSoundSettings({
+  bool? isMacOS,
+  bool? isWindows,
+  bool? isLinux,
+  Future<Process> Function(
+    String executable,
+    List<String> arguments, {
+    bool runInShell,
+  })?
+  startProcess,
+}) async {
+  final start = startProcess ?? Process.start;
   try {
-    if (Platform.isMacOS) {
+    if (isMacOS ?? Platform.isMacOS) {
       await const MethodChannel('ssb_runner/audio_output')
           .invokeMethod<void>('openSoundSettings');
       return;
     }
-    if (Platform.isWindows) {
-      await Process.start('cmd', [
+    if (isWindows ?? Platform.isWindows) {
+      await start('cmd', const [
         '/c',
         'start',
         '',
@@ -398,8 +432,8 @@ Future<void> openSystemSoundSettings() async {
       ], runInShell: true);
       return;
     }
-    if (Platform.isLinux) {
-      await Process.start('pavucontrol', const []);
+    if (isLinux ?? Platform.isLinux) {
+      await start('pavucontrol', const []);
     }
   } on Object catch (error, stackTrace) {
     log.warn(
@@ -421,9 +455,9 @@ Future<void> openSystemSoundSettings() async {
 /// `getAudioDeviceState() == stopped` is normal: flutter_soloud parks the
 /// output after 500 ms of silence (design §4.2.1), so only `uninitialized`
 /// counts as a fault.
-AudioEngineStatus readSoLoudEngineStatus() {
+AudioEngineStatus readSoLoudEngineStatus({SoLoudClient? client}) {
   try {
-    final soloud = SoLoud.instance;
+    final soloud = client ?? const SoLoudClient.native();
     if (!soloud.isInitialized) {
       return const AudioEngineStatus(initialized: false);
     }

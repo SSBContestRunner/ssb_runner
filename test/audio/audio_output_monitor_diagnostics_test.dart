@@ -248,4 +248,26 @@ void main() {
     expect(monitor.snapshot.value.hasAlert, isFalse);
     monitor.dispose();
   });
+
+  test(
+    'platform threshold and default poll interval cover both Linux and desktop',
+    () {
+      expect(
+        AudioOutputMonitor.platformReadThresholdFor(isLinux: true),
+        isNull,
+      );
+      expect(
+        AudioOutputMonitor.platformReadThresholdFor(isLinux: false),
+        const Duration(milliseconds: 8),
+      );
+      expect(
+        AudioOutputMonitor.defaultPollIntervalFor(isLinux: true),
+        const Duration(seconds: 3),
+      );
+      expect(
+        AudioOutputMonitor.defaultPollIntervalFor(isLinux: false),
+        const Duration(seconds: 2),
+      );
+    },
+  );
 }

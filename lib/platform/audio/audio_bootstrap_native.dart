@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 
@@ -19,15 +20,44 @@ const String _disableAudioEnv = 'SSB_RUNNER_DISABLE_AUDIO';
 
 Future<bool>? _pending;
 
+/// Test-only overrides for SoLoud initialization/teardown and environment.
+@visibleForTesting
+class AudioBootstrapHooks {
+  const new({
+    this.isInitialized,
+    this.init,
+    this.deinitAsync,
+    this.environment,
+  });
+
+  final bool Function()? isInitialized;
+  final Future<void> Function()? init;
+  final Future<void> Function()? deinitAsync;
+  final Map<String, String>? environment;
+}
+
+@visibleForTesting
+AudioBootstrapHooks? debugAudioBootstrapHooks;
+
+@visibleForTesting
+void resetAudioBootstrapForTesting() {
+  _pending = null;
+  debugAudioBootstrapHooks = null;
+}
+
 /// Initialises SoLoud once. Returns whether the engine is usable.
 Future<bool> ensureAudioInitialized() => _pending ??= _init();
 
 Future<bool> _init() async {
-  if (SoLoud.instance.isInitialized) {
+  final hooks = debugAudioBootstrapHooks;
+  final isInitialized =
+      hooks?.isInitialized?.call() ?? SoLoud.instance.isInitialized;
+  if (isInitialized) {
     return true;
   }
 
-  if (Platform.environment[_disableAudioEnv] == '1') {
+  final env = hooks?.environment ?? Platform.environment;
+  if (env[_disableAudioEnv] == '1') {
     log.warn(
       'SoLoud init skipped by environment',
       tag: 'audio.soloud',
@@ -37,7 +67,9 @@ Future<bool> _init() async {
   }
 
   try {
-    await SoLoud.instance.init(channels: Channels.mono);
+    await (hooks?.init != null
+        ? hooks!.init!()
+        : SoLoud.instance.init(channels: Channels.mono));
     log.info(
       'SoLoud initialized',
       tag: 'audio.soloud',
@@ -66,4 +98,7 @@ Future<bool> _init() async {
 /// The synchronous `deinit()` is forbidden here: it runs the native teardown on
 /// the UI isolate, and a blocked teardown would freeze the 5 s fallback timer
 /// with it.
-Future<void> deinitializeAudioForExit() => SoLoud.instance.deinitAsync();
+Future<void> deinitializeAudioForExit() {
+  final deinit = debugAudioBootstrapHooks?.deinitAsync;
+  return deinit != null ? deinit() : SoLoud.instance.deinitAsync();
+}

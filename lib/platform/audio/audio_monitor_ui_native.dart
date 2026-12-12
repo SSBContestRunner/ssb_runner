@@ -10,9 +10,21 @@ import 'package:ssb_runner/ui/main_page/audio_status_badge.dart';
 /// Resident monitor, created on first use and shared for the process lifetime.
 AudioOutputMonitor? _monitor;
 
-AudioOutputMonitor _sharedMonitor() => _monitor ??= AudioOutputMonitor(
-  visibilityFactory: WindowManagerVisibility.attach,
-);
+@visibleForTesting
+AudioOutputMonitor Function()? debugMonitorFactory;
+
+@visibleForTesting
+void resetAudioMonitorUiForTesting() {
+  _monitor?.dispose();
+  _monitor = null;
+  debugMonitorFactory = null;
+}
+
+AudioOutputMonitor _defaultMonitor() =>
+    AudioOutputMonitor(visibilityFactory: WindowManagerVisibility.attach);
+
+AudioOutputMonitor _sharedMonitor() =>
+    _monitor ??= (debugMonitorFactory ?? _defaultMonitor)();
 
 /// Exposes the output monitor to the badge, the toaster and the run pre-flight.
 ///
