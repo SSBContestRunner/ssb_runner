@@ -44,6 +44,55 @@ Size clampWindowContentSize(Size saved, Size minimum, Size? workArea) {
   return Size(width, height);
 }
 
+/// Test seams around the native window and display managers.
+///
+/// Each override replaces exactly one native lookup, so a test can drive every
+/// branch of the callers without a real window; when they are `null` the
+/// production singletons are used, which keeps runtime behaviour unchanged.
+@visibleForTesting
+Window? Function()? debugGetCurrentWindow;
+
+@visibleForTesting
+List<Window> Function()? debugGetAllWindows;
+
+@visibleForTesting
+Size? Function()? debugPrimaryWorkArea;
+
+/// Drops the overrides and the one-shot warning latch.
+@visibleForTesting
+void resetWindowGeometryForTesting() {
+  debugGetCurrentWindow = null;
+  debugGetAllWindows = null;
+  debugPrimaryWorkArea = null;
+  _windowManagerUnavailableLogged = false;
+}
+
+List<Window> _allWindows() {
+  final override = debugGetAllWindows;
+  return override != null ? override() : WindowManager.instance.getAll();
+}
+
+/// The primary display's usable area as a material [Size], or `null` when the
+/// platform cannot report it.
+Size? _primaryWorkArea() {
+  final override = debugPrimaryWorkArea;
+  if (override != null) return override();
+
+  final workArea = DisplayManager.instance.getPrimary()?.workArea;
+  if (workArea == null) return null;
+  return Size(workArea.width, workArea.height);
+}
+
+/// The process's current window, without the `getAll()` fallback.
+///
+/// Used where guessing another top-level window would change what gets hidden,
+/// revealed or closed; [debugGetCurrentWindow] is the test seam
+/// (docs/design/test_coverage_95_design.md §3, Seam #5).
+Window? resolveCurrentAppWindow() {
+  final override = debugGetCurrentWindow;
+  return override != null ? override() : WindowManager.instance.getCurrent();
+}
+
 /// Resolves the app's own window.
 ///
 /// `getCurrent()` is based on `GetActiveWindow()` on Windows, which returns
@@ -59,10 +108,10 @@ Size clampWindowContentSize(Size saved, Size minimum, Size? workArea) {
 /// `null` and the reason is logged once.
 Window? resolveAppWindow() {
   try {
-    final current = WindowManager.instance.getCurrent();
+    final current = resolveCurrentAppWindow();
     if (current != null) return current;
 
-    final all = WindowManager.instance.getAll();
+    final all = _allWindows();
     if (all.length == 1) return all.first;
 
     log.warn(
@@ -118,6 +167,11 @@ void applyWindowGeometry(Window window) {
 /// `prefs_ready` cache, so restoring adds no IO before the first frame. A value
 /// that differs from the default costs exactly one post-reveal resize.
 class WindowGeometryController {
+  new({this.saveDebounce = const Duration(milliseconds: 500)});
+
+  /// How long a user resize is coalesced before it is written to [AppSettings].
+  final Duration saveDebounce;
+
   Window? _window;
   ListenerId? _listenerId;
   Timer? _saveDebounce;
@@ -130,11 +184,12 @@ class WindowGeometryController {
   /// Returns `false` when the window could not be resolved or configured, so
   /// the caller can report a degraded capability instead of failing startup.
   /// Window geometry is optional: without it the runner's own default size
-  /// stays in place. [resolve] is the test seam for a window manager that
-  /// throws or has no window.
+  /// stays in place. [resolve] and [primaryWorkArea] are the test seams for a
+  /// window manager or display manager that throws or reports nothing.
   bool attach(
     AppSettings settings, {
     Window? Function() resolve = resolveAppWindow,
+    Size? Function()? primaryWorkArea,
   }) {
     _settings = settings;
 
@@ -145,11 +200,13 @@ class WindowGeometryController {
 
       final saved = settings.windowContentSize;
       if (saved != null) {
-        final workArea = DisplayManager.instance.getPrimary()?.workArea;
+        final workArea = primaryWorkArea == null
+            ? _primaryWorkArea()
+            : primaryWorkArea();
         final target = clampWindowContentSize(
           saved,
           kMinWindowContentSize,
-          workArea == null ? null : Size(workArea.width, workArea.height),
+          workArea,
         );
         if (target != window.contentSize.toSize()) {
           window
@@ -193,7 +250,7 @@ class WindowGeometryController {
     }
 
     _saveDebounce?.cancel();
-    _saveDebounce = Timer(const Duration(milliseconds: 500), _saveNow);
+    _saveDebounce = Timer(saveDebounce, _saveNow);
   }
 
   void _saveNow() {

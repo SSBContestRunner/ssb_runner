@@ -1,6 +1,8 @@
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_beat.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
@@ -12,14 +14,22 @@ const String _bootStallEnv = 'SSB_RUNNER_TEST_BOOT_STALL_MS';
 ///
 /// The Windows runner passes `--boot-trace-dir`; the heartbeat symbol only
 /// exists on that platform, so every other native target continues unchanged.
-void configureBootDiagnostics(List<String> args) {
+///
+/// [environment] and [beatLoader] are the test seams behind the CI stall hook
+/// and the heartbeat; both default to the production behaviour
+/// (docs/design/test_coverage_95_design.md §3).
+void configureBootDiagnostics(
+  List<String> args, {
+  @visibleForTesting Map<String, String>? environment,
+  @visibleForTesting BootBeatFn? Function()? beatLoader,
+}) {
   final nativeTraceDirectory = _bootTraceDirectory(args);
   if (nativeTraceDirectory != null) {
     boot.nativeTraceDirectory = nativeTraceDirectory;
-    _startBootBeat();
+    _startBootBeat(beatLoader ?? _loadBootBeat);
   }
 
-  _maybeStallForTest();
+  _maybeStallForTest(environment ?? Platform.environment);
 }
 
 /// Directory the Windows runner writes its native timeline to, if provided.
@@ -36,8 +46,8 @@ String? _bootTraceDirectory(List<String> args) {
 ///
 /// Fundamentally optional: when the symbol is missing (macOS/Linux) startup
 /// continues unchanged.
-void _startBootBeat() {
-  final beat = loadBootBeat(DynamicLibrary.process());
+void _startBootBeat(BootBeatFn? Function() loadBeat) {
+  final beat = loadBeat();
   if (beat == null) {
     log.debug(
       'boot beat unavailable',
@@ -54,10 +64,13 @@ void _startBootBeat() {
   ).start();
 }
 
+/// Resolves the heartbeat symbol from the current process.
+BootBeatFn? _loadBootBeat() => loadBootBeat(DynamicLibrary.process());
+
 /// CI only: stalls the UI isolate so the native watchdog's `dart_stalled`
 /// detection can be exercised.
-void _maybeStallForTest() {
-  final millis = int.tryParse(Platform.environment[_bootStallEnv] ?? '');
+void _maybeStallForTest(Map<String, String> environment) {
+  final millis = int.tryParse(environment[_bootStallEnv] ?? '');
   if (millis == null || millis <= 0) {
     return;
   }

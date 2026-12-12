@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
-import 'package:window_manager/window_manager.dart';
 
 /// Keeps the window invisible until the first frame is painted.
 ///
@@ -14,7 +13,7 @@ import 'package:window_manager/window_manager.dart';
 /// white frame. [revealWindow] makes it opaque again after the first frame.
 Future<void> hideWindowUntilFirstFrame() async {
   try {
-    final window = WindowManager.instance.getCurrent();
+    final window = resolveCurrentAppWindow();
     window?.opacity = 0;
   } on Object catch (error, stackTrace) {
     log.warn(
@@ -87,11 +86,11 @@ Future<void> revealWindow() async {
 /// would need Accessibility/automation permissions, and the Linux container
 /// has no window manager to deliver a close request. window_manager's
 /// `close()` is `[NSWindow performClose]` / `gtk_window_close`, i.e. the same
-/// native path as clicking the close button.
-void scheduleTestWindowClose() {
-  final seconds = int.tryParse(
-    Platform.environment['SSB_RUNNER_TEST_CLOSE_WINDOW_AFTER'] ?? '',
-  );
+/// native path as clicking the close button. [environment] is the test seam
+/// for the CI variable, defaulting to [Platform.environment].
+void scheduleTestWindowClose({Map<String, String>? environment}) {
+  final env = environment ?? Platform.environment;
+  final seconds = int.tryParse(env['SSB_RUNNER_TEST_CLOSE_WINDOW_AFTER'] ?? '');
   if (seconds == null) {
     return;
   }
@@ -99,7 +98,7 @@ void scheduleTestWindowClose() {
   Timer(Duration(seconds: seconds), () async {
     log.warn('closing window by test hook', tag: 'exit');
     try {
-      WindowManager.instance.getCurrent()?.close();
+      resolveCurrentAppWindow()?.close();
     } on Object catch (error, stackTrace) {
       log.warn(
         'test window close failed',

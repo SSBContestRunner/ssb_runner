@@ -78,6 +78,11 @@ dev_dependencies:
     sdk: flutter
   # Used by tool/packaging/ (the static packaging contract and its fixtures).
   path: ^1.9.1
+  # The directory/log/database bootstrap tests point `getApplicationSupportDirectory`
+  # and friends at a temporary directory through the platform interface instead
+  # of relying on the real host (docs/design/test_coverage_95_design.md §3,
+  # Seam #8).
+  path_provider_platform_interface: ^2.1.2
   # Widget tests install the in-memory async backend through these packages
   # directly. Declaring them keeps `depend_on_referenced_packages` enabled
   # without per-import `// ignore` comments

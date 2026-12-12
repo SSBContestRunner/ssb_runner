@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
@@ -20,6 +22,10 @@ import 'package:ssb_runner/ui/main_app/exit_flow.dart';
 /// disposed. Any other state ends in a forced termination instead, because
 /// `ExitProcess` runs the plugin's DLL detach and that wait can be permanent
 /// once the Dart VM is gone.
+///
+/// The process-ending calls and the two time bounds are test seams: each one
+/// defaults to the production behaviour, so callers are unaffected
+/// (docs/design/test_coverage_95_design.md §3, Seam #6).
 Future<AppExitResponse> handlePlatformExitRequest({
   required AudioInitTracker audio,
   required AsyncAction stopAudioMonitor,
@@ -27,13 +33,38 @@ Future<AppExitResponse> handlePlatformExitRequest({
   required AsyncAction flushLogs,
   required ExitCleanupErrorHandler onError,
   AsyncAction? disposeWorkers,
+  @visibleForTesting bool Function(int pid) killPid = Process.killPid,
+  @visibleForTesting void Function(int code) exitProcess = exit,
+  @visibleForTesting Map<String, String>? environment,
+  @visibleForTesting Duration fallbackTimeout = const Duration(seconds: 5),
+  @visibleForTesting Duration settleTimeout = const Duration(seconds: 2),
 }) async {
+  // Ends the process when the bounded cleanup never answers.
+  //
+  // Scope: a stuck cleanup only. A hang in the process-exit phase is invisible
+  // here (Dart is already gone) and is handled by the native exit watchdog.
+  //
+  // `exit(0)` is deliberately not the first attempt: it runs CRT and DLL
+  // teardown handlers, and on Windows the engine is torn down while still
+  // holding an unanswered exit request, so a plugin thread blocked there keeps
+  // the process alive even though `exit()` was called (observed in CI). A
+  // termination signal skips every teardown handler.
+  void forceExit() {
+    _trace('fallback_fired');
+    log.warn('exit fallback fired', tag: 'exit');
+    if (killPid(pid)) {
+      return;
+    }
+    exitProcess(0);
+  }
+
   _trace('enter');
-  Timer(const Duration(seconds: 5), _forceExit);
+  Timer(fallbackTimeout, forceExit);
 
   // CI only: keeps the request unanswered so the smoke test can prove that
   // the fallback above ends the process on its own.
-  if (Platform.environment['SSB_RUNNER_TEST_EXIT_HANG'] == '1') {
+  if ((environment ?? Platform.environment)['SSB_RUNNER_TEST_EXIT_HANG'] ==
+      '1') {
     await Completer<void>().future;
   }
 
@@ -48,13 +79,15 @@ Future<AppExitResponse> handlePlatformExitRequest({
   // 1) Let an in-flight initialisation settle (normally 28-411 ms). Closing the
   // window inside that window used to skip the deinit and answer `exit`, which
   // hangs inside ExitProcess (mechanism B in the design doc).
-  final settled = await audio.settledWithin(const Duration(seconds: 2));
+  final settled = await audio.settledWithin(settleTimeout);
   _trace(settled ? 'settled' : 'settled_timeout');
   if (!settled) {
     return await _hardExit(
       'hard_exit_init_running',
       flushLogs: flushLogs,
       onError: onError,
+      killPid: killPid,
+      exitProcess: exitProcess,
     );
   }
 
@@ -73,6 +106,8 @@ Future<AppExitResponse> handlePlatformExitRequest({
       'hard_exit_deinit_unfinished',
       flushLogs: flushLogs,
       onError: onError,
+      killPid: killPid,
+      exitProcess: exitProcess,
     );
   }
 
@@ -90,6 +125,8 @@ Future<AppExitResponse> _hardExit(
   String reason, {
   required AsyncAction flushLogs,
   required ExitCleanupErrorHandler onError,
+  required bool Function(int pid) killPid,
+  required void Function(int code) exitProcess,
 }) async {
   _trace(reason);
   await runBoundedExitStep(
@@ -98,30 +135,11 @@ Future<AppExitResponse> _hardExit(
     timeout: const Duration(milliseconds: 500),
     onError: onError,
   );
-  if (!Process.killPid(pid)) {
-    exit(1);
+  if (!killPid(pid)) {
+    exitProcess(1);
   }
   // The process is being terminated; never answer the request.
   return await Completer<AppExitResponse>().future;
-}
-
-/// Ends the process when the bounded cleanup never answers.
-///
-/// Scope: a stuck cleanup only. A hang in the process-exit phase is invisible
-/// here (Dart is already gone) and is handled by the native exit watchdog.
-///
-/// `exit(0)` is deliberately not the first attempt: it runs CRT and DLL
-/// teardown handlers, and on Windows the engine is torn down while still
-/// holding an unanswered exit request, so a plugin thread blocked there keeps
-/// the process alive even though `exit()` was called (observed in CI). A
-/// termination signal skips every teardown handler.
-void _forceExit() {
-  _trace('fallback_fired');
-  log.warn('exit fallback fired', tag: 'exit');
-  if (Process.killPid(pid)) {
-    return;
-  }
-  exit(0);
 }
 
 /// Appends one line to the exit trace, written synchronously.

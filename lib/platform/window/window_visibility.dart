@@ -16,9 +16,14 @@ class WindowManagerVisibility implements AudioWindowVisibility {
   }
 
   /// Returns `null` when the window cannot be resolved.
-  static WindowManagerVisibility? attach() {
+  ///
+  /// [resolve] is the test seam for a window manager that throws or has no
+  /// window; it defaults to the production lookup.
+  static WindowManagerVisibility? attach({
+    Window? Function() resolve = resolveAppWindow,
+  }) {
     try {
-      final window = resolveAppWindow();
+      final window = resolve();
       if (window == null) return null;
       return WindowManagerVisibility(window);
     } on Object catch (error, stackTrace) {

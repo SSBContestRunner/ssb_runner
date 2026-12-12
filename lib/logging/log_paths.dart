@@ -73,21 +73,23 @@ Future<LogLocation> resolveLogDirectory() async {
 ///
 /// Sandboxed release builds may expose a container path as `HOME`, so the
 /// current user directory is also derived from `USER`/`USERNAME`.
-Set<String> homeDirectoryCandidates() {
+/// [environment] overrides `Platform.environment` in tests.
+Set<String> homeDirectoryCandidates({Map<String, String>? environment}) {
+  final source = environment ?? Platform.environment;
   final candidates = <String>{};
   for (final key in const <String>['HOME', 'USERPROFILE']) {
-    final value = Platform.environment[key];
+    final value = source[key];
     if (value != null && value.isNotEmpty) {
       candidates.add(value);
     }
   }
 
-  final user = Platform.environment['USER'] ?? Platform.environment['USERNAME'];
+  final user = source['USER'] ?? source['USERNAME'];
   if (user != null && user.isNotEmpty) {
     candidates
       ..add('/Users/$user')
       ..add('/home/$user');
-    final systemDrive = Platform.environment['SystemDrive'];
+    final systemDrive = source['SystemDrive'];
     if (systemDrive != null && systemDrive.isNotEmpty) {
       candidates.add('$systemDrive\\Users\\$user');
     }
