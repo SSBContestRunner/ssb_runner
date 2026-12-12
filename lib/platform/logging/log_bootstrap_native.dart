@@ -19,7 +19,13 @@ const List<String> _libraryExtensions = <String>['.dll', '.so', '.dylib'];
 /// Runs after the first frame so the splash is already on screen; everything
 /// the pre-frame in-memory logger captured is replayed into the file with its
 /// original timestamp.
-Future<void> installPlatformLogging() async {
+///
+/// [bootTraceSettleDelay] is the grace period granted to the native `shown`
+/// record; tests shorten it instead of waiting in real time.
+Future<void> installPlatformLogging({
+  @visibleForTesting
+  Duration bootTraceSettleDelay = const Duration(milliseconds: 1500),
+}) async {
   initializePathRedaction();
 
   final location = await resolveLogDirectory();
@@ -64,7 +70,10 @@ Future<void> installPlatformLogging() async {
     );
   });
 
-  await boot.step('boot_trace', _recordBootTimeline);
+  await boot.step(
+    'boot_trace',
+    () => _recordBootTimeline(bootTraceSettleDelay),
+  );
 
   await boot.step('platform', () async {
     log.info('platform snapshot', tag: 'boot', fields: environment.fields);
@@ -80,7 +89,7 @@ Future<void> installPlatformLogging() async {
 ///
 /// On platforms without `--boot-trace-dir` this records a single info line and
 /// moves on. The temporary file is deleted once its content is on disk.
-Future<void> _recordBootTimeline() async {
+Future<void> _recordBootTimeline(Duration settleDelay) async {
   final directory = boot.nativeTraceDirectory;
   if (directory == null) {
     log.info(
@@ -106,7 +115,7 @@ Future<void> _recordBootTimeline() async {
     // The native `shown` record is written by the platform thread right after
     // this frame, so it is usually a few milliseconds late. Re-read once, off
     // the startup path, instead of holding `application ready` for 1.5 s.
-    Timer(const Duration(milliseconds: 1500), () async {
+    Timer(settleDelay, () async {
       final updated = await readBootTrace(directory) ?? trace;
       _logBootTimeline(updated);
       await deleteBootTrace(directory);

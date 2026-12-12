@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:ssb_runner/common/dirs.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/platform/database/database_info.dart';
@@ -21,10 +22,32 @@ Future<DatabaseBootstrap>? _pending;
 ///
 /// Never throws: when no directory is usable the result asks drift for an
 /// in-memory database and carries a warning for the UI.
-Future<DatabaseBootstrap> ensureDatabaseReady() => _pending ??= _prepare();
+///
+/// [rootsProvider] and [documentsProvider] override the production filesystem
+/// probes in tests; injected runs are not cached.
+Future<DatabaseBootstrap> ensureDatabaseReady({
+  @visibleForTesting Future<List<String>> Function()? rootsProvider,
+  @visibleForTesting Future<String?> Function()? documentsProvider,
+}) {
+  if (rootsProvider != null || documentsProvider != null) {
+    return _prepare(
+      rootsProvider: rootsProvider,
+      documentsProvider: documentsProvider,
+    );
+  }
 
-Future<DatabaseBootstrap> _prepare() async {
-  final roots = await appDataRoots();
+  return _pending ??= _prepare();
+}
+
+/// Clears the one-shot result cache so a test can observe a fresh run.
+@visibleForTesting
+void resetDatabaseBootstrapCache() => _pending = null;
+
+Future<DatabaseBootstrap> _prepare({
+  Future<List<String>> Function()? rootsProvider,
+  Future<String?> Function()? documentsProvider,
+}) async {
+  final roots = await (rootsProvider ?? appDataRoots)();
 
   for (var index = 0; index < roots.length; index++) {
     final candidate = '${roots[index]}/$dirDb';
@@ -40,7 +63,10 @@ Future<DatabaseBootstrap> _prepare() async {
     }
 
     final path = '${location.path}/$_databaseFileName';
-    final migration = await _migrateLegacyDatabase(path);
+    final migration = await _migrateLegacyDatabase(
+      path,
+      documentsProvider: documentsProvider,
+    );
 
     if (migration.error != null) {
       log.warn(
@@ -102,12 +128,15 @@ class _Migration {
 
 /// Copies the legacy Documents database into [targetPath] when the target does
 /// not exist yet.
-Future<_Migration> _migrateLegacyDatabase(String targetPath) async {
+Future<_Migration> _migrateLegacyDatabase(
+  String targetPath, {
+  Future<String?> Function()? documentsProvider,
+}) async {
   if (File(targetPath).existsSync()) {
     return const _Migration();
   }
 
-  final documents = await documentsPath();
+  final documents = await (documentsProvider ?? documentsPath)();
   if (documents == null) {
     return const _Migration();
   }

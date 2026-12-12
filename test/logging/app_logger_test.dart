@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 
@@ -116,4 +117,138 @@ void main() {
       expect(content, contains('mode="pileup"'));
     },
   );
+
+  test('memoryBacked replays pre-frame records into the diagnostic ring', () {
+    final buffered = AppLogger.buffered()
+      ..info('pre frame one', tag: 'boot')
+      ..debug('pre frame two', tag: 'boot');
+
+    final pending = buffered.bufferedEvents;
+    expect(pending, hasLength(2));
+
+    final replayed = AppLogger.memoryBacked(pending: pending);
+    final lines = replayed.diagnosticLines;
+
+    expect(lines, hasLength(2));
+    expect(lines.first, contains('msg="pre frame one"'));
+    expect(lines.last, contains('msg="pre frame two"'));
+    expect(lines.first, contains('INFO'));
+  });
+
+  test('setVerbose toggles trace records and logs the new level', () {
+    final appLogger = AppLogger.memoryBacked()
+      ..setVerbose(true)
+      ..trace('verbose detail', tag: 'boot');
+
+    expect(
+      appLogger.diagnosticLines.any(
+        (line) =>
+            line.contains('TRACE') && line.contains('msg="verbose detail"'),
+      ),
+      isTrue,
+    );
+    expect(
+      appLogger.diagnosticLines.any(
+        (line) =>
+            line.contains('msg="log level updated"') &&
+            line.contains('verbose=true') &&
+            line.contains('level="trace"'),
+      ),
+      isTrue,
+    );
+
+    appLogger.setVerbose(false);
+    final before = appLogger.diagnosticLines.length;
+    appLogger.trace('after reset', tag: 'boot');
+
+    expect(appLogger.diagnosticLines, hasLength(before));
+    expect(
+      appLogger.diagnosticLines.any((line) => line.contains('after reset')),
+      isFalse,
+    );
+    expect(appLogger.diagnosticLines.last, contains('level="debug"'));
+  });
+
+  test('keeps the context ring intact when there is no file sink', () {
+    final appLogger = AppLogger.memoryBacked()
+      ..error('boom', tag: 'crash', error: StateError('nope'));
+
+    expect(appLogger.diagnosticLines.first, contains('msg="boom"'));
+    expect(
+      appLogger.diagnosticLines.any(
+        (line) => line.contains('error: Bad state: nope'),
+      ),
+      isTrue,
+    );
+    // Nothing was written as a dump because there is no file to dump into.
+    expect(
+      appLogger.diagnosticLines.any((line) => line.contains('CONTEXT DUMP')),
+      isFalse,
+    );
+  });
+
+  test('redacts home directories inside nested maps and iterables', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'ssb_nested_redact_test',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+
+    final appLogger = AppLogger.fileBacked(
+      directory: directory.path,
+      header: '# header',
+    );
+    await appLogger.ready;
+
+    appLogger.info(
+      'nested fields',
+      tag: 'io',
+      fields: <String, Object?>{
+        'nested': <String, Object?>{
+          'path': '/Users/someone/secret',
+          'count': 3,
+        },
+        'list': <Object?>['/home/someone/a', 7, null],
+      },
+    );
+
+    await appLogger.flush();
+    // A second flush must be harmless.
+    await appLogger.flush();
+
+    final content = await File('${directory.path}/latest.log').readAsString();
+
+    expect(content, contains('~/secret'));
+    expect(content, contains('~/a'));
+    expect(content, isNot(contains('someone')));
+    expect(content, contains('count: 3'));
+  });
+
+  test('routes captured print output into the log exactly once', () {
+    final previous = log;
+    final recorder = AppLogger.memoryBacked();
+    installLogger(recorder);
+    addTearDown(() => installLogger(previous));
+
+    runZoned(() {
+      debugPrint('plugin chatter');
+      debugPrint('second line');
+    }, zoneSpecification: appZoneSpecification());
+
+    final stdoutLines = recorder.diagnosticLines
+        .where((line) => line.contains(' stdout'))
+        .toList();
+
+    // The console mirror is suppressed, so each print yields one record.
+    expect(stdoutLines, hasLength(2));
+    expect(stdoutLines.first, contains('msg="plugin chatter"'));
+    expect(stdoutLines.first, contains('DEBUG'));
+    expect(stdoutLines.last, contains('msg="second line"'));
+  });
+
+  test('consoleOnly logger exposes no buffered records', () {
+    final appLogger = AppLogger.consoleOnly();
+
+    expect(appLogger.diagnosticLines, isEmpty);
+    expect(appLogger.bufferedEvents, isEmpty);
+  });
 }

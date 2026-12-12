@@ -8,8 +8,9 @@
 # Phase A of docs/design/test_coverage_95_design.md added the domain, DSP and
 # pure-UI tests; Phase B added Seam #1, Seam #2, `app_fonts` seam and UI
 # integration tests; Phase C added Seam #3, Seam #4, and native audio port
-# tests, raising overall to 92.0% (93.2% measured) and `lib/audio/` to 95.5%
-# (99.6% measured).
+# tests; Phase D added Seam #5–#8, the logging long tail and the native
+# platform adapters, raising overall to 95.5% (97.7% measured), `lib/platform/`
+# to 90.0% (95.8% measured) and `lib/logging/` to 94.5% (99.2% measured).
 mode: enforce
 
 # Files removed from both the denominator and the diff calculation. Generated
@@ -26,8 +27,8 @@ exclude:
 
 # Dimension 1: coverage of the executable lines this PR adds or changes.
 diff:
-  min_percent: 88.0
-  # Raised to 88% in Phase B (§5).
+  min_percent: 92.0
+  # Raised to 92% in Phase D (§5).
   #
   # A 1-4 line change can swing between 0% and 100%, so it is reported but not
   # gated.
@@ -58,10 +59,21 @@ directories:
     min_percent: 95.5
   - path: "lib/ui/"
     min_percent: 95.0
+  # Added in Phase D: the native window, exit, crash-report and filesystem
+  # bootstraps now have injected seams, so the platform layer is measurable on
+  # the Dart VM (95.8% measured).
+  - path: "lib/platform/"
+    min_percent: 90.0
+  - path: "lib/logging/"
+    min_percent: 94.5
+  - path: "lib/common/"
+    # 97.6% measured after the callsign parser tests; the floor keeps the
+    # documented 1% tolerance below the lowest baseline (§7).
+    min_percent: 95.0
 
 # Dimension 3: global ratchet. The floor is the lowest baseline of the current
 # phase minus a tolerance, so small coverage drift from refactors or skipped
 # platform tests does not fail a build while a real regression does. Raise it
-# whenever the baseline on `main` moves up; Phase C measured 93.2%.
+# whenever the baseline on `main` moves up; Phase D measured 97.7%.
 total:
-  min_percent: 92.0
+  min_percent: 95.5

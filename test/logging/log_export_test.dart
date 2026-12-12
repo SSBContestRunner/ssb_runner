@@ -217,4 +217,53 @@ void main() {
       expect(await exportLogArchive(), isNull);
     },
   );
+
+  test(
+    'diagnosticSummary reports the whole file when the tail covers it',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'ssb_summary_whole_file',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+
+      await File('${directory.path}/latest.log')
+          .writeAsString('line1\nline2\nline3\n');
+
+      LogSession.location = LogLocation(path: directory.path, fallbackIndex: 0);
+      LogSession.headerLines = const <String>['os=test-os'];
+
+      final summary = await diagnosticSummary(tailLines: 50);
+
+      expect(summary, contains('--- latest.log (last 3 of 3 lines) ---'));
+      expect(summary, contains('line1'));
+      expect(summary, contains('line3'));
+    },
+  );
+
+  test('diagnosticSummary keeps only the last 40 startup records', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'ssb_summary_startup_overflow',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+
+    final lines = <String>[
+      for (var index = 0; index < 45; index++)
+        '2026-11-11T00:00:00.000Z INFO  boot      msg="start$index"',
+      '2026-11-11T00:00:01.000Z INFO  app       msg="tail"',
+    ];
+    await File('${directory.path}/latest.log')
+        .writeAsString('${lines.join('\n')}\n');
+
+    LogSession.location = LogLocation(path: directory.path, fallbackIndex: 0);
+    LogSession.headerLines = const <String>['os=test-os'];
+
+    final summary = await diagnosticSummary(tailLines: 5);
+
+    // The oldest startup records are dropped, the newest ones are kept.
+    expect(summary, contains('--- startup ---'));
+    expect(summary, contains('msg="start5"'));
+    expect(summary, contains('msg="start44"'));
+    expect(summary, isNot(contains('msg="start4"')));
+    expect(summary, isNot(contains('msg="start0"')));
+  });
 }

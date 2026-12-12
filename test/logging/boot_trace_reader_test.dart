@@ -135,4 +135,84 @@ void main() {
     expect(own.existsSync(), isFalse);
     expect(other.existsSync(), isTrue);
   });
+
+  test('bootTraceFilePath never doubles the path separator', () {
+    final directory = Directory.systemTemp.path;
+
+    final plain = bootTraceFilePath(directory);
+    final withSeparator = bootTraceFilePath(
+      '$directory${Platform.pathSeparator}',
+    );
+
+    expect(withSeparator, plain);
+    expect(plain, '$directory${Platform.pathSeparator}boot_$pid.log');
+  });
+
+  test('tolerates lines without key=value tokens', () async {
+    final directory = await _traceDirectory();
+    await _writeTrace(
+      directory,
+      'garbage line without tokens\n'
+      '\n'
+      'trace=1 state=entry pid=1 elapsed_us=0 phase=entry\n'
+      'another bare line\n',
+    );
+
+    final trace = await readBootTrace(directory.path);
+
+    expect(trace?.state, 'entry');
+    expect(trace?.lastPhase, 'entry');
+  });
+
+  test('returns null when no line carries a recognised token', () async {
+    final directory = await _traceDirectory();
+    await _writeTrace(directory, 'nothing usable here\nstill nothing\n');
+
+    expect(await readBootTrace(directory.path), isNull);
+  });
+
+  test('keeps the largest value seen for each phase', () async {
+    final directory = await _traceDirectory();
+    await _writeTrace(
+      directory,
+      'state=plugins_registered window_us=500 controller_us=900\n'
+      'state=shown window_us=100 controller_us=1200 plugins_us=1500\n',
+    );
+
+    final trace = await readBootTrace(directory.path);
+
+    expect(trace?.phasesUs, <String, int>{
+      'window': 500,
+      'controller': 1200,
+      'plugins': 1500,
+    });
+  });
+
+  test('ignores malformed numbers and separator-only tokens', () async {
+    final directory = await _traceDirectory();
+    await _writeTrace(
+      directory,
+      'state=entry entry_utc_ms=not-a-number elapsed_us= trailing= =5 '
+      'dart_step=?7 phase=entry\n',
+    );
+
+    final trace = await readBootTrace(directory.path);
+
+    expect(trace?.state, 'entry');
+    expect(trace?.entryUtcMs, isNull);
+    expect(trace?.elapsedUs, isNull);
+    expect(trace?.dartStep, isNull);
+    expect(trace?.phasesUs, isEmpty);
+  });
+
+  test('returns null when the trace file cannot be read', () async {
+    final directory = await _traceDirectory();
+    // Invalid UTF-8 bytes make `File.readAsLines()` throw `FileSystemException`
+    // deterministically on every OS and even under root in Linux CI containers,
+    // without relying on `chmod 000`.
+    await File(bootTraceFilePath(directory.path))
+        .writeAsBytes(const <int>[0xff, 0xfe]);
+
+    expect(await readBootTrace(directory.path), isNull);
+  });
 }

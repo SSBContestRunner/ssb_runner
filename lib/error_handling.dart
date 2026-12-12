@@ -139,3 +139,18 @@ void _showReportResult(CrashReportOutcome outcome, Uri? issueUrl) {
     autoCloseDuration: Duration(seconds: failed ? 6 : 5),
   );
 }
+
+/// Exposes the Catcher2 filter to tests.
+@visibleForTesting
+bool shouldReportCrashForTesting(Report report) => _shouldReport(report);
+
+/// Exposes the crash logging callback to tests.
+@visibleForTesting
+void logCrashReportForTesting(Report report) => _logCrashReport(report);
+
+/// Exposes the post-report feedback callback to tests.
+@visibleForTesting
+void showCrashReportResultForTesting(
+  CrashReportOutcome outcome,
+  Uri? issueUrl,
+) => _showReportResult(outcome, issueUrl);
