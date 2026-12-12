@@ -887,6 +887,210 @@ void main() {
       expect(rig.machine.currentState, isA<WaitingCallCopy>());
     });
   });
+
+  group('按键音效细节', () {
+    test('F7 while he asks for my exchange sends his call plus NR', () async {
+      final loader = _CountingAudioLoader();
+      final rig = await _rig(
+        initialState: _askingMyExchange(),
+        audioLoader: loader,
+      );
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+      await pumpEventQueue();
+
+      expect(
+        loader.calls,
+        3,
+        reason: 'AGN clip, then his call and NR from the remote path',
+      );
+      expect(rig.machine.currentState, isA<HeAskingMyExchange>());
+    });
+
+    test('B4 plays the worked-before clip without moving the phase', () async {
+      final loader = _CountingAudioLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopySingle(),
+        audioLoader: loader,
+      );
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.b4);
+      await pumpEventQueue();
+
+      expect(loader.calls, 1);
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+    });
+  });
+
+  group('音频失败只影响声音', () {
+    test('a failing compose and remote load never change the phase', () async {
+      final rig = await _rig(
+        initialState: _waitingCallCopySingle(),
+        audioLoader: _FailingAudioLoader(failAll: true),
+      );
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+      await pumpEventQueue();
+
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+      expect(rig.transitions, isNotEmpty);
+    });
+
+    test('a failing prefetch still advances and logs the QSO', () async {
+      final rig = await _rig(
+        initialState: _waitingHisExchange(),
+        audioLoader: _FailingAudioLoader(failAll: true),
+      );
+      addTearDown(rig.dispose);
+
+      await rig.submit('B100IARU', '59 001');
+      await _settle();
+
+      final qsos = await rig.database.select(rig.database.qsoTable).get();
+      expect(qsos, hasLength(1));
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+    });
+
+    test(
+      'a failed insert is logged and the rest of the batch still runs',
+      () async {
+        final rig = await _rig(initialState: _waitingCallCopySingle());
+        rig.input.onCallEdit('K7ZZ');
+        await rig.database.customStatement('DROP TABLE qso_table');
+
+        await rig.handler.runEffects([
+          CommitQso(
+            correctCall: 'K7ZZ',
+            correctExchange: '59 001',
+            submitCall: 'K7ZZ',
+            submitExchange: '59 001',
+          ),
+          ClearInput(),
+        ]);
+
+        expect(rig.input.hisCall, isEmpty);
+        await rig.dispose();
+      },
+    );
+  });
+
+  group('重试定时器与放弃换题', () {
+    test('the idle timeout re-plays the round once it expires', () async {
+      final rig = await _rig(
+        initialState: _waitingCallCopySingle(),
+        retryTimeout: const Duration(milliseconds: 20),
+      );
+      addTearDown(rig.dispose);
+
+      await rig.handler.runEffects(initialEffectsFor(rig.machine.currentState));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await pumpEventQueue();
+
+      expect(rig.transitions.any((t) => t.event is EvtIdleTimeout), isTrue);
+    });
+
+    test('NO COPY while he asks for my exchange requeues the caller', () async {
+      final rig = await _rig(initialState: _askingMyExchange());
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.nil);
+      await _settle();
+
+      expect(rig.answers.lastRequeueCallsign, 'B100IARU');
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+    });
+
+    test('NO COPY during my report requeues the caller', () async {
+      final rig = await _rig(initialState: _waitingCallCopy());
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('ZB');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      expect(rig.machine.currentState, isA<SendingMyReport>());
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.nil);
+      await _settle();
+
+      expect(rig.answers.lastRequeueCallsign, '2M0NZB');
+    });
+
+    test(
+      'an abandon batch without my audio uses the current generation',
+      () async {
+        final rig = await _rig(initialState: _waitingCallCopySingle());
+        addTearDown(rig.dispose);
+
+        await rig.handler.runEffects([
+          AbandonAndFetchNext(
+            abandonedState: rig.machine.currentState,
+            reason: AbandonReason.noCopy,
+          ),
+        ]);
+        await _settle();
+
+        expect(rig.answers.calls, 1);
+      },
+    );
+  });
+
+  group('下一题预取的两种题型', () {
+    test('S&P prefetches the next CQ plus his call', () async {
+      final loader = _CountingAudioLoader();
+      final rig = await _rig(
+        searchAndPounce: true,
+        initialState: _spWaitingHisExchange(),
+        audioLoader: loader,
+        answerSource: _StaticAnswerSource(
+          ContestAnswer(
+            callSign: 'DL1ABC',
+            exchange: '001',
+            pileupCallsigns: const ['DL1ABC'],
+            mode: TrainingMode.searchAndPounce,
+          ),
+        ),
+      );
+      addTearDown(rig.dispose);
+
+      rig.input
+        ..onCallEdit('A1AAA')
+        ..onExchangeEdit('007');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await _settle();
+
+      expect(rig.machine.currentState, isA<SpListeningCq>());
+      expect(
+        loader.calls,
+        greaterThanOrEqualTo(3),
+        reason: 'my exchange, his TU, then the prefetched CQ and call',
+      );
+    });
+
+    test('a pile-up prefetches every caller with its locked accent', () async {
+      final rig = await _rig(
+        initialState: _waitingHisExchange(),
+        answerSource: _StaticAnswerSource(
+          ContestAnswer(
+            callSign: 'B100IARU',
+            exchange: '59 001',
+            pileupCallsigns: const ['B100IARU', 'C3CCC'],
+            pileupExchanges: const {'B100IARU': '59 001', 'C3CCC': '59 002'},
+            mode: TrainingMode.pileup,
+          ),
+        ),
+      );
+      addTearDown(rig.dispose);
+
+      await rig.submit('B100IARU', '59 001');
+      await _settle();
+
+      final next = rig.machine.currentState;
+      expect(next, isA<WaitingCallCopy>());
+      expect((next as WaitingCallCopy).pileupCallsigns, hasLength(2));
+    });
+  });
 }
 
 // region rig
@@ -961,6 +1165,7 @@ Future<_Rig> _rig({
   AppDatabase? database,
   AnswerSource? answerSource,
   CallsignLoader? callsignLoader,
+  Duration? retryTimeout,
   void Function(String reason)? onAnswersExhausted,
 }) async {
   final db = database ?? AppDatabase(NativeDatabase.memory());
@@ -1030,6 +1235,7 @@ Future<_Rig> _rig({
     onAnswersExhausted: onAnswersExhausted,
     accentPolicy: const AccentPolicy(IncomingAccent.auto),
     dispatch: (command) => operationHandler.dispatch(command),
+    retryTimeout: retryTimeout ?? const Duration(seconds: 10),
   );
 
   operationHandler = ContestOperationEventHandler(
@@ -1388,6 +1594,49 @@ class _FixedScoreCalculator implements ScoreCalculator {
 
   @override
   ScoreData calculateScore(List<QsoTableData> qsos) => ScoreData.initial();
+}
+
+/// Throws from [loadAudio] so every audio path can be checked for swallowing.
+class _FailingAudioLoader extends _SilentAudioLoader {
+  new({this.failAll = false});
+
+  final bool failAll;
+
+  @override
+  Future<Uint8List> loadAudio(
+    String accentDir,
+    AudioPayload audioPayload,
+  ) async {
+    if (!failAll) {
+      return Uint8List(0);
+    }
+    throw StateError('audio backend offline');
+  }
+}
+
+/// Always returns the same answer, regardless of how often it is drawn.
+class _StaticAnswerSource implements AnswerSource {
+  new(this._answer);
+
+  final ContestAnswer _answer;
+
+  int calls = 0;
+  String? lastRequeueCallsign;
+  String? lastWorkedCallsign;
+  bool lastReplacePileup = false;
+
+  @override
+  ContestAnswer generateAnswer({
+    String? requeueCallsign,
+    String? workedCallsign,
+    bool replacePileup = false,
+  }) {
+    lastRequeueCallsign = requeueCallsign;
+    lastWorkedCallsign = workedCallsign;
+    lastReplacePileup = replacePileup;
+    calls++;
+    return _answer;
+  }
 }
 
 // endregion

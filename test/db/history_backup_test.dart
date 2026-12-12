@@ -207,4 +207,182 @@ void main() {
       throwsA(isA<HistoryBackupException>()),
     );
   });
+
+  test('the exception message is what the UI shows', () {
+    expect(const HistoryBackupException('empty file').toString(), 'empty file');
+  });
+
+  group('rejects malformed row values', () {
+    List<int> encodeWith(Map<String, Object?> overrides) => utf8.encode(
+      jsonEncode(<String, Object?>{..._minimalBackup(), ...overrides}),
+    );
+
+    test('a row that is not an object is reported with its index', () {
+      expect(
+        () => parseHistoryBackup(
+          encodeWith(<String, Object?>{
+            'qso': <Object?>['not-an-object'],
+          }),
+        ),
+        throwsA(
+          isA<HistoryBackupException>().having(
+            (error) => error.message,
+            'message',
+            'qso[0] is not an object',
+          ),
+        ),
+      );
+    });
+
+    test('an out-of-range number is rejected as a non-integer', () {
+      expect(
+        () => parseHistoryBackup(
+          encodeWith(<String, Object?>{
+            'qso': <Object?>[_qsoJson(id: 1e100)],
+          }),
+        ),
+        throwsA(
+          isA<HistoryBackupException>().having(
+            (error) => error.message,
+            'message',
+            'qso[0].id is not an integer',
+          ),
+        ),
+      );
+      expect(
+        () => parseHistoryBackup(
+          encodeWith(<String, Object?>{
+            'eventLog': <Object?>[
+              <String, Object?>{
+                'id': 1,
+                'runId': 'run-1',
+                'elapsedMs': 1e100,
+                'eventType': 'answer',
+                'payload': '{}',
+                'createdAtUtc': 0,
+              },
+            ],
+          }),
+        ),
+        throwsA(
+          isA<HistoryBackupException>().having(
+            (error) => error.message,
+            'message',
+            'eventLog[0].elapsedMs is not an integer',
+          ),
+        ),
+      );
+    });
+
+    test('a non-list row collection is rejected by name', () {
+      expect(
+        () => parseHistoryBackup(
+          encodeWith(<String, Object?>{'qso': <String, Object?>{}}),
+        ),
+        throwsA(
+          isA<HistoryBackupException>().having(
+            (error) => error.message,
+            'message',
+            'qso is not a list',
+          ),
+        ),
+      );
+    });
+
+    test(
+      'whole doubles are accepted as integers and fractions are rejected',
+      () {
+        expect(
+          parseHistoryBackup(
+            encodeWith(<String, Object?>{'schemaVersion': 7.0}),
+          ).schemaVersion,
+          7,
+        );
+        expect(
+          () => parseHistoryBackup(
+            encodeWith(<String, Object?>{'schemaVersion': 7.5}),
+          ),
+          throwsA(
+            isA<HistoryBackupException>().having(
+              (error) => error.message,
+              'message',
+              'schemaVersion is not an integer',
+            ),
+          ),
+        );
+      },
+    );
+
+    test('a non-positive id is rejected', () {
+      expect(
+        () => parseHistoryBackup(
+          encodeWith(<String, Object?>{
+            'qso': <Object?>[_qsoJson(id: 0)],
+          }),
+        ),
+        throwsA(
+          isA<HistoryBackupException>().having(
+            (error) => error.message,
+            'message',
+            'qso[0].id must be positive',
+          ),
+        ),
+      );
+    });
+
+    test('a non-string timestamp and an unparsable one are rejected', () {
+      expect(
+        () => parseHistoryBackup(
+          encodeWith(<String, Object?>{'exportedAt': 123}),
+        ),
+        throwsA(
+          isA<HistoryBackupException>().having(
+            (error) => error.message,
+            'message',
+            'exportedAt is not a string',
+          ),
+        ),
+      );
+      expect(
+        () => parseHistoryBackup(
+          encodeWith(<String, Object?>{'exportedAt': 'not-a-timestamp'}),
+        ),
+        throwsA(
+          isA<HistoryBackupException>().having(
+            (error) => error.message,
+            'message',
+            'exportedAt is not a timestamp',
+          ),
+        ),
+      );
+    });
+
+    test('duplicate ids in one table are rejected', () {
+      final payload = <String, Object?>{
+        ..._minimalBackup(),
+        'qso': <Object?>[_qsoJson(), _qsoJson()],
+      }..remove('counts');
+      expect(
+        () => parseHistoryBackup(utf8.encode(jsonEncode(payload))),
+        throwsA(
+          isA<HistoryBackupException>().having(
+            (error) => error.message,
+            'message',
+            'qso contains duplicate ids',
+          ),
+        ),
+      );
+    });
+  });
 }
+
+Map<String, Object?> _qsoJson({num id = 1}) => <String, Object?>{
+  'id': id,
+  'utcInSeconds': 0,
+  'runId': 'run-1',
+  'stationCallsign': 'K1ABC',
+  'callsign': 'DL1ABC',
+  'callsignCorrect': 'DL1ABC',
+  'exchange': '001',
+  'exchangeCorrect': '001',
+};

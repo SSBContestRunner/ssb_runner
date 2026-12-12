@@ -17,4 +17,7 @@ ignore:
   - "lib/l10n/generated/**"
   - "lib/**/*_web.dart"
   - "lib/**/web/**"
+  # Drift compile-time schema DSL, aligned with lib/db/app_database.g.dart and
+  # with tool/ci/coverage_thresholds.yaml (Phase E).
+  - "lib/db/table/**"
   - "test/**"
