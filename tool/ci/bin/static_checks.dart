@@ -8,6 +8,7 @@ import 'package:ssb_ci/src/static/cycles.dart';
 import 'package:ssb_ci/src/static/dead_files.dart';
 import 'package:ssb_ci/src/static/findings.dart';
 import 'package:ssb_ci/src/static/ignores.dart';
+import 'package:ssb_ci/src/static/quality_report.dart';
 import 'package:ssb_ci/src/static/repo_index.dart';
 import 'package:yaml/yaml.dart';
 
@@ -24,8 +25,8 @@ void main(List<String> arguments) {
     )
     ..addOption(
       'report-dir',
-      defaultsTo: 'coverage/report',
-      help: 'Where static-checks.md is written.',
+      defaultsTo: 'quality/report',
+      help: 'Where summary.md, metrics.json and index.html are written.',
     )
     ..addFlag(
       'print-baseline',
@@ -55,30 +56,23 @@ void main(List<String> arguments) {
   final deadFiles = config['dead_files'] as YamlMap? ?? YamlMap();
   final ignores = config['ignores'] as YamlMap;
 
+  final architecturePolicy = ArchitecturePolicy.parse(architecture);
+  final allowedCycles = [
+    for (final entry in (cycles['allowed'] as YamlList?) ?? YamlList())
+      parseStrings(entry),
+  ];
+  final complexityScope = parseGlobs(complexity['paths']);
   final complexityPolicy = ComplexityPolicy.parse(complexity);
-  final offenders = <FunctionMetrics>[];
+  final allFunctions = <FunctionMetrics>[];
 
   final results = <StaticCheckResult>[
-    checkArchitecture(
-      index: index,
-      policy: ArchitecturePolicy.parse(architecture),
-    ),
-    checkCycles(
-      index: index,
-      allowed: [
-        for (final entry in (cycles['allowed'] as YamlList?) ?? YamlList())
-          parseStrings(entry),
-      ],
-    ),
+    checkArchitecture(index: index, policy: architecturePolicy),
+    checkCycles(index: index, allowed: allowedCycles),
     checkComplexity(
       index: index,
-      scope: parseGlobs(complexity['paths']),
+      scope: complexityScope,
       policy: complexityPolicy,
-      onMeasured: (metrics) {
-        if (metrics.exceeds(complexityPolicy)) {
-          offenders.add(metrics);
-        }
-      },
+      onMeasured: allFunctions.add,
     ),
     checkDeadFiles(
       index: index,
@@ -95,14 +89,30 @@ void main(List<String> arguments) {
   ];
 
   if (args['print-baseline'] as bool) {
+    final offenders = allFunctions
+        .where((metrics) => metrics.exceeds(complexityPolicy))
+        .toList();
     _printBaselineRows(complexityPolicy, offenders);
     return;
   }
 
-  final summary = buildStaticSummary(results);
+  final report = buildQualityReport(
+    index: index,
+    complexityScope: complexityScope,
+    functions: allFunctions,
+    complexityPolicy: complexityPolicy,
+    architecturePolicy: architecturePolicy,
+    allowedCycles: allowedCycles,
+    results: results,
+  );
+  final summary = renderQualitySummaryMarkdown(report);
   final reportDir = _resolve(repoRoot, args['report-dir'] as String);
   Directory(reportDir).createSync(recursive: true);
-  File(p.join(reportDir, 'static-checks.md')).writeAsStringSync(summary);
+  File(p.join(reportDir, 'summary.md')).writeAsStringSync(summary);
+  File(p.join(reportDir, 'metrics.json'))
+      .writeAsStringSync(renderQualityMetricsJson(report));
+  File(p.join(reportDir, 'index.html'))
+      .writeAsStringSync(renderQualityDashboardHtml(report));
 
   for (final result in results) {
     for (final finding in result.findings) {
@@ -124,40 +134,6 @@ void main(List<String> arguments) {
     );
     exit(1);
   }
-}
-
-String buildStaticSummary(List<StaticCheckResult> results) {
-  final buffer = StringBuffer()
-    ..writeln('## Static checks')
-    ..writeln()
-    ..writeln('| Check | Result | Details |')
-    ..writeln('| :--- | :--- | :--- |');
-  for (final result in results) {
-    final details = [
-      for (final entry in result.counts.entries) '${entry.value} ${entry.key}',
-      if (!result.passed) '${result.findings.length} violation(s)',
-    ].join(', ');
-    buffer.writeln(
-      '| ${result.name} | ${result.passed ? 'pass' : '**fail**'} | $details |',
-    );
-  }
-
-  for (final result in results) {
-    if (result.passed && result.notes.isEmpty) {
-      continue;
-    }
-    buffer
-      ..writeln()
-      ..writeln('### ${result.name}');
-    for (final finding in result.findings) {
-      buffer.writeln('- `$finding`');
-    }
-    for (final note in result.notes) {
-      buffer.writeln('- $note');
-    }
-  }
-
-  return buffer.toString();
 }
 
 void _printBaselineRows(

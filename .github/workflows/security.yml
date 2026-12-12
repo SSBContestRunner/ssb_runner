@@ -1,0 +1,152 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly Monday 03:17 UTC to catch newly disclosed CVEs without peak contention.
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, python, actions]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: '/language:${{ matrix.language }}'
+          upload: >-
+            ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'always' || 'never' }}
+
+  osv-scanner:
+    name: OSV-Scanner
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      OSV_SCANNER_VERSION: v2.7.1
+      OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download and verify OSV-Scanner
+        run: |
+          set -euo pipefail
+          curl -fsSL -o osv-scanner_linux_amd64 \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  osv-scanner_linux_amd64" | sha256sum -c -
+          mv osv-scanner_linux_amd64 osv-scanner
+          chmod +x ./osv-scanner
+
+      - name: Scan lockfiles and generate SARIF
+        run: |
+          set -euo pipefail
+          set +e
+          ./osv-scanner scan source \
+            --lockfile=pubspec.lock \
+            --lockfile=tool/ci/pubspec.lock \
+            --lockfile=tool/web/builder/pubspec.lock \
+            --lockfile=tool/packaging/dry_run/pubspec.lock \
+            --lockfile=deploy/cloudflare/package-lock.json \
+            --format=sarif \
+            --output-file=osv.sarif
+          status=$?
+          set -e
+          if [ "$status" -eq 1 ]; then
+            echo "::warning::OSV-Scanner found dependency vulnerabilities; review the Security tab and step summary."
+          elif [ "$status" -ge 2 ]; then
+            echo "::error::OSV-Scanner failed with exit code $status"
+            exit "$status"
+          fi
+
+      - name: Write vulnerability summary
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          import os
+
+          lockfiles = [
+              "pubspec.lock",
+              "tool/ci/pubspec.lock",
+              "tool/web/builder/pubspec.lock",
+              "tool/packaging/dry_run/pubspec.lock",
+              "deploy/cloudflare/package-lock.json",
+          ]
+          print("## OSV-Scanner dependency audit\n")
+          print("Scanned lockfiles: " + ", ".join(f"`{p}`" for p in lockfiles) + "\n")
+
+          if not os.path.exists("osv.sarif"):
+              print("SARIF output (`osv.sarif`) was not generated.\n")
+              raise SystemExit(0)
+
+          with open("osv.sarif", "r", encoding="utf-8") as fh:
+              sarif = json.load(fh)
+
+          rows = []
+          for run in sarif.get("runs", []):
+              for result in run.get("results", []):
+                  rule_id = result.get("ruleId", "unknown")
+                  message = result.get("message", {}).get("text", "").splitlines()[0]
+                  message = message.replace("|", "\\|")
+                  locs = result.get("locations", [])
+                  uri = ""
+                  if locs:
+                      uri = (
+                          locs[0]
+                          .get("physicalLocation", {})
+                          .get("artifactLocation", {})
+                          .get("uri", "")
+                      )
+                  rows.append((rule_id, uri, message))
+
+          print(f"**Total alerts:** {len(rows)}\n")
+          if not rows:
+              print("No known vulnerabilities found.\n")
+          else:
+              print("| Rule ID | Lockfile | Summary |")
+              print("| :--- | :--- | :--- |")
+              for rule_id, uri, message in rows:
+                  print(f"| `{rule_id}` | `{uri}` | {message} |")
+          PY
+
+      - name: Upload SARIF to GitHub Security
+        if: >-
+          always() &&
+          (github.event_name != 'pull_request' ||
+            github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: osv.sarif
+          category: osv-scanner

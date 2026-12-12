@@ -12,6 +12,7 @@
   <a href="https://github.com/SSBContestRunner/ssb_runner/releases/latest"><img src="https://img.shields.io/github/v/release/SSBContestRunner/ssb_runner?label=release&color=0059BA" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-0059BA" alt="Supported platforms">
   <a href="https://codecov.io/gh/SSBContestRunner/ssb_runner"><img src="https://img.shields.io/codecov/c/github/SSBContestRunner/ssb_runner?color=0059BA" alt="Test coverage"></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=SSBContestRunner_ssb_runner"><img src="https://sonarcloud.io/api/project_badges/measure?project=SSBContestRunner_ssb_runner&metric=alert_status" alt="Quality Gate Status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License"></a>
 </p>
 

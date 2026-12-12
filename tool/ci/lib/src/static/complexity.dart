@@ -69,6 +69,7 @@ class FunctionMetrics {
     required this.name,
     required this.line,
     required this.cyclomatic,
+    required this.cognitive,
     required this.nesting,
     required this.lines,
   });
@@ -77,6 +78,7 @@ class FunctionMetrics {
   final String name;
   final int line;
   final int cyclomatic;
+  final int cognitive;
   final int nesting;
   final int lines;
 
@@ -223,17 +225,63 @@ class _FunctionCollector extends RecursiveAstVisitor<void> {
     }
     final visitor = _BodyMetrics();
     body.accept(visitor);
+    final cognitiveVisitor = _CognitiveComplexityVisitor();
+    body.accept(cognitiveVisitor);
     metrics.add(
       FunctionMetrics(
         file: file.path,
         name: name,
         line: file.lineOf(node.offset),
         cyclomatic: visitor.decisions + 1,
+        cognitive: cognitiveVisitor.score,
         nesting: visitor.maxDepth,
         lines: _effectiveLines(file.content, body),
       ),
     );
   }
+}
+
+/// Counts non-empty, non-comment source lines in [source].
+int countEffectiveLines(String source) {
+  var count = 0;
+  var inBlockComment = false;
+  for (final line in source.split('\n')) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty) {
+      continue;
+    }
+    if (inBlockComment) {
+      final endIndex = trimmed.indexOf('*/');
+      if (endIndex != -1) {
+        inBlockComment = false;
+        final trailing = trimmed.substring(endIndex + 2).trim();
+        if (trailing.isNotEmpty && !trailing.startsWith('//')) {
+          count++;
+        }
+      }
+      continue;
+    }
+    if (trimmed.startsWith('//')) {
+      continue;
+    }
+    if (trimmed.startsWith('/*')) {
+      final endIndex = trimmed.indexOf('*/', 2);
+      if (endIndex == -1) {
+        inBlockComment = true;
+      } else {
+        final trailing = trimmed.substring(endIndex + 2).trim();
+        if (trailing.isNotEmpty && !trailing.startsWith('//')) {
+          count++;
+        }
+      }
+      continue;
+    }
+    if (trimmed.startsWith('*')) {
+      continue;
+    }
+    count++;
+  }
+  return count;
 }
 
 int _effectiveLines(String source, FunctionBody body) {
@@ -355,5 +403,162 @@ class _BodyMetrics extends RecursiveAstVisitor<void> {
   @override
   void visitTryStatement(TryStatement node) {
     _nested(() => super.visitTryStatement(node));
+  }
+}
+
+/// Computes pure-AST Sonar-style cognitive complexity inside one function body.
+class _CognitiveComplexityVisitor extends RecursiveAstVisitor<void> {
+  int score = 0;
+  int _nesting = 0;
+
+  void _inNesting(void Function() visit) {
+    _nesting++;
+    visit();
+    _nesting--;
+  }
+
+  @override
+  void visitIfStatement(IfStatement node) {
+    final parent = node.parent;
+    final isElseIf = parent is IfStatement && parent.elseStatement == node;
+    score += isElseIf ? 1 : 1 + _nesting;
+
+    node.expression.accept(this);
+    node.caseClause?.accept(this);
+    _inNesting(() => node.thenStatement.accept(this));
+
+    final elseStatement = node.elseStatement;
+    if (elseStatement != null) {
+      if (elseStatement is IfStatement) {
+        elseStatement.accept(this);
+      } else {
+        score += 1;
+        _inNesting(() => elseStatement.accept(this));
+      }
+    }
+  }
+
+  @override
+  void visitIfElement(IfElement node) {
+    final parent = node.parent;
+    final isElseIf = parent is IfElement && parent.elseElement == node;
+    score += isElseIf ? 1 : 1 + _nesting;
+
+    node.expression.accept(this);
+    node.caseClause?.accept(this);
+    _inNesting(() => node.thenElement.accept(this));
+
+    final elseElement = node.elseElement;
+    if (elseElement != null) {
+      if (elseElement is IfElement) {
+        elseElement.accept(this);
+      } else {
+        score += 1;
+        _inNesting(() => elseElement.accept(this));
+      }
+    }
+  }
+
+  @override
+  void visitForStatement(ForStatement node) {
+    score += 1 + _nesting;
+    node.forLoopParts.accept(this);
+    _inNesting(() => node.body.accept(this));
+  }
+
+  @override
+  void visitForElement(ForElement node) {
+    score += 1 + _nesting;
+    node.forLoopParts.accept(this);
+    _inNesting(() => node.body.accept(this));
+  }
+
+  @override
+  void visitWhileStatement(WhileStatement node) {
+    score += 1 + _nesting;
+    node.condition.accept(this);
+    _inNesting(() => node.body.accept(this));
+  }
+
+  @override
+  void visitDoStatement(DoStatement node) {
+    score += 1 + _nesting;
+    _inNesting(() => node.body.accept(this));
+    node.condition.accept(this);
+  }
+
+  @override
+  void visitSwitchStatement(SwitchStatement node) {
+    score += 1 + _nesting;
+    _inNesting(() => super.visitSwitchStatement(node));
+  }
+
+  @override
+  void visitSwitchExpression(SwitchExpression node) {
+    score += 1 + _nesting;
+    _inNesting(() => super.visitSwitchExpression(node));
+  }
+
+  @override
+  void visitCatchClause(CatchClause node) {
+    score += 1 + _nesting;
+    _inNesting(() => super.visitCatchClause(node));
+  }
+
+  @override
+  void visitConditionalExpression(ConditionalExpression node) {
+    score += 1 + _nesting;
+    node.condition.accept(this);
+    _inNesting(() {
+      node.thenExpression.accept(this);
+      node.elseExpression.accept(this);
+    });
+  }
+
+  @override
+  void visitBreakStatement(BreakStatement node) {
+    if (node.label != null) {
+      score += 1;
+    }
+    super.visitBreakStatement(node);
+  }
+
+  @override
+  void visitContinueStatement(ContinueStatement node) {
+    if (node.label != null) {
+      score += 1;
+    }
+    super.visitContinueStatement(node);
+  }
+
+  @override
+  void visitFunctionExpression(FunctionExpression node) {
+    _inNesting(() => super.visitFunctionExpression(node));
+  }
+
+  @override
+  void visitBinaryExpression(BinaryExpression node) {
+    final opName = node.operator.type.name;
+    if (opName == 'AMPERSAND_AMPERSAND' || opName == 'BAR_BAR') {
+      final parentLogicalOp = _enclosingLogicalOperator(node);
+      if (parentLogicalOp != opName) {
+        score += 1;
+      }
+    }
+    super.visitBinaryExpression(node);
+  }
+
+  String? _enclosingLogicalOperator(BinaryExpression node) {
+    var current = node.parent;
+    while (current is ParenthesizedExpression) {
+      current = current.parent;
+    }
+    if (current is BinaryExpression) {
+      final name = current.operator.type.name;
+      if (name == 'AMPERSAND_AMPERSAND' || name == 'BAR_BAR') {
+        return name;
+      }
+    }
+    return null;
   }
 }
