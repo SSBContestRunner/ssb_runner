@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:ssb_runner/common/constants.dart';
@@ -25,17 +26,19 @@ AppFontScript appFontScriptForLocale(Locale locale) {
   return AppFontScript.latin;
 }
 
-const Map<AppFontScript, String> _filePrefix = {
-  AppFontScript.japanese: 'NotoSansSC-ja',
-  AppFontScript.simplifiedChinese: 'NotoSansSC-zhHans',
-  AppFontScript.traditionalChinese: 'NotoSansSC-zhHant',
-};
-
-/// Distinct families avoid two loaded languages colliding on one family name.
-const Map<AppFontScript, String> _family = {
-  AppFontScript.japanese: japaneseCjkFontFamily,
-  AppFontScript.simplifiedChinese: cjkFontFamily,
-  AppFontScript.traditionalChinese: traditionalCjkFontFamily,
+const Map<AppFontScript, ({String prefix, String family})> _fontSpecs = {
+  AppFontScript.japanese: (
+    prefix: 'NotoSansSC-ja',
+    family: japaneseCjkFontFamily,
+  ),
+  AppFontScript.simplifiedChinese: (
+    prefix: 'NotoSansSC-zhHans',
+    family: cjkFontFamily,
+  ),
+  AppFontScript.traditionalChinese: (
+    prefix: 'NotoSansSC-zhHant',
+    family: traditionalCjkFontFamily,
+  ),
 };
 
 const List<String> _weightSuffixes = ['Regular', 'Medium', 'Bold'];
@@ -43,6 +46,21 @@ const List<String> _weightSuffixes = ['Regular', 'Medium', 'Bold'];
 final Set<AppFontScript> _loadedScripts = <AppFontScript>{};
 final Map<AppFontScript, Future<void>> _pending =
     <AppFontScript, Future<void>>{};
+
+/// Asset reader used by [_load].
+///
+/// Tests replace it to observe the requested files or to fail a load without
+/// breaking the bundle (docs/design/test_coverage_95_design.md §3, Seam #8).
+@visibleForTesting
+Future<ByteData> Function(String key)? debugAssetLoader;
+
+/// Clears the per-script bookkeeping so each test starts from "nothing loaded".
+@visibleForTesting
+void resetAppFontsForTesting() {
+  _loadedScripts.clear();
+  _pending.clear();
+  debugAssetLoader = null;
+}
 
 /// Loads the CJK subset for [locale], if it needs one.
 ///
@@ -58,19 +76,13 @@ Future<void> loadAppFontsForLocale(Locale locale) {
 }
 
 Future<void> _load(AppFontScript script) async {
-  final prefix = _filePrefix[script];
-  if (prefix == null) {
-    return;
-  }
+  final spec = _fontSpecs[script]!;
 
   try {
-    final family = _family[script];
-    if (family == null) {
-      return;
-    }
-    final loader = FontLoader(family);
+    final loader = FontLoader(spec.family);
+    final loadAsset = debugAssetLoader ?? rootBundle.load;
     for (final weight in _weightSuffixes) {
-      loader.addFont(rootBundle.load('fonts/noto/$prefix-$weight-sub.otf'));
+      loader.addFont(loadAsset('fonts/noto/${spec.prefix}-$weight-sub.otf'));
     }
     await loader.load();
     _loadedScripts.add(script);

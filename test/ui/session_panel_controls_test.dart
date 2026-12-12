@@ -21,6 +21,7 @@ import 'package:ssb_runner/contest_type/score_calculator.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/session_panel.dart';
@@ -39,6 +40,13 @@ void main() {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
+    toastification.dismissAll(delayForAnimation: false);
+    toastification.managers.clear();
+  });
+
+  tearDown(() {
+    toastification.dismissAll(delayForAnimation: false);
+    toastification.managers.clear();
   });
 
   testWidgets('pause and continue drive the session phase', (tester) async {
@@ -187,13 +195,11 @@ void main() {
     // outside the fake-async zone.
     await tester.runAsync(() async {
       await tester.tap(find.text('Start training'));
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await _waitForStart(harness.manager);
     });
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-
-    expect(harness.manager.startCalls, 1);
 
     expect(harness.manager.startCalls, 1);
     expect(
@@ -207,6 +213,37 @@ void main() {
 
     await harness.tearDown(tester);
   });
+
+  testWidgets('installs immersive key guard when starting on web', (
+    tester,
+  ) async {
+    PlatformCapabilities.debugIsWebOverride = true;
+    addTearDown(PlatformCapabilities.resetForTesting);
+
+    final harness = await _Harness.create(phase: ContestSessionPhase.idle);
+    await harness.pump(tester);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Start training'));
+      await _waitForStart(harness.manager);
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(harness.manager.startCalls, 1);
+    expect(tester.takeException(), isNull);
+
+    await harness.tearDown(tester);
+  });
+}
+
+Future<void> _waitForStart(_PanelManager manager) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  while (manager.startCalls == 0 && DateTime.now().isBefore(deadline)) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  await Future<void>.delayed(const Duration(milliseconds: 50));
 }
 
 class _HarnessTimer extends ContestTimer {

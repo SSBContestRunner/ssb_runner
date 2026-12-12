@@ -35,6 +35,11 @@ import 'package:ssb_runner/ui/main_settings/contest_rules_dialog.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
+/// Test-only override of [readDatabaseStorageStatus] so VM widget tests can
+/// verify the browser persistence row without conditional imports.
+@visibleForTesting
+Future<DatabaseStorageStatus> Function()? debugReadDatabaseStorageStatus;
+
 Future<void> showSettingsSheet(
   BuildContext context, {
   SettingsTab initialTab = SettingsTab.contestStation,
@@ -753,7 +758,8 @@ class _SystemPanelState extends State<_SystemPanel> {
   }
 
   Future<void> _loadStorageStatus() async {
-    final status = await readDatabaseStorageStatus();
+    final status =
+        await (debugReadDatabaseStorageStatus ?? readDatabaseStorageStatus)();
     if (!mounted) {
       return;
     }
@@ -772,167 +778,12 @@ class _SystemPanelState extends State<_SystemPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ValueListenableBuilder<AppLanguage>(
-            valueListenable: settings.languageNotifier,
-            builder: (context, language, _) => Semantics(
-              label: l10n.language,
-              child: DropdownMenu<AppLanguage>(
-                expandedInsets: EdgeInsets.zero,
-                initialSelection: language,
-                label: Text(l10n.language),
-                dropdownMenuEntries: [
-                  DropdownMenuEntry(
-                    value: AppLanguage.auto,
-                    label: l10n.languageAuto,
-                  ),
-                  DropdownMenuEntry(
-                    value: AppLanguage.english,
-                    label: l10n.languageEnglish,
-                  ),
-                  DropdownMenuEntry(
-                    value: AppLanguage.simplifiedChinese,
-                    label: l10n.languageSimplifiedChinese,
-                  ),
-                  DropdownMenuEntry(
-                    value: AppLanguage.traditionalChinese,
-                    label: l10n.languageTraditionalChinese,
-                  ),
-                  DropdownMenuEntry(
-                    value: AppLanguage.japanese,
-                    label: l10n.languageJapanese,
-                  ),
-                ],
-                onSelected: (value) {
-                  if (value != null) settings.language = value;
-                },
-              ),
-            ),
-          ),
+          _buildLanguageSelector(l10n, settings),
           const SizedBox(height: 16),
-          _ListRow(
-            icon: Icons.keyboard_outlined,
-            title: l10n.functionKeysTitle,
-            subtitle: l10n.settingsFunctionKeysRowSubtitle,
-            enabled: !isRunning,
-            onTap: isRunning
-                ? null
-                : () => showKeyReferenceDialog(
-                    context,
-                    settings: settings,
-                    canCustomize: true,
-                  ),
-          ),
-          _ListRow(
-            icon: Icons.history,
-            title: l10n.pastSessionsTitle,
-            subtitle: isRunning
-                ? l10n.pastSessionsUnavailableWhileRunning
-                : l10n.settingsHistoryRowSubtitle,
-            enabled: !isRunning,
-            onTap: isRunning
-                ? null
-                : () => showDialog<void>(
-                    context: context,
-                    builder: (_) => _SessionHistoryDialog(settings: settings),
-                  ),
-          ),
-          const SizedBox(height: 12),
-          Divider(color: scheme.outlineVariant),
-          const SizedBox(height: 4),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _verbose,
-            title: Text(
-              l10n.verboseLogging,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            subtitle: Text(l10n.verboseLoggingSubtitle),
-            onChanged: (value) {
-              settings.verboseLogging = value;
-              setState(() => _verbose = value);
-            },
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _copySummary,
-                  icon: const Icon(Icons.copy, size: 18),
-                  label: Text(l10n.copyDiagnostics),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _exportLogs,
-                  icon: const Icon(Icons.archive_outlined, size: 18),
-                  label: Text(l10n.exportLogs),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Divider(color: scheme.outlineVariant),
-          const SizedBox(height: 8),
-          if (_storageStatus?.applicable ?? false)
-            _ListRow(
-              icon: Icons.storage_outlined,
-              title: l10n.storageStatusTitle,
-              subtitle: _storageStatusText(l10n),
-              onTap: _backupHistory,
-            ),
-          if (_storageStatus?.applicable ?? false) const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _backupHistory,
-                  icon: const Icon(Icons.backup_outlined, size: 18),
-                  label: Text(l10n.backupHistory),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: isRunning ? null : _restoreHistory,
-                  icon: const Icon(Icons.settings_backup_restore, size: 18),
-                  label: Text(l10n.restoreHistory),
-                ),
-              ),
-            ],
-          ),
-          if (AppInfo.commitUri != null ||
-              AppInfo.channelSwitchUri != null) ...[
-            const SizedBox(height: 12),
-            Divider(color: scheme.outlineVariant),
-            const SizedBox(height: 8),
-            if (AppInfo.commitUri != null && AppInfo.gitCommitShort != null)
-              _ListRow(
-                icon: Icons.commit,
-                title: l10n.buildInfoSectionTitle,
-                subtitle:
-                    '${AppInfo.display} · ${AppInfo.gitCommitShort!} · '
-                    '${AppInfo.isNightly ? l10n.releaseChannelNightly : l10n.releaseChannelStable}',
-                onTap: () => openBuildCommitUrl(AppInfo.commitUri!),
-              ),
-            if (AppInfo.channelSwitchUri != null)
-              _ListRow(
-                icon: AppInfo.isNightly
-                    ? Icons.verified_outlined
-                    : Icons.science_outlined,
-                title: AppInfo.isNightly
-                    ? l10n.switchToStable
-                    : l10n.switchToNightly,
-                subtitle:
-                    '${AppInfo.channelSwitchUri!.host} — '
-                    '${l10n.channelSwitchOriginNote}',
-                onTap: () => confirmAndSwitchChannel(
-                  context,
-                  targetUri: AppInfo.channelSwitchUri!,
-                ),
-              ),
-          ],
+          _buildShortcutsSection(context, l10n, settings, isRunning),
+          _buildDiagnosticsSection(context, l10n, settings, scheme),
+          _buildStorageSection(l10n, scheme, isRunning),
+          _buildChannelSection(context, l10n, scheme),
           const SizedBox(height: 16),
           _PanelNote(
             icon: Icons.check_circle_outline,
@@ -940,6 +791,220 @@ class _SystemPanelState extends State<_SystemPanel> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLanguageSelector(AppLocalizations l10n, AppSettings settings) {
+    return ValueListenableBuilder<AppLanguage>(
+      valueListenable: settings.languageNotifier,
+      builder: (context, language, _) => Semantics(
+        label: l10n.language,
+        child: DropdownMenu<AppLanguage>(
+          expandedInsets: EdgeInsets.zero,
+          initialSelection: language,
+          label: Text(l10n.language),
+          dropdownMenuEntries: [
+            DropdownMenuEntry(
+              value: AppLanguage.auto,
+              label: l10n.languageAuto,
+            ),
+            DropdownMenuEntry(
+              value: AppLanguage.english,
+              label: l10n.languageEnglish,
+            ),
+            DropdownMenuEntry(
+              value: AppLanguage.simplifiedChinese,
+              label: l10n.languageSimplifiedChinese,
+            ),
+            DropdownMenuEntry(
+              value: AppLanguage.traditionalChinese,
+              label: l10n.languageTraditionalChinese,
+            ),
+            DropdownMenuEntry(
+              value: AppLanguage.japanese,
+              label: l10n.languageJapanese,
+            ),
+          ],
+          onSelected: (value) {
+            if (value != null) settings.language = value;
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildShortcutsSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    AppSettings settings,
+    bool isRunning,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ListRow(
+          icon: Icons.keyboard_outlined,
+          title: l10n.functionKeysTitle,
+          subtitle: l10n.settingsFunctionKeysRowSubtitle,
+          enabled: !isRunning,
+          onTap: isRunning
+              ? null
+              : () => showKeyReferenceDialog(
+                  context,
+                  settings: settings,
+                  canCustomize: true,
+                ),
+        ),
+        _ListRow(
+          icon: Icons.history,
+          title: l10n.pastSessionsTitle,
+          subtitle: isRunning
+              ? l10n.pastSessionsUnavailableWhileRunning
+              : l10n.settingsHistoryRowSubtitle,
+          enabled: !isRunning,
+          onTap: isRunning
+              ? null
+              : () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _SessionHistoryDialog(settings: settings),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDiagnosticsSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    AppSettings settings,
+    ColorScheme scheme,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        Divider(color: scheme.outlineVariant),
+        const SizedBox(height: 4),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _verbose,
+          title: Text(
+            l10n.verboseLogging,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          subtitle: Text(l10n.verboseLoggingSubtitle),
+          onChanged: (value) {
+            settings.verboseLogging = value;
+            setState(() => _verbose = value);
+          },
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _copySummary,
+                icon: const Icon(Icons.copy, size: 18),
+                label: Text(l10n.copyDiagnostics),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _exportLogs,
+                icon: const Icon(Icons.archive_outlined, size: 18),
+                label: Text(l10n.exportLogs),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStorageSection(
+    AppLocalizations l10n,
+    ColorScheme scheme,
+    bool isRunning,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        Divider(color: scheme.outlineVariant),
+        const SizedBox(height: 8),
+        if (_storageStatus case final status? when status.applicable) ...[
+          _ListRow(
+            icon: Icons.storage_outlined,
+            title: l10n.storageStatusTitle,
+            subtitle: _storageStatusText(l10n, status),
+            onTap: _backupHistory,
+          ),
+          const SizedBox(height: 8),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _backupHistory,
+                icon: const Icon(Icons.backup_outlined, size: 18),
+                label: Text(l10n.backupHistory),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: isRunning ? null : _restoreHistory,
+                icon: const Icon(Icons.settings_backup_restore, size: 18),
+                label: Text(l10n.restoreHistory),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildChannelSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    ColorScheme scheme,
+  ) {
+    if (AppInfo.commitUri == null && AppInfo.channelSwitchUri == null) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        Divider(color: scheme.outlineVariant),
+        const SizedBox(height: 8),
+        if (AppInfo.commitUri != null && AppInfo.gitCommitShort != null)
+          _ListRow(
+            icon: Icons.commit,
+            title: l10n.buildInfoSectionTitle,
+            subtitle:
+                '${AppInfo.display} · ${AppInfo.gitCommitShort!} · '
+                '${AppInfo.isNightly ? l10n.releaseChannelNightly : l10n.releaseChannelStable}',
+            onTap: () => openBuildCommitUrl(AppInfo.commitUri!),
+          ),
+        if (AppInfo.channelSwitchUri != null)
+          _ListRow(
+            icon: AppInfo.isNightly
+                ? Icons.verified_outlined
+                : Icons.science_outlined,
+            title: AppInfo.isNightly
+                ? l10n.switchToStable
+                : l10n.switchToNightly,
+            subtitle:
+                '${AppInfo.channelSwitchUri!.host} — '
+                '${l10n.channelSwitchOriginNote}',
+            onTap: () => confirmAndSwitchChannel(
+              context,
+              targetUri: AppInfo.channelSwitchUri!,
+            ),
+          ),
+      ],
     );
   }
 
@@ -1119,12 +1184,10 @@ class _SystemPanelState extends State<_SystemPanel> {
     return 'v${backup.appVersion}·${backup.buildNumber}';
   }
 
-  String _storageStatusText(AppLocalizations l10n) {
-    final status = _storageStatus;
-    if (status == null) {
-      return l10n.storageUnknown;
-    }
-
+  String _storageStatusText(
+    AppLocalizations l10n,
+    DatabaseStorageStatus status,
+  ) {
     final base = status.persistent
         ? l10n.storagePersistent
         : l10n.storageNotPersistent;

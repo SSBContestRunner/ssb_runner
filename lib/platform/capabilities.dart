@@ -6,7 +6,22 @@ import 'package:flutter/foundation.dart';
 /// depends on the dedicated port under `lib/platform/`. [kIsWeb] itself is only
 /// allowed inside port implementations and user-facing copy.
 abstract final class PlatformCapabilities {
-  static bool get isWeb => kIsWeb;
+  /// Test-only override of [isWeb].
+  ///
+  /// Every derived flag is a pure function of [isWeb], so a single override
+  /// makes the browser-only and desktop-only branches reachable on the Dart VM
+  /// (docs/design/test_coverage_95_design.md §3, Seam #1). Tests must pair it
+  /// with a `addTearDown(PlatformCapabilities.resetForTesting)`.
+  @visibleForTesting
+  static bool? debugIsWebOverride;
+
+  /// Restores the compiled-in platform capability matrix.
+  @visibleForTesting
+  static void resetForTesting() {
+    debugIsWebOverride = null;
+  }
+
+  static bool get isWeb => debugIsWebOverride ?? kIsWeb;
 
   /// Desktop window controls (size, opacity, focus) only exist natively.
   static bool get hasNativeWindow => !isWeb;
