@@ -78,9 +78,13 @@ class AudioOutputMonitor {
   /// jolts the window even though it never enters the Dart frame budget.
   /// Linux forks `pactl` by design and takes tens of milliseconds per read,
   /// so reporting it there would be a permanent false alarm (design §5 H).
-  static final Duration? platformReadThreshold = Platform.isLinux
-      ? null
-      : const Duration(milliseconds: 8);
+  static final Duration? platformReadThreshold = platformReadThresholdFor(
+    isLinux: Platform.isLinux,
+  );
+
+  @visibleForTesting
+  static Duration? platformReadThresholdFor({required bool isLinux}) =>
+      isLinux ? null : const Duration(milliseconds: 8);
 
   final AudioOutputProbe _probe;
   final AudioEngineStatus Function() _readEngine;
@@ -459,7 +463,10 @@ class AudioOutputMonitor {
     );
   }
 
-  static Duration _defaultPollInterval() => Platform.isLinux
-      ? const Duration(seconds: 3)
-      : const Duration(seconds: 2);
+  static Duration _defaultPollInterval() =>
+      defaultPollIntervalFor(isLinux: Platform.isLinux);
+
+  @visibleForTesting
+  static Duration defaultPollIntervalFor({required bool isLinux}) =>
+      isLinux ? const Duration(seconds: 3) : const Duration(seconds: 2);
 }
