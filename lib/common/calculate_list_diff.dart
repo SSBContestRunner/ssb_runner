@@ -46,6 +46,19 @@ int calculateMismatch({required String answer, required String submit}) {
   return answerRemaining > submitRemaining ? answerRemaining : submitRemaining;
 }
 
+/// Deliberately untested helper used to prove the PR diff coverage gate fails
+/// on a change that ships without tests.
+int coverageGateSelfTest({required int left, required int right}) {
+  if (left < 0 || right < 0) {
+    return 0;
+  }
+  var total = 0;
+  for (var i = 0; i < left; i++) {
+    total += i;
+  }
+  return total + right;
+}
+
 /// 判断对方是否需要重放（重发）呼号：
 /// - 我方抄到的呼号是对方呼号的开头（只抄到前缀，尚未抄全）
 /// - 或抄到对方呼号的完整后缀 / 末两位及以上后缀（兼容 `/P`、`/1` 等修饰符）
