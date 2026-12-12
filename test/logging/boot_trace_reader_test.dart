@@ -206,23 +206,12 @@ void main() {
   });
 
   test('returns null when the trace file cannot be read', () async {
-    if (Platform.isWindows) {
-      return;
-    }
-
     final directory = await _traceDirectory();
-    final file = await _writeTrace(directory, 'trace=1 state=entry\n');
-    await Process.run('chmod', <String>['000', file.path]);
-    addTearDown(() => Process.run('chmod', <String>['644', file.path]));
-
-    // Root containers can still read the file; only assert where the permission
-    // change actually blocks the read.
-    try {
-      await file.readAsLines();
-      return;
-    } on FileSystemException {
-      // Expected on a normal developer machine and in the Linux CI image.
-    }
+    // Invalid UTF-8 bytes make `File.readAsLines()` throw `FileSystemException`
+    // deterministically on every OS and even under root in Linux CI containers,
+    // without relying on `chmod 000`.
+    await File(bootTraceFilePath(directory.path))
+        .writeAsBytes(const <int>[0xff, 0xfe]);
 
     expect(await readBootTrace(directory.path), isNull);
   });

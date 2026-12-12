@@ -110,15 +110,13 @@ void main() {
 
     test('skips a support directory that cannot be written', () async {
       final base = createTempDirectory('ssb_log_paths_readonly');
-      final support = Directory('${base.path}/support')..createSync();
-      // The probe file cannot be created inside a directory without the write
-      // bit, which is how an install under Program Files behaves.
-      Process.runSync('chmod', <String>['0555', support.path]);
-      addTearDown(
-        () => Process.runSync('chmod', <String>['0755', support.path]),
-      );
+      // Place a directory where `.write_probe` belongs so the write check fails
+      // with FileSystemException regardless of user privileges (root in Linux
+      // CI containers ignores chmod 0555) and OS (Windows has no chmod).
+      Directory('${base.path}/support/log/.write_probe')
+          .createSync(recursive: true);
       installFakePathProvider(
-        supportPath: support.path,
+        supportPath: '${base.path}/support',
         temporaryPath: '${base.path}/temp',
       );
 
