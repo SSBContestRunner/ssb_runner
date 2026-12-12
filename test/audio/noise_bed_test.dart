@@ -26,11 +26,7 @@ void main() {
   });
 
   test('noise bed sits in the bright SSB audio passband', () {
-    final pcm = generateNoiseBedPcm(
-      seed: 7,
-      duration: const Duration(seconds: 24),
-      qrnPerSecond: 0,
-    );
+    final pcm = generateNoiseBedPcm(seed: 7, qrnPerSecond: 0);
     final low = _bandPower(pcm, 80, 200);
     final mid = _bandPower(pcm, 800, 1600);
     final upper = _bandPower(pcm, 1800, 2600);
@@ -69,7 +65,7 @@ void main() {
                   data.getInt16((index - 1) * 2, Endian.little))
               .abs();
     }
-    meanStep /= (count - 1);
+    meanStep /= count - 1;
     final seam =
         (data.getInt16(0, Endian.little) -
                 data.getInt16((count - 1) * 2, Endian.little))
@@ -99,14 +95,12 @@ void main() {
   });
 
   test('difficulty events keep the steady floor within a few dB', () {
-    const duration = Duration(seconds: 24);
     final quietFloor = _medianWindowRmsDb(
-      generateNoiseBedPcm(seed: 41, duration: duration, qrnPerSecond: 0),
+      generateNoiseBedPcm(seed: 41, qrnPerSecond: 0),
     );
     for (final difficulty in TrainingDifficulty.values) {
       final bed = generateNoiseBedPcm(
         seed: 41,
-        duration: duration,
         qrnPerSecond: difficulty.qrnRate,
         qrnPeakDb: difficulty.qrnPeakDb,
         interference: difficulty.interference,
@@ -125,15 +119,9 @@ void main() {
   });
 
   test('adjacent-channel babble adds a controlled layer', () {
-    const duration = Duration(seconds: 24);
-    final quiet = generateNoiseBedPcm(
-      seed: 71,
-      duration: duration,
-      qrnPerSecond: 0,
-    );
+    final quiet = generateNoiseBedPcm(seed: 71, qrnPerSecond: 0);
     final babbled = generateNoiseBedPcm(
       seed: 71,
-      duration: duration,
       qrnPerSecond: 0,
       interference: const {NoiseInterference.adjacentChannelBabble},
       adjacentBabbleDb: -6,
@@ -159,7 +147,6 @@ void main() {
     // much quieter than that edge.
     final loudBabbled = generateNoiseBedPcm(
       seed: 71,
-      duration: duration,
       qrnPerSecond: 0,
       interference: const {NoiseInterference.adjacentChannelBabble},
       adjacentBabbleDb: 6,
@@ -203,7 +190,7 @@ void main() {
                   data.getInt16((index - 1) * 2, Endian.little))
               .abs();
     }
-    meanStep /= (count - 1);
+    meanStep /= count - 1;
     final seam =
         (data.getInt16(0, Endian.little) -
                 data.getInt16((count - 1) * 2, Endian.little))
@@ -244,11 +231,7 @@ void main() {
   });
 
   test('the hiss stays steady with organic drift and no rhythmic chugging', () {
-    final pcm = generateNoiseBedPcm(
-      seed: 7,
-      duration: const Duration(seconds: 24),
-      qrnPerSecond: 0,
-    );
+    final pcm = generateNoiseBedPcm(seed: 7, qrnPerSecond: 0);
     final windows = _windowRmsDb(pcm);
     final trough = windows.reduce(min);
     final crest = windows.reduce(max);
@@ -263,7 +246,7 @@ void main() {
 
     // No periodic chugging (such as the old 3/6 Hz shared-phase LFO) may sit
     // in the 0.5–8 Hz modulation band.
-    expect(_peakModulationDb(pcm, 0.5, 8.0), lessThan(0.5));
+    expect(_peakModulationDb(pcm, 0.5, 8), lessThan(0.5));
   });
 
   test(
@@ -271,7 +254,6 @@ void main() {
     () {
       final pcm = generateNoiseBedPcm(
         seed: 7,
-        duration: const Duration(seconds: 24),
         qrnPerSecond: 0,
         interference: const {NoiseInterference.heterodyneWhistle},
       );
@@ -302,7 +284,6 @@ void main() {
   test('adjacent-channel babble has no narrowband whistling peaks', () {
     final pcm = generateNoiseBedPcm(
       seed: 7,
-      duration: const Duration(seconds: 24),
       qrnPerSecond: 0,
       interference: const {NoiseInterference.adjacentChannelBabble},
       adjacentBabbleDb: -8,
@@ -313,7 +294,6 @@ void main() {
   test('electrical hum has no stable narrowband pitch', () {
     final pcm = generateNoiseBedPcm(
       seed: 7,
-      duration: const Duration(seconds: 24),
       qrnPerSecond: 0,
       interference: const {NoiseInterference.mainsHum},
     );
@@ -407,9 +387,9 @@ void main() {
     player.setTrainingProfile(profile);
     await player.startPlay();
     await pumpEventQueue();
-    player.addAudioData(Uint8List(16));
-
-    player.pause();
+    player
+      ..addAudioData(Uint8List(16))
+      ..pause();
     expect(player.isPaused, isTrue);
     expect(engine.noiseBedPaused, isTrue);
     expect(engine.segments.single.paused, isTrue);
@@ -491,8 +471,7 @@ List<double> _windowRmsDb(Uint8List pcm, {int windowMs = 100}) {
 }
 
 double _medianWindowRmsDb(Uint8List pcm, {int windowMs = 100}) {
-  final values = _windowRmsDb(pcm, windowMs: windowMs);
-  values.sort();
+  final values = _windowRmsDb(pcm, windowMs: windowMs)..sort();
   return values[values.length ~/ 2];
 }
 
@@ -549,7 +528,7 @@ double _energyDb(
 double _peakModulationDb(Uint8List pcm, double lowHz, double highHz) {
   const windowMs = 50;
   final count = pcm.length ~/ 2;
-  final window = _sampleRate * windowMs ~/ 1000;
+  const window = _sampleRate * windowMs ~/ 1000;
   final data = ByteData.sublistView(pcm);
   final series = <double>[];
   for (var start = 0; start + window <= count; start += window) {
@@ -562,7 +541,7 @@ double _peakModulationDb(Uint8List pcm, double lowHz, double highHz) {
   }
   final mean = series.reduce((a, b) => a + b) / series.length;
   final detrended = series.map((value) => value - mean).toList();
-  final seriesRate = _sampleRate / window;
+  const seriesRate = _sampleRate / window;
   final n = detrended.length;
   var peakAmplitudeDb = 0.0;
   for (var freq = lowHz; freq <= highHz + 1e-9; freq += 0.25) {

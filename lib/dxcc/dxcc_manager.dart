@@ -6,9 +6,9 @@ import 'package:ssb_runner/dxcc/prefix_row.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 
 class DxccManager {
-  final AppDatabase database;
+  new({required this.database});
 
-  DxccManager({required this.database});
+  final AppDatabase database;
 
   /// Prefix lookup table; empty until [loadDxcc] succeeds.
   Map<String, PrefixRow> _prefixByCall = const <String, PrefixRow>{};
@@ -44,7 +44,7 @@ class DxccManager {
     final bundled = parsePrefixRows(dxccPrefixTsv);
     try {
       await replacePrefixes(bundled);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       // The cache only saves the next launch some parsing; lookups still work
       // from the in-memory rows.
       log.warn(
@@ -80,7 +80,7 @@ class DxccManager {
             ituz: row.ituz,
           ),
       ];
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'dxcc cache read failed, loading bundled data',
         tag: 'dxcc',

@@ -30,12 +30,12 @@ void main() {
   });
 
   test('a permission is consumed by the first announcement', () {
-    final announcer = AudioAlertAnnouncer();
-    announcer.shouldAnnounce(
-      previous: AudioAlertReason.none,
-      current: AudioAlertReason.low,
-      running: true,
-    );
+    final announcer = AudioAlertAnnouncer()
+      ..shouldAnnounce(
+        previous: AudioAlertReason.none,
+        current: AudioAlertReason.low,
+        running: true,
+      );
 
     // A change between two faults is not a new "none → fault" edge.
     expect(
@@ -64,14 +64,13 @@ void main() {
   });
 
   test('a new session starts with a fresh allowance', () {
-    final announcer = AudioAlertAnnouncer();
-    announcer.shouldAnnounce(
-      previous: AudioAlertReason.none,
-      current: AudioAlertReason.noDevice,
-      running: true,
-    );
-
-    announcer.reset();
+    final announcer = AudioAlertAnnouncer()
+      ..shouldAnnounce(
+        previous: AudioAlertReason.none,
+        current: AudioAlertReason.noDevice,
+        running: true,
+      )
+      ..reset();
 
     expect(
       announcer.shouldAnnounce(

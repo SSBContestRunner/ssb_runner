@@ -1,13 +1,13 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_dialog.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -193,7 +193,7 @@ DropdownMenuItem<String> _f2CqItem(WidgetTester tester) {
 /// Forces the editor to open with a conflicting draft, which the normal loader
 /// would already have repaired.
 class _ConflictingSettings extends AppSettings {
-  _ConflictingSettings({required super.prefs});
+  new({required super.prefs});
 
   @override
   List<FunctionKeyBinding> get functionKeyBindings => [
@@ -238,7 +238,7 @@ Future<void> _openReference(
   await tester.pump(const Duration(milliseconds: 400));
 }
 
-Future<SharedPreferencesWithCache> _createPrefs() async {
+Future<SharedPreferencesWithCache> _createPrefs() {
   return SharedPreferencesWithCache.create(
     cacheOptions: const SharedPreferencesWithCacheOptions(),
   );

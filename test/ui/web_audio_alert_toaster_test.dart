@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
@@ -20,7 +20,7 @@ Widget _app(WebAudioAlertSource source, {required bool Function() running}) {
         body: WebAudioAlertToaster(
           source: source,
           sessionRunning: running,
-          phaseChanges: Stream<ContestSessionPhase>.empty(),
+          phaseChanges: const Stream<ContestSessionPhase>.empty(),
         ),
       ),
     ),
@@ -71,14 +71,13 @@ void main() {
     });
 
     test('a new session starts with a fresh allowance', () {
-      final announcer = WebAudioAlertAnnouncer();
-      announcer.shouldAnnounce(
-        previous: AudioAlertReason.none,
-        current: AudioAlertReason.engineDown,
-        running: true,
-      );
-
-      announcer.reset();
+      final announcer = WebAudioAlertAnnouncer()
+        ..shouldAnnounce(
+          previous: AudioAlertReason.none,
+          current: AudioAlertReason.engineDown,
+          running: true,
+        )
+        ..reset();
 
       expect(
         announcer.shouldAnnounce(

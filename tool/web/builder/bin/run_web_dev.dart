@@ -46,12 +46,9 @@ Future<void> main(List<String> args) async {
 }
 
 class _Options {
-  const _Options({required this.rebuild, required this.flutterArgs});
+  const new({required this.rebuild, required this.flutterArgs});
 
-  final bool rebuild;
-  final List<String> flutterArgs;
-
-  static _Options parse(List<String> args) {
+  factory parse(List<String> args) {
     var rebuild = false;
     final passthrough = <String>[];
     var afterSeparator = false;
@@ -72,6 +69,9 @@ class _Options {
     }
     return _Options(rebuild: rebuild, flutterArgs: passthrough);
   }
+
+  final bool rebuild;
+  final List<String> flutterArgs;
 }
 
 /// Locates the ssb_runner checkout that owns `web/` and `pubspec.yaml`.

@@ -229,7 +229,8 @@ def main() -> None:
     unavailable_symbols = sorted(IOSEVKA_SYMBOLS - iosevka_covered)
     if unavailable_symbols:
         raise SystemExit(
-            "Iosevka cannot render: " + " ".join(f"U+{c:04X}" for c in unavailable_symbols)
+            "Iosevka cannot render: "
+            + " ".join(f"U+{c:04X}" for c in unavailable_symbols)
         )
 
     # Ownership rule: Iosevka keeps ASCII and the UI symbol set; everything else
@@ -237,14 +238,18 @@ def main() -> None:
     iosevka_chars = ({c for c in chars if c < 0x7F} | IOSEVKA_SYMBOLS) & iosevka_covered
     noto_chars = (chars | IOSEVKA_SYMBOLS) & noto_covered
 
-    uncovered = sorted(c for c in chars if c not in noto_covered and c not in iosevka_covered)
+    uncovered = sorted(
+        c for c in chars if c not in noto_covered and c not in iosevka_covered
+    )
     if uncovered:
         raise SystemExit(
             "Source fonts cannot render: " + " ".join(f"U+{c:04X}" for c in uncovered)
         )
 
     print("Iosevka subset:")
-    subset(args.iosevka_ttc, FONTS / "Iosevka-Regular-sub.ttf", iosevka_chars, iosevka_face)
+    subset(
+        args.iosevka_ttc, FONTS / "Iosevka-Regular-sub.ttf", iosevka_chars, iosevka_face
+    )
 
     print("Noto Sans SC subsets:")
     for style, (source_name, output_name) in NOTO_WEIGHTS.items():
@@ -291,7 +296,9 @@ def build_language_subsets(
             subset(noto_dir / source_name, output, subset_chars, face=None)
             patch_typographic_names(output, family, style)
 
-        covered = cmap_of(TTFont(str(output_dir / f"NotoSansSC-{language}-Regular-sub.otf")))
+        covered = cmap_of(
+            TTFont(str(output_dir / f"NotoSansSC-{language}-Regular-sub.otf"))
+        )
         covered |= iosevka_covered
         missing = sorted(required - covered)
         if missing:

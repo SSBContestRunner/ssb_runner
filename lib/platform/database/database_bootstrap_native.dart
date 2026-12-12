@@ -94,7 +94,7 @@ Future<DatabaseBootstrap> _prepare() async {
 }
 
 class _Migration {
-  const _Migration({this.source, this.error});
+  const new({this.source, this.error});
 
   final String? source;
   final String? error;
@@ -103,7 +103,7 @@ class _Migration {
 /// Copies the legacy Documents database into [targetPath] when the target does
 /// not exist yet.
 Future<_Migration> _migrateLegacyDatabase(String targetPath) async {
-  if (await File(targetPath).exists()) {
+  if (File(targetPath).existsSync()) {
     return const _Migration();
   }
 
@@ -115,7 +115,7 @@ Future<_Migration> _migrateLegacyDatabase(String targetPath) async {
   final source = File(
     '$documents/$_legacyRelativeDirectory/$_databaseFileName',
   );
-  if (!await source.exists()) {
+  if (!source.existsSync()) {
     return const _Migration();
   }
 
@@ -125,7 +125,7 @@ Future<_Migration> _migrateLegacyDatabase(String targetPath) async {
     await source.copy(targetPath);
     for (final suffix in const <String>['-wal', '-shm']) {
       final companion = File('${source.path}$suffix');
-      if (await companion.exists()) {
+      if (companion.existsSync()) {
         await companion.copy('$targetPath$suffix');
       }
     }

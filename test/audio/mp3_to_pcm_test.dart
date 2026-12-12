@@ -8,7 +8,7 @@ import 'package:ssb_runner/platform/compute/compute_pool.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  tearDownAll(() => computePool.dispose());
+  tearDownAll(computePool.dispose);
 
   test('decodes a voice MP3 to 24 kHz mono 16-bit PCM', () async {
     final mp3 = Uint8List.sublistView(

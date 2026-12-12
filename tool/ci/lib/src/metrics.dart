@@ -1,11 +1,11 @@
 import 'package:glob/glob.dart';
 
-import 'config.dart';
-import 'lcov.dart';
+import 'package:ssb_ci/src/config.dart';
+import 'package:ssb_ci/src/lcov.dart';
 
 /// Covered / total executable lines for one scope.
 class CoverageStats {
-  const CoverageStats(this.covered, this.total);
+  const new(this.covered, this.total);
 
   static const empty = CoverageStats(0, 0);
 
@@ -20,7 +20,7 @@ class CoverageStats {
 
 /// One entry of the per-directory floor table.
 class DirectoryResult {
-  const DirectoryResult({
+  const new({
     required this.path,
     required this.minPercent,
     required this.stats,
@@ -35,7 +35,7 @@ class DirectoryResult {
 
 /// One changed file of the PR diff that has at least one executable line.
 class DiffFileResult {
-  const DiffFileResult({
+  const new({
     required this.path,
     required this.executableLines,
     required this.coveredLines,
@@ -52,7 +52,7 @@ class DiffFileResult {
 
 /// Dimension 1 result: the PR's own added executable lines.
 class DiffResult {
-  DiffResult(this.files);
+  new(this.files);
 
   final List<DiffFileResult> files;
 

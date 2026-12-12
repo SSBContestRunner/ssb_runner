@@ -11,7 +11,7 @@ enum ReplayAbortReason { eventsMissing, headerMismatch, contestUnknown }
 
 /// The resolved parameters for one `startContest` call (design §7.5).
 class RunPlan {
-  const RunPlan({
+  const new({
     required this.definition,
     required this.modeId,
     required this.difficultyId,
@@ -49,7 +49,7 @@ class RunPlan {
 /// It only proves ownership of the recording; it never overrides a pending
 /// replay (design §7.7).
 class RecordedRunHeader {
-  const RecordedRunHeader({
+  const new({
     required this.contestId,
     required this.contestName,
     required this.modeId,
@@ -60,6 +60,17 @@ class RecordedRunHeader {
     this.appVersion = '',
     this.replayOfRunId,
   });
+  factory fromJson(Map<String, dynamic> json) => RecordedRunHeader(
+    contestId: _stringOrUnknown(json['contestId']),
+    contestName: _stringOrUnknown(json['contestName']),
+    modeId: _stringOrUnknown(json['modeId']),
+    difficultyId: _stringOrUnknown(json['difficultyId']),
+    questionSeed: json['questionSeed'] as int? ?? 0,
+    audioSeed: json['audioSeed'] as int? ?? 0,
+    accentId: json['accentId'] as String? ?? 'auto',
+    appVersion: json['appVersion'] as String? ?? '',
+    replayOfRunId: json['replayOfRunId'] as String?,
+  );
 
   final String contestId;
   final String contestName;
@@ -82,19 +93,6 @@ class RecordedRunHeader {
     'appVersion': appVersion,
     'replayOfRunId': replayOfRunId,
   };
-
-  factory RecordedRunHeader.fromJson(Map<String, dynamic> json) =>
-      RecordedRunHeader(
-        contestId: _stringOrUnknown(json['contestId']),
-        contestName: _stringOrUnknown(json['contestName']),
-        modeId: _stringOrUnknown(json['modeId']),
-        difficultyId: _stringOrUnknown(json['difficultyId']),
-        questionSeed: json['questionSeed'] as int? ?? 0,
-        audioSeed: json['audioSeed'] as int? ?? 0,
-        accentId: json['accentId'] as String? ?? 'auto',
-        appVersion: json['appVersion'] as String? ?? '',
-        replayOfRunId: json['replayOfRunId'] as String?,
-      );
 
   static String _stringOrUnknown(Object? value) {
     if (value is String && value.isNotEmpty) return value;

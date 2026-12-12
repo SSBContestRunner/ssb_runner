@@ -14,7 +14,7 @@ const int appDatabaseSchemaVersion = 7;
 
 @DriftDatabase(tables: [PrefixTable, QsoTable, EventLogTable])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase([QueryExecutor? executor])
+  new([QueryExecutor? executor])
     : super(executor ?? openPlatformDatabaseConnection());
 
   @override

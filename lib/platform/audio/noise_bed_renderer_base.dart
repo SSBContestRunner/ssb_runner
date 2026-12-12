@@ -4,7 +4,7 @@ import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
 
 /// One rendered receiver floor, ready to be wrapped in a looping WAV.
 class NoiseBedRenderResult {
-  const NoiseBedRenderResult({
+  const new({
     required this.pcm,
     required this.rms,
     required this.offMainThread,

@@ -1,6 +1,6 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
 import 'package:ssb_runner/audio/audio_output_probe.dart';
@@ -9,7 +9,7 @@ import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/ui/main_page/audio_status_badge.dart';
 
 Widget _app({AudioOutputMonitor? monitor}) {
-  final badge = const Scaffold(body: Center(child: AudioStatusBadge()));
+  const badge = Scaffold(body: Center(child: AudioStatusBadge()));
 
   return MaterialApp(
     locale: const Locale('en'),
@@ -125,7 +125,7 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('audioStatusBadge')), findsOneWidget);
 
-    monitor.snapshot.value = const AudioMonitorSnapshot();
+    monitor.snapshot.value = AudioMonitorSnapshot.initial;
     await tester.pump();
     expect(find.byKey(const Key('audioStatusBadge')), findsNothing);
   });

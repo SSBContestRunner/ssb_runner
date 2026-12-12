@@ -1,9 +1,9 @@
 import 'dart:async';
 
 class ContestTimer {
-  final void Function() onContestEnd;
+  new({required this.onContestEnd});
 
-  ContestTimer({required this.onContestEnd});
+  final void Function() onContestEnd;
 
   Timer? _timer;
 

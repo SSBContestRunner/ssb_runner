@@ -15,10 +15,7 @@ const int _minSupportedSchemaVersion = 2;
 
 /// Raised when a file is not a backup this build can import.
 class HistoryBackupException implements Exception {
-  const HistoryBackupException(
-    this.message, {
-    this.createdByNewerVersion = false,
-  });
+  const new(this.message, {this.createdByNewerVersion = false});
 
   final String message;
 
@@ -31,7 +28,7 @@ class HistoryBackupException implements Exception {
 
 /// In-memory backup produced for the save dialog.
 class HistoryBackupExport {
-  const HistoryBackupExport({
+  const new({
     required this.fileName,
     required this.bytes,
     required this.qsoCount,
@@ -46,7 +43,7 @@ class HistoryBackupExport {
 
 /// Validated contents of a history backup.
 class HistoryBackup {
-  const HistoryBackup({
+  const new({
     required this.schemaVersion,
     required this.appVersion,
     required this.buildNumber,
@@ -212,34 +209,35 @@ Future<void> restoreHistoryBackup(
     await database.delete(database.prefixTable).go();
 
     await database.batch((batch) {
-      batch.insertAll(database.qsoTable, [
-        for (final row in backup.qsos)
-          QsoTableCompanion.insert(
-            id: Value(row.id),
-            utcInSeconds: row.utcInSeconds,
-            runId: row.runId,
-            stationCallsign: row.stationCallsign,
-            callsign: row.callsign,
-            callsignCorrect: row.callsignCorrect,
-            exchange: row.exchange,
-            exchangeCorrect: row.exchangeCorrect,
-            accentDir: Value(row.accentDir),
-            phonicType: Value(row.phonicType),
-            callPhonicDirs: Value(row.callPhonicDirs),
-            exchangePhonicDirs: Value(row.exchangePhonicDirs),
-          ),
-      ]);
-      batch.insertAll(database.eventLogTable, [
-        for (final row in backup.events)
-          EventLogTableCompanion.insert(
-            id: Value(row.id),
-            runId: row.runId,
-            elapsedMs: row.elapsedMs,
-            eventType: row.eventType,
-            payload: row.payload,
-            createdAtUtc: row.createdAtUtc,
-          ),
-      ]);
+      batch
+        ..insertAll(database.qsoTable, [
+          for (final row in backup.qsos)
+            QsoTableCompanion.insert(
+              id: Value(row.id),
+              utcInSeconds: row.utcInSeconds,
+              runId: row.runId,
+              stationCallsign: row.stationCallsign,
+              callsign: row.callsign,
+              callsignCorrect: row.callsignCorrect,
+              exchange: row.exchange,
+              exchangeCorrect: row.exchangeCorrect,
+              accentDir: Value(row.accentDir),
+              phonicType: Value(row.phonicType),
+              callPhonicDirs: Value(row.callPhonicDirs),
+              exchangePhonicDirs: Value(row.exchangePhonicDirs),
+            ),
+        ])
+        ..insertAll(database.eventLogTable, [
+          for (final row in backup.events)
+            EventLogTableCompanion.insert(
+              id: Value(row.id),
+              runId: row.runId,
+              elapsedMs: row.elapsedMs,
+              eventType: row.eventType,
+              payload: row.payload,
+              createdAtUtc: row.createdAtUtc,
+            ),
+        ]);
     });
   });
 
@@ -413,7 +411,7 @@ String? _optionalString(Object? value) {
   if (value is String) {
     return value;
   }
-  throw HistoryBackupException('optional string has the wrong type');
+  throw const HistoryBackupException('optional string has the wrong type');
 }
 
 DateTime _requireDate(Object? value, String path) {

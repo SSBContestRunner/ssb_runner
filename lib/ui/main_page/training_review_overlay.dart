@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/common/time_format.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
@@ -11,7 +11,7 @@ import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 
 class TrainingReviewOverlay extends StatefulWidget {
-  const TrainingReviewOverlay({super.key});
+  const new({super.key});
   @override
   State<TrainingReviewOverlay> createState() => _TrainingReviewOverlayState();
 }
@@ -148,9 +148,8 @@ class _TrainingReviewOverlayState extends State<TrainingReviewOverlay> {
 
   void _replay(TrainingRunReview review) {
     final l10n = AppLocalizations.of(context);
-    final settings = context.read<AppSettings>();
     // Arming keeps the ordinary settings; only a verified start commits them.
-    settings.armReplay(PendingReplay.fromReview(review));
+    context.read<AppSettings>().armReplay(PendingReplay.fromReview(review));
     setState(() => _review = null);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

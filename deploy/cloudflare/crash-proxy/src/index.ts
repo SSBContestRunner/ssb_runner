@@ -188,7 +188,11 @@ async function verifyTurnstileToken(
       };
     }
     const parsed = (await response.json()) as unknown;
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
       return {
         ok: false,
         status: 403,
@@ -328,10 +332,7 @@ export function validateCrashPayload(
   }
 
   const fingerprint = readOptionalString(obj, 'fingerprint', 64);
-  if (
-    !fingerprint.ok ||
-    !/^[0-9a-f]{8,64}$/i.test(fingerprint.value.trim())
-  ) {
+  if (!fingerprint.ok || !/^[0-9a-f]{8,64}$/i.test(fingerprint.value.trim())) {
     return { ok: false, error: 'invalid required field "fingerprint"' };
   }
 
@@ -544,17 +545,20 @@ export async function handleCrashRequest(
 ): Promise<Response> {
   if (request.method !== 'POST') {
     logEvent({ outcome: 'method_not_allowed', status: 405 });
-    return jsonResponse(
-      { error: 'method_not_allowed' },
-      405,
-      { allow: 'POST' },
-    );
+    return jsonResponse({ error: 'method_not_allowed' }, 405, {
+      allow: 'POST',
+    });
   }
 
   const allowedOrigins = parseAllowedOrigins(env.ALLOWED_ORIGINS);
-  const origin = request.headers.get('origin')?.trim().replace(/\/+$/, '') ?? '';
+  const origin =
+    request.headers.get('origin')?.trim().replace(/\/+$/, '') ?? '';
   const secFetchSite = request.headers.get('sec-fetch-site')?.trim() ?? '';
-  if (!origin || !allowedOrigins.has(origin) || secFetchSite !== 'same-origin') {
+  if (
+    !origin ||
+    !allowedOrigins.has(origin) ||
+    secFetchSite !== 'same-origin'
+  ) {
     logEvent({ outcome: 'forbidden_origin', status: 403 });
     return jsonResponse({ error: 'forbidden' }, 403);
   }
@@ -568,11 +572,9 @@ export async function handleCrashRequest(
   const withinLimit = await checkRateLimits(request, env);
   if (!withinLimit) {
     logEvent({ outcome: 'rate_limited', status: 429 });
-    return jsonResponse(
-      { error: 'rate_limited' },
-      429,
-      { 'retry-after': '60' },
-    );
+    return jsonResponse({ error: 'rate_limited' }, 429, {
+      'retry-after': '60',
+    });
   }
 
   const bodyRead = await readBodyWithLimit(request, MAX_BODY_BYTES);
@@ -601,7 +603,8 @@ export async function handleCrashRequest(
     return jsonResponse({ error: validation.error }, 400);
   }
 
-  const turnstileRequired = env.TURNSTILE_REQUIRED?.trim().toLowerCase() !== 'false';
+  const turnstileRequired =
+    env.TURNSTILE_REQUIRED?.trim().toLowerCase() !== 'false';
   if (turnstileRequired) {
     const turnstileToken = extractTurnstileToken(request, parsed);
     if (!turnstileToken) {
@@ -649,10 +652,7 @@ export async function handleCrashRequest(
           version: report.version,
           kvStatus: 'hit',
         });
-        return jsonResponse(
-          { duplicate: true, issueUrl: existingUrl },
-          200,
-        );
+        return jsonResponse({ duplicate: true, issueUrl: existingUrl }, 200);
       }
     } catch {
       logEvent({

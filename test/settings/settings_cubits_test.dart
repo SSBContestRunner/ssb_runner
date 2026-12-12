@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -40,8 +40,9 @@ void main() {
       await pumpEventQueue();
       expect(contestEmits, 1);
 
-      settings.difficulty = TrainingDifficulty.advanced;
-      settings.contestDuration = 30;
+      settings
+        ..difficulty = TrainingDifficulty.advanced
+        ..contestDuration = 30;
       expect(optionsCubit.state.difficulty, TrainingDifficulty.advanced);
       expect(optionsCubit.state.duration, 30);
       expect(optionsCubit.durationController.text, '30');
@@ -54,8 +55,9 @@ void main() {
       expect(callsignEmits, 1);
 
       // A revision bump with an identical value must not stream a duplicate.
-      settings.contestId = 'CQ-WW-SSB';
-      settings.difficulty = TrainingDifficulty.advanced;
+      settings
+        ..contestId = 'CQ-WW-SSB'
+        ..difficulty = TrainingDifficulty.advanced;
       await pumpEventQueue();
       expect(contestEmits, 1);
       expect(optionEmits, 2);
@@ -86,7 +88,7 @@ void main() {
           difficultyId: TrainingDifficulty.beginner.id,
           questionSeed: 42,
           audioSeed: 43,
-          armedAtUtc: DateTime.utc(2026, 1, 1),
+          armedAtUtc: DateTime.utc(2026),
         ),
       );
 
@@ -99,14 +101,16 @@ void main() {
 
       // Cubit writers are the first defence layer.
       contestCubit.changeContest('ARRL-DX');
-      optionsCubit.setMode(TrainingMode.run);
-      optionsCubit.setDifficulty(TrainingDifficulty.standard);
+      optionsCubit
+        ..setMode(TrainingMode.run)
+        ..setDifficulty(TrainingDifficulty.standard);
 
       // Direct settings writes are the second layer; the snapshot stays the
       // single source of what the next run will use.
-      settings.contestId = 'ARRL-DX';
-      settings.contestModeId = TrainingMode.run.id;
-      settings.difficulty = TrainingDifficulty.standard;
+      settings
+        ..contestId = 'ARRL-DX'
+        ..contestModeId = TrainingMode.run.id
+        ..difficulty = TrainingDifficulty.standard;
 
       expect(contestCubit.state.id, 'CQ-WPX');
       expect(optionsCubit.state.mode, TrainingMode.pileup);

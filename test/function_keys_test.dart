@@ -1,6 +1,6 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -172,20 +172,21 @@ void main() {
     final events = <OperationEvent>[];
     handler.operationEventStream.listen(events.add);
 
-    handler.onKeyEvent(
-      const KeyDownEvent(
-        logicalKey: LogicalKeyboardKey.f12,
-        physicalKey: PhysicalKeyboardKey.f12,
-        timeStamp: Duration.zero,
-      ),
-    );
-    handler.onKeyEvent(
-      const KeyDownEvent(
-        logicalKey: LogicalKeyboardKey.f12,
-        physicalKey: PhysicalKeyboardKey.f12,
-        timeStamp: Duration.zero,
-      ),
-    );
+    handler
+      ..onKeyEvent(
+        const KeyDownEvent(
+          logicalKey: LogicalKeyboardKey.f12,
+          physicalKey: PhysicalKeyboardKey.f12,
+          timeStamp: Duration.zero,
+        ),
+      )
+      ..onKeyEvent(
+        const KeyDownEvent(
+          logicalKey: LogicalKeyboardKey.f12,
+          physicalKey: PhysicalKeyboardKey.f12,
+          timeStamp: Duration.zero,
+        ),
+      );
     await pumpEventQueue();
     expect(events, [OperationEvent.wipe]);
 
@@ -467,24 +468,25 @@ Future<void> _press(
   LogicalKeyboardKey logicalKey,
   PhysicalKeyboardKey physicalKey,
 ) async {
-  handler.onKeyEvent(
-    KeyDownEvent(
-      logicalKey: logicalKey,
-      physicalKey: physicalKey,
-      timeStamp: Duration.zero,
-    ),
-  );
-  handler.onKeyEvent(
-    KeyUpEvent(
-      logicalKey: logicalKey,
-      physicalKey: physicalKey,
-      timeStamp: Duration.zero,
-    ),
-  );
+  handler
+    ..onKeyEvent(
+      KeyDownEvent(
+        logicalKey: logicalKey,
+        physicalKey: physicalKey,
+        timeStamp: Duration.zero,
+      ),
+    )
+    ..onKeyEvent(
+      KeyUpEvent(
+        logicalKey: logicalKey,
+        physicalKey: physicalKey,
+        timeStamp: Duration.zero,
+      ),
+    );
   await pumpEventQueue();
 }
 
-const _physicalFunctionKeys = [
+const List<PhysicalKeyboardKey> _physicalFunctionKeys = [
   PhysicalKeyboardKey.f1,
   PhysicalKeyboardKey.f2,
   PhysicalKeyboardKey.f3,

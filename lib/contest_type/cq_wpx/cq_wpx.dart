@@ -7,12 +7,7 @@ import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/training/session_random.dart';
 
 class CqWpxContestType implements ContestType {
-  late final WpxScoreCalculator _scoreCalculator;
-  late final StationExchangeBuilder _builder;
-
-  final _exchangeManager = _CqWpxExchangeManager();
-
-  CqWpxContestType({
+  new({
     required String stationCallsign,
     required DxccManager dxccManager,
     required StationExchangeConfig stationExchange,
@@ -22,17 +17,18 @@ class CqWpxContestType implements ContestType {
       dxccManager: dxccManager,
     );
     _builder = StationExchangeBuilder(
-      plan: const MyExchangePlan(
-        fields: [],
-        sendsSerial: true,
-        serialDigits: 3,
-      ),
+      plan: const MyExchangePlan(fields: [], sendsSerial: true),
       config: stationExchange,
       stationCallsign: stationCallsign,
       dxccManager: dxccManager,
       exchangeAudioDigits: 3,
     );
   }
+
+  late final WpxScoreCalculator _scoreCalculator;
+  late final StationExchangeBuilder _builder;
+
+  final _exchangeManager = _CqWpxExchangeManager();
 
   @override
   ExchangeManager get exchangeManager => _exchangeManager;
@@ -64,6 +60,6 @@ class _CqWpxExchangeManager implements ExchangeManager {
 
   @override
   String processExchange(String exchange) {
-    return exchange.replaceAll(RegExp(r'^0+(?=.)'), '');
+    return exchange.replaceAll(RegExp('^0+(?=.)'), '');
   }
 }

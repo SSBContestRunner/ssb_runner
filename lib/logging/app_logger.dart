@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
 
-import 'app_log_printer.dart';
-import 'redaction.dart';
+import 'package:ssb_runner/logging/app_log_printer.dart';
+import 'package:ssb_runner/logging/redaction.dart';
 
 /// Tag used when no subsystem is given.
 const String defaultTag = 'app';
@@ -17,9 +17,8 @@ const int _preFrameBufferSize = 512;
 const int _diagnosticBufferSize = 5000;
 const int _maxLogFileSizeKb = 5 * 1024;
 const int _maxRotatedFileCount = 10;
-const String _latestLogFileName = 'latest.log';
 
-final Level _defaultLevel = kReleaseMode ? Level.info : Level.debug;
+const Level _defaultLevel = kReleaseMode ? Level.info : Level.debug;
 
 AppLogger? _current;
 
@@ -64,16 +63,41 @@ ZoneSpecification appZoneSpecification() {
 /// context dump that is written into the log file whenever an error is
 /// recorded.
 class AppLogger {
-  AppLogger._(
-    this._primary,
-    this._console,
-    this._filters,
-    this._ring,
-    this._file,
-  );
+  /// Logger backed by an in-memory ring buffer only.
+  ///
+  /// Used on the web, where there is no writable filesystem. The buffer is what
+  /// "copy diagnostics" and the log export read, so it keeps more lines than
+  /// the crash context ring. [pending] replays the pre-frame records.
+  factory memoryBacked({List<OutputEvent> pending = const <OutputEvent>[]}) {
+    final primaryFilter = ProductionFilter()..level = _defaultLevel;
+    final ring = MemoryOutput(bufferSize: _diagnosticBufferSize);
+    pending.forEach(ring.output);
+
+    final primary = Logger(
+      filter: primaryFilter,
+      output: ring,
+      printer: AppLogPrinter(),
+    );
+
+    final filters = <LogFilter>[primaryFilter];
+    Logger? console;
+    if (!kReleaseMode) {
+      final consoleFilter = ProductionFilter()..level = _defaultLevel;
+      filters.add(consoleFilter);
+      console = Logger(
+        filter: consoleFilter,
+        output: ConsoleOutput(),
+        printer: AppLogPrinter(),
+      );
+    }
+
+    return AppLogger._(primary, console, filters, ring, null);
+  }
+
+  new _(this._primary, this._console, this._filters, this._ring, this._file);
 
   /// Console-only logger used before the file sink is available.
-  factory AppLogger.consoleOnly() {
+  factory consoleOnly() {
     final filter = ProductionFilter()..level = _defaultLevel;
     final logger = Logger(
       filter: filter,
@@ -85,10 +109,7 @@ class AppLogger {
   }
 
   /// Logger backed by a rotating file sink and an in-memory context buffer.
-  factory AppLogger.fileBacked({
-    required String directory,
-    required String header,
-  }) {
+  factory fileBacked({required String directory, required String header}) {
     final primaryFilter = ProductionFilter()..level = _defaultLevel;
     final ring = MemoryOutput(bufferSize: _contextBufferSize);
     // Flush lifecycle milestones (`BOOT`, `Training started`, `Answer served`,
@@ -98,7 +119,6 @@ class AppLogger {
       path: directory,
       maxFileSizeKB: _maxLogFileSizeKb,
       maxRotatedFilesCount: _maxRotatedFileCount,
-      latestFileName: _latestLogFileName,
       fileHeader: header,
       writeImmediately: const <Level>[
         Level.info,
@@ -134,7 +154,7 @@ class AppLogger {
   /// No file is opened and no directory is resolved, so installing it does not
   /// put any IO on the first-frame path. [restoreFileBacked] replays the
   /// buffer once the file sink is ready.
-  factory AppLogger.buffered({int bufferSize = _preFrameBufferSize}) {
+  factory buffered({int bufferSize = _preFrameBufferSize}) {
     final filter = ProductionFilter()..level = _defaultLevel;
     final ring = MemoryOutput(bufferSize: bufferSize);
     final logger = Logger(
@@ -164,9 +184,7 @@ class AppLogger {
 
     final file = next._file;
     if (file != null) {
-      for (final event in pending) {
-        file.output(event);
-      }
+      pending.forEach(file.output);
     }
 
     return next;
@@ -182,41 +200,6 @@ class AppLogger {
     }
 
     return List<OutputEvent>.of(ring.buffer);
-  }
-
-  /// Logger backed by an in-memory ring buffer only.
-  ///
-  /// Used on the web, where there is no writable filesystem. The buffer is what
-  /// "copy diagnostics" and the log export read, so it keeps more lines than
-  /// the crash context ring. [pending] replays the pre-frame records.
-  factory AppLogger.memoryBacked({
-    List<OutputEvent> pending = const <OutputEvent>[],
-  }) {
-    final primaryFilter = ProductionFilter()..level = _defaultLevel;
-    final ring = MemoryOutput(bufferSize: _diagnosticBufferSize);
-    for (final event in pending) {
-      ring.output(event);
-    }
-
-    final primary = Logger(
-      filter: primaryFilter,
-      output: ring,
-      printer: AppLogPrinter(),
-    );
-
-    final filters = <LogFilter>[primaryFilter];
-    Logger? console;
-    if (!kReleaseMode) {
-      final consoleFilter = ProductionFilter()..level = _defaultLevel;
-      filters.add(consoleFilter);
-      console = Logger(
-        filter: consoleFilter,
-        output: ConsoleOutput(),
-        printer: AppLogPrinter(),
-      );
-    }
-
-    return AppLogger._(primary, console, filters, ring, null);
   }
 
   final Logger _primary;
@@ -364,7 +347,7 @@ class AppLogger {
   Future<void> flush() async {
     try {
       await _file?.destroy();
-    } catch (_) {
+    } on Object catch (_) {
       return;
     }
   }

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:ssb_runner/logging/redaction.dart';
 
-import 'environment_snapshot.dart';
+import 'package:ssb_runner/platform/environment/environment_snapshot.dart';
 
 export 'environment_snapshot.dart';
 

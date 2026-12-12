@@ -1,7 +1,8 @@
 part of 'state_machine.dart';
 
 class StateMachineBuilder<S, E, Side> {
-  S? _initialState;
+  /// State a freshly built machine starts in; must be set before `_build`.
+  S? initialState;
 
   final List<TransitionListener<S, E, Side>> _transitionListeners = [];
 
@@ -10,10 +11,6 @@ class StateMachineBuilder<S, E, Side> {
         Type,
         Map<Type, TransitionDefinition<S, Side> Function(S state, E event)>
       >{};
-
-  void initialState(S state) {
-    _initialState = state;
-  }
 
   void state(
     Type state,
@@ -39,9 +36,9 @@ class StateMachineBuilder<S, E, Side> {
   }
 
   StateMachine<S, E, Side> _build() {
-    final initialStateVal = _initialState;
+    final initialStateVal = initialState;
 
-    if (_initialState == null) {
+    if (initialState == null) {
       throw Exception('No initial state specified');
     }
     return StateMachine<S, E, Side>(
@@ -70,7 +67,7 @@ class EventTransitionDefinition<S, E, Side> {
 }
 
 class TransitionDefinition<S, Side> {
-  TransitionDefinition(this.toState, this.side);
+  new(this.toState, this.side);
   final S toState;
   final Side? side;
 }

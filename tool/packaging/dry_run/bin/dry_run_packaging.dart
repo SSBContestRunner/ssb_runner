@@ -72,10 +72,11 @@ Future<void> main(List<String> argv) async {
     '${options.target == 'exe' ? '-setup' : ''}.${options.extension}',
   );
 
-  stdout.writeln(
-    'dry run: ${options.platform}/${options.target}, stub ${stub.path}',
-  );
-  stdout.writeln('      expecting $expected');
+  stdout
+    ..writeln(
+      'dry run: ${options.platform}/${options.target}, stub ${stub.path}',
+    )
+    ..writeln('      expecting $expected');
   if (options.platform == 'windows') _printIsccVersion();
 
   try {
@@ -100,12 +101,11 @@ Future<void> main(List<String> argv) async {
       'dry run: OK -> ${artifact.path} (${artifact.lengthSync()} bytes)',
     );
     work.deleteSync(recursive: true);
-  } catch (error, stackTrace) {
-    stderr.writeln(
-      '::error::packaging dry run (${options.slug}) failed: $error',
-    );
-    stderr.writeln(stackTrace);
-    stderr.writeln('evidence kept at $workRoot');
+  } on Object catch (error, stackTrace) {
+    stderr
+      ..writeln('::error::packaging dry run (${options.slug}) failed: $error')
+      ..writeln(stackTrace)
+      ..writeln('evidence kept at $workRoot');
     exitCode = 1;
   }
 }
@@ -135,7 +135,36 @@ void _enterRepoRoot() {
 }
 
 class _Options {
-  const _Options(this.platform, this.target);
+  const new(this.platform, this.target);
+
+  factory parse(List<String> argv) {
+    String? platform;
+    String? target;
+    for (final argument in argv) {
+      if (argument.startsWith('--platform=')) {
+        platform = argument.substring('--platform='.length);
+      } else if (argument.startsWith('--target=')) {
+        target = argument.substring('--target='.length);
+      } else {
+        stderr.writeln('::error::unknown argument "$argument"');
+        exit(2);
+      }
+    }
+    if (platform == null || !_targetsByPlatform.containsKey(platform)) {
+      stderr.writeln(
+        '::error::--platform must be one of ${_targetsByPlatform.keys.join(', ')}',
+      );
+      exit(2);
+    }
+    final resolvedTarget = target ?? _defaultTarget[platform]!;
+    if (!_targetsByPlatform[platform]!.contains(resolvedTarget)) {
+      stderr.writeln(
+        '::error::--target for $platform must be one of ${_targetsByPlatform[platform]!.join(', ')}',
+      );
+      exit(2);
+    }
+    return _Options(platform, resolvedTarget);
+  }
 
   final String platform;
   final String target;
@@ -164,35 +193,6 @@ class _Options {
 
   String get slug =>
       target == _defaultTarget[platform] ? platform : '$platform-$target';
-
-  static _Options parse(List<String> argv) {
-    String? platform;
-    String? target;
-    for (final argument in argv) {
-      if (argument.startsWith('--platform=')) {
-        platform = argument.substring('--platform='.length);
-      } else if (argument.startsWith('--target=')) {
-        target = argument.substring('--target='.length);
-      } else {
-        stderr.writeln('::error::unknown argument "$argument"');
-        exit(2);
-      }
-    }
-    if (platform == null || !_targetsByPlatform.containsKey(platform)) {
-      stderr.writeln(
-        '::error::--platform must be one of ${_targetsByPlatform.keys.join(', ')}',
-      );
-      exit(2);
-    }
-    final resolvedTarget = target ?? _defaultTarget[platform]!;
-    if (!_targetsByPlatform[platform]!.contains(resolvedTarget)) {
-      stderr.writeln(
-        '::error::--target for $platform must be one of ${_targetsByPlatform[platform]!.join(', ')}',
-      );
-      exit(2);
-    }
-    return _Options(platform, resolvedTarget);
-  }
 }
 
 String? _hostMismatch(_Options options) {
@@ -369,7 +369,7 @@ void _printIsccVersion() {
   final result = Process.runSync(iscc, <String>['/?'], runInShell: true);
   final banner = '${result.stdout}'
       .split('\n')
-      .where((String line) => line.trim().isNotEmpty)
+      .where((line) => line.trim().isNotEmpty)
       .take(3)
       .join(' | ');
   stdout.writeln('dry run: ISCC $iscc -> $banner');
@@ -405,10 +405,7 @@ void _verifyDeb(File artifact) {
   }
   final packageLine = '${fields.stdout}'
       .split('\n')
-      .firstWhere(
-        (String line) => line.startsWith('Package:'),
-        orElse: () => '',
-      );
+      .firstWhere((line) => line.startsWith('Package:'), orElse: () => '');
   final config = loadYaml(
     File('linux/packaging/deb/make_config.yaml').readAsStringSync(),
   ) as YamlMap;
@@ -473,7 +470,7 @@ void _verifyDmg(File artifact) {
   try {
     final entries = mountPoint
         .listSync()
-        .map((FileSystemEntity e) => p.basename(e.path))
+        .map((e) => p.basename(e.path))
         .toSet();
     if (!entries.contains('${_productName()}.app')) {
       throw StateError(

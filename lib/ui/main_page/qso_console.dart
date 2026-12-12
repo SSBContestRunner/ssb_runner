@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:toastification/toastification.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/common/constants.dart';
 import 'package:ssb_runner/common/upper_case_formatter.dart';
 import 'package:ssb_runner/contest_run/key_event_handler.dart';
@@ -13,6 +12,7 @@ import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
+import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
@@ -25,21 +25,20 @@ import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
-
-import '../../contest_type/contest_type.dart';
+import 'package:toastification/toastification.dart';
 
 class QsoConsoleCubit extends Cubit<SingleCallRunState?> {
-  final ContestInputHandler _inputHandler;
-
-  final ContestManager _contestManager;
-
-  QsoConsoleCubit({
+  new({
     required this._contestManager,
     required ContestInputHandler contestInputHandler,
   }) : _inputHandler = contestInputHandler,
        super(null) {
     attachOperationContestRunning();
   }
+
+  final ContestInputHandler _inputHandler;
+
+  final ContestManager _contestManager;
 
   StreamSubscription<int>? _inputControlStreamSubscription;
   StreamSubscription<bool>? _contestOperationEventHandlerSubscription;
@@ -135,7 +134,7 @@ class QsoConsoleCubit extends Cubit<SingleCallRunState?> {
 }
 
 class QsoConsole extends StatelessWidget {
-  const QsoConsole({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -201,7 +200,7 @@ class QsoConsole extends StatelessWidget {
 /// silent dead end. Higher difficulties keep this out of the UI; the transition
 /// logging still records the same phase changes.
 class _PhaseHintBar extends StatelessWidget {
-  const _PhaseHintBar();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -290,7 +289,7 @@ bool _canAbandon(SingleCallRunState? state) {
 }
 
 class _QsoInputArea extends StatefulWidget {
-  const _QsoInputArea({required this.fieldHeight});
+  const new({required this.fieldHeight});
 
   final double fieldHeight;
 
@@ -311,7 +310,7 @@ final Set<LogicalKeyboardKey> _functionLogicalKeys = {
 
 /// Consumes bare F1–F12 while a QSO field is focused outside an active run.
 ///
-/// During a run [ContestRunningManager] intercepts them first; on standby this
+/// During a run `ContestRunningManager` intercepts them first; on standby this
 /// keeps an accidental F5 from reaching macOS `NSTextView.complete:`.
 KeyEventResult _consumeBareFunctionKey(FocusNode _, KeyEvent event) {
   final hasModifier =
@@ -326,6 +325,14 @@ KeyEventResult _consumeBareFunctionKey(FocusNode _, KeyEvent event) {
 }
 
 class _QsoInputAreaState extends State<_QsoInputArea> {
+  new() {
+    _inputControlMap = {
+      fillRst: _fillRst,
+      clearInput: _clearInput,
+      switchCallsignAndExchange: _switchCallsignAndExchange,
+    };
+  }
+
   final _exchangeFocusNode = FocusNode(
     debugLabel: 'exchangeField',
     onKeyEvent: _consumeBareFunctionKey,
@@ -401,18 +408,8 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     );
   }
 
-  _QsoInputAreaState() {
-    _inputControlMap = {
-      fillRst: _fillRst,
-      clearInput: _clearInput,
-      switchCallsignAndExchange: _switchCallsignAndExchange,
-    };
-  }
-
   void _attachInputControl() {
-    final cubit = context.read<QsoConsoleCubit>();
-
-    cubit.attachInputControl((inputControl) {
+    context.read<QsoConsoleCubit>().attachInputControl((inputControl) {
       _inputControlMap[inputControl]?.call();
     });
   }
@@ -557,8 +554,7 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
   void _focusField(_QsoFieldSlot slot, String reason) {
     _activeField = slot;
     _afterFrame(() {
-      final node = _nodeFor(slot);
-      node.requestFocus();
+      final node = _nodeFor(slot)..requestFocus();
       _afterFrame(() {
         if (!node.hasFocus || isTextInputDomFocused) {
           return;
@@ -633,7 +629,6 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
               striped: true,
               fillColor: scheme.surfaceContainerHighest,
               horizontalPadding: 10,
-              onChanged: null,
             ),
           ),
           Expanded(
@@ -684,7 +679,7 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
 }
 
 class _QsoField extends StatelessWidget {
-  const _QsoField({
+  const new({
     required this.height,
     required this.controller,
     required this.label,
@@ -830,7 +825,7 @@ class _QsoField extends StatelessWidget {
 /// Faint 45° stripes behind fixed-value cells, matching the prototype's
 /// `repeating-linear-gradient(45deg, … 6px, hatch 6px 7px)`.
 class _DiagonalHatchPainter extends CustomPainter {
-  const _DiagonalHatchPainter({required this.background, required this.hatch});
+  const new({required this.background, required this.hatch});
 
   final Color background;
   final Color hatch;
@@ -863,7 +858,7 @@ class _DiagonalHatchPainter extends CustomPainter {
 /// Its value always points at the next QSO and comes from the same builder as
 /// the audio (`ContestManager.myExchangeFor`).
 class _SentExchangeField extends StatefulWidget {
-  const _SentExchangeField({required this.height});
+  const new({required this.height});
 
   final double height;
 
@@ -929,7 +924,6 @@ class _SentExchangeFieldState extends State<_SentExchangeField> {
         isRunning: isRunning,
         onPressed: _openSettings,
       ),
-      onChanged: null,
     );
   }
 
@@ -950,7 +944,6 @@ class _SentExchangeFieldState extends State<_SentExchangeField> {
 
     showSettingsSheet(
       context,
-      initialTab: SettingsTab.contestStation,
       focusFieldKey: fieldId == null
           ? null
           : SettingsFocusKeys.exchangeField(fieldId),
@@ -965,7 +958,7 @@ class _SentExchangeFieldState extends State<_SentExchangeField> {
 }
 
 class _SentExchangeLock extends StatelessWidget {
-  const _SentExchangeLock({required this.isRunning, required this.onPressed});
+  const new({required this.isRunning, required this.onPressed});
 
   final bool isRunning;
   final VoidCallback onPressed;
@@ -996,16 +989,16 @@ class _SentExchangeLock extends StatelessWidget {
 }
 
 class _ContestTypeCubit extends Cubit<RegExp?> {
-  final ContestManager _contestManager;
-  StreamSubscription<ContestType>? _contestTypeSubscription;
-
-  _ContestTypeCubit({required this._contestManager}) : super(null) {
+  new({required this._contestManager}) : super(null) {
     _contestTypeSubscription = _contestManager.contestTypeStream.listen((
       contestType,
     ) {
       emit(contestType.allowExchangeRegex);
     });
   }
+
+  final ContestManager _contestManager;
+  StreamSubscription<ContestType>? _contestTypeSubscription;
 
   @override
   Future<void> close() {
@@ -1015,7 +1008,7 @@ class _ContestTypeCubit extends Cubit<RegExp?> {
 }
 
 class _ActionRow extends StatelessWidget {
-  const _ActionRow({required this.onOperationEvent});
+  const new({required this.onOperationEvent});
 
   final void Function(OperationEvent event) onOperationEvent;
 
@@ -1138,7 +1131,7 @@ double _buttonWidth(double available, List<List<OperationAction>> rows) {
 }
 
 class _ActionButton extends StatelessWidget {
-  const _ActionButton({
+  const new({
     required this.width,
     required this.keyLabel,
     required this.action,
@@ -1209,7 +1202,7 @@ class _ActionButton extends StatelessWidget {
 }
 
 class _KeyReferenceButton extends StatelessWidget {
-  const _KeyReferenceButton({required this.onPressed});
+  const new({required this.onPressed});
 
   final VoidCallback onPressed;
 
@@ -1230,7 +1223,7 @@ class _KeyReferenceButton extends StatelessWidget {
 }
 
 class _Kbd extends StatelessWidget {
-  const _Kbd({required this.label});
+  const new({required this.label});
 
   final String label;
 

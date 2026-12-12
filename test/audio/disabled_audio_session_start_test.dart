@@ -66,7 +66,7 @@ void main() {
         InMemorySharedPreferencesAsync.empty();
   });
 
-  tearDownAll(() => computePool.dispose());
+  tearDownAll(computePool.dispose);
 
   test(
     'starts CQ-WPX pile-up advanced cleanly when audio engine is disabled',

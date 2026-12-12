@@ -4,10 +4,7 @@ import 'package:yaml/yaml.dart';
 /// Dimension 1 of the gate: how much of the PR's own new executable code is
 /// covered.
 class DiffThreshold {
-  const DiffThreshold({
-    required this.minPercent,
-    required this.minChangedLines,
-  });
+  const new({required this.minPercent, required this.minChangedLines});
 
   final double minPercent;
   final int minChangedLines;
@@ -15,7 +12,7 @@ class DiffThreshold {
 
 /// Dimension 2 of the gate: the floor of one directory tree.
 class DirectoryThreshold {
-  const DirectoryThreshold({required this.path, required this.minPercent});
+  const new({required this.path, required this.minPercent});
 
   final String path;
   final double minPercent;
@@ -23,10 +20,7 @@ class DirectoryThreshold {
 
 /// Dimension 3 of the gate: the repository-wide floor and ratchet allowance.
 class TotalThreshold {
-  const TotalThreshold({
-    required this.minPercent,
-    required this.maxDropPercent,
-  });
+  const new({required this.minPercent, required this.maxDropPercent});
 
   final double minPercent;
   final double maxDropPercent;
@@ -35,7 +29,7 @@ class TotalThreshold {
 /// `tool/ci/coverage_thresholds.yaml`, the single source of truth shared by CI
 /// and local runs (docs/design/ci_coverage_and_static_analysis_design.md §3.3).
 class CoverageThresholds {
-  const CoverageThresholds({
+  const new({
     required this.mode,
     required this.excludePatterns,
     required this.diff,
@@ -43,7 +37,7 @@ class CoverageThresholds {
     required this.total,
   });
 
-  factory CoverageThresholds.parse(YamlMap yaml) {
+  factory parse(YamlMap yaml) {
     final mode = (yaml['mode'] as String?) ?? 'report_only';
     if (mode != 'report_only' && mode != 'enforce') {
       throw FormatException(

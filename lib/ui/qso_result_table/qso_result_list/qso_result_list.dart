@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
@@ -8,7 +8,7 @@ import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_cubit.dart';
 import 'package:toastification/toastification.dart';
 
 class QsoRecordList extends StatefulWidget {
-  const QsoRecordList({super.key});
+  const new({super.key});
 
   @override
   State<StatefulWidget> createState() {

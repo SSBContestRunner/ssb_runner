@@ -6,6 +6,9 @@ import 'dart:typed_data';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_engine.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
@@ -37,9 +40,6 @@ import 'package:ssb_runner/state_machine/state_machine.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 const _reportPause = Duration(milliseconds: 650);
 
@@ -812,7 +812,7 @@ void main() {
 // region rig
 
 class _Rig {
-  _Rig({
+  new({
     required this.dataManager,
     required this.database,
     required this.input,
@@ -852,14 +852,14 @@ class _Rig {
     operationHandler.dispose();
     try {
       await database.close();
-    } catch (_) {
+    } on Object catch (_) {
       // The failing-insert test closes it early on purpose.
     }
   }
 }
 
 class _RecordedTransition {
-  _RecordedTransition(this.event, this.to, this.effects);
+  new(this.event, this.to, this.effects);
 
   final QsoCommand event;
   final SingleCallRunState to;
@@ -1054,7 +1054,7 @@ List<ContestAnswer> _answers() => [
 ];
 
 class _FixedAnswerSource implements AnswerSource {
-  _FixedAnswerSource(this._answers);
+  new(this._answers);
 
   final List<ContestAnswer> _answers;
 
@@ -1091,10 +1091,7 @@ class _CountingAudioLoader extends _SilentAudioLoader {
   int calls = 0;
 
   @override
-  Future<Uint8List> loadAudio(
-    String accentDir,
-    AudioPayload audioPayload,
-  ) async {
+  Future<Uint8List> loadAudio(String accentDir, AudioPayload audioPayload) {
     calls++;
     return super.loadAudio(accentDir, audioPayload);
   }
@@ -1127,7 +1124,7 @@ class _GatedAudioLoader extends _SilentAudioLoader {
     if (!_gate.isCompleted) {
       await _gate.future;
     }
-    return super.loadAudio(accentDir, audioPayload);
+    return await super.loadAudio(accentDir, audioPayload);
   }
 }
 
@@ -1152,7 +1149,7 @@ class _GateSecondLoadAudioLoader extends _FixedPcmAudioLoader {
     if (calls == 2 && !_gate.isCompleted) {
       await _gate.future;
     }
-    return super.loadAudio(accentDir, audioPayload);
+    return await super.loadAudio(accentDir, audioPayload);
   }
 }
 

@@ -28,170 +28,218 @@ QsoStateMachine initSingleCallRunStateMachine({
   required QsoTransitionListener transitionListener,
 }) {
   return StateMachine.create((builder) {
-    builder.initialState(initialState);
+    builder
+      ..initialState = initialState
+      ..state(WaitingCallCopy, (definition) {
+        _registerCommon(definition);
 
-    builder.state(WaitingCallCopy, (definition) {
-      _registerCommon(definition);
-
-      // Esc during F1 / F8 playback must cancel the pending skip, so the 10 s
-      // listening timeout is re-armed here instead of staying cancelled.
-      definition.on(CmdCancel, (state, event) {
-        return definition.transitionTo(state, [
-          StopAudio(),
-          UpdateRetryTimer(RetryTimerPolicy.arm),
-        ]);
-      });
-
-      definition.on(EvtRoundReplaced, (state, event) {
-        return _replaceRound(definition, event as EvtRoundReplaced);
-      });
-
-      definition.on(CmdEnter, (state, event) {
-        final eventVal = event as CmdEnter;
-        return _submitFromWaitingCallCopy(
-          definition,
-          state as WaitingCallCopy,
-          eventVal.input,
-          eventVal.myExchange,
-          focusOnComplete: QsoFocusTarget.exchange,
-        );
-      });
-
-      definition.on(CmdSendCallAndMyExchange, (state, event) {
-        final eventVal = event as CmdSendCallAndMyExchange;
-        return _submitFromWaitingCallCopy(
-          definition,
-          state as WaitingCallCopy,
-          eventVal.input,
-          eventVal.myExchange,
-        );
-      });
-
-      definition.on(CmdSendHisCall, (state, event) {
-        final stateVal = state as WaitingCallCopy;
-        final input = (event as CmdSendHisCall).input;
-        if (!input.hasCall) {
-          return definition.transitionTo(stateVal, [
-            NotifyIgnoredShortcut(OperationEvent.hisCall),
+        // Esc during F1 / F8 playback must cancel the pending skip, so the 10 s
+        // listening timeout is re-armed here instead of staying cancelled.
+        definition.on(CmdCancel, (state, event) {
+          return definition.transitionTo(state, [
+            StopAudio(),
+            UpdateRetryTimer(RetryTimerPolicy.arm),
           ]);
-        }
-        return definition.transitionTo(
-          stateVal,
-          _sendHisCallEffects(input.call),
-        );
-      });
+        });
 
-      definition.on(CmdSendMyExchange, (state, event) {
-        return definition.transitionTo(state, [
-          NotifyIgnoredShortcut(OperationEvent.exch),
-        ]);
-      });
+        definition.on(EvtRoundReplaced, (state, event) {
+          return _replaceRound(definition, event as EvtRoundReplaced);
+        });
 
-      definition.on(CmdAgain, (state, event) {
-        final stateVal = state as WaitingCallCopy;
-        return definition.transitionTo(stateVal, [
-          PlayMyAudio(spec: MyAgn()),
-          PlayRemoteAudio(
-            playType: _waitingPlayType(stateVal),
-            targetCall: stateVal.currentCallAnswer,
+        definition.on(CmdEnter, (state, event) {
+          final eventVal = event as CmdEnter;
+          return _submitFromWaitingCallCopy(
+            definition,
+            state as WaitingCallCopy,
+            eventVal.input,
+            eventVal.myExchange,
+            focusOnComplete: QsoFocusTarget.exchange,
+          );
+        });
+
+        definition.on(CmdSendCallAndMyExchange, (state, event) {
+          final eventVal = event as CmdSendCallAndMyExchange;
+          return _submitFromWaitingCallCopy(
+            definition,
+            state as WaitingCallCopy,
+            eventVal.input,
+            eventVal.myExchange,
+          );
+        });
+
+        definition.on(CmdSendHisCall, (state, event) {
+          final stateVal = state as WaitingCallCopy;
+          final input = (event as CmdSendHisCall).input;
+          if (!input.hasCall) {
+            return definition.transitionTo(stateVal, [
+              NotifyIgnoredShortcut(OperationEvent.hisCall),
+            ]);
+          }
+          return definition.transitionTo(
+            stateVal,
+            _sendHisCallEffects(input.call),
+          );
+        });
+
+        definition.on(CmdSendMyExchange, (state, event) {
+          return definition.transitionTo(state, [
+            NotifyIgnoredShortcut(OperationEvent.exch),
+          ]);
+        });
+
+        definition.on(CmdAgain, (state, event) {
+          final stateVal = state as WaitingCallCopy;
+          return definition.transitionTo(stateVal, [
+            PlayMyAudio(spec: MyAgn()),
+            PlayRemoteAudio(
+              playType: _waitingPlayType(stateVal),
+              targetCall: stateVal.currentCallAnswer,
+              pileupAccents: stateVal.pileupAccents,
+            ),
+          ]);
+        });
+
+        definition.on(CmdCq, (state, event) {
+          return definition.transitionTo(
+            state,
+            _abandonEffects(state, AbandonReason.cq),
+          );
+        });
+
+        definition.on(CmdNoCopy, (state, event) {
+          return definition.transitionTo(
+            state,
+            _abandonEffects(state, AbandonReason.noCopy),
+          );
+        });
+
+        definition.on(EvtIdleTimeout, (state, event) {
+          final stateVal = state as WaitingCallCopy;
+          // Retry restores every audible caller: an ambiguous divergence must not
+          // keep the round narrowed forever.
+          final restored = WaitingCallCopy(
+            currentCallAnswer: stateVal.currentCallAnswer,
+            currentExchangeAnswer: stateVal.currentExchangeAnswer,
+            pileupCallsigns: stateVal.pileupCallsigns,
+            pileupExchanges: stateVal.pileupExchanges,
             pileupAccents: stateVal.pileupAccents,
-          ),
-        ]);
-      });
-
-      definition.on(CmdCq, (state, event) {
-        return definition.transitionTo(
-          state,
-          _abandonEffects(state, AbandonReason.cq),
-        );
-      });
-
-      definition.on(CmdNoCopy, (state, event) {
-        return definition.transitionTo(
-          state,
-          _abandonEffects(state, AbandonReason.noCopy),
-        );
-      });
-
-      definition.on(EvtIdleTimeout, (state, event) {
-        final stateVal = state as WaitingCallCopy;
-        // Retry restores every audible caller: an ambiguous divergence must not
-        // keep the round narrowed forever.
-        final restored = WaitingCallCopy(
-          currentCallAnswer: stateVal.currentCallAnswer,
-          currentExchangeAnswer: stateVal.currentExchangeAnswer,
-          pileupCallsigns: stateVal.pileupCallsigns,
-          pileupExchanges: stateVal.pileupExchanges,
-          pileupAccents: stateVal.pileupAccents,
-        );
-        return definition.transitionTo(restored, [
-          _replayWaitingCallCopy(restored),
-          UpdateRetryTimer(RetryTimerPolicy.arm),
-        ]);
-      });
-
-      definition.on(EvtTxCompleted, (state, event) {
-        final stateVal = state as WaitingCallCopy;
-        final eventVal = event as EvtTxCompleted;
-        if (eventVal.kind != TxKind.hisCall) {
-          return definition.transitionTo(stateVal, const <QsoEffect>[]);
-        }
-        final sentCall = eventVal.sentCall;
-        if (sentCall == null || sentCall.isEmpty) {
-          return definition.transitionTo(stateVal, const <QsoEffect>[]);
-        }
-        return _matchHisCallFromWaiting(definition, stateVal, sentCall);
-      });
-    });
-
-    builder.state(HeRepeatingCall, (definition) {
-      _registerCommon(definition);
-
-      definition.on(EvtRoundReplaced, (state, event) {
-        return _replaceRound(definition, event as EvtRoundReplaced);
-      });
-
-      definition.on(CmdEnter, (state, event) {
-        final eventVal = event as CmdEnter;
-        return _submitFromRepeating(
-          definition,
-          state as HeRepeatingCall,
-          eventVal.input,
-          eventVal.myExchange,
-          focusOnComplete: QsoFocusTarget.exchange,
-        );
-      });
-
-      definition.on(CmdSendCallAndMyExchange, (state, event) {
-        final eventVal = event as CmdSendCallAndMyExchange;
-        return _submitFromRepeating(
-          definition,
-          state as HeRepeatingCall,
-          eventVal.input,
-          eventVal.myExchange,
-        );
-      });
-
-      definition.on(CmdSendHisCall, (state, event) {
-        final stateVal = state as HeRepeatingCall;
-        final input = (event as CmdSendHisCall).input;
-        if (!input.hasCall) {
-          return definition.transitionTo(stateVal, [
-            NotifyIgnoredShortcut(OperationEvent.hisCall),
+          );
+          return definition.transitionTo(restored, [
+            _replayWaitingCallCopy(restored),
+            UpdateRetryTimer(RetryTimerPolicy.arm),
           ]);
-        }
-        return definition.transitionTo(
-          stateVal,
-          _sendHisCallEffects(input.call),
-        );
-      });
+        });
 
-      definition.on(CmdSendMyExchange, (state, event) {
-        // D4: F2 must transmit the full report built from the current callsign
-        // field instead of reusing the stale partial submitCall.
-        final stateVal = state as HeRepeatingCall;
-        final eventVal = event as CmdSendMyExchange;
-        if (!eventVal.input.hasCall) {
+        definition.on(EvtTxCompleted, (state, event) {
+          final stateVal = state as WaitingCallCopy;
+          final eventVal = event as EvtTxCompleted;
+          if (eventVal.kind != TxKind.hisCall) {
+            return definition.transitionTo(stateVal, const <QsoEffect>[]);
+          }
+          final sentCall = eventVal.sentCall;
+          if (sentCall == null || sentCall.isEmpty) {
+            return definition.transitionTo(stateVal, const <QsoEffect>[]);
+          }
+          return _matchHisCallFromWaiting(definition, stateVal, sentCall);
+        });
+      })
+      ..state(HeRepeatingCall, (definition) {
+        _registerCommon(definition);
+
+        definition.on(EvtRoundReplaced, (state, event) {
+          return _replaceRound(definition, event as EvtRoundReplaced);
+        });
+
+        definition.on(CmdEnter, (state, event) {
+          final eventVal = event as CmdEnter;
+          return _submitFromRepeating(
+            definition,
+            state as HeRepeatingCall,
+            eventVal.input,
+            eventVal.myExchange,
+            focusOnComplete: QsoFocusTarget.exchange,
+          );
+        });
+
+        definition.on(CmdSendCallAndMyExchange, (state, event) {
+          final eventVal = event as CmdSendCallAndMyExchange;
+          return _submitFromRepeating(
+            definition,
+            state as HeRepeatingCall,
+            eventVal.input,
+            eventVal.myExchange,
+          );
+        });
+
+        definition.on(CmdSendHisCall, (state, event) {
+          final stateVal = state as HeRepeatingCall;
+          final input = (event as CmdSendHisCall).input;
+          if (!input.hasCall) {
+            return definition.transitionTo(stateVal, [
+              NotifyIgnoredShortcut(OperationEvent.hisCall),
+            ]);
+          }
+          return definition.transitionTo(
+            stateVal,
+            _sendHisCallEffects(input.call),
+          );
+        });
+
+        definition.on(CmdSendMyExchange, (state, event) {
+          // D4: F2 must transmit the full report built from the current callsign
+          // field instead of reusing the stale partial submitCall.
+          final stateVal = state as HeRepeatingCall;
+          final eventVal = event as CmdSendMyExchange;
+          if (!eventVal.input.hasCall) {
+            return definition.transitionTo(stateVal, [
+              PlayRemoteAudio(
+                playType: PlayCall(callToPlay: stateVal.currentCallAnswer),
+                targetCall: stateVal.currentCallAnswer,
+                accentDir: stateVal.accentDir,
+                resetStream: true,
+              ),
+            ]);
+          }
+          final report = _reportState(
+            currentCallAnswer: stateVal.currentCallAnswer,
+            currentExchangeAnswer: stateVal.currentExchangeAnswer,
+            submitCall: eventVal.input.call,
+            myExchange: eventVal.myExchange,
+            includeCall: true,
+            returnState: stateVal,
+            accentDir: stateVal.accentDir,
+          );
+          return definition.transitionTo(report, _reportEffects(report));
+        });
+
+        definition.on(CmdAgain, (state, event) {
+          final stateVal = state as HeRepeatingCall;
+          return definition.transitionTo(stateVal, [
+            PlayMyAudio(spec: MyAgn()),
+            PlayRemoteAudio(
+              playType: PlayCall(callToPlay: stateVal.currentCallAnswer),
+              targetCall: stateVal.currentCallAnswer,
+              accentDir: stateVal.accentDir,
+            ),
+          ]);
+        });
+
+        definition.on(CmdCq, (state, event) {
+          return definition.transitionTo(
+            state,
+            _abandonEffects(state, AbandonReason.cq),
+          );
+        });
+
+        definition.on(CmdNoCopy, (state, event) {
+          return definition.transitionTo(
+            state,
+            _abandonEffects(state, AbandonReason.noCopy),
+          );
+        });
+
+        definition.on(EvtIdleTimeout, (state, event) {
+          final stateVal = state as HeRepeatingCall;
           return definition.transitionTo(stateVal, [
             PlayRemoteAudio(
               playType: PlayCall(callToPlay: stateVal.currentCallAnswer),
@@ -200,188 +248,119 @@ QsoStateMachine initSingleCallRunStateMachine({
               resetStream: true,
             ),
           ]);
-        }
-        final report = _reportState(
-          currentCallAnswer: stateVal.currentCallAnswer,
-          currentExchangeAnswer: stateVal.currentExchangeAnswer,
-          submitCall: eventVal.input.call,
-          myExchange: eventVal.myExchange,
-          includeCall: true,
-          returnState: stateVal,
-          accentDir: stateVal.accentDir,
-        );
-        return definition.transitionTo(report, _reportEffects(report));
-      });
+        });
 
-      definition.on(CmdAgain, (state, event) {
-        final stateVal = state as HeRepeatingCall;
-        return definition.transitionTo(stateVal, [
-          PlayMyAudio(spec: MyAgn()),
-          PlayRemoteAudio(
-            playType: PlayCall(callToPlay: stateVal.currentCallAnswer),
-            targetCall: stateVal.currentCallAnswer,
+        definition.on(EvtTxCompleted, (state, event) {
+          final stateVal = state as HeRepeatingCall;
+          final eventVal = event as EvtTxCompleted;
+          if (eventVal.kind != TxKind.hisCall) {
+            return definition.transitionTo(stateVal, const <QsoEffect>[]);
+          }
+          final sentCall = eventVal.sentCall;
+          if (sentCall == null || sentCall.isEmpty) {
+            return definition.transitionTo(stateVal, const <QsoEffect>[]);
+          }
+          return _matchHisCallFromRepeating(definition, stateVal, sentCall);
+        });
+      })
+      ..state(HeAskingMyExchange, (definition) {
+        _registerCommon(definition);
+
+        definition.on(EvtRoundReplaced, (state, event) {
+          return _replaceRound(definition, event as EvtRoundReplaced);
+        });
+
+        definition.on(CmdEnter, (state, event) {
+          final stateVal = state as HeAskingMyExchange;
+          final eventVal = event as CmdEnter;
+          final dirty = eventVal.input.isCallDirty(stateVal.lastSentCall);
+          final report = _reportState(
+            currentCallAnswer: stateVal.currentCallAnswer,
+            currentExchangeAnswer: stateVal.currentExchangeAnswer,
+            submitCall: dirty ? eventVal.input.call : stateVal.lastSentCall,
+            myExchange: eventVal.myExchange,
+            includeCall: dirty,
+            returnState: stateVal,
             accentDir: stateVal.accentDir,
-          ),
-        ]);
-      });
+            focusOnComplete: QsoFocusTarget.exchange,
+          );
+          return definition.transitionTo(report, _reportEffects(report));
+        });
 
-      definition.on(CmdCq, (state, event) {
-        return definition.transitionTo(
-          state,
-          _abandonEffects(state, AbandonReason.cq),
-        );
-      });
-
-      definition.on(CmdNoCopy, (state, event) {
-        return definition.transitionTo(
-          state,
-          _abandonEffects(state, AbandonReason.noCopy),
-        );
-      });
-
-      definition.on(EvtIdleTimeout, (state, event) {
-        final stateVal = state as HeRepeatingCall;
-        return definition.transitionTo(stateVal, [
-          PlayRemoteAudio(
-            playType: PlayCall(callToPlay: stateVal.currentCallAnswer),
-            targetCall: stateVal.currentCallAnswer,
+        definition.on(CmdSendCallAndMyExchange, (state, event) {
+          final stateVal = state as HeAskingMyExchange;
+          final eventVal = event as CmdSendCallAndMyExchange;
+          final includeCall = eventVal.input.hasCall;
+          final report = _reportState(
+            currentCallAnswer: stateVal.currentCallAnswer,
+            currentExchangeAnswer: stateVal.currentExchangeAnswer,
+            submitCall: includeCall
+                ? eventVal.input.call
+                : stateVal.lastSentCall,
+            myExchange: eventVal.myExchange,
+            includeCall: includeCall,
+            returnState: stateVal,
             accentDir: stateVal.accentDir,
-            resetStream: true,
-          ),
-        ]);
-      });
+          );
+          return definition.transitionTo(report, _reportEffects(report));
+        });
 
-      definition.on(EvtTxCompleted, (state, event) {
-        final stateVal = state as HeRepeatingCall;
-        final eventVal = event as EvtTxCompleted;
-        if (eventVal.kind != TxKind.hisCall) {
-          return definition.transitionTo(stateVal, const <QsoEffect>[]);
-        }
-        final sentCall = eventVal.sentCall;
-        if (sentCall == null || sentCall.isEmpty) {
-          return definition.transitionTo(stateVal, const <QsoEffect>[]);
-        }
-        return _matchHisCallFromRepeating(definition, stateVal, sentCall);
-      });
-    });
+        definition.on(CmdSendHisCall, (state, event) {
+          final stateVal = state as HeAskingMyExchange;
+          final input = (event as CmdSendHisCall).input;
+          if (!input.hasCall) {
+            return definition.transitionTo(stateVal, [
+              NotifyIgnoredShortcut(OperationEvent.hisCall),
+            ]);
+          }
+          return definition.transitionTo(
+            stateVal,
+            _sendHisCallEffects(input.call),
+          );
+        });
 
-    builder.state(HeAskingMyExchange, (definition) {
-      _registerCommon(definition);
+        definition.on(CmdSendMyExchange, (state, event) {
+          final stateVal = state as HeAskingMyExchange;
+          final report = _reportState(
+            currentCallAnswer: stateVal.currentCallAnswer,
+            currentExchangeAnswer: stateVal.currentExchangeAnswer,
+            submitCall: stateVal.lastSentCall,
+            myExchange: (event as CmdSendMyExchange).myExchange,
+            includeCall: false,
+            returnState: stateVal,
+            accentDir: stateVal.accentDir,
+          );
+          return definition.transitionTo(report, _reportEffects(report));
+        });
 
-      definition.on(EvtRoundReplaced, (state, event) {
-        return _replaceRound(definition, event as EvtRoundReplaced);
-      });
-
-      definition.on(CmdEnter, (state, event) {
-        final stateVal = state as HeAskingMyExchange;
-        final eventVal = event as CmdEnter;
-        final dirty = eventVal.input.isCallDirty(stateVal.lastSentCall);
-        final report = _reportState(
-          currentCallAnswer: stateVal.currentCallAnswer,
-          currentExchangeAnswer: stateVal.currentExchangeAnswer,
-          submitCall: dirty ? eventVal.input.call : stateVal.lastSentCall,
-          myExchange: eventVal.myExchange,
-          includeCall: dirty,
-          returnState: stateVal,
-          accentDir: stateVal.accentDir,
-          focusOnComplete: QsoFocusTarget.exchange,
-        );
-        return definition.transitionTo(report, _reportEffects(report));
-      });
-
-      definition.on(CmdSendCallAndMyExchange, (state, event) {
-        final stateVal = state as HeAskingMyExchange;
-        final eventVal = event as CmdSendCallAndMyExchange;
-        final includeCall = eventVal.input.hasCall;
-        final report = _reportState(
-          currentCallAnswer: stateVal.currentCallAnswer,
-          currentExchangeAnswer: stateVal.currentExchangeAnswer,
-          submitCall: includeCall ? eventVal.input.call : stateVal.lastSentCall,
-          myExchange: eventVal.myExchange,
-          includeCall: includeCall,
-          returnState: stateVal,
-          accentDir: stateVal.accentDir,
-        );
-        return definition.transitionTo(report, _reportEffects(report));
-      });
-
-      definition.on(CmdSendHisCall, (state, event) {
-        final stateVal = state as HeAskingMyExchange;
-        final input = (event as CmdSendHisCall).input;
-        if (!input.hasCall) {
+        definition.on(CmdAgain, (state, event) {
+          final stateVal = state as HeAskingMyExchange;
           return definition.transitionTo(stateVal, [
-            NotifyIgnoredShortcut(OperationEvent.hisCall),
+            PlayMyAudio(spec: MyAgn()),
+            PlayRemoteAudio(
+              playType: PlayNrRequest(includeMyCall: true),
+              targetCall: stateVal.currentCallAnswer,
+              accentDir: stateVal.accentDir,
+            ),
           ]);
-        }
-        return definition.transitionTo(
-          stateVal,
-          _sendHisCallEffects(input.call),
-        );
-      });
+        });
 
-      definition.on(CmdSendMyExchange, (state, event) {
-        final stateVal = state as HeAskingMyExchange;
-        final report = _reportState(
-          currentCallAnswer: stateVal.currentCallAnswer,
-          currentExchangeAnswer: stateVal.currentExchangeAnswer,
-          submitCall: stateVal.lastSentCall,
-          myExchange: (event as CmdSendMyExchange).myExchange,
-          includeCall: false,
-          returnState: stateVal,
-          accentDir: stateVal.accentDir,
-        );
-        return definition.transitionTo(report, _reportEffects(report));
-      });
+        definition.on(CmdCq, (state, event) {
+          return definition.transitionTo(
+            state,
+            _abandonEffects(state, AbandonReason.cq),
+          );
+        });
 
-      definition.on(CmdAgain, (state, event) {
-        final stateVal = state as HeAskingMyExchange;
-        return definition.transitionTo(stateVal, [
-          PlayMyAudio(spec: MyAgn()),
-          PlayRemoteAudio(
-            playType: PlayNrRequest(includeMyCall: true),
-            targetCall: stateVal.currentCallAnswer,
-            accentDir: stateVal.accentDir,
-          ),
-        ]);
-      });
+        definition.on(CmdNoCopy, (state, event) {
+          return definition.transitionTo(
+            state,
+            _abandonEffects(state, AbandonReason.noCopy),
+          );
+        });
 
-      definition.on(CmdCq, (state, event) {
-        return definition.transitionTo(
-          state,
-          _abandonEffects(state, AbandonReason.cq),
-        );
-      });
-
-      definition.on(CmdNoCopy, (state, event) {
-        return definition.transitionTo(
-          state,
-          _abandonEffects(state, AbandonReason.noCopy),
-        );
-      });
-
-      definition.on(EvtIdleTimeout, (state, event) {
-        final stateVal = state as HeAskingMyExchange;
-        return definition.transitionTo(stateVal, [
-          PlayRemoteAudio(
-            playType: PlayNrRequest(includeMyCall: true),
-            targetCall: stateVal.currentCallAnswer,
-            accentDir: stateVal.accentDir,
-            resetStream: true,
-          ),
-        ]);
-      });
-
-      definition.on(EvtTxCompleted, (state, event) {
-        final stateVal = state as HeAskingMyExchange;
-        final eventVal = event as EvtTxCompleted;
-        if (eventVal.kind != TxKind.hisCall) {
-          return definition.transitionTo(stateVal, const <QsoEffect>[]);
-        }
-        final sentCall = eventVal.sentCall;
-        if (sentCall == null || sentCall.isEmpty) {
-          return definition.transitionTo(stateVal, const <QsoEffect>[]);
-        }
-        if (sentCall == stateVal.lastSentCall) {
+        definition.on(EvtIdleTimeout, (state, event) {
+          final stateVal = state as HeAskingMyExchange;
           return definition.transitionTo(stateVal, [
             PlayRemoteAudio(
               playType: PlayNrRequest(includeMyCall: true),
@@ -390,305 +369,329 @@ QsoStateMachine initSingleCallRunStateMachine({
               resetStream: true,
             ),
           ]);
-        }
-        return _matchHisCallFromRepeating(
-          definition,
-          HeRepeatingCall(
-            currentCallAnswer: stateVal.currentCallAnswer,
-            currentExchangeAnswer: stateVal.currentExchangeAnswer,
-            lastSentCall: stateVal.lastSentCall,
-            accentDir: stateVal.accentDir,
-          ),
-          sentCall,
-        );
-      });
-    });
-
-    builder.state(SendingMyReport, (definition) {
-      _registerCommon(definition);
-
-      definition.on(EvtRoundReplaced, (state, event) {
-        return _replaceRound(definition, event as EvtRoundReplaced);
-      });
-
-      definition.on(CmdEnter, (state, event) {
-        final stateVal = state as SendingMyReport;
-        final eventVal = event as CmdEnter;
-        return _resendWhileReporting(
-          definition,
-          stateVal,
-          eventVal.input,
-          eventVal.myExchange,
-          focusOnComplete: QsoFocusTarget.exchange,
-        );
-      });
-
-      definition.on(CmdSendCallAndMyExchange, (state, event) {
-        final stateVal = state as SendingMyReport;
-        final eventVal = event as CmdSendCallAndMyExchange;
-        return _resendWhileReporting(
-          definition,
-          stateVal,
-          eventVal.input,
-          eventVal.myExchange,
-        );
-      });
-
-      definition.on(CmdCancel, (state, event) {
-        final stateVal = state as SendingMyReport;
-        return definition.transitionTo(stateVal.returnState, [
-          StopAudio(),
-          UpdateRetryTimer(RetryTimerPolicy.arm),
-        ]);
-      });
-
-      definition.on(CmdCq, (state, event) {
-        return definition.transitionTo(
-          state,
-          _abandonEffects(state, AbandonReason.cq),
-        );
-      });
-
-      definition.on(CmdNoCopy, (state, event) {
-        return definition.transitionTo(
-          state,
-          _abandonEffects(state, AbandonReason.noCopy),
-        );
-      });
-
-      definition.on(EvtTxCompleted, (state, event) {
-        final stateVal = state as SendingMyReport;
-        final eventVal = event as EvtTxCompleted;
-        if (eventVal.kind != TxKind.report) {
-          return definition.transitionTo(stateVal, const <QsoEffect>[]);
-        }
-        final sentCall = eventVal.sentCall ?? stateVal.submitCall;
-        final waiting = WaitingHisExchange(
-          currentCallAnswer: stateVal.currentCallAnswer,
-          currentExchangeAnswer: stateVal.currentExchangeAnswer,
-          lastSentCall: sentCall,
-          accentDir: stateVal.accentDir,
-        );
-        final focusOnComplete = stateVal.focusOnComplete;
-        return definition.transitionTo(waiting, [
-          _replyEffects(waiting),
-          // Only ESM (`Enter`) moves the caret once the report finished (D6/D8).
-          // A manual key inherited through a resend keeps the operator's focus.
-          if (focusOnComplete != null) MoveFocus(focusOnComplete),
-          UpdateRetryTimer(RetryTimerPolicy.arm),
-        ]);
-      });
-
-      // D3: a pure-playback key must never truncate the running report.
-      for (final type in const [CmdSendTu, CmdSendMyCall, CmdWorkedBefore]) {
-        definition.on(type, (state, event) {
-          return definition.transitionTo(state, const <QsoEffect>[]);
         });
-      }
-    });
 
-    builder.state(WaitingHisExchange, (definition) {
-      _registerCommon(definition);
-
-      definition.on(EvtRoundReplaced, (state, event) {
-        return _replaceRound(definition, event as EvtRoundReplaced);
-      });
-
-      definition.on(CmdEnter, (state, event) {
-        final stateVal = state as WaitingHisExchange;
-        final eventVal = event as CmdEnter;
-        return _submitFromWaitingHisExchange(
-          definition,
-          stateVal,
-          eventVal.input,
-          eventVal.myExchange,
-          OperationEvent.submit,
-          focusOnComplete: QsoFocusTarget.exchange,
-        );
-      });
-
-      definition.on(CmdSendCallAndMyExchange, (state, event) {
-        final stateVal = state as WaitingHisExchange;
-        final eventVal = event as CmdSendCallAndMyExchange;
-        if (!eventVal.input.hasCall) {
-          return definition.transitionTo(stateVal, [
-            _replyEffects(stateVal, resetStream: true),
-          ]);
-        }
-        final report = _reportState(
-          currentCallAnswer: stateVal.currentCallAnswer,
-          currentExchangeAnswer: stateVal.currentExchangeAnswer,
-          submitCall: eventVal.input.call,
-          myExchange: eventVal.myExchange,
-          includeCall: true,
-          returnState: stateVal,
-          accentDir: stateVal.accentDir,
-        );
-        return definition.transitionTo(report, _reportEffects(report));
-      });
-
-      definition.on(CmdSendHisCall, (state, event) {
-        final stateVal = state as WaitingHisExchange;
-        final input = (event as CmdSendHisCall).input;
-        if (!input.hasCall) {
-          return definition.transitionTo(stateVal, [
-            NotifyIgnoredShortcut(OperationEvent.hisCall),
-          ]);
-        }
-        return definition.transitionTo(
-          stateVal,
-          _sendHisCallEffects(input.call),
-        );
-      });
-
-      definition.on(CmdSendMyExchange, (state, event) {
-        final stateVal = state as WaitingHisExchange;
-        return definition.transitionTo(stateVal, [
-          PlayMyAudio(
-            spec: MyExchangeOnly(
-              myExchange: (event as CmdSendMyExchange).myExchange,
-            ),
-            onComplete: EvtTxCompleted(
-              kind: TxKind.exchangeOnly,
-              sentCall: stateVal.lastSentCall,
-            ),
-          ),
-        ]);
-      });
-
-      definition.on(CmdSendTu, (state, event) {
-        final stateVal = state as WaitingHisExchange;
-        final eventVal = event as CmdSendTu;
-        if (!eventVal.input.hasCall || !eventVal.input.hasExchange) {
-          return definition.transitionTo(stateVal, [PlayMyAudio(spec: MyTu())]);
-        }
-        return _submitFromWaitingHisExchange(
-          definition,
-          stateVal,
-          eventVal.input,
-          eventVal.myExchange,
-          OperationEvent.tu,
-        );
-      });
-
-      definition.on(CmdAgain, (state, event) {
-        final stateVal = state as WaitingHisExchange;
-        return definition.transitionTo(stateVal, [
-          PlayMyAudio(spec: MyAgn()),
-          _replyEffects(stateVal),
-        ]);
-      });
-
-      definition.on(CmdCq, (state, event) {
-        return definition.transitionTo(
-          state,
-          _abandonEffects(state, AbandonReason.cq),
-        );
-      });
-
-      definition.on(CmdNoCopy, (state, event) {
-        return definition.transitionTo(
-          state,
-          _abandonEffects(state, AbandonReason.noCopy),
-        );
-      });
-
-      definition.on(EvtIdleTimeout, (state, event) {
-        final stateVal = state as WaitingHisExchange;
-        return definition.transitionTo(stateVal, [
-          _replyEffects(stateVal, resetStream: true),
-        ]);
-      });
-
-      definition.on(EvtTxCompleted, (state, event) {
-        final stateVal = state as WaitingHisExchange;
-        final eventVal = event as EvtTxCompleted;
-        switch (eventVal.kind) {
-          case TxKind.hisCall:
-            final sentCall = eventVal.sentCall;
-            if (sentCall == null || sentCall.isEmpty) {
-              return definition.transitionTo(stateVal, const <QsoEffect>[]);
-            }
-            final updated = WaitingHisExchange(
+        definition.on(EvtTxCompleted, (state, event) {
+          final stateVal = state as HeAskingMyExchange;
+          final eventVal = event as EvtTxCompleted;
+          if (eventVal.kind != TxKind.hisCall) {
+            return definition.transitionTo(stateVal, const <QsoEffect>[]);
+          }
+          final sentCall = eventVal.sentCall;
+          if (sentCall == null || sentCall.isEmpty) {
+            return definition.transitionTo(stateVal, const <QsoEffect>[]);
+          }
+          if (sentCall == stateVal.lastSentCall) {
+            return definition.transitionTo(stateVal, [
+              PlayRemoteAudio(
+                playType: PlayNrRequest(includeMyCall: true),
+                targetCall: stateVal.currentCallAnswer,
+                accentDir: stateVal.accentDir,
+                resetStream: true,
+              ),
+            ]);
+          }
+          return _matchHisCallFromRepeating(
+            definition,
+            HeRepeatingCall(
               currentCallAnswer: stateVal.currentCallAnswer,
               currentExchangeAnswer: stateVal.currentExchangeAnswer,
-              lastSentCall: sentCall,
+              lastSentCall: stateVal.lastSentCall,
               accentDir: stateVal.accentDir,
-            );
-            return definition.transitionTo(updated, [
-              _replyEffects(updated, resetStream: true),
-            ]);
-          case TxKind.exchangeOnly:
+            ),
+            sentCall,
+          );
+        });
+      })
+      ..state(SendingMyReport, (definition) {
+        _registerCommon(definition);
+
+        definition.on(EvtRoundReplaced, (state, event) {
+          return _replaceRound(definition, event as EvtRoundReplaced);
+        });
+
+        definition.on(CmdEnter, (state, event) {
+          final stateVal = state as SendingMyReport;
+          final eventVal = event as CmdEnter;
+          return _resendWhileReporting(
+            definition,
+            stateVal,
+            eventVal.input,
+            eventVal.myExchange,
+            focusOnComplete: QsoFocusTarget.exchange,
+          );
+        });
+
+        definition.on(CmdSendCallAndMyExchange, (state, event) {
+          final stateVal = state as SendingMyReport;
+          final eventVal = event as CmdSendCallAndMyExchange;
+          return _resendWhileReporting(
+            definition,
+            stateVal,
+            eventVal.input,
+            eventVal.myExchange,
+          );
+        });
+
+        definition.on(CmdCancel, (state, event) {
+          final stateVal = state as SendingMyReport;
+          return definition.transitionTo(stateVal.returnState, [
+            StopAudio(),
+            UpdateRetryTimer(RetryTimerPolicy.arm),
+          ]);
+        });
+
+        definition.on(CmdCq, (state, event) {
+          return definition.transitionTo(
+            state,
+            _abandonEffects(state, AbandonReason.cq),
+          );
+        });
+
+        definition.on(CmdNoCopy, (state, event) {
+          return definition.transitionTo(
+            state,
+            _abandonEffects(state, AbandonReason.noCopy),
+          );
+        });
+
+        definition.on(EvtTxCompleted, (state, event) {
+          final stateVal = state as SendingMyReport;
+          final eventVal = event as EvtTxCompleted;
+          if (eventVal.kind != TxKind.report) {
+            return definition.transitionTo(stateVal, const <QsoEffect>[]);
+          }
+          final sentCall = eventVal.sentCall ?? stateVal.submitCall;
+          final waiting = WaitingHisExchange(
+            currentCallAnswer: stateVal.currentCallAnswer,
+            currentExchangeAnswer: stateVal.currentExchangeAnswer,
+            lastSentCall: sentCall,
+            accentDir: stateVal.accentDir,
+          );
+          final focusOnComplete = stateVal.focusOnComplete;
+          return definition.transitionTo(waiting, [
+            _replyEffects(waiting),
+            // Only ESM (`Enter`) moves the caret once the report finished (D6/D8).
+            // A manual key inherited through a resend keeps the operator's focus.
+            if (focusOnComplete != null) MoveFocus(focusOnComplete),
+            UpdateRetryTimer(RetryTimerPolicy.arm),
+          ]);
+        });
+
+        // D3: a pure-playback key must never truncate the running report.
+        for (final type in const [CmdSendTu, CmdSendMyCall, CmdWorkedBefore]) {
+          definition.on(type, (state, event) {
+            return definition.transitionTo(state, const <QsoEffect>[]);
+          });
+        }
+      })
+      ..state(WaitingHisExchange, (definition) {
+        _registerCommon(definition);
+
+        definition.on(EvtRoundReplaced, (state, event) {
+          return _replaceRound(definition, event as EvtRoundReplaced);
+        });
+
+        definition.on(CmdEnter, (state, event) {
+          final stateVal = state as WaitingHisExchange;
+          final eventVal = event as CmdEnter;
+          return _submitFromWaitingHisExchange(
+            definition,
+            stateVal,
+            eventVal.input,
+            eventVal.myExchange,
+            OperationEvent.submit,
+            focusOnComplete: QsoFocusTarget.exchange,
+          );
+        });
+
+        definition.on(CmdSendCallAndMyExchange, (state, event) {
+          final stateVal = state as WaitingHisExchange;
+          final eventVal = event as CmdSendCallAndMyExchange;
+          if (!eventVal.input.hasCall) {
             return definition.transitionTo(stateVal, [
               _replyEffects(stateVal, resetStream: true),
             ]);
-          case TxKind.report:
-          case TxKind.signingOff:
-            return definition.transitionTo(stateVal, const <QsoEffect>[]);
-        }
-      });
-    });
+          }
+          final report = _reportState(
+            currentCallAnswer: stateVal.currentCallAnswer,
+            currentExchangeAnswer: stateVal.currentExchangeAnswer,
+            submitCall: eventVal.input.call,
+            myExchange: eventVal.myExchange,
+            includeCall: true,
+            returnState: stateVal,
+            accentDir: stateVal.accentDir,
+          );
+          return definition.transitionTo(report, _reportEffects(report));
+        });
 
-    builder.state(SigningOff, (definition) {
-      _registerCommon(definition);
+        definition.on(CmdSendHisCall, (state, event) {
+          final stateVal = state as WaitingHisExchange;
+          final input = (event as CmdSendHisCall).input;
+          if (!input.hasCall) {
+            return definition.transitionTo(stateVal, [
+              NotifyIgnoredShortcut(OperationEvent.hisCall),
+            ]);
+          }
+          return definition.transitionTo(
+            stateVal,
+            _sendHisCallEffects(input.call),
+          );
+        });
 
-      definition.on(EvtRoundReplaced, (state, event) {
-        return _replaceRound(definition, event as EvtRoundReplaced);
-      });
+        definition.on(CmdSendMyExchange, (state, event) {
+          final stateVal = state as WaitingHisExchange;
+          return definition.transitionTo(stateVal, [
+            PlayMyAudio(
+              spec: MyExchangeOnly(
+                myExchange: (event as CmdSendMyExchange).myExchange,
+              ),
+              onComplete: EvtTxCompleted(
+                kind: TxKind.exchangeOnly,
+                sentCall: stateVal.lastSentCall,
+              ),
+            ),
+          ]);
+        });
 
-      // A committed QSO is never undone: the sign-off clip may only be stopped.
-      definition.on(CmdCq, (state, event) {
-        return definition.transitionTo(state, const <QsoEffect>[]);
-      });
+        definition.on(CmdSendTu, (state, event) {
+          final stateVal = state as WaitingHisExchange;
+          final eventVal = event as CmdSendTu;
+          if (!eventVal.input.hasCall || !eventVal.input.hasExchange) {
+            return definition.transitionTo(stateVal, [
+              PlayMyAudio(spec: MyTu()),
+            ]);
+          }
+          return _submitFromWaitingHisExchange(
+            definition,
+            stateVal,
+            eventVal.input,
+            eventVal.myExchange,
+            OperationEvent.tu,
+          );
+        });
 
-      definition.on(CmdNoCopy, (state, event) {
-        return definition.transitionTo(state, const <QsoEffect>[]);
-      });
+        definition.on(CmdAgain, (state, event) {
+          final stateVal = state as WaitingHisExchange;
+          return definition.transitionTo(stateVal, [
+            PlayMyAudio(spec: MyAgn()),
+            _replyEffects(stateVal),
+          ]);
+        });
 
-      definition.on(CmdEnter, (state, event) {
-        return definition.transitionTo(state, [
-          NotifyIgnoredShortcut(OperationEvent.submit),
-        ]);
-      });
+        definition.on(CmdCq, (state, event) {
+          return definition.transitionTo(
+            state,
+            _abandonEffects(state, AbandonReason.cq),
+          );
+        });
 
-      definition.on(CmdSendCallAndMyExchange, (state, event) {
-        return definition.transitionTo(state, [
-          NotifyIgnoredShortcut(OperationEvent.hisCallAndMyExchange),
-        ]);
-      });
+        definition.on(CmdNoCopy, (state, event) {
+          return definition.transitionTo(
+            state,
+            _abandonEffects(state, AbandonReason.noCopy),
+          );
+        });
 
-      // D3: the QSO is already logged, so F3 / F4 / F6 must not interrupt the
-      // sign-off clip.
-      for (final type in const [CmdSendTu, CmdSendMyCall, CmdWorkedBefore]) {
-        definition.on(type, (state, event) {
+        definition.on(EvtIdleTimeout, (state, event) {
+          final stateVal = state as WaitingHisExchange;
+          return definition.transitionTo(stateVal, [
+            _replyEffects(stateVal, resetStream: true),
+          ]);
+        });
+
+        definition.on(EvtTxCompleted, (state, event) {
+          final stateVal = state as WaitingHisExchange;
+          final eventVal = event as EvtTxCompleted;
+          switch (eventVal.kind) {
+            case TxKind.hisCall:
+              final sentCall = eventVal.sentCall;
+              if (sentCall == null || sentCall.isEmpty) {
+                return definition.transitionTo(stateVal, const <QsoEffect>[]);
+              }
+              final updated = WaitingHisExchange(
+                currentCallAnswer: stateVal.currentCallAnswer,
+                currentExchangeAnswer: stateVal.currentExchangeAnswer,
+                lastSentCall: sentCall,
+                accentDir: stateVal.accentDir,
+              );
+              return definition.transitionTo(updated, [
+                _replyEffects(updated, resetStream: true),
+              ]);
+            case TxKind.exchangeOnly:
+              return definition.transitionTo(stateVal, [
+                _replyEffects(stateVal, resetStream: true),
+              ]);
+            case TxKind.report:
+            case TxKind.signingOff:
+              return definition.transitionTo(stateVal, const <QsoEffect>[]);
+          }
+        });
+      })
+      ..state(SigningOff, (definition) {
+        _registerCommon(definition);
+
+        definition.on(EvtRoundReplaced, (state, event) {
+          return _replaceRound(definition, event as EvtRoundReplaced);
+        });
+
+        // A committed QSO is never undone: the sign-off clip may only be stopped.
+        definition.on(CmdCq, (state, event) {
           return definition.transitionTo(state, const <QsoEffect>[]);
         });
-      }
-    });
 
-    builder.onTransition((transition) {
-      if (transition
-          is TransitionValid<SingleCallRunState, QsoCommand, List<QsoEffect>>) {
-        log.info(
-          'onTransition: from=${transition.from.runtimeType} to=${transition.to.runtimeType} event=${transition.event.runtimeType}',
-          tag: 'contest.state',
-          fields: {
-            ..._transitionFields(transition.to),
-            ..._commandFields(transition.event),
-            'effects': [
-              for (final effect in transition.sideEffect ?? const <QsoEffect>[])
-                effect.runtimeType.toString(),
-            ],
-          },
-        );
-      } else {
-        log.warn(
-          'dropped: no handler for ${transition.event.runtimeType} in ${transition.from.runtimeType}',
-          tag: 'contest.state',
-        );
-      }
-      transitionListener(transition);
-    });
+        definition.on(CmdNoCopy, (state, event) {
+          return definition.transitionTo(state, const <QsoEffect>[]);
+        });
+
+        definition.on(CmdEnter, (state, event) {
+          return definition.transitionTo(state, [
+            NotifyIgnoredShortcut(OperationEvent.submit),
+          ]);
+        });
+
+        definition.on(CmdSendCallAndMyExchange, (state, event) {
+          return definition.transitionTo(state, [
+            NotifyIgnoredShortcut(OperationEvent.hisCallAndMyExchange),
+          ]);
+        });
+
+        // D3: the QSO is already logged, so F3 / F4 / F6 must not interrupt the
+        // sign-off clip.
+        for (final type in const [CmdSendTu, CmdSendMyCall, CmdWorkedBefore]) {
+          definition.on(type, (state, event) {
+            return definition.transitionTo(state, const <QsoEffect>[]);
+          });
+        }
+      })
+      ..onTransition((transition) {
+        if (transition
+            is TransitionValid<
+              SingleCallRunState,
+              QsoCommand,
+              List<QsoEffect>
+            >) {
+          log.info(
+            'onTransition: from=${transition.from.runtimeType} to=${transition.to.runtimeType} event=${transition.event.runtimeType}',
+            tag: 'contest.state',
+            fields: {
+              ..._transitionFields(transition.to),
+              ..._commandFields(transition.event),
+              'effects': [
+                for (final effect
+                    in transition.sideEffect ?? const <QsoEffect>[])
+                  effect.runtimeType.toString(),
+              ],
+            },
+          );
+        } else {
+          log.warn(
+            'dropped: no handler for ${transition.event.runtimeType} in ${transition.from.runtimeType}',
+            tag: 'contest.state',
+          );
+        }
+        transitionListener(transition);
+      });
   });
 }
 

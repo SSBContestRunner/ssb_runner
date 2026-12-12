@@ -12,11 +12,7 @@ import 'package:ssb_runner/training/training_profile.dart';
 void main() {
   group('SsbEllipticIfFilter', () {
     test('has 0.2 dB passband ripple and >55 dB brick-wall stopband', () {
-      final filter = SsbEllipticIfFilter(
-        sampleRate: 24000,
-        lowHz: 300.0,
-        highHz: 2700.0,
-      );
+      final filter = SsbEllipticIfFilter();
       expect(filter.sections, hasLength(8));
 
       for (final f in <double>[300, 400, 700, 1200, 1800, 2400, 2700]) {
@@ -48,13 +44,7 @@ void main() {
 
   group('SsbBasebandSimulator', () {
     test('is deterministic for a seed and differs for another seed', () {
-      const cfg = SsbSimConfig(
-        seed: 42,
-        qrnDb: 0.0,
-        qrnRate: 3.5,
-        hetDb: -8.0,
-        cwDb: -4.0,
-      );
+      const cfg = SsbSimConfig(seed: 42, qrnRate: 3.5, hetDb: -8, cwDb: -4);
       final first = SsbBasebandSimulator(cfg)
           .renderLoopPcm(const Duration(seconds: 4));
       final second = SsbBasebandSimulator(cfg)
@@ -68,22 +58,14 @@ void main() {
     });
 
     test('calibrates white-noise-only floor to exact noiseFloorRms', () {
-      const cfg = SsbSimConfig(
-        seed: 7,
-        noiseFloorRms: noiseBedReferenceRms,
-        qrnDb: ssbLayerOffDb,
-      );
+      const cfg = SsbSimConfig(seed: 7, qrnDb: ssbLayerOffDb);
       final pcm = SsbBasebandSimulator(cfg)
           .renderLoopPcm(const Duration(seconds: 8));
       expect(pcmRms(pcm), closeTo(noiseBedReferenceRms, 0.008));
     });
 
     test('cached calibration is deterministic across simulators', () {
-      const cfg = SsbSimConfig(
-        seed: 7,
-        noiseFloorRms: noiseBedReferenceRms,
-        qrnDb: ssbLayerOffDb,
-      );
+      const cfg = SsbSimConfig(seed: 7, qrnDb: ssbLayerOffDb);
       final first = SsbBasebandSimulator(cfg)
           .renderLoopPcm(const Duration(seconds: 2));
       final second = SsbBasebandSimulator(cfg)
@@ -97,7 +79,7 @@ void main() {
       'QRN produces crisp crash peaks well above the steady noise floor',
       () {
         const quietCfg = SsbSimConfig(seed: 19, qrnDb: ssbLayerOffDb);
-        const qrnCfg = SsbSimConfig(seed: 19, qrnDb: 2.0, qrnRate: 5.0);
+        const qrnCfg = SsbSimConfig(seed: 19, qrnDb: 2, qrnRate: 5);
 
         final quiet = SsbBasebandSimulator(quietCfg)
             .renderLoopPcm(const Duration(seconds: 8));
@@ -114,14 +96,12 @@ void main() {
     test('loop seam is smooth with no click', () {
       const cfg = SsbSimConfig(
         seed: 13,
-        qrnDb: 0.0,
-        qrnRate: 4.0,
-        hetDb: -6.0,
-        cwDb: -3.0,
-        voiceDb: -2.0,
-        adjDb: 30.0,
-        adjLeakDb: 30.0,
-        splatterDb: -6.0,
+        hetDb: -6,
+        cwDb: -3,
+        voiceDb: -2,
+        adjDb: 30,
+        adjLeakDb: 30,
+        splatterDb: -6,
       );
       final pcm = SsbBasebandSimulator(cfg)
           .renderLoopPcm(const Duration(seconds: 6));
@@ -134,7 +114,7 @@ void main() {
                     data.getInt16((i - 1) * 2, Endian.little))
                 .abs();
       }
-      meanStep /= (count - 1);
+      meanStep /= count - 1;
       final seam =
           (data.getInt16(0, Endian.little) -
                   data.getInt16((count - 1) * 2, Endian.little))
@@ -151,7 +131,7 @@ void main() {
             SsbChannelSession.simConfigFor(
               AudioTrainingProfile(
                 difficulty: difficulty,
-                volume: 1.0,
+                volume: 1,
                 questionSeed: 1,
                 audioSeed: 7,
               ),
@@ -217,7 +197,7 @@ void main() {
       () {
         const profile = AudioTrainingProfile(
           difficulty: TrainingDifficulty.beginner,
-          volume: 1.0,
+          volume: 1,
           questionSeed: 1,
           audioSeed: 11,
         );
@@ -227,12 +207,8 @@ void main() {
         );
 
         // Composite clip: out-of-band 120 Hz rumble + in-band 1000 Hz + out-of-band 4500 Hz.
-        final raw = _compositeTonePcm(<double>[
-          120,
-          1000,
-          4500,
-        ], amplitude: 0.2);
-        final out = session.processIncoming(raw, sessionSeconds: 1.0);
+        final raw = _compositeTonePcm(<double>[120, 1000, 4500]);
+        final out = session.processIncoming(raw, sessionSeconds: 1);
 
         final pLow = _goertzelPower(out, 120);
         final pMid = _goertzelPower(out, 1000);
@@ -244,11 +220,11 @@ void main() {
     );
 
     test('scales incoming speech linearly with user volume', () {
-      final clip = _tonePcm(1000, amplitude: 0.2);
+      final clip = _tonePcm(1000);
       final full = SsbChannelSession(
         const AudioTrainingProfile(
           difficulty: TrainingDifficulty.beginner,
-          volume: 1.0,
+          volume: 1,
           questionSeed: 1,
           audioSeed: 7,
         ),

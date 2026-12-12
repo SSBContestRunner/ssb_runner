@@ -8,10 +8,10 @@ void main() {
     final directory = await Directory.systemTemp.createTemp('ssb_buffer_test');
     addTearDown(() => directory.delete(recursive: true));
 
-    final buffered = AppLogger.buffered();
-    buffered.info('boot one', tag: 'boot');
-    buffered.debug('boot two', tag: 'audio');
-    buffered.warn('boot three', tag: 'storage');
+    final buffered = AppLogger.buffered()
+      ..info('boot one', tag: 'boot')
+      ..debug('boot two', tag: 'audio')
+      ..warn('boot three', tag: 'storage');
 
     final pending = buffered.bufferedEvents;
     expect(pending, hasLength(3));

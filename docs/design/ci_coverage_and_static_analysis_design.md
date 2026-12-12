@@ -1,6 +1,6 @@
 # CI 测试覆盖率与高严格度代码静态分析技术方案
 
-> 状态：Phase 1–2 已实施，Phase 3–4 待实施（2026-12-11）
+> 状态：Phase 1–3 已实施，Phase 4 待实施（2026-12-12）
 > 分支：`docs/ci-coverage-and-static-analysis-design`（基于本地 `main@35de06d`）
 > 日期：2026-12-11
 > 费用约束：100% 免费开源方案（无商业工具与付费 SaaS；仓库 `SSBContestRunner/ssb_runner` 为 Public 仓库）
@@ -361,4 +361,22 @@ push / PR / merge_group┼──► test-and-coverage (ci-linux:22.04 容器，�
 5. **纯风格规则的临时豁免**：按 §5 Phase 2 约定，纯风格规则以清单方式关闭，集中在根 `analysis_options.yaml` 的 “Phase 3 backlog” 段；三个独立子包只豁免各自实际命中的子集，并注明完整清单在根配置。Phase 3 需在开启后配合 `dart fix --apply` 清零。
 6. **生成代码**：`tool/generate_prefix_data.dart` 的生成头补 `// ignore_for_file: type=lint` 并重新生成 `lib/dxcc/generated/prefix_data.g.dart`；`analysis_options.yaml` 新增 `lib/**/*.g.dart`、`lib/dxcc/generated/**`、`lib/l10n/generated/**` 排除。
 7. **验收口径**：`dart format --output=none --set-exit-if-changed lib test tool` 通过；主项目与 3 个子包 `--fatal-infos --fatal-warnings` 均 0 issues；`flutter test` 742 项全部通过；CI 无需改动（`static-analysis` job 已在执行同一组命令）。
+
+### Phase 3（本 PR）
+
+1. **全量风格规则开启**：删除根与三个子包 `analysis_options.yaml` 的 “Phase 3 backlog” 段，仅保留与格式化器绑定的三项豁免（`require_trailing_commas` / `lines_longer_than_80_chars` / `public_member_api_docs`）。`dart fix --apply` 自动修复 1100+ 处（`unnecessary_type_name_in_constructor` 384、`prefer_int_literals` 156、`cascade_invocations`、`avoid_redundant_argument_values` 等），其余手工精修（`cascade_invocations` 124、`avoid_catches_without_on_clauses` 89、`comment_references` 31、`async_return_with_no_await` 20 等），最终主项目与三个子包 `--fatal-infos --fatal-warnings` 均 0 issues。两处自动修复需要人工回填：`math.min/max` 的整数字面量会把泛型推断成 `num`（改用 `math.min<double>(…)`），`avoid_redundant_argument_values` 会留下空参数列表。
+2. **`bloc_lint` 接入的三个实现约束**（与 §2.3 的字面描述有差异）：
+   - 规则集从 `analysis_options.yaml` 的 **`bloc:` 段**读取（不是独立的 `bloc_lint.yaml`），未配置时 CLI 直接报 `No files found`；
+   - `bloc` CLI 只接受**文件或目录参数**（`bloc lint lib test`），不接受无参调用；
+   - CLI 跳过路径中含点号分段的文件，因此 worktree 放在 `.worktrees/` 下时本地无法直接跑，CI 路径不受影响。
+   启用 `avoid_public_bloc_methods`、`avoid_public_fields`、`avoid_flutter_imports` 三条硬门禁；`prefer_void_public_cubit_methods` 未启用（本项目 Cubit 有意暴露只读 stream/getter 给 widget 层），`prefer_file_naming_conventions` 未启用（需要大规模重命名文件）。据此把 `TrainingOptionsCubit` 的两个 controller/focus node 字段改为私有 + getter。
+3. **`tool/ci` 五项高阶检查**：新增 `bin/static_checks.dart` 与配置 `static_checks.yaml`（基于 `package:analyzer`，聚合成一份 summary 并写 `$GITHUB_STEP_SUMMARY`）：
+   - **架构分层**：域层（`contest_run`/`contest_type`/`state_machine`/`training`/`dxcc`）禁止 `lib/ui/**`、`package:material_ui`、`package:flutter/{widgets,material,cupertino}.dart`；非 `lib/platform/**` 禁止 `dart:js_interop*`、`package:web`、`package:window_manager`、`package:nativeapi`（`*_web.dart` 与 `**/web/**` 例外，因为 VM 不编译这些分支）；`lib/` 生产代码禁止 `print()`/`debugPrint()`。据此把 `window_geometry.dart`、`window_visibility.dart` 从 `lib/ui/main_app/` 迁入 `lib/platform/window/`；`contest_running_manager` 对 `WidgetsBinding` 的依赖登记为**受控例外**（抽出 lifecycle port 是独立改动），例外一旦不再命中即报错，保证清单只减不增。
+   - **循环依赖**：Tarjan 强连通分量；唯一存量环（`qso_effect` / `single_call_run_event` / `single_call_run_state` 三文件）写入白名单，条目失效时同样报错。
+   - **圈复杂度与体量**：`CC ≤ 15`、嵌套 `≤ 4`、有效行数 `≤ 80`。存量超标的 49 个函数写入 `complexity.baseline`（`--print-baseline` 生成，随修复下调），新增函数必须达标，存量函数一旦变差即失败。
+   - **孤立死文件**：从 `lib/main.dart`、条件导入的所有分支与 `test/` 建立可达图；据此删除 `lib/common/streams.dart` 与 `lib/contest_run/contests.dart` 两个真实死文件。
+   - **`ignore` 审计**：非生成文件禁止 `ignore_for_file: type=lint`；对 `unawaited_futures`/`cancel_subscriptions`/`close_sinks`/`avoid_dynamic_calls` 的局部 ignore 必须带原因，并在 summary 中公示（当前 2 条 `cancel_subscriptions`）。
+4. **非 Dart 资产纳管**：`deploy/cloudflare` 新增 `biome.json` 与 `npm run lint`（`biome ci`，单引号 + 80 列，排除 wrangler 生成的 `worker-configuration.d.ts`，测试目录关闭 `noExplicitAny`）；`tool/*.py` 新增根 `ruff.toml`（`py311`、`E4/E7/E9/F/I/B/SIM/UP`、88 列）并修复 3 条告警、统一格式化；`.ruff_cache/` 加入 `.gitignore`。
+5. **CI 接线**：`static-analysis` job 增加四步——`bloc lint lib test`（`bloc_tools` 固定 `0.1.0-dev.27`）、`tool/ci` 五项检查、`deploy/cloudflare` 的 `npm ci` + `typecheck` + `biome ci`、`pipx run ruff==0.17.7`（check + format --check）。
+6. **验收口径**：`dart format` 0 changed；主项目与 3 个子包 0 issues；`bloc lint` 0 issues；五项高阶检查全部 pass；`biome ci` 与 `ruff` 退出码 0；`flutter test` 全绿。
 

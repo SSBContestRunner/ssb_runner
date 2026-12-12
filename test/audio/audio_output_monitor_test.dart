@@ -17,7 +17,7 @@ AudioOutputStatus _status({bool? muted, double volume = 0.5}) {
 }
 
 class _FakeProbe implements AudioOutputProbe {
-  _FakeProbe(this.status, {this.supportsEvents = false});
+  new(this.status, {this.supportsEvents = false});
 
   AudioOutputStatus status;
   final StreamController<void> _events = StreamController<void>.broadcast();
@@ -44,26 +44,22 @@ class _FakeProbe implements AudioOutputProbe {
 }
 
 class _FakeVisibility implements AudioWindowVisibility {
-  _FakeVisibility(this._visible);
+  new(this.visible);
 
-  bool _visible;
+  /// Written directly by tests to mimic a platform whose visibility events
+  /// never arrive.
+  bool visible;
   final StreamController<bool> _changes = StreamController<bool>.broadcast();
 
   @override
-  bool get isVisible => _visible;
+  bool get isVisible => visible;
 
   @override
   Stream<bool> get changes => _changes.stream;
 
   void update(bool visible) {
-    _visible = visible;
+    this.visible = visible;
     _changes.add(visible);
-  }
-
-  /// Changes the value without notifying, like a platform whose visibility
-  /// events never arrive.
-  void updateSilently(bool visible) {
-    _visible = visible;
   }
 
   @override
@@ -74,7 +70,7 @@ class _FakeVisibility implements AudioWindowVisibility {
 
 /// A probe whose event channel cannot be subscribed at all.
 class _ThrowingEventsProbe extends _FakeProbe {
-  _ThrowingEventsProbe(super.status) : super(supportsEvents: true);
+  new(super.status) : super(supportsEvents: true);
 
   @override
   Stream<void> get events => throw StateError('no event channel');
@@ -101,9 +97,8 @@ AudioOutputMonitor _monitor(
 void main() {
   testWidgets('a muted output shows up on the first sample', (tester) async {
     final probe = _FakeProbe(_status(muted: true));
-    final monitor = _monitor(probe);
+    final monitor = _monitor(probe)..start();
 
-    monitor.start();
     await tester.pump(Duration.zero);
 
     expect(monitor.snapshot.value.reason, AudioAlertReason.muted);
@@ -113,9 +108,8 @@ void main() {
 
   testWidgets('a low volume needs two polling samples', (tester) async {
     final probe = _FakeProbe(_status(volume: 0.05));
-    final monitor = _monitor(probe);
+    final monitor = _monitor(probe)..start();
 
-    monitor.start();
     await tester.pump(Duration.zero);
     expect(monitor.snapshot.value.reason, AudioAlertReason.none);
 
@@ -127,9 +121,8 @@ void main() {
 
   testWidgets('recovery removes the alert', (tester) async {
     final probe = _FakeProbe(_status(muted: true));
-    final monitor = _monitor(probe);
+    final monitor = _monitor(probe)..start();
 
-    monitor.start();
     await tester.pump(Duration.zero);
     expect(monitor.snapshot.value.hasAlert, isTrue);
 
@@ -143,15 +136,15 @@ void main() {
 
   testWidgets('start() and stop() are idempotent', (tester) async {
     final probe = _FakeProbe(_status());
-    final monitor = _monitor(probe);
-
-    monitor.start();
-    monitor.start();
+    final monitor = _monitor(probe)
+      ..start()
+      ..start();
     await tester.pump(Duration.zero);
     expect(probe.reads, 1);
 
-    monitor.stop();
-    monitor.stop();
+    monitor
+      ..stop()
+      ..stop();
     await tester.pump(const Duration(seconds: 10));
     expect(probe.reads, 1);
     monitor.dispose();
@@ -159,9 +152,8 @@ void main() {
 
   testWidgets('disabled never reads and never alerts', (tester) async {
     final probe = _FakeProbe(_status(muted: true));
-    final monitor = _monitor(probe, disabled: true);
+    final monitor = _monitor(probe, disabled: true)..start();
 
-    monitor.start();
     await tester.pump(const Duration(seconds: 4));
 
     expect(monitor.snapshot.value.disabled, isTrue);
@@ -173,9 +165,9 @@ void main() {
   testWidgets('a hidden window drops the poll rate to 10 s', (tester) async {
     final probe = _FakeProbe(_status());
     final visibility = _FakeVisibility(true);
-    final monitor = _monitor(probe, visibilityFactory: () => visibility);
+    final monitor = _monitor(probe, visibilityFactory: () => visibility)
+      ..start();
 
-    monitor.start();
     await tester.pump(Duration.zero);
     expect(probe.reads, 1);
 
@@ -204,9 +196,8 @@ void main() {
   ) async {
     final probe = _FakeProbe(_status(volume: 0.04), supportsEvents: true);
     var now = DateTime(2026, 1, 1, 12);
-    final monitor = _monitor(probe, clock: () => now);
+    final monitor = _monitor(probe, clock: () => now)..start();
 
-    monitor.start();
     await tester.pump(Duration.zero);
     expect(monitor.snapshot.value.reason, AudioAlertReason.none);
 
@@ -223,9 +214,8 @@ void main() {
   testWidgets('volume-slider event storms are throttled', (tester) async {
     final probe = _FakeProbe(_status(), supportsEvents: true);
     var now = DateTime(2026, 1, 1, 12);
-    final monitor = _monitor(probe, clock: () => now);
+    final monitor = _monitor(probe, clock: () => now)..start();
 
-    monitor.start();
     await tester.pump(Duration.zero);
     expect(probe.reads, 1);
 
@@ -258,9 +248,7 @@ void main() {
         scheduled.add(task);
         return Future<void>.value();
       },
-    );
-
-    monitor.start();
+    )..start();
     // Even the first sample waits for the scheduler.
     expect(probe.reads, 0);
     expect(scheduled, hasLength(1));
@@ -282,9 +270,8 @@ void main() {
   ) async {
     final probe = _FakeProbe(_status(muted: true), supportsEvents: true);
     // No event is ever emitted; the periodic read must still decide.
-    final monitor = _monitor(probe);
+    final monitor = _monitor(probe)..start();
 
-    monitor.start();
     await tester.pump(Duration.zero);
 
     expect(monitor.snapshot.value.reason, AudioAlertReason.muted);
@@ -295,9 +282,8 @@ void main() {
     tester,
   ) async {
     final probe = _ThrowingEventsProbe(_status(volume: 0.05));
-    final monitor = _monitor(probe);
+    final monitor = _monitor(probe)..start();
 
-    monitor.start();
     await tester.pump(Duration.zero);
 
     // The first sample was taken and no alert was asserted prematurely.
@@ -314,14 +300,14 @@ void main() {
   ) async {
     final probe = _FakeProbe(_status());
     final visibility = _FakeVisibility(true);
-    final monitor = _monitor(probe, visibilityFactory: () => visibility);
+    final monitor = _monitor(probe, visibilityFactory: () => visibility)
+      ..start();
 
-    monitor.start();
     await tester.pump(Duration.zero);
     expect(probe.reads, 1);
 
     // The window was minimised but no event was delivered.
-    visibility.updateSilently(false);
+    visibility.visible = false;
     await tester.pump(const Duration(seconds: 2));
     expect(probe.reads, 2);
     expect(monitor.snapshot.value.windowVisible, isFalse);

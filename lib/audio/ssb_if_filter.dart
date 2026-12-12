@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 /// One biquad second-order section (SOS) with normalized `a0 = 1.0`.
 class SosSection {
-  const SosSection({
+  const new({
     required this.b0,
     required this.b1,
     required this.b2,
@@ -44,7 +44,7 @@ class SosSection {
 /// analog lowpass-to-bandpass and bilinear transforms — 8 real biquad SOS
 /// sections with razor-sharp crystal/DSP transceiver skirts.
 class SsbEllipticIfFilter {
-  SsbEllipticIfFilter({
+  new({
     this.sampleRate = 24000,
     this.lowHz = 300.0,
     this.highHz = 2700.0,
@@ -63,7 +63,7 @@ class SsbEllipticIfFilter {
     _z2 = Float64List(sections.length);
   }
 
-  SsbEllipticIfFilter._fromSections({
+  new _fromSections({
     required this.sampleRate,
     required this.lowHz,
     required this.highHz,
@@ -196,7 +196,10 @@ List<SosSection> designEllipticBandpassSos({
   double stopDb = 60.0,
 }) {
   assert(order >= 2 && order.isEven, 'order must be a positive even integer');
-  assert(lowHz > 0 && highHz > lowHz && highHz < sampleRate / 2);
+  assert(
+    lowHz > 0 && highHz > lowHz && highHz < sampleRate / 2,
+    'band edges must be ordered inside the Nyquist limit',
+  );
 
   final key =
       '$sampleRate|${lowHz.toStringAsFixed(3)}|${highHz.toStringAsFixed(3)}|$order|${rippleDb.toStringAsFixed(3)}|${stopDb.toStringAsFixed(3)}';
@@ -216,15 +219,17 @@ List<SosSection> designEllipticBandpassSos({
   for (final z in proto.zeros) {
     final b = z * (-bw);
     final disc = (b * b - _Complex(4.0 * w0Sq, 0)).sqrt();
-    zBp.add(((-b) + disc) * 0.5);
-    zBp.add(((-b) - disc) * 0.5);
+    zBp
+      ..add(((-b) + disc) * 0.5)
+      ..add(((-b) - disc) * 0.5);
   }
   final pBp = <_Complex>[];
   for (final p in proto.poles) {
     final b = p * (-bw);
     final disc = (b * b - _Complex(4.0 * w0Sq, 0)).sqrt();
-    pBp.add(((-b) + disc) * 0.5);
-    pBp.add(((-b) - disc) * 0.5);
+    pBp
+      ..add(((-b) + disc) * 0.5)
+      ..add(((-b) - disc) * 0.5);
   }
   final gBp =
       proto.gain * math.pow(bw, proto.poles.length - proto.zeros.length);
@@ -276,7 +281,7 @@ List<SosSection> designEllipticBandpassSos({
     final z = zPos[bestIdx];
     rawSections.add(
       SosSection(
-        b0: 1.0,
+        b0: 1,
         b1: -2.0 * z.re,
         b2: z.abs2(),
         a1: -2.0 * p.re,
@@ -318,11 +323,7 @@ List<SosSection> designEllipticBandpassSos({
 }
 
 class _AnalogPrototype {
-  const _AnalogPrototype({
-    required this.zeros,
-    required this.poles,
-    required this.gain,
-  });
+  const new({required this.zeros, required this.poles, required this.gain});
 
   final List<_Complex> zeros;
   final List<_Complex> poles;
@@ -395,13 +396,15 @@ _AnalogPrototype _ellipticAnalogPrototype(int n, double rpDb, double rsDb) {
     final ui = (2.0 * i - 1.0) / n;
     final zetaI = _cde(_Complex(ui, 0), k).re;
     final z = _Complex(0, 1.0 / (k * zetaI));
-    zeros.add(z);
-    zeros.add(z.conj());
+    zeros
+      ..add(z)
+      ..add(z.conj());
 
     final cdVal = _cde(_Complex(ui, -v0), k);
     final p = _Complex(-cdVal.im, cdVal.re); // j * cdVal
-    poles.add(p);
-    poles.add(p.conj());
+    poles
+      ..add(p)
+      ..add(p.conj());
   }
 
   final h0 = 1.0 / math.sqrt(1.0 + ep * ep);
@@ -418,9 +421,9 @@ _AnalogPrototype _ellipticAnalogPrototype(int n, double rpDb, double rsDb) {
 }
 
 class _Complex {
-  const _Complex(this.re, this.im);
+  const new(this.re, this.im);
 
-  static const _Complex one = _Complex(1.0, 0.0);
+  static const _Complex one = _Complex(1, 0);
 
   final double re;
   final double im;

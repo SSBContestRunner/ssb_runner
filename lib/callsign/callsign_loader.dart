@@ -10,8 +10,6 @@ class CallsignLoader {
       'assets/callsign/callsigns.txt',
     );
 
-    for (final callsign in LineSplitter.split(callsigns)) {
-      callSigns.add(callsign);
-    }
+    LineSplitter.split(callsigns).forEach(callSigns.add);
   }
 }

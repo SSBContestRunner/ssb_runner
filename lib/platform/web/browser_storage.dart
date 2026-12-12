@@ -5,7 +5,7 @@ import 'package:web/web.dart' as web;
 
 /// Result of `navigator.storage.estimate()`.
 class BrowserStorageEstimate {
-  const BrowserStorageEstimate({this.quota, this.usage});
+  const new({this.quota, this.usage});
 
   final int? quota;
   final int? usage;
@@ -42,7 +42,7 @@ Future<BrowserStorageEstimate?> browserStorageEstimate() async {
       quota: estimate.getProperty<JSNumber?>('quota'.toJS)?.toDartInt,
       usage: estimate.getProperty<JSNumber?>('usage'.toJS)?.toDartInt,
     );
-  } catch (_) {
+  } on Object catch (_) {
     return null;
   }
 }
@@ -59,7 +59,7 @@ Future<bool?> requestPersistentStorage() async {
         .callMethod<JSPromise<JSBoolean>>('persist'.toJS)
         .toDart;
     return granted.toDart;
-  } catch (_) {
+  } on Object catch (_) {
     return null;
   }
 }

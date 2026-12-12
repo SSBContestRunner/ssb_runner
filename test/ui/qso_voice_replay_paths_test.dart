@@ -12,7 +12,6 @@ import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/noise_bed.dart';
 import 'package:ssb_runner/audio/qso_voice_replay_service.dart';
 import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
-import 'package:ssb_runner/platform/audio/noise_bed_renderer_base.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
@@ -22,6 +21,7 @@ import 'package:ssb_runner/contest_type/exchange_manager.dart';
 import 'package:ssb_runner/contest_type/score_calculator.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
+import 'package:ssb_runner/platform/audio/noise_bed_renderer_base.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_cubit.dart';
@@ -199,14 +199,14 @@ void main() {
 }
 
 class _ReplayContestManager extends ContestManager {
-  _ReplayContestManager({required super.contestDataManager});
+  new({required super.contestDataManager});
 
   @override
   ContestType? get contestType => const _ReplayContestType();
 }
 
 class _ReplayContestType implements ContestType {
-  const _ReplayContestType();
+  const new();
 
   @override
   RegExp get allowExchangeRegex => RegExp('[0-9]');
@@ -225,7 +225,7 @@ class _ReplayContestType implements ContestType {
 }
 
 class _FakeReplayService extends QsoVoiceReplayService {
-  _FakeReplayService({required AppSettings settings})
+  new({required AppSettings settings})
     : super(
         audioLoader: AudioLoader(),
         audioPlayer: AudioPlayer(),
@@ -274,14 +274,12 @@ class _FakeReplayService extends QsoVoiceReplayService {
 /// Real service for the gate regression: only the composition is stubbed so the
 /// shared [AudioPlayer]'s queue, bed gate and idle notification are exercised.
 class _GatedReplayService extends QsoVoiceReplayService {
-  _GatedReplayService({
-    required AppSettings settings,
-    required AudioPlayer player,
-  }) : super(
-         audioLoader: AudioLoader(),
-         audioPlayer: player,
-         appSettings: settings,
-       );
+  new({required AppSettings settings, required AudioPlayer player})
+    : super(
+        audioLoader: AudioLoader(),
+        audioPlayer: player,
+        appSettings: settings,
+      );
 
   @override
   Future<Uint8List> compose(QsoVoiceReplayRequest request) async =>

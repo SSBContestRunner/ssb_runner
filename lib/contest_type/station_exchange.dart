@@ -7,7 +7,7 @@ bool isJapanDxcc(int dxccId) => japanDxccIds.contains(dxccId);
 
 /// One station-configured component of the operator's own (sent) exchange.
 class StationExchangeField {
-  const StationExchangeField({
+  const new({
     required this.id,
     required this.label,
     this.numeric = true,
@@ -44,7 +44,7 @@ class StationExchangeField {
 /// Declarative description of what the operator's station sends for a contest,
 /// resolved for a specific station callsign (ARRL/JIDX switch on DXCC).
 class MyExchangePlan {
-  const MyExchangePlan({
+  const new({
     required this.fields,
     required this.sendsSerial,
     this.serialDigits = 3,
@@ -60,7 +60,17 @@ class MyExchangePlan {
 /// Per-contest station exchange values, persisted explicitly by the operator.
 /// Derived defaults are deliberately not persisted (see design 3.3).
 class StationExchangeConfig {
-  const StationExchangeConfig(this.values);
+  const new(this.values);
+  factory fromJson(Map<String, dynamic> json) {
+    final raw = json['values'];
+    final map = <String, String>{};
+    if (raw is Map) {
+      raw.forEach((key, value) {
+        if (key is String && value is String) map[key] = value;
+      });
+    }
+    return StationExchangeConfig(map);
+  }
 
   static const empty = StationExchangeConfig({});
 
@@ -80,17 +90,6 @@ class StationExchangeConfig {
   }
 
   Map<String, Object> toJson() => {'values': values};
-
-  factory StationExchangeConfig.fromJson(Map<String, dynamic> json) {
-    final raw = json['values'];
-    final map = <String, String>{};
-    if (raw is Map) {
-      raw.forEach((key, value) {
-        if (key is String && value is String) map[key] = value;
-      });
-    }
-    return StationExchangeConfig(map);
-  }
 }
 
 /// Explicit configuration wins; otherwise fall back to the derived default.
@@ -109,7 +108,7 @@ String? resolveExchangeValue(
 String formatExchangeNumber(String value, int digits) {
   final trimmed = value.trim();
   if (trimmed.isEmpty) return trimmed;
-  final stripped = trimmed.replaceFirst(RegExp(r'^0+(?=.)'), '');
+  final stripped = trimmed.replaceFirst(RegExp('^0+(?=.)'), '');
   if (digits <= 0 || stripped.length >= digits) return stripped;
   return stripped.padLeft(digits, '0');
 }
@@ -117,25 +116,21 @@ String formatExchangeNumber(String value, int digits) {
 /// Structured validation result so the UI can format the message in the
 /// active language instead of this domain layer carrying English text.
 sealed class StationExchangeValidationError {
-  const StationExchangeValidationError(this.field);
+  const new(this.field);
 
   final StationExchangeField field;
 }
 
 final class StationExchangeMissing extends StationExchangeValidationError {
-  const StationExchangeMissing(super.field);
+  const new(super.field);
 }
 
 final class StationExchangeInvalid extends StationExchangeValidationError {
-  const StationExchangeInvalid(super.field);
+  const new(super.field);
 }
 
 final class StationExchangeOutOfRange extends StationExchangeValidationError {
-  const StationExchangeOutOfRange(
-    super.field, {
-    required this.min,
-    required this.max,
-  });
+  const new(super.field, {required this.min, required this.max});
 
   final int min;
   final int max;
@@ -236,7 +231,7 @@ String buildMyExchangeText({
 /// Builds the operator's own exchange and normalises the received exchange for
 /// over-the-air playback (per-contest leading-zero policy).
 class StationExchangeBuilder {
-  const StationExchangeBuilder({
+  const new({
     required this.plan,
     required this.config,
     required this.stationCallsign,

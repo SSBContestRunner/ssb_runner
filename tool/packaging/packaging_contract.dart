@@ -140,7 +140,7 @@ const Set<String> _freedesktopCategories = <String>{
 enum ContractSeverity { error, warning }
 
 class ContractIssue {
-  const ContractIssue(
+  const new(
     this.file,
     this.message, {
     this.line,
@@ -156,9 +156,10 @@ class ContractIssue {
   String toAnnotation() {
     final buffer = StringBuffer('::${severity.name} file=$file');
     if (line != null) buffer.write(',line=$line');
-    buffer.write(',title=Packaging contract');
-    buffer.write('::');
-    buffer.write(message.replaceAll('\n', ' '));
+    buffer
+      ..write(',title=Packaging contract')
+      ..write('::')
+      ..write(message.replaceAll('\n', ' '));
     return buffer.toString();
   }
 
@@ -183,7 +184,7 @@ abstract class RepoView {
 /// [RepoView] backed by the working tree. Paths are resolved against the CWD,
 /// so callers must run from the repository root.
 class DiskRepo implements RepoView {
-  const DiskRepo();
+  const new();
 
   @override
   String read(String path) => File(path).readAsStringSync();
@@ -201,7 +202,7 @@ class DiskRepo implements RepoView {
     return Directory(directory)
         .listSync()
         .whereType<File>()
-        .map((File file) => p.basename(file.path))
+        .map((file) => p.basename(file.path))
         .toList()
       ..sort();
   }
@@ -212,7 +213,7 @@ class DiskRepo implements RepoView {
     return Directory(directory)
         .listSync()
         .whereType<Directory>()
-        .map((Directory dir) => p.basename(dir.path))
+        .map((dir) => p.basename(dir.path))
         .toList()
       ..sort();
   }
@@ -220,15 +221,9 @@ class DiskRepo implements RepoView {
 
 /// The activated fastforge, as read from the global pub cache.
 class GlobalFastforge {
-  const GlobalFastforge({this.version, this.lock});
+  const new({this.version, this.lock});
 
-  /// Version from the global package config; null when it cannot be read.
-  final String? version;
-
-  /// Contents of the global `pubspec.lock`; null when it cannot be read.
-  final String? lock;
-
-  static GlobalFastforge read() {
+  factory read() {
     final home =
         Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
     if (home == null) return const GlobalFastforge();
@@ -252,6 +247,12 @@ class GlobalFastforge {
       lock: lockFile.existsSync() ? lockFile.readAsStringSync() : null,
     );
   }
+
+  /// Version from the global package config; null when it cannot be read.
+  final String? version;
+
+  /// Contents of the global `pubspec.lock`; null when it cannot be read.
+  final String? lock;
 }
 
 String? _fastforgeVersionFromPackageConfig(String content) {
@@ -361,7 +362,7 @@ String? _stringAt(Map<String, dynamic>? map, String key) {
 // --- CI / matrix -------------------------------------------------------------
 
 class _MatrixEntry {
-  const _MatrixEntry(this.os, this.platform, this.targets);
+  const new(this.os, this.platform, this.targets);
 
   final String os;
   final String platform;
@@ -375,9 +376,9 @@ List<_MatrixEntry>? _parseCiMatrix(String ci, List<ContractIssue> issues) {
   final matches = RegExp(r"matrix='(\[[^']*\])'").allMatches(ci);
   if (matches.isEmpty) {
     issues.add(
-      ContractIssue(
+      const ContractIssue(
         _ciPath,
-        'no matrix=\'[...]\' assignment found; cannot check targets',
+        "no matrix='[...]' assignment found; cannot check targets",
       ),
     );
     return null;
@@ -503,7 +504,7 @@ void _checkCiOrchestration(String ci, List<ContractIssue> issues) {
   // ci.yml writes the pattern itself, so compare the literal source text.
   if (!ci.contains(r'error C\d{4}:')) {
     issues.add(
-      ContractIssue(
+      const ContractIssue(
         _ciPath,
         'the package retry loop lost its MSVC diagnostic short-circuit',
       ),
@@ -544,15 +545,15 @@ void _checkCiOrchestration(String ci, List<ContractIssue> issues) {
 
   if (!RegExp(r'^  merge_group:\s*$', multiLine: true).hasMatch(ci)) {
     issues.add(
-      ContractIssue(
+      const ContractIssue(
         _ciPath,
         'merge_group is not registered; a required check would stay pending '
         'once the merge queue is enabled',
       ),
     );
   }
-  if (!RegExp(r'^  pull_request:', multiLine: true).hasMatch(ci)) {
-    issues.add(ContractIssue(_ciPath, 'pull_request is not a trigger'));
+  if (!RegExp('^  pull_request:', multiLine: true).hasMatch(ci)) {
+    issues.add(const ContractIssue(_ciPath, 'pull_request is not a trigger'));
   }
 }
 
@@ -580,7 +581,7 @@ void _checkWindows(
   final template = _readFile(repo, _windowsTemplatePath, issues);
   final appId = _stringAt(config, 'app_id');
   if (appId == null) {
-    issues.add(ContractIssue(_windowsConfigPath, 'app_id is missing'));
+    issues.add(const ContractIssue(_windowsConfigPath, 'app_id is missing'));
   } else if (!RegExp(
     r'^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$',
   ).hasMatch(appId)) {
@@ -616,7 +617,9 @@ void _checkWindows(
 
   final scriptTemplate = _stringAt(config, 'script_template');
   if (scriptTemplate == null) {
-    issues.add(ContractIssue(_windowsConfigPath, 'script_template is missing'));
+    issues.add(
+      const ContractIssue(_windowsConfigPath, 'script_template is missing'),
+    );
   } else {
     final templatePath = 'windows/packaging/exe/$scriptTemplate';
     if (!repo.exists(templatePath)) {
@@ -631,7 +634,9 @@ void _checkWindows(
 
   final icon = _stringAt(config, 'setup_icon_file');
   if (icon == null) {
-    issues.add(ContractIssue(_windowsConfigPath, 'setup_icon_file is missing'));
+    issues.add(
+      const ContractIssue(_windowsConfigPath, 'setup_icon_file is missing'),
+    );
   } else {
     if (!repo.exists(icon)) {
       issues.add(
@@ -770,12 +775,14 @@ void _checkInnoLanguages(
 ) {
   final section = _sectionBody(template, 'languages');
   if (section == null) {
-    issues.add(ContractIssue(_windowsTemplatePath, 'no [Languages] section'));
+    issues.add(
+      const ContractIssue(_windowsTemplatePath, 'no [Languages] section'),
+    );
     return;
   }
   final files = RegExp(r'MessagesFile:\s*"([^"]+)"')
       .allMatches(section.lines.join('\n'))
-      .map((Match m) => m.group(1)!.replaceAll('\\', '/'))
+      .map((m) => m.group(1)!.replaceAll(r'\', '/'))
       .toList();
   if (files.length != 4) {
     issues.add(
@@ -809,7 +816,7 @@ void _checkInnoLanguages(
   // not copied into the compiler's Languages\ directory fails at compile time.
   final referenced = files
       .map(_languageFileName)
-      .where((String file) => !_innoOfficialLanguages.contains(file))
+      .where((file) => !_innoOfficialLanguages.contains(file))
       .toSet();
   final vendored = repo.listFiles(_windowsLanguagesDir).toSet();
   if (referenced.length != vendored.length ||
@@ -829,15 +836,15 @@ void _checkInnoLanguages(
       .firstMatch(setupScript);
   if (copyBlock == null) {
     issues.add(
-      ContractIssue(
+      const ContractIssue(
         _innoSetupScriptPath,
-        'cannot locate the vendored language copy list (foreach \$name in @(...))',
+        r'cannot locate the vendored language copy list (foreach $name in @(...))',
       ),
     );
   } else {
     final copied = RegExp(r"'([^']+\.isl)'")
         .allMatches(copyBlock.group(1)!)
-        .map((Match m) => m.group(1)!)
+        .map((m) => m.group(1)!)
         .toSet();
     if (copied.length != vendored.length || !copied.containsAll(vendored)) {
       issues.add(
@@ -854,7 +861,7 @@ void _checkInnoLanguages(
 /// `compiler:Languages\ChineseSimplified.isl` -> `ChineseSimplified.isl`.
 String _languageFileName(String messagesFile) {
   final withoutPrefix = messagesFile.replaceFirst('compiler:', '');
-  return p.posix.basename(withoutPrefix.replaceAll('\\', '/'));
+  return p.posix.basename(withoutPrefix.replaceAll(r'\', '/'));
 }
 
 void _checkInnoCustomMessages(String template, List<ContractIssue> issues) {
@@ -862,12 +869,12 @@ void _checkInnoCustomMessages(String template, List<ContractIssue> issues) {
   if (languagesSection == null) return;
   final languages = RegExp(r'Name:\s*"([^"]+)"')
       .allMatches(languagesSection.lines.join('\n'))
-      .map((Match m) => m.group(1)!)
+      .map((m) => m.group(1)!)
       .toList();
   final messages = _sectionBody(template, 'custommessages');
   if (messages == null) {
     issues.add(
-      ContractIssue(_windowsTemplatePath, 'no [CustomMessages] section'),
+      const ContractIssue(_windowsTemplatePath, 'no [CustomMessages] section'),
     );
     return;
   }
@@ -883,7 +890,10 @@ void _checkInnoCustomMessages(String template, List<ContractIssue> issues) {
   }
   if (keys.isEmpty) {
     issues.add(
-      ContractIssue(_windowsTemplatePath, '[CustomMessages] has no entries'),
+      const ContractIssue(
+        _windowsTemplatePath,
+        '[CustomMessages] has no entries',
+      ),
     );
     return;
   }
@@ -912,7 +922,7 @@ void _checkInnoCustomMessages(String template, List<ContractIssue> issues) {
         issues.add(
           ContractIssue(
             _windowsTemplatePath,
-            'CustomMessage(\'${match.group(1)}\') is not defined in [CustomMessages]',
+            "CustomMessage('${match.group(1)}') is not defined in [CustomMessages]",
             line: code.headerLine + 1 + i,
           ),
         );
@@ -925,17 +935,17 @@ void _checkInnoInstallDelete(String template, List<ContractIssue> issues) {
   final section = _sectionBody(template, 'installdelete');
   if (section == null) {
     issues.add(
-      ContractIssue(_windowsTemplatePath, 'no [InstallDelete] section'),
+      const ContractIssue(_windowsTemplatePath, 'no [InstallDelete] section'),
     );
     return;
   }
   final names = RegExp(r'Name:\s*"([^"]+)"')
       .allMatches(section.lines.join('\n'))
-      .map((Match m) => m.group(1)!)
+      .map((m) => m.group(1)!)
       .toList();
   if (names.isEmpty) {
     issues.add(
-      ContractIssue(
+      const ContractIssue(
         _windowsTemplatePath,
         '[InstallDelete] has no Name entries',
       ),
@@ -974,7 +984,7 @@ void _checkInnoMinVersion(
 ) {
   final setup = _sectionBody(template, 'setup');
   if (setup == null) {
-    issues.add(ContractIssue(_windowsTemplatePath, 'no [Setup] section'));
+    issues.add(const ContractIssue(_windowsTemplatePath, 'no [Setup] section'));
     return;
   }
   final match = RegExp(
@@ -983,7 +993,7 @@ void _checkInnoMinVersion(
   ).firstMatch(setup.lines.join('\n'));
   if (match == null) {
     issues.add(
-      ContractIssue(_windowsTemplatePath, '[Setup] has no MinVersion'),
+      const ContractIssue(_windowsTemplatePath, '[Setup] has no MinVersion'),
     );
     return;
   }
@@ -1002,7 +1012,7 @@ void _checkInnoMinVersion(
   final build = buildMatch.group(1)!;
   const runner = 'windows/runner/main.cpp';
   if (!repo.exists(runner)) {
-    issues.add(ContractIssue(runner, 'file is missing'));
+    issues.add(const ContractIssue(runner, 'file is missing'));
     return;
   }
   if (!repo.read(runner).contains(build)) {
@@ -1025,13 +1035,13 @@ void _checkMacos(
 ) {
   final title = _stringAt(config, 'title');
   if (title == null || title.trim().isEmpty) {
-    issues.add(ContractIssue(_dmgConfigPath, 'title is missing'));
+    issues.add(const ContractIssue(_dmgConfigPath, 'title is missing'));
   }
 
   final contents = config['contents'];
   if (contents is! List || contents.isEmpty) {
     issues.add(
-      ContractIssue(_dmgConfigPath, 'contents must be a non-empty list'),
+      const ContractIssue(_dmgConfigPath, 'contents must be a non-empty list'),
     );
     return;
   }
@@ -1159,7 +1169,7 @@ String? _readProductName(RepoView repo, List<ContractIssue> issues) {
     multiLine: true,
   ).firstMatch(content);
   if (match == null) {
-    issues.add(ContractIssue(_macAppInfoPath, 'PRODUCT_NAME is missing'));
+    issues.add(const ContractIssue(_macAppInfoPath, 'PRODUCT_NAME is missing'));
     return null;
   }
   return match.group(1)!.trim();
@@ -1185,7 +1195,10 @@ void _checkLinux(
         ?.group(1);
     if (binary == null) {
       issues.add(
-        ContractIssue(_linuxCMakePath, 'set(BINARY_NAME "...") is missing'),
+        const ContractIssue(
+          _linuxCMakePath,
+          'set(BINARY_NAME "...") is missing',
+        ),
       );
     } else if (appName != null && binary != appName) {
       issues.add(
@@ -1206,7 +1219,7 @@ void _checkDebConfig(
 ) {
   final packageName = _stringAt(deb, 'package_name');
   if (packageName == null || packageName.isEmpty) {
-    issues.add(ContractIssue(_debConfigPath, 'package_name is required'));
+    issues.add(const ContractIssue(_debConfigPath, 'package_name is required'));
   } else if (!RegExp(r'^[a-z0-9][a-z0-9+.-]*$').hasMatch(packageName)) {
     issues.add(
       ContractIssue(
@@ -1219,7 +1232,7 @@ void _checkDebConfig(
 
   final maintainer = deb['maintainer'];
   if (maintainer is! Map<String, dynamic>) {
-    issues.add(ContractIssue(_debConfigPath, 'maintainer is required'));
+    issues.add(const ContractIssue(_debConfigPath, 'maintainer is required'));
   } else {
     for (final field in <String>['name', 'email']) {
       final value = maintainer[field];
@@ -1234,7 +1247,7 @@ void _checkDebConfig(
   final installedSize = deb['installed_size'];
   if (installedSize is! int || installedSize <= 0) {
     issues.add(
-      ContractIssue(
+      const ContractIssue(
         _debConfigPath,
         'installed_size must be a positive integer',
       ),
@@ -1244,7 +1257,10 @@ void _checkDebConfig(
   final dependencies = deb['dependencies'];
   if (dependencies is! List || dependencies.isEmpty) {
     issues.add(
-      ContractIssue(_debConfigPath, 'dependencies must be a non-empty list'),
+      const ContractIssue(
+        _debConfigPath,
+        'dependencies must be a non-empty list',
+      ),
     );
   } else {
     final normalized = <String>[];
@@ -1273,7 +1289,7 @@ void _checkDebConfig(
     }
     if (!normalized.contains('libc6 (>= 2.35)')) {
       issues.add(
-        ContractIssue(
+        const ContractIssue(
           _debConfigPath,
           'libc6 (>= 2.35) is missing; the floor is Ubuntu 22.04 / Debian 12 (issue #23)',
         ),
@@ -1291,7 +1307,9 @@ void _checkAppImageConfig(
 ) {
   final displayName = _stringAt(config, 'display_name');
   if (displayName == null || displayName.trim().isEmpty) {
-    issues.add(ContractIssue(_appImageConfigPath, 'display_name is required'));
+    issues.add(
+      const ContractIssue(_appImageConfigPath, 'display_name is required'),
+    );
   }
   _checkIconAndCategories(repo, config, _appImageConfigPath, issues);
 }
@@ -1410,7 +1428,7 @@ void _checkNoVersionLiterals(
 ) {
   final version = _stringAt(pubspec, 'version');
   if (version == null) {
-    issues.add(ContractIssue(_pubspecPath, 'version is missing'));
+    issues.add(const ContractIssue(_pubspecPath, 'version is missing'));
     return;
   }
   final buildName = version.split('+').first;
@@ -1466,7 +1484,7 @@ void _checkPackagerPin(
       : null;
   if (pin == null) {
     issues.add(
-      ContractIssue(
+      const ContractIssue(
         _dryRunPubspecPath,
         'dependencies.flutter_app_packager must pin the packager the dry run uses',
       ),
@@ -1487,7 +1505,7 @@ void _checkPackagerPin(
 
   if (fastforge.lock == null) {
     issues.add(
-      ContractIssue(
+      const ContractIssue(
         kFastforgeGlobalLockPath,
         'cannot read the activated fastforge lock file; run `dart pub global '
         'activate fastforge $_expectedFastforgeVersion` (D7: fail instead of skipping)',
@@ -1528,7 +1546,7 @@ void _checkPackagerPin(
 
   if (fastforge.version == null) {
     issues.add(
-      ContractIssue(
+      const ContractIssue(
         kFastforgePackageConfigPath,
         'cannot read the activated fastforge version; run `dart pub global '
         'activate fastforge $_expectedFastforgeVersion`',
@@ -1538,10 +1556,12 @@ void _checkPackagerPin(
     final ci = repo.exists(_ciPath) ? repo.read(_ciPath) : '';
     final activated = RegExp(r'dart pub global activate fastforge\s+(\S+)')
         .allMatches(ci)
-        .map((Match m) => m.group(1)!)
+        .map((m) => m.group(1)!)
         .toSet();
     if (activated.isEmpty) {
-      issues.add(ContractIssue(_ciPath, 'ci.yml never activates fastforge'));
+      issues.add(
+        const ContractIssue(_ciPath, 'ci.yml never activates fastforge'),
+      );
     } else if (activated.length > 1) {
       issues.add(
         ContractIssue(
@@ -1575,7 +1595,7 @@ int _lineOf(String content, int offset) =>
     '\n'.allMatches(content.substring(0, offset)).length + 1;
 
 class _SectionBody {
-  const _SectionBody(this.headerLine, this.lines);
+  const new(this.headerLine, this.lines);
 
   /// 1-based line number of the section header.
   final int headerLine;

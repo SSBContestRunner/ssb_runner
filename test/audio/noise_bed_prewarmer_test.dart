@@ -94,7 +94,7 @@ void main() {
 }
 
 class _FakeRenderer implements NoiseBedRenderer {
-  _FakeRenderer({this.manual = false});
+  new({this.manual = false});
 
   final bool manual;
   int calls = 0;
@@ -119,7 +119,7 @@ class _FakeRenderer implements NoiseBedRenderer {
       offMainThread: true,
     );
     if (!manual) {
-      return Future<NoiseBedRenderResult>.value(result);
+      return Future<NoiseBedRenderResult>.syncValue(result);
     }
     _manualResult = result;
     return Future<NoiseBedRenderResult>.delayed(

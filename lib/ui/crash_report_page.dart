@@ -11,7 +11,7 @@ import 'package:ssb_runner/ui/diagnostics_actions.dart';
 /// Release report mode that shows a full error page with recovery actions
 /// instead of Catcher2's bare default page.
 class CrashReportMode extends ReportMode {
-  CrashReportMode({required this.canSendReport, this.onReport});
+  new({required this.canSendReport, this.onReport});
 
   /// Whether the build can publish the report to the issue tracker.
   final bool canSendReport;
@@ -70,7 +70,7 @@ typedef CrashVerificationBuilder = Widget Function(
 
 /// Full-screen error page shown when an unhandled error reaches Catcher2.
 class CrashReportPage extends StatefulWidget {
-  const CrashReportPage({
+  const new({
     required this.report,
     required this.canSendReport,
     required this.onSendReport,
@@ -177,11 +177,10 @@ class _CrashReportPageState extends State<CrashReportPage> {
                   ),
                   if (_requiresVerification) ...[
                     const SizedBox(height: 20),
-                    widget.verificationBuilder != null
-                        ? widget.verificationBuilder!(context, _onTokenChanged)
-                        : CrashVerificationWidget(
-                            onTokenChanged: _onTokenChanged,
-                          ),
+                    if (widget.verificationBuilder != null)
+                      widget.verificationBuilder!(context, _onTokenChanged)
+                    else
+                      CrashVerificationWidget(onTokenChanged: _onTokenChanged),
                   ],
                   const SizedBox(height: 24),
                   Wrap(

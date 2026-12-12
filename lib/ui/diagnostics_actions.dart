@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/log_export.dart';
@@ -24,7 +24,7 @@ Future<void> copyDiagnosticSummary(BuildContext context) async {
       ToastificationType.success,
       const Duration(seconds: 2),
     );
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     log.warn(
       'clipboard unavailable',
       tag: 'crash',
@@ -69,7 +69,7 @@ Future<void> exportDiagnosticArchive(BuildContext context) async {
       await Clipboard.setData(
         ClipboardData(text: result.path ?? result.displayName),
       );
-    } catch (_) {
+    } on Object catch (_) {
       // The export itself succeeded; copying the location is a convenience.
     }
     if (!context.mounted) {
@@ -81,7 +81,7 @@ Future<void> exportDiagnosticArchive(BuildContext context) async {
       ToastificationType.success,
       const Duration(seconds: 4),
     );
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     log.error(
       'log export failed',
       tag: 'crash',

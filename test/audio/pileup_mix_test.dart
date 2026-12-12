@@ -59,7 +59,6 @@ void main() {
     final interferer = PileupInterferer(
       pcm: _tone(samples: 480, amplitude: 10000),
       gain: 1,
-      offsetSamples: 0,
     );
 
     final mixed = mixPileup(target, [interferer]);
@@ -78,7 +77,6 @@ void main() {
     final interferer = PileupInterferer(
       pcm: _tone(samples: 480, amplitude: 20000),
       gain: 1,
-      offsetSamples: 0,
     );
 
     final mixed = mixPileup(target, [interferer]);
@@ -114,12 +112,10 @@ void main() {
     final low = PileupInterferer(
       pcm: _tone(samples: 4800, amplitude: 6000, frequency: 800),
       gain: 0.7,
-      offsetSamples: 0,
     );
     final high = PileupInterferer(
       pcm: _tone(samples: 4800, amplitude: 6000, frequency: 1800),
       gain: 0.7,
-      offsetSamples: 0,
     );
 
     final mixed = mixPileup(target, [low, high]);
@@ -150,7 +146,6 @@ void main() {
       pcm: _tone(samples: 4800, amplitude: 6000, frequency: 1000),
       frequencyOffsetHz: 400,
       gain: 1,
-      offsetSamples: 0,
     );
 
     final mixed = mixPileup(target, [interferer]);
@@ -304,9 +299,9 @@ void main() {
     final tilted = applyTimbreTilt(source, gainDb: 4);
     expect(tilted.length, source.length);
 
-    final faded = applyQsbEnvelope(source, depth: 0.22, rate: 1.0, phase: 1.2);
+    final faded = applyQsbEnvelope(source, depth: 0.22, rate: 1, phase: 1.2);
     expect(faded.length, source.length);
-    expect(faded, applyQsbEnvelope(source, depth: 0.22, rate: 1.0, phase: 1.2));
+    expect(faded, applyQsbEnvelope(source, depth: 0.22, rate: 1, phase: 1.2));
   });
 
   test('the quietest competitor stays within 3 dB of the target', () {
@@ -331,7 +326,7 @@ void main() {
   });
 
   test('near-simultaneous pile-up stays below the peak ceiling', () {
-    final difficulty = TrainingDifficulty.advanced;
+    const difficulty = TrainingDifficulty.advanced;
     final headroom = difficulty.pileupHeadroom;
     final target = normalizeSpeechPcm(
       _tone(samples: 9600, amplitude: 12000, frequency: 700),
@@ -353,7 +348,7 @@ void main() {
       interferers.add(
         PileupInterferer(
           pcm: pcm,
-          gain: 1.0,
+          gain: 1,
           offsetSamples: difficulty.pileupStaggerSamples * index,
         ),
       );

@@ -5,16 +5,8 @@ import 'package:ssb_runner/training/training_profile.dart';
 /// Serves recorded answers exactly, including historical duplicates. The end
 /// of the recording ends replay; reseeding here would restart at question one.
 class ReplayAnswerSource implements AnswerSource {
-  ReplayAnswerSource(List<ContestAnswer> answers)
-    : _answers = List.unmodifiable(answers);
-
-  final List<ContestAnswer> _answers;
-  int _index = 0;
-
-  int get length => _answers.length;
-  bool get isExhausted => _index >= _answers.length;
-
-  factory ReplayAnswerSource.fromEvents(List<TrainingRunEvent> events) {
+  new(List<ContestAnswer> answers) : _answers = List.unmodifiable(answers);
+  factory fromEvents(List<TrainingRunEvent> events) {
     final answers = events
         .where((event) => event.type == 'answer')
         .map(
@@ -29,6 +21,12 @@ class ReplayAnswerSource implements AnswerSource {
         .toList();
     return ReplayAnswerSource(answers);
   }
+
+  final List<ContestAnswer> _answers;
+  int _index = 0;
+
+  int get length => _answers.length;
+  bool get isExhausted => _index >= _answers.length;
 
   @override
   ContestAnswer generateAnswer({
@@ -46,10 +44,10 @@ class ReplayAnswerSource implements AnswerSource {
   }
 }
 
-/// Records every served answer through [onAnswer] before returning it, for
+/// Records every served answer through `onAnswer` before returning it, for
 /// both live generation and replay.
 class RecordingAnswerSource implements AnswerSource {
-  RecordingAnswerSource(this._inner, this._onAnswer);
+  new(this._inner, this._onAnswer);
 
   final AnswerSource _inner;
   final void Function(ContestAnswer answer)? _onAnswer;

@@ -8,7 +8,7 @@ import 'package:ssb_runner/logging/log_source.dart';
 const LogSource logSource = _FileLogSource();
 
 class _FileLogSource implements LogSource {
-  const _FileLogSource();
+  const new();
 
   Future<LogLocation> _location() async =>
       LogSession.location ?? await resolveLogDirectory();
@@ -20,7 +20,7 @@ class _FileLogSource implements LogSource {
     if (!latest.existsSync()) {
       return const <String>[];
     }
-    return latest.readAsLines();
+    return await latest.readAsLines();
   }
 
   @override

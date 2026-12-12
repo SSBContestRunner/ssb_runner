@@ -21,9 +21,7 @@ Future<String> diagnosticSummary({
     ..writeln('SSB Runner diagnostic summary')
     ..writeln('generated=${DateTime.now().toUtc().toIso8601String()}');
 
-  for (final line in LogSession.headerLines) {
-    buffer.writeln(line);
-  }
+  LogSession.headerLines.forEach(buffer.writeln);
 
   // Live focus facts at export time: a report taken while the app "cannot be
   // typed into" has to say whether the browser still owns the text input.
@@ -42,9 +40,7 @@ Future<String> diagnosticSummary({
       ? startupLines.length - _maxStartupLines
       : 0;
   buffer.writeln('--- startup ---');
-  for (final line in startupLines.skip(startupStart)) {
-    buffer.writeln(line);
-  }
+  startupLines.skip(startupStart).forEach(buffer.writeln);
 
   if (lines.isEmpty) {
     buffer.writeln('--- latest.log not found ---');
@@ -54,9 +50,7 @@ Future<String> diagnosticSummary({
       '--- latest.log (${currentSessionOnly ? 'current session ' : 'last '}'
       '${lines.length - start} of ${lines.length} lines) ---',
     );
-    for (final line in lines.sublist(start)) {
-      buffer.writeln(line);
-    }
+    lines.sublist(start).forEach(buffer.writeln);
   }
 
   return buffer.toString();
@@ -103,7 +97,7 @@ Future<ExportResult?> exportLogArchive({
   }
 
   final encoded = ZipEncoder().encode(archive);
-  return saveBytes(
+  return await saveBytes(
     suggestedName: 'ssb-runner-diagnostics-${_timestamp()}.zip',
     bytes: encoded,
     fileTypeLabel: fileTypeLabel,

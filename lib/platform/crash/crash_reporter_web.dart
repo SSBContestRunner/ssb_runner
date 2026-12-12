@@ -96,7 +96,7 @@ Future<CrashSubmission> submitCrashReport(Report report) async {
     }
 
     return const CrashSubmission(outcome: CrashReportOutcome.created);
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     log.error(
       'crash report submission failed',
       tag: 'crash',

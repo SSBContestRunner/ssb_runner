@@ -30,7 +30,7 @@ abstract interface class AnswerSource {
 
 /// An expected end of a finite question sequence, not a generation failure.
 class AnswerSourceExhausted implements Exception {
-  const AnswerSourceExhausted(this.reason);
+  const new(this.reason);
 
   final String reason;
 
@@ -39,6 +39,14 @@ class AnswerSourceExhausted implements Exception {
 }
 
 class ContestAnswerGenerator implements AnswerSource {
+  new({
+    required this._callsignLoader,
+    required this._contestType,
+    required this._mode,
+    required this._difficulty,
+    required this._random,
+  });
+
   final CallsignLoader _callsignLoader;
   final ContestType _contestType;
   final TrainingMode _mode;
@@ -53,14 +61,6 @@ class ContestAnswerGenerator implements AnswerSource {
   /// Stations currently calling in pile-up mode. Unworked stations stay in the
   /// queue across rounds (keeping their exchange) until worked or abandoned.
   final List<({String callSign, String exchange})> _activePileup = [];
-
-  ContestAnswerGenerator({
-    required this._callsignLoader,
-    required this._contestType,
-    required this._mode,
-    required this._difficulty,
-    required this._random,
-  });
 
   @override
   ContestAnswer generateAnswer({
@@ -186,8 +186,9 @@ class ContestAnswerGenerator implements AnswerSource {
           callSign: freshCall,
           exchange: _generateExchange(freshCall),
         );
-        _activePileup.insert(0, freshPrimary);
-        _activePileup.insert(1, abandoned);
+        _activePileup
+          ..insert(0, freshPrimary)
+          ..insert(1, abandoned);
         // Return any now-excess tail callers to the pool so the pile-up never
         // grows past `desiredCount` and no caller leaks out of circulation.
         while (_activePileup.length > desiredCount) {
@@ -275,6 +276,14 @@ class ContestAnswerGenerator implements AnswerSource {
 }
 
 class ContestAnswer {
+  new({
+    required this.callSign,
+    required this.exchange,
+    required this.pileupCallsigns,
+    required this.mode,
+    this.pileupExchanges = const {},
+  });
+
   final String callSign;
   final String exchange;
   final List<String> pileupCallsigns;
@@ -285,12 +294,4 @@ class ContestAnswer {
   final Map<String, String> pileupExchanges;
   final TrainingMode mode;
   bool get isSearchAndPounce => mode == TrainingMode.searchAndPounce;
-
-  ContestAnswer({
-    required this.callSign,
-    required this.exchange,
-    required this.pileupCallsigns,
-    this.pileupExchanges = const {},
-    required this.mode,
-  });
 }

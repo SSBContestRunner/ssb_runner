@@ -98,62 +98,23 @@ linter:
     # of low-value boilerplate comments.
     public_member_api_docs: false
 
-    # Not part of the very_good_analysis rule set but required by the high-risk
-    # contract in §2.2. Both are analyzer diagnostics, so they are only
-    # promoted in `analyzer.errors` above.
+    # Every remaining very_good_analysis rule is enabled: the Phase 3 style
+    # backlog was cleared with `dart fix --apply` plus manual fixes
+    # (docs/design/ci_coverage_and_static_analysis_design.md §5).
+    # Keep these three exemptions tied to the formatter instead of re-enabling:
+    # the tall-style formatter owns line breaks and trailing commas.
 
-    # --- Phase 3 backlog -------------------------------------------------
-    # Style-only rules stay off for now. Turning them on in the same change as
-    # the strict-type work would mix roughly 1.5k mechanical style rewrites
-    # into every open feature branch (design §6 risk table). Phase 3 enables
-    # them and clears the backlog with `dart fix --apply` plus manual fixes.
-    always_put_required_named_parameters_first: false
-    always_use_package_imports: false
-    async_return_with_no_await: false
-    avoid_catches_without_on_clauses: false
-    avoid_catching_errors: false
-    avoid_escaping_inner_quotes: false
-    avoid_redundant_argument_values: false
-    avoid_setters_without_getters: false
-    avoid_slow_async_io: false
-    avoid_types_on_closure_parameters: false
-    cascade_invocations: false
-    cast_nullable_to_non_nullable: false
-    comment_references: false
-    combinators_ordering: false
-    directives_ordering: false
-    empty_container_bodies: false
-    future_sync_value: false
-    join_return_with_assignment: false
-    matching_super_parameters: false
-    missing_code_block_language_in_doc_comment: false
-    missing_whitespace_between_adjacent_strings: false
-    no_self_assignments: false
-    noop_primitive_operations: false
-    omit_local_variable_types: false
-    parameter_assignments: false
-    prefer_asserts_with_message: false
-    prefer_const_constructors: false
-    prefer_const_declarations: false
-    prefer_const_literals_to_create_immutables: false
-    prefer_constructors_over_static_methods: false
-    prefer_final_in_for_each: false
-    prefer_final_locals: false
-    prefer_foreach: false
-    prefer_if_elements_to_conditional_expressions: false
-    prefer_int_literals: false
-    prefer_single_quotes: false
-    sort_constructors_first: false
-    sort_pub_dependencies: false
-    sort_unnamed_constructors_first: false
-    specify_nonobvious_property_types: false
-    unnecessary_breaks: false
-    unnecessary_const_in_enum_constructor: false
-    unnecessary_lambdas: false
-    unnecessary_null_checks: false
-    unnecessary_parenthesis: false
-    unnecessary_raw_strings: false
-    unnecessary_type_name_in_constructor: false
-    use_named_constants: false
-    use_raw_strings: false
-    use_setters_to_change_properties: false
+# Bloc/Cubit rules enforced by `bloc lint lib` (package:bloc_lint, read from
+# this file's `bloc:` section). CI runs the CLI from bloc_tools, so the gate
+# needs no analyzer plugin (docs/design/ci_coverage_and_static_analysis_design.md
+# §2.3).
+bloc:
+  rules:
+    # A Cubit/Bloc must not expose business methods: state changes go through
+    # events or public cubit methods only where the framework expects them.
+    avoid_public_bloc_methods: error
+    # No public mutable fields on a Cubit/Bloc; keep state in the emitted state.
+    avoid_public_fields: error
+    # State management stays decoupled from Flutter widget code.
+    avoid_flutter_imports: error
+

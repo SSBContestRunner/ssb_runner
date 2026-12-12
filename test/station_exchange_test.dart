@@ -12,7 +12,7 @@ final AppDatabase _unusedDatabase = AppDatabase(
 );
 
 class _FakeDxccManager extends DxccManager {
-  _FakeDxccManager() : super(database: _unusedDatabase);
+  new() : super(database: _unusedDatabase);
 
   @override
   int? findCallsignCqZone(String callsign) => 24;
@@ -74,7 +74,7 @@ void main() {
 
   test('validateStationExchange enforces the start gate', () {
     final dxcc = _FakeDxccManager();
-    final plan = MyExchangePlan(fields: [_cqZoneField], sendsSerial: false);
+    const plan = MyExchangePlan(fields: [_cqZoneField], sendsSerial: false);
 
     final missing = validateStationExchange(
       plan: plan,
@@ -141,7 +141,7 @@ void main() {
     );
     expect(
       buildMyExchangeText(
-        plan: MyExchangePlan(fields: [_cqZoneField], sendsSerial: false),
+        plan: const MyExchangePlan(fields: [_cqZoneField], sendsSerial: false),
         config: const StationExchangeConfig({'cqZone': '5'}),
         stationCallsign: 'BI1QJQ',
         dxccManager: dxcc,
@@ -152,7 +152,7 @@ void main() {
     );
     expect(
       buildMyExchangeText(
-        plan: MyExchangePlan(
+        plan: const MyExchangePlan(
           fields: [
             StationExchangeField(
               id: 'ituZone',
@@ -174,14 +174,13 @@ void main() {
     );
     expect(
       buildMyExchangeText(
-        plan: MyExchangePlan(
+        plan: const MyExchangePlan(
           fields: [
             StationExchangeField(
               id: 'power',
               label: 'Power',
               min: 1,
               max: 1500,
-              audioDigits: 0,
             ),
           ],
           sendsSerial: false,
@@ -196,7 +195,7 @@ void main() {
     );
     expect(
       buildMyExchangeText(
-        plan: MyExchangePlan(
+        plan: const MyExchangePlan(
           fields: [
             StationExchangeField(
               id: 'stateProvince',
@@ -216,7 +215,7 @@ void main() {
     );
     expect(
       buildMyExchangeText(
-        plan: MyExchangePlan(
+        plan: const MyExchangePlan(
           fields: [
             StationExchangeField(
               id: 'prefecture',

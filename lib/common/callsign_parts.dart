@@ -5,11 +5,7 @@ final _callsignSegmentPattern = RegExp(r'^[A-Z0-9]*[0-9][A-Z]+$');
 /// Separates slash modifiers (e.g. `2E0KDT/P`, `9A/DF2AJ`, `9A/S51TA/P`) so
 /// suffix matching operates on the core callsign rather than `/P` or `/1`.
 class CallsignParts {
-  const CallsignParts({
-    required this.full,
-    required this.base,
-    required this.suffix,
-  });
+  const new({required this.full, required this.base, required this.suffix});
 
   /// Normalized full callsign (trimmed, uppercased), e.g. `2E0KDT/P`.
   final String full;

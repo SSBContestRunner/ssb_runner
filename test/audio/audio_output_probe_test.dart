@@ -52,7 +52,7 @@ void main() {
     test('ignores per-stream and capture events', () {
       expect(isPactlSinkEvent("Event 'change' on sink-input #12"), isFalse);
       expect(isPactlSinkEvent("Event 'change' on source #2"), isFalse);
-      expect(isPactlSinkEvent(""), isFalse);
+      expect(isPactlSinkEvent(''), isFalse);
     });
   });
 
@@ -77,8 +77,8 @@ void main() {
       final sinks = parsePactlSinks(sinksJson);
 
       expect(sinks, isNotNull);
-      expect(sinks!, hasLength(1));
-      expect(sinks.single.name, 'alsa_output.pci-0000_00_1f.3.analog-stereo');
+      expect(sinks, hasLength(1));
+      expect(sinks!.single.name, 'alsa_output.pci-0000_00_1f.3.analog-stereo');
       expect(sinks.single.volume, 0.5);
       expect(sinks.single.muted, isFalse);
     });

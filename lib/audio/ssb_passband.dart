@@ -8,9 +8,9 @@ import 'package:ssb_runner/audio/ssb_if_filter.dart';
 /// Shared by the receiver noise bed and the in-signal SNR noise so both are
 /// shaped by exactly the same SSB passband.
 class Biquad {
-  Biquad._(this._b0, this._b1, this._b2, this._a1, this._a2);
+  new _(this._b0, this._b1, this._b2, this._a1, this._a2);
 
-  factory Biquad.lowPass(int sampleRate, double frequency, double q) {
+  factory lowPass(int sampleRate, double frequency, double q) {
     final omega = 2 * pi * frequency / sampleRate;
     final cosOmega = cos(omega);
     final alpha = sin(omega) / (2 * q);
@@ -24,7 +24,7 @@ class Biquad {
     );
   }
 
-  factory Biquad.highPass(int sampleRate, double frequency, double q) {
+  factory highPass(int sampleRate, double frequency, double q) {
     final omega = 2 * pi * frequency / sampleRate;
     final cosOmega = cos(omega);
     final alpha = sin(omega) / (2 * q);
@@ -40,7 +40,7 @@ class Biquad {
 
   /// Constant-peak-gain band-pass, used for the adjacent-channel babble
   /// formants so each stream stays inside its own sliver of the passband.
-  factory Biquad.bandPass(int sampleRate, double frequency, double q) {
+  factory bandPass(int sampleRate, double frequency, double q) {
     final omega = 2 * pi * frequency / sampleRate;
     final cosOmega = cos(omega);
     final alpha = sin(omega) / (2 * q);
@@ -59,12 +59,7 @@ class Biquad {
   /// Used to give two stations with the same accent a different timbre: a
   /// couple of dB around 1.2 kHz is enough for the ear to hear a second
   /// operator without touching the intelligibility of the letters.
-  factory Biquad.peaking(
-    int sampleRate,
-    double frequency,
-    double q,
-    double gainDb,
-  ) {
+  factory peaking(int sampleRate, double frequency, double q, double gainDb) {
     final omega = 2 * pi * frequency / sampleRate;
     final cosOmega = cos(omega);
     final sinOmega = sin(omega);
@@ -156,12 +151,8 @@ class Biquad {
 /// calibration, so it can band-limit an arbitrary signal (for example incoming
 /// speech or a frequency-shifted pile-up voice) without changing its level.
 class SsbPassbandFilter {
-  SsbPassbandFilter({this.sampleRate = 24000})
-    : _ifFilter = SsbEllipticIfFilter(
-        sampleRate: sampleRate,
-        lowHz: SsbNoiseShaper.lowHz,
-        highHz: SsbNoiseShaper.highHz,
-      );
+  new({this.sampleRate = 24000})
+    : _ifFilter = SsbEllipticIfFilter(sampleRate: sampleRate);
 
   final int sampleRate;
   final SsbEllipticIfFilter _ifFilter;
@@ -179,15 +170,11 @@ class SsbPassbandFilter {
 ///
 /// The output is normalised so that its RMS equals the RMS that the in-band
 /// part of the same full-band white noise had (flat spectrum, uniform on
-/// [-1, 1]). A given [snrNoiseDb] therefore keeps the same effective SNR in the
+/// [-1, 1]). A given `snrNoiseDb` therefore keeps the same effective SNR in the
 /// passband even though the out-of-band hiss is gone.
 class SsbNoiseShaper {
-  SsbNoiseShaper({this.sampleRate = 24000})
-    : _ifFilter = SsbEllipticIfFilter(
-        sampleRate: sampleRate,
-        lowHz: lowHz,
-        highHz: highHz,
-      ) {
+  new({this.sampleRate = 24000})
+    : _ifFilter = SsbEllipticIfFilter(sampleRate: sampleRate) {
     // RMS of uniform white on [-1, 1], reduced by the fraction of its power
     // that lies inside the passband.
     _inBandWhiteRms =
@@ -276,7 +263,9 @@ class SsbNoiseShaper {
   double get debugGain => _gain;
 
   static void debugSetPresetsEnabled({required bool enabled}) {
-    _presetsEnabled = enabled;
+    if (_presetsEnabled != enabled) {
+      _presetsEnabled = enabled;
+    }
   }
 
   static void debugClearGainCache() {

@@ -44,7 +44,7 @@ Future<bool> _init() async {
       fields: const <String, Object?>{'backend': 'native'},
     );
     return true;
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     // Audio failure must not stop the rest of the app from starting.
     log.error(
       'SoLoud init failed, audio disabled',

@@ -22,7 +22,7 @@ Uint8List mixPcm16(List<Uint8List> clips, {int offsetSamples = 3600}) {
   for (var sample = 0; sample < output.length; sample++) {
     data.setInt16(
       sample * 2,
-      (output[sample] ~/ clips.length).clamp(-32768, 32767).toInt(),
+      (output[sample] ~/ clips.length).clamp(-32768, 32767),
       Endian.little,
     );
   }

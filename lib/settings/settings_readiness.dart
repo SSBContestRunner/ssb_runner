@@ -18,7 +18,7 @@ List<SettingsIssue> checkSettingsReadiness({
 
   if (callsign.isEmpty) {
     issues.add(
-      SettingsIssue(
+      const SettingsIssue(
         kind: SettingsIssueKind.callsignMissing,
         tab: SettingsTab.contestStation,
         sectionId: 'myStation',

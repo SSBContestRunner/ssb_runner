@@ -11,7 +11,7 @@ void main() {
     languageCode: 'zh',
     scriptCode: 'Hant',
   );
-  final supported = AppLocalizations.supportedLocales;
+  const supported = AppLocalizations.supportedLocales;
 
   test('Chinese locales keep their script distinction', () {
     expect(

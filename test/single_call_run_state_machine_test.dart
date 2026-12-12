@@ -44,7 +44,7 @@ void main() {
         );
 
         expect(toState, isA<SendingMyReport>());
-        final report = toState as SendingMyReport;
+        final report = toState! as SendingMyReport;
         expect(report.submitCall, 'AB4LD');
         expect(report.includeCall, isTrue);
         expect(report.returnState, isA<WaitingCallCopy>());
@@ -59,9 +59,9 @@ void main() {
     test('Enter with a partial suffix switches to the matching caller', () {
       final machine = _runMachine();
 
-      final toState = machine.transition(
-        CmdEnter(input: _fields('ZB'), myExchange: '002'),
-      ) as SendingMyReport;
+      final toState =
+          machine.transition(CmdEnter(input: _fields('ZB'), myExchange: '002'))!
+              as SendingMyReport;
 
       expect(toState.currentCallAnswer, '2M0NZB');
       expect(toState.currentExchangeAnswer, '519');
@@ -85,20 +85,18 @@ void main() {
         },
       );
 
-      final narrowed = machine.transition(
-        CmdEnter(input: _fields('ZZ'), myExchange: '002'),
-      ) as WaitingCallCopy;
+      final narrowed =
+          machine.transition(CmdEnter(input: _fields('ZZ'), myExchange: '002'))!
+              as WaitingCallCopy;
       expect(narrowed.narrowedCallsigns, ['K7ZZ', 'W7ZZ']);
 
-      final restored = machine.transition(EvtIdleTimeout()) as WaitingCallCopy;
+      final restored = machine.transition(EvtIdleTimeout())! as WaitingCallCopy;
       expect(restored.narrowedCallsigns, isNull);
     });
 
     test('F2 is ignored with a hint and plays nothing', () {
       final recorder = _Recorder();
-      final machine = _runMachine(recorder: recorder);
-
-      machine.transition(
+      _runMachine(recorder: recorder).transition(
         CmdSendMyExchange(input: _fields('AB4LD'), myExchange: '002'),
       );
 
@@ -123,7 +121,7 @@ void main() {
           EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'AB4LD'),
         );
         expect(toState, isA<HeAskingMyExchange>());
-        expect((toState as HeAskingMyExchange).lastSentCall, 'AB4LD');
+        expect((toState! as HeAskingMyExchange).lastSentCall, 'AB4LD');
         expect(
           recorder.lastEffects.whereType<PlayRemoteAudio>().single.playType,
           isA<PlayNrRequest>(),
@@ -132,15 +130,14 @@ void main() {
     );
 
     test('F5 partial copy pulls the matching caller into HeRepeatingCall', () {
-      final machine = _runMachine();
-
-      machine.transition(CmdSendHisCall(input: _fields('ZB')));
+      final machine = _runMachine()
+        ..transition(CmdSendHisCall(input: _fields('ZB')));
       final toState = machine.transition(
         EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'ZB'),
       );
 
       expect(toState, isA<HeRepeatingCall>());
-      final repeat = toState as HeRepeatingCall;
+      final repeat = toState! as HeRepeatingCall;
       expect(repeat.currentCallAnswer, '2M0NZB');
       expect(repeat.currentExchangeAnswer, '519');
       expect(repeat.lastSentCall, 'ZB');
@@ -151,9 +148,11 @@ void main() {
     test('Enter locks the caller and reports with the copied callsign', () {
       final machine = _repeatMachine();
 
-      final toState = machine.transition(
-        CmdEnter(input: _fields('2M0NZB'), myExchange: '002'),
-      ) as SendingMyReport;
+      final toState =
+          machine.transition(
+                CmdEnter(input: _fields('2M0NZB'), myExchange: '002'),
+              )!
+              as SendingMyReport;
 
       expect(toState.currentCallAnswer, '2M0NZB');
       expect(toState.submitCall, '2M0NZB');
@@ -165,9 +164,14 @@ void main() {
       () {
         final machine = _repeatMachine(submitCall: 'ZB');
 
-        final toState = machine.transition(
-          CmdSendMyExchange(input: _fields('2M0NZB'), myExchange: '002'),
-        ) as SendingMyReport;
+        final toState =
+            machine.transition(
+                  CmdSendMyExchange(
+                    input: _fields('2M0NZB'),
+                    myExchange: '002',
+                  ),
+                )!
+                as SendingMyReport;
 
         expect(toState.submitCall, '2M0NZB');
         expect(toState.includeCall, isTrue);
@@ -190,9 +194,7 @@ void main() {
 
     test('AGN replays his callsign behind our AGN', () {
       final recorder = _Recorder();
-      final machine = _repeatMachine(recorder: recorder);
-
-      machine.transition(CmdAgain());
+      _repeatMachine(recorder: recorder).transition(CmdAgain());
 
       expect(
         recorder.lastEffects.whereType<PlayMyAudio>().single.spec,
@@ -206,9 +208,11 @@ void main() {
     test('Enter with an unchanged callsign sends only the exchange', () {
       final machine = _askingMachine();
 
-      final toState = machine.transition(
-        CmdEnter(input: _fields('AB4LD'), myExchange: '002'),
-      ) as SendingMyReport;
+      final toState =
+          machine.transition(
+                CmdEnter(input: _fields('AB4LD'), myExchange: '002'),
+              )!
+              as SendingMyReport;
 
       expect(toState.submitCall, 'AB4LD');
       expect(toState.includeCall, isFalse);
@@ -217,9 +221,11 @@ void main() {
     test('Enter with a dirty callsign sends callsign + report', () {
       final machine = _askingMachine();
 
-      final toState = machine.transition(
-        CmdEnter(input: _fields('AB4LD/P'), myExchange: '002'),
-      ) as SendingMyReport;
+      final toState =
+          machine.transition(
+                CmdEnter(input: _fields('AB4LD/P'), myExchange: '002'),
+              )!
+              as SendingMyReport;
 
       expect(toState.submitCall, 'AB4LD/P');
       expect(toState.includeCall, isTrue);
@@ -228,18 +234,21 @@ void main() {
     test('semicolon sends the callsign when one is present', () {
       final machine = _askingMachine();
 
-      final toState = machine.transition(
-        CmdSendCallAndMyExchange(input: _fields('AB4LD'), myExchange: '002'),
-      ) as SendingMyReport;
+      final toState =
+          machine.transition(
+                CmdSendCallAndMyExchange(
+                  input: _fields('AB4LD'),
+                  myExchange: '002',
+                ),
+              )!
+              as SendingMyReport;
 
       expect(toState.includeCall, isTrue);
     });
 
     test('AGN asks again with our callsign', () {
       final recorder = _Recorder();
-      final machine = _askingMachine(recorder: recorder, isPlayMyCall: false);
-
-      machine.transition(CmdAgain());
+      _askingMachine(recorder: recorder).transition(CmdAgain());
 
       final play = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
       expect(play.playType, isA<PlayNrRequest>());
@@ -265,7 +274,7 @@ void main() {
       );
 
       expect(toState, isA<SendingMyReport>());
-      final report = toState as SendingMyReport;
+      final report = toState! as SendingMyReport;
       expect(report.submitCall, 'B100806SSA');
       expect(report.includeCall, isTrue);
       expect(
@@ -278,11 +287,8 @@ void main() {
 
     test('an unchanged callsign never truncates the running report', () {
       final recorder = _Recorder();
-      final machine = _reportingMachine(recorder: recorder);
-
-      machine.transition(
-        CmdEnter(input: _fields('SB100SSA'), myExchange: '002'),
-      );
+      _reportingMachine(recorder: recorder)
+          .transition(CmdEnter(input: _fields('SB100SSA'), myExchange: '002'));
 
       expect(recorder.lastEffects, isEmpty);
     });
@@ -315,9 +321,11 @@ void main() {
         submitCall: 'SB100806SSA',
       );
 
-      final toState = machine.transition(
-        EvtTxCompleted(kind: TxKind.report, sentCall: 'SB100806SSA'),
-      ) as WaitingHisExchange;
+      final toState =
+          machine.transition(
+                EvtTxCompleted(kind: TxKind.report, sentCall: 'SB100806SSA'),
+              )!
+              as WaitingHisExchange;
 
       expect(toState.lastSentCall, 'SB100806SSA');
       final effects = recorder.lastEffects;
@@ -334,9 +342,7 @@ void main() {
     test('F1 and F8 abandon the round without blocking the report forever', () {
       for (final command in <QsoCommand>[CmdCq(), CmdNoCopy()]) {
         final recorder = _Recorder();
-        final machine = _reportingMachine(recorder: recorder);
-
-        machine.transition(command);
+        _reportingMachine(recorder: recorder).transition(command);
 
         expect(
           recorder.lastEffects.whereType<AbandonAndFetchNext>(),
@@ -352,9 +358,11 @@ void main() {
       final recorder = _Recorder();
       final machine = _waitingHisExchangeMachine(recorder: recorder);
 
-      final toState = machine.transition(
-        CmdEnter(input: _fields('SB100806SSA'), myExchange: '002'),
-      ) as SendingMyReport;
+      final toState =
+          machine.transition(
+                CmdEnter(input: _fields('SB100806SSA'), myExchange: '002'),
+              )!
+              as SendingMyReport;
 
       expect(toState.submitCall, 'SB100806SSA');
       expect(toState.includeCall, isTrue);
@@ -386,9 +394,14 @@ void main() {
       final recorder = _Recorder();
       final machine = _waitingHisExchangeMachine(recorder: recorder);
 
-      final toState = machine.transition(
-        CmdEnter(input: _fields('SB100806SSA', '806'), myExchange: '002'),
-      ) as SigningOff;
+      final toState =
+          machine.transition(
+                CmdEnter(
+                  input: _fields('SB100806SSA', '806'),
+                  myExchange: '002',
+                ),
+              )!
+              as SigningOff;
 
       expect(toState.correctedCall, 'SB100806SSA');
       expect(toState.submitCall, 'SB100SSA');
@@ -404,9 +417,11 @@ void main() {
     test('an unchanged callsign signs off without repeating the callsign', () {
       final machine = _waitingHisExchangeMachine();
 
-      final toState = machine.transition(
-        CmdEnter(input: _fields('SB100SSA', '806'), myExchange: '002'),
-      ) as SigningOff;
+      final toState =
+          machine.transition(
+                CmdEnter(input: _fields('SB100SSA', '806'), myExchange: '002'),
+              )!
+              as SigningOff;
 
       expect(toState.correctedCall, isNull);
     });
@@ -432,9 +447,14 @@ void main() {
       () {
         final machine = _waitingHisExchangeMachine();
 
-        final toState = machine.transition(
-          CmdSendCallAndMyExchange(input: _fields('JE1YEM'), myExchange: '061'),
-        ) as SendingMyReport;
+        final toState =
+            machine.transition(
+                  CmdSendCallAndMyExchange(
+                    input: _fields('JE1YEM'),
+                    myExchange: '061',
+                  ),
+                )!
+                as SendingMyReport;
 
         expect(toState.submitCall, 'JE1YEM');
         expect(toState.includeCall, isTrue);
@@ -443,12 +463,13 @@ void main() {
 
     test('P2: F5 rebases the callsign and recomputes his reply', () {
       final recorder = _Recorder();
-      final machine = _waitingHisExchangeMachine(recorder: recorder);
-
-      machine.transition(CmdSendHisCall(input: _fields('SB100806SSA')));
-      final toState = machine.transition(
-        EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'SB100806SSA'),
-      ) as WaitingHisExchange;
+      final machine = _waitingHisExchangeMachine(recorder: recorder)
+        ..transition(CmdSendHisCall(input: _fields('SB100806SSA')));
+      final toState =
+          machine.transition(
+                EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'SB100806SSA'),
+              )!
+              as WaitingHisExchange;
 
       expect(toState.lastSentCall, 'SB100806SSA');
       final reply = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
@@ -516,7 +537,7 @@ void main() {
       final toState = machine.transition(_roundReplaced());
 
       expect(toState, isA<WaitingCallCopy>());
-      expect((toState as WaitingCallCopy).currentCallAnswer, 'C3CCC');
+      expect((toState! as WaitingCallCopy).currentCallAnswer, 'C3CCC');
       expect(recorder.lastEffects.whereType<PlayRemoteAudio>(), hasLength(1));
     });
   });
@@ -524,9 +545,7 @@ void main() {
   group('签字副作用顺序', () {
     test('Run 签字：播音后立即清框、落库、推进', () {
       final recorder = _Recorder();
-      final machine = _waitingHisExchangeMachine(recorder: recorder);
-
-      machine.transition(
+      _waitingHisExchangeMachine(recorder: recorder).transition(
         CmdEnter(input: _fields('SB100SSA', '806'), myExchange: '002'),
       );
 
@@ -544,9 +563,14 @@ void main() {
       final recorder = _Recorder();
       final machine = _waitingCallCopyMachine(recorder: recorder);
 
-      final report = machine.transition(
-        CmdSendCallAndMyExchange(input: _fields('AB4LD'), myExchange: '002'),
-      ) as SendingMyReport;
+      final report =
+          machine.transition(
+                CmdSendCallAndMyExchange(
+                  input: _fields('AB4LD'),
+                  myExchange: '002',
+                ),
+              )!
+              as SendingMyReport;
       expect(report.focusOnComplete, isNull);
 
       machine.transition(
@@ -559,9 +583,11 @@ void main() {
       final recorder = _Recorder();
       final machine = _askingMachine(recorder: recorder);
 
-      final report = machine.transition(
-        CmdSendMyExchange(input: _fields('AB4LD'), myExchange: '002'),
-      ) as SendingMyReport;
+      final report =
+          machine.transition(
+                CmdSendMyExchange(input: _fields('AB4LD'), myExchange: '002'),
+              )!
+              as SendingMyReport;
       expect(report.focusOnComplete, isNull);
 
       machine.transition(
@@ -574,9 +600,11 @@ void main() {
       final recorder = _Recorder();
       final machine = _waitingCallCopyMachine(recorder: recorder);
 
-      final report = machine.transition(
-        CmdEnter(input: _fields('AB4LD'), myExchange: '002'),
-      ) as SendingMyReport;
+      final report =
+          machine.transition(
+                CmdEnter(input: _fields('AB4LD'), myExchange: '002'),
+              )!
+              as SendingMyReport;
       expect(report.focusOnComplete, QsoFocusTarget.exchange);
 
       machine.transition(
@@ -592,12 +620,14 @@ void main() {
       final recorder = _Recorder();
       final machine = _reportingMachine(recorder: recorder);
 
-      final resent = machine.transition(
-        CmdSendCallAndMyExchange(
-          input: _fields('B100806SSA'),
-          myExchange: '002',
-        ),
-      ) as SendingMyReport;
+      final resent =
+          machine.transition(
+                CmdSendCallAndMyExchange(
+                  input: _fields('B100806SSA'),
+                  myExchange: '002',
+                ),
+              )!
+              as SendingMyReport;
       expect(resent.focusOnComplete, isNull);
 
       machine.transition(
@@ -621,9 +651,11 @@ void main() {
         recorder: recorder,
       );
 
-      final resent = machine.transition(
-        CmdEnter(input: _fields('SB100807SSA'), myExchange: '002'),
-      ) as SendingMyReport;
+      final resent =
+          machine.transition(
+                CmdEnter(input: _fields('SB100807SSA'), myExchange: '002'),
+              )!
+              as SendingMyReport;
       expect(resent.focusOnComplete, QsoFocusTarget.exchange);
 
       machine.transition(
@@ -656,8 +688,7 @@ void main() {
       for (final state in states) {
         for (final command in commands) {
           final recorder = _Recorder();
-          final machine = _runMachine(initial: state, recorder: recorder);
-          machine.transition(command);
+          _runMachine(initial: state, recorder: recorder).transition(command);
           expect(
             recorder.lastEffects.whereType<MoveFocus>(),
             isEmpty,
@@ -671,25 +702,21 @@ void main() {
 
     test('S&P 分号 pounce 不产生 MoveFocus，Enter 产生', () {
       final semicolon = _Recorder();
-      final semicolonMachine = _runMachine(
+      _runMachine(
         initial: _spListening(),
         sp: true,
         recorder: semicolon,
-      );
-      semicolonMachine.transition(
+      ).transition(
         CmdSendCallAndMyExchange(input: _fields('A1AAA'), myExchange: '1'),
       );
       expect(semicolon.lastEffects.whereType<MoveFocus>(), isEmpty);
 
       final enter = _Recorder();
-      final enterMachine = _runMachine(
+      _runMachine(
         initial: _spListening(),
         sp: true,
         recorder: enter,
-      );
-      enterMachine.transition(
-        CmdEnter(input: _fields('A1AAA'), myExchange: '1'),
-      );
+      ).transition(CmdEnter(input: _fields('A1AAA'), myExchange: '1'));
       expect(
         enter.lastEffects.whereType<MoveFocus>().single.target,
         QsoFocusTarget.exchange,
@@ -698,13 +725,11 @@ void main() {
 
     test('S&P F4 pounce 不产生 MoveFocus', () {
       final recorder = _Recorder();
-      final machine = _runMachine(
+      _runMachine(
         initial: _spListening(),
         sp: true,
         recorder: recorder,
-      );
-
-      machine.transition(CmdSendMyCall(input: _fields('A1AAA')));
+      ).transition(CmdSendMyCall(input: _fields('A1AAA')));
       expect(recorder.lastEffects.whereType<MoveFocus>(), isEmpty);
     });
   });
@@ -748,8 +773,7 @@ void main() {
           initial: state,
           sp: true,
           recorder: recorder,
-        );
-        machine.transition(CmdSendTu(input: _input, myExchange: '1'));
+        )..transition(CmdSendTu(input: _input, myExchange: '1'));
         expect(
           recorder.lastEffects.whereType<PlayMyAudio>().single.spec,
           isA<MyTu>(),
@@ -777,8 +801,7 @@ void main() {
       for (final state in states) {
         for (final command in <QsoCommand>[CmdCq(), CmdNoCopy()]) {
           final recorder = _Recorder();
-          final machine = _runMachine(initial: state, recorder: recorder);
-          machine.transition(command);
+          _runMachine(initial: state, recorder: recorder).transition(command);
           expect(
             recorder.lastEffects.whereType<AbandonAndFetchNext>(),
             hasLength(1),
@@ -837,13 +860,11 @@ void main() {
 
     test('Search & Pounce never double-plays its own audio', () {
       final recorder = _Recorder();
-      final machine = _runMachine(
+      _runMachine(
         initial: _spListening(),
         sp: true,
         recorder: recorder,
-      );
-
-      machine.transition(CmdEnter(input: _fields('A1AAA'), myExchange: '1'));
+      ).transition(CmdEnter(input: _fields('A1AAA'), myExchange: '1'));
 
       expect(recorder.lastEffects.whereType<PlayMyAudio>(), hasLength(1));
       expect(
@@ -906,10 +927,9 @@ QsoStateMachine _runMachine({
     if (wanted is SpWaitingHisExchange) {
       machine.transition(CmdEnter(input: _fields('A1AAA'), myExchange: '1'));
     } else if (wanted is SpSigningOff) {
-      machine.transition(CmdEnter(input: _fields('A1AAA'), myExchange: '1'));
-      machine.transition(
-        CmdEnter(input: _fields('A1AAA', '007'), myExchange: '1'),
-      );
+      machine
+        ..transition(CmdEnter(input: _fields('A1AAA'), myExchange: '1'))
+        ..transition(CmdEnter(input: _fields('A1AAA', '007'), myExchange: '1'));
     }
     return machine;
   }

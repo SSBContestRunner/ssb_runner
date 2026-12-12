@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
@@ -16,7 +16,7 @@ import 'package:toastification/toastification.dart';
 /// running session must not be interrupted: the toast never pauses, blocks or
 /// takes focus. One toast per reason per session; recovering resets the count.
 class AudioAlertToaster extends StatefulWidget {
-  const AudioAlertToaster({super.key});
+  const new({super.key});
 
   @override
   State<AudioAlertToaster> createState() => _AudioAlertToasterState();

@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 
@@ -8,7 +8,7 @@ import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 /// The warm-up starts with the run and must not delay the first question, so
 /// this is feedback rather than a modal or a full-screen loader.
 class VoiceWarmUpChip extends StatelessWidget {
-  const VoiceWarmUpChip({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {

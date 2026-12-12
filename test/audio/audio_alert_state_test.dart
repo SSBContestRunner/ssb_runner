@@ -37,7 +37,7 @@ void main() {
     test('an unknown device presence is not a fault', () {
       expect(
         classifyAudioAlert(
-          status: AudioOutputStatus(
+          status: const AudioOutputStatus(
             volume: 0.5,
             muted: false,
             source: AudioProbeSource.coreAudio,
@@ -109,7 +109,7 @@ void main() {
       );
       expect(
         classifyAudioAlert(
-          status: const AudioOutputStatus(source: AudioProbeSource.unsupported),
+          status: AudioOutputStatus.unknown,
           engine: const AudioEngineStatus(initialized: true),
         ),
         AudioAlertReason.none,
@@ -180,14 +180,13 @@ void main() {
     });
 
     test('a candidate change restarts the quiet window', () {
-      final adjudicator = AudioAlertAdjudicator();
-
-      adjudicator.evaluate(
-        _status(volume: 0.05),
-        _engineReady,
-        now: start,
-        eventDriven: true,
-      );
+      final adjudicator = AudioAlertAdjudicator()
+        ..evaluate(
+          _status(volume: 0.05),
+          _engineReady,
+          now: start,
+          eventDriven: true,
+        );
       // The operator dragged back up: the pending low must be dropped.
       expect(
         adjudicator.evaluate(
@@ -202,13 +201,13 @@ void main() {
     });
 
     test('leaving an alert needs the same quiet window', () {
-      final adjudicator = AudioAlertAdjudicator();
-      adjudicator.evaluate(
-        _status(muted: true),
-        _engineReady,
-        now: start,
-        eventDriven: true,
-      );
+      final adjudicator = AudioAlertAdjudicator()
+        ..evaluate(
+          _status(muted: true),
+          _engineReady,
+          now: start,
+          eventDriven: true,
+        );
 
       expect(
         adjudicator.evaluate(
@@ -258,7 +257,7 @@ void main() {
       for (var i = 0; i < 5; i++) {
         expect(
           adjudicator.evaluate(
-            const AudioOutputStatus(source: AudioProbeSource.unsupported),
+            AudioOutputStatus.unknown,
             AudioEngineStatus.unknown,
             now: start.add(Duration(seconds: i * 2)),
             eventDriven: false,
@@ -270,13 +269,13 @@ void main() {
     });
 
     test('unknown samples hold the current state', () {
-      final adjudicator = AudioAlertAdjudicator();
-      adjudicator.evaluate(
-        _status(muted: true),
-        _engineReady,
-        now: start,
-        eventDriven: true,
-      );
+      final adjudicator = AudioAlertAdjudicator()
+        ..evaluate(
+          _status(muted: true),
+          _engineReady,
+          now: start,
+          eventDriven: true,
+        );
 
       for (var i = 0; i < 5; i++) {
         final state = adjudicator.evaluate(

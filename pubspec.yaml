@@ -28,70 +28,66 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
-  flutter:
-    sdk: flutter
-  flutter_localizations:
-    sdk: flutter
-
+  archive: ^4.7.1
+  catcher_2: ^2.1.12
+  collection: ^1.19.1
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^2.0.0
-  flutter_soloud: ^5.5.0
-  flutter_bloc: ^9.1.2
-  statemachine: ^3.4.0
-  collection: ^1.19.1
-  equatable: ^3.0.0
   drift: ^2.35.4
   drift_flutter: ^0.3.1
-  sqlite3: ^3.9.2
-  path_provider: ^2.1.6
-  archive: ^4.7.1
+  equatable: ^3.0.0
+  file_selector: ^1.1.0
+  flutter:
+    sdk: flutter
+  flutter_bloc: ^9.1.2
+  flutter_localizations:
+    sdk: flutter
+  flutter_soloud: ^5.5.0
   # Pure-Dart MPEG-1 Layer III decoder for the native voice clips. The web
   # build uses Web Audio instead (lib/audio/mp3_to_pcm_web.dart), so this
   # package is only linked into desktop/mobile bundles.
   glint_audio_pure: ^0.7.0
-  xml: ^7.2.0
-  window_manager: ^0.7.2
-  # Direct for DisplayManager.workArea (the primary screen's usable area), which
-  # window_manager 0.7 uses but does not re-export. Version is locked by
-  # window_manager's own constraint.
-  nativeapi: ^0.6.3
-  shared_preferences: ^2.5.6
-  uuid: ^4.6.0
-  logger: ^2.8.0
-  package_info_plus: ^10.2.2
-  toastification: ^3.2.2
-  catcher_2: ^2.1.12
   intl: ^0.20.3
-  file_selector: ^1.1.0
-  web: ^1.1.2
-
+  logger: ^2.8.0
   # Material widgets now live outside the Flutter SDK (Flutter 3.50 deprecates
   # package:flutter/material.dart); dart fix --code=migrate_design_widgets
   # rewrote the imports to this package.
   material_ui: ^1.12.0
+  # Direct for DisplayManager.workArea (the primary screen's usable area), which
+  # window_manager 0.7 uses but does not re-export. Version is locked by
+  # window_manager's own constraint.
+  nativeapi: ^0.6.3
+  package_info_plus: ^10.2.2
+  path_provider: ^2.1.6
+  shared_preferences: ^2.5.6
+  sqlite3: ^3.9.2
+  statemachine: ^3.4.0
+  toastification: ^3.2.2
+  uuid: ^4.6.0
+  web: ^1.1.2
+  window_manager: ^0.7.2
+  xml: ^7.2.0
 
 dev_dependencies:
+  bloc_lint: ^0.4.5
+  build_runner: ^2.17.1
+  drift_dev: ^2.35.3
   flutter_test:
     sdk: flutter
-
-  # Strict, production-proven lint set (180+ rules) that replaces flutter_lints.
-  # The analyzer options in analysis_options.yaml layer the three strict-* type
-  # switches and the high-risk error promotions on top of it
-  # (docs/design/ci_coverage_and_static_analysis_design.md §2.2).
-  very_good_analysis: ^11.0.0
-  drift_dev: ^2.35.3
-  build_runner: ^2.17.1
-
   # Used by tool/packaging/ (the static packaging contract and its fixtures).
   path: ^1.9.1
-  yaml: ^3.1.4
-
   # Widget tests install the in-memory async backend through these packages
   # directly. Declaring them keeps `depend_on_referenced_packages` enabled
   # without per-import `// ignore` comments
   # (docs/design/ci_coverage_and_static_analysis_design.md §2.2).
   shared_preferences_platform_interface: ^2.4.2
+  # Strict, production-proven lint set (180+ rules) that replaces flutter_lints.
+  # The analyzer options in analysis_options.yaml layer the three strict-* type
+  # switches and the high-risk error promotions on top of it
+  # (docs/design/ci_coverage_and_static_analysis_design.md §2.2).
+  very_good_analysis: ^11.0.0
+  yaml: ^3.1.4
 
 
 # Native library provisioning for package:sqlite3.

@@ -17,12 +17,12 @@ typedef _NativeBootBeat = Void Function(Int32, Int32);
 BootBeatFn? loadBootBeat(DynamicLibrary library) {
   try {
     return library.lookupFunction<_NativeBootBeat, BootBeatFn>('ssb_boot_beat');
-  } on ArgumentError {
+  } on Object {
     return null;
   }
 }
 
-/// Maps a [BootTrace.phase] value to the native enum.
+/// Maps a `BootTrace.phase` value to the native enum.
 int bootPhaseValue(String phase) {
   switch (phase) {
     case 'booting':
@@ -40,9 +40,9 @@ int bootPhaseValue(String phase) {
 ///
 /// The heartbeat only writes atomics on the native side: no file, no log and no
 /// extra isolate. It sends once immediately (proving that `main()` executed)
-/// and then every [interval] until the boot trace reports `ready`.
+/// and then every `interval` until the boot trace reports `ready`.
 class BootBeat {
-  BootBeat({
+  new({
     required this._beat,
     required this._phase,
     required this._step,

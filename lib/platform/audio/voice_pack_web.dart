@@ -13,7 +13,7 @@ import 'package:web/web.dart' as web;
 /// authoritative existence table, so a missing clip never turns into a 404
 /// request.
 class VoicePackRepository {
-  VoicePackRepository();
+  new();
 
   static const String _basePath = 'assets/voice_packs';
 
@@ -121,7 +121,7 @@ class VoicePackRepository {
         return null;
       }
       return _VoicePackManifest.fromJson(decoded);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'voice pack manifest could not be parsed',
         tag: 'audio',
@@ -140,7 +140,7 @@ class VoicePackRepository {
 
   Future<Uint8List?> _loadPack(_VoicePack pack) async {
     final uri = Uri.base.resolve('$_basePath/${pack.file}');
-    return _fetch(uri);
+    return await _fetch(uri);
   }
 
   Future<Uint8List?> _fetch(Uri uri) async {
@@ -151,7 +151,7 @@ class VoicePackRepository {
       }
       final buffer = await response.arrayBuffer().toDart;
       return buffer.toDart.asUint8List();
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'voice pack request failed',
         tag: 'audio',
@@ -165,11 +165,8 @@ class VoicePackRepository {
 }
 
 class _VoicePackManifest {
-  const _VoicePackManifest(this.packs);
-
-  final Map<String, _VoicePack> packs;
-
-  factory _VoicePackManifest.fromJson(Map<String, dynamic> json) {
+  const new(this.packs);
+  factory fromJson(Map<String, dynamic> json) {
     final rawPacks = json['packs'];
     if (rawPacks is! Map<String, dynamic>) {
       return const _VoicePackManifest(<String, _VoicePack>{});
@@ -179,17 +176,13 @@ class _VoicePackManifest {
         entry.key: _VoicePack.fromJson(entry.value as Map<String, dynamic>),
     });
   }
+
+  final Map<String, _VoicePack> packs;
 }
 
 class _VoicePack {
-  const _VoicePack({required this.file, required this.entries});
-
-  final String file;
-
-  /// Clip path relative to the accent → `[offset, length]`.
-  final Map<String, List<int>> entries;
-
-  factory _VoicePack.fromJson(Map<String, dynamic> json) {
+  const new({required this.file, required this.entries});
+  factory fromJson(Map<String, dynamic> json) {
     final rawEntries = json['entries'];
     return _VoicePack(
       file: json['file'] as String,
@@ -202,6 +195,11 @@ class _VoicePack {
       },
     );
   }
+
+  final String file;
+
+  /// Clip path relative to the accent → `[offset, length]`.
+  final Map<String, List<int>> entries;
 }
 
 final VoicePackRepository voicePackRepository = VoicePackRepository();

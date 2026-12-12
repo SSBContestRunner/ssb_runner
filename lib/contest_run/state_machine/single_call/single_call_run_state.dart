@@ -2,12 +2,12 @@ import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart
 
 /// The phases of one QSO. Names describe what the phase waits for, not what the
 /// operator last pressed, so a state can be read without consulting the caller.
-sealed class SingleCallRunState {}
+sealed class SingleCallRunState;
 
 /// Listening to the first call(s) of a question; the operator has not committed
 /// to a caller yet.
 class WaitingCallCopy extends SingleCallRunState {
-  WaitingCallCopy({
+  new({
     required this.currentCallAnswer,
     required this.currentExchangeAnswer,
     this.pileupCallsigns = const [],
@@ -52,7 +52,7 @@ class WaitingCallCopy extends SingleCallRunState {
 /// He only copies part of his callsign (or the operator asked again); the
 /// callsign can still be re-read or switched to another pile-up caller.
 class HeRepeatingCall extends SingleCallRunState {
-  HeRepeatingCall({
+  new({
     required this.currentCallAnswer,
     required this.currentExchangeAnswer,
     required this.lastSentCall,
@@ -93,7 +93,7 @@ class HeRepeatingCall extends SingleCallRunState {
 
 /// The callsign is agreed and he is asking for our serial (`NR?`).
 class HeAskingMyExchange extends SingleCallRunState {
-  HeAskingMyExchange({
+  new({
     required this.currentCallAnswer,
     required this.currentExchangeAnswer,
     required this.lastSentCall,
@@ -115,7 +115,7 @@ class HeAskingMyExchange extends SingleCallRunState {
 /// We are transmitting our report. Nothing interrupts it unless the operator
 /// changes the callsign and submits again.
 class SendingMyReport extends SingleCallRunState {
-  SendingMyReport({
+  new({
     required this.currentCallAnswer,
     required this.currentExchangeAnswer,
     required this.submitCall,
@@ -150,7 +150,7 @@ class SendingMyReport extends SingleCallRunState {
 
 /// We sent the report; he is repeating his serial and the operator copies it.
 class WaitingHisExchange extends SingleCallRunState {
-  WaitingHisExchange({
+  new({
     required this.currentCallAnswer,
     required this.currentExchangeAnswer,
     required this.lastSentCall,
@@ -167,7 +167,7 @@ class WaitingHisExchange extends SingleCallRunState {
 
 /// Sign-off: the QSO is committed, `TU QRZ` is playing, then the next call.
 class SigningOff extends SingleCallRunState {
-  SigningOff({
+  new({
     required this.currentCallAnswer,
     required this.currentExchangeAnswer,
     required this.submitCall,
@@ -206,10 +206,7 @@ class SigningOff extends SingleCallRunState {
 /// Listening to a station calling CQ. The operator copies his callsign, then
 /// Enter pounces with our callsign.
 class SpListeningCq extends SingleCallRunState {
-  SpListeningCq({
-    required this.currentCallAnswer,
-    required this.currentExchangeAnswer,
-  });
+  new({required this.currentCallAnswer, required this.currentExchangeAnswer});
 
   final String currentCallAnswer;
   final String currentExchangeAnswer;
@@ -218,10 +215,7 @@ class SpListeningCq extends SingleCallRunState {
 /// We pounced with our callsign; he answers with our call and his serial. The
 /// operator copies the serial, then Enter sends our exchange and commits.
 class SpWaitingHisExchange extends SingleCallRunState {
-  SpWaitingHisExchange({
-    required this.currentCallAnswer,
-    required this.currentExchangeAnswer,
-  });
+  new({required this.currentCallAnswer, required this.currentExchangeAnswer});
 
   final String currentCallAnswer;
   final String currentExchangeAnswer;
@@ -230,7 +224,7 @@ class SpWaitingHisExchange extends SingleCallRunState {
 /// Signing off: we transmit our exchange, he answers TU, then the next CQ
 /// follows. Entering this state is what commits the QSO.
 class SpSigningOff extends SingleCallRunState {
-  SpSigningOff({
+  new({
     required this.currentCallAnswer,
     required this.currentExchangeAnswer,
     required this.submitCall,

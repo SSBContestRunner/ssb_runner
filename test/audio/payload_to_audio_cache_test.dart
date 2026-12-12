@@ -4,13 +4,9 @@ import 'package:ssb_runner/audio/payload_to_audio.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
-    resetAudioCachesForTest();
-  });
+  setUp(resetAudioCachesForTest);
 
-  tearDown(() {
-    resetAudioCachesForTest();
-  });
+  tearDown(resetAudioCachesForTest);
 
   test('concurrent identical requests share one fetch and decode', () async {
     const path = 'Global/Common/CQ.mp3';

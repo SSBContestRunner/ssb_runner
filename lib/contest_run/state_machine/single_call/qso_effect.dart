@@ -9,7 +9,7 @@ import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run
 /// this one snapshot, so an edit that lands while a database lookup or an audio
 /// load is in flight can never make the three disagree.
 class InputSnapshot {
-  const InputSnapshot({required this.call, required this.exchange});
+  const new({required this.call, required this.exchange});
 
   final String call;
   final String exchange;
@@ -42,30 +42,30 @@ enum AbandonReason { cq, noCopy }
 ///
 /// The effect runner turns a spec into a single atomic PCM buffer, so a report
 /// is never assembled from queued fragments.
-sealed class MyAudioSpec {}
+sealed class MyAudioSpec;
 
-class MyCq extends MyAudioSpec {}
+class MyCq extends MyAudioSpec;
 
-class MyAgn extends MyAudioSpec {}
+class MyAgn extends MyAudioSpec;
 
-class MyNoCopy extends MyAudioSpec {}
+class MyNoCopy extends MyAudioSpec;
 
 /// Our own callsign (F4).
-class MyCall extends MyAudioSpec {}
+class MyCall extends MyAudioSpec;
 
 /// `BEFORE.mp3` (F6).
-class MyBefore extends MyAudioSpec {}
+class MyBefore extends MyAudioSpec;
 
 /// The callsign the operator copied (F5).
 class MyHisCall extends MyAudioSpec {
-  MyHisCall({required this.call});
+  new({required this.call});
 
   final String call;
 }
 
 /// `<call> + 59 + <myExchange>`: a full report addressed to [call].
 class MyCallAndExchange extends MyAudioSpec {
-  MyCallAndExchange({required this.call, required this.myExchange});
+  new({required this.call, required this.myExchange});
 
   final String call;
   final String myExchange;
@@ -73,14 +73,14 @@ class MyCallAndExchange extends MyAudioSpec {
 
 /// `59 + <myExchange>`: our report when the callsign is already agreed.
 class MyExchangeOnly extends MyAudioSpec {
-  MyExchangeOnly({required this.myExchange});
+  new({required this.myExchange});
 
   final String myExchange;
 }
 
 /// Sign-off: an optional corrected callsign followed by `TU QRZ`.
 class MyTu extends MyAudioSpec {
-  MyTu({this.correctedCall});
+  new({this.correctedCall});
 
   final String? correctedCall;
 }
@@ -89,7 +89,7 @@ class MyTu extends MyAudioSpec {
 ///
 /// `EffectRunner` is the only place that turns these into audio, focus changes,
 /// timers or database writes; nothing else may touch those APIs directly.
-sealed class QsoEffect {}
+sealed class QsoEffect;
 
 /// Transmit [spec]. Playback always replaces the current stream.
 ///
@@ -97,11 +97,7 @@ sealed class QsoEffect {}
 /// audio finished *and* the transaction generation still matches, so a stopped
 /// or superseded transmission can never advance the round.
 class PlayMyAudio extends QsoEffect {
-  PlayMyAudio({
-    required this.spec,
-    this.onComplete,
-    this.postDelay = Duration.zero,
-  });
+  new({required this.spec, this.onComplete, this.postDelay = Duration.zero});
 
   final MyAudioSpec spec;
   final QsoCommand? onComplete;
@@ -110,7 +106,7 @@ class PlayMyAudio extends QsoEffect {
 
 /// Play the other station, optionally replacing whatever is audible.
 class PlayRemoteAudio extends QsoEffect {
-  PlayRemoteAudio({
+  new({
     required this.playType,
     required this.targetCall,
     this.accentDir,
@@ -126,21 +122,21 @@ class PlayRemoteAudio extends QsoEffect {
 }
 
 /// Stop all audio and invalidate every pending transmission completion.
-class StopAudio extends QsoEffect {}
+class StopAudio extends QsoEffect;
 
 /// Move the caret to [target]. Replaces the historical `isOperateInput` flag.
 class MoveFocus extends QsoEffect {
-  MoveFocus(this.target);
+  new(this.target);
 
   final QsoFocusTarget target;
 }
 
 /// Clear both input fields and focus the callsign field.
-class ClearInput extends QsoEffect {}
+class ClearInput extends QsoEffect;
 
 /// Arm or cancel the 10 s listening timeout.
 class UpdateRetryTimer extends QsoEffect {
-  UpdateRetryTimer(this.policy);
+  new(this.policy);
 
   final RetryTimerPolicy policy;
 }
@@ -151,7 +147,7 @@ class UpdateRetryTimer extends QsoEffect {
 /// never waits for any audio. A signed-off QSO can therefore never be lost,
 /// even when the operator stops the session while the sign-off clip plays.
 class CommitQso extends QsoEffect {
-  CommitQso({
+  new({
     required this.correctCall,
     required this.correctExchange,
     required this.submitCall,
@@ -176,14 +172,14 @@ class CommitQso extends QsoEffect {
 /// It is never cancelled by Esc: the QSO is already logged, so the machine must
 /// always leave the sign-off state instead of parking there forever.
 class AdvanceAfterSignOff extends QsoEffect {
-  AdvanceAfterSignOff({required this.workedCallsign});
+  new({required this.workedCallsign});
 
   final String workedCallsign;
 }
 
 /// Drop the round without logging it, then draw a fresh question.
 class AbandonAndFetchNext extends QsoEffect {
-  AbandonAndFetchNext({required this.reason, required this.abandonedState});
+  new({required this.reason, required this.abandonedState});
 
   final AbandonReason reason;
   final SingleCallRunState abandonedState;
@@ -191,7 +187,7 @@ class AbandonAndFetchNext extends QsoEffect {
 
 /// The shortcut is recognised but the current phase has nothing to do with it.
 class NotifyIgnoredShortcut extends QsoEffect {
-  NotifyIgnoredShortcut(this.operation);
+  new(this.operation);
 
   final OperationEvent operation;
 }

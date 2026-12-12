@@ -11,7 +11,7 @@ import 'package:toastification/toastification.dart';
 /// implementation: the desktop widget depends on `dart:io` types that cannot
 /// be imported here (design §5.5, §9 R7).
 class WebAudioStatusBadge extends StatelessWidget {
-  const WebAudioStatusBadge({super.key, required this.source});
+  const new({super.key, required this.source});
 
   final WebAudioAlertSource source;
 
@@ -28,7 +28,7 @@ class WebAudioStatusBadge extends StatelessWidget {
 }
 
 class _AlertBadge extends StatelessWidget {
-  const _AlertBadge({required this.source});
+  const new({required this.source});
 
   final WebAudioAlertSource source;
 
@@ -83,7 +83,7 @@ class _AlertBadge extends StatelessWidget {
 }
 
 class _WebAudioDetailsDialog extends StatefulWidget {
-  const _WebAudioDetailsDialog({required this.source});
+  const new({required this.source});
 
   final WebAudioAlertSource source;
 

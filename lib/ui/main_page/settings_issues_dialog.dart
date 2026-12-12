@@ -81,7 +81,7 @@ Future<void> showSettingsIssuesDialog(
 }
 
 class _IssueRow extends StatelessWidget {
-  const _IssueRow({required this.issue, required this.onTap});
+  const new({required this.issue, required this.onTap});
 
   final SettingsIssue issue;
   final VoidCallback onTap;

@@ -86,8 +86,9 @@ void main() {
   if (!File(voicePath).existsSync()) {
     // The shipped voice library is MP3 now; the mixed examples need a WAV
     // audition copy. The noise-bed layers above are still written.
-    stdout.writeln('voice audition WAV not found; skipping mixed previews');
-    stdout.writeln('noise bed previews written to debug/');
+    stdout
+      ..writeln('voice audition WAV not found; skipping mixed previews')
+      ..writeln('noise bed previews written to debug/');
     return;
   }
   final voice = _readWavPcm(voicePath);

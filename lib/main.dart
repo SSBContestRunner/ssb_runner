@@ -51,7 +51,7 @@ void main(List<String> args) {
           // than from the constructor path. The browser owns its window, so the
           // port is a no-op there.
           unawaited(hideWindowUntilFirstFrame());
-          runApp(MainApp());
+          runApp(const MainApp());
         },
         debugConfig: debugOptions,
         releaseConfig: releaseOptions,
@@ -73,7 +73,7 @@ void main(List<String> args) {
 void _reportToCatcher(Object error, StackTrace stackTrace) {
   try {
     Catcher2.reportCheckedError(error, stackTrace);
-  } catch (_) {
+  } on Object catch (_) {
     // Catcher2 may not be initialised yet; the file log already holds the
     // error and its stack trace.
     return;

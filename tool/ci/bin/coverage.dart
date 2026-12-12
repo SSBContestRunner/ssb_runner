@@ -132,9 +132,7 @@ void _runReport(List<String> arguments) {
   if (annotations.isEmpty) {
     stdout.writeln('Coverage annotations: none.');
   } else {
-    for (final annotation in annotations) {
-      stdout.writeln(annotation);
-    }
+    annotations.forEach(stdout.writeln);
   }
 
   final stepSummary = Platform.environment['GITHUB_STEP_SUMMARY'];

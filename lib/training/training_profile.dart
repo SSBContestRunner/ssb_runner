@@ -18,7 +18,7 @@ enum TrainingMode {
   ),
   pileup('pileup', 'Pile-up', 'Pull and work any caller from the pile-up');
 
-  const TrainingMode(this.id, this.label, this.description);
+  new(this.id, this.label, this.description);
   final String id;
   final String label;
   final String description;
@@ -39,18 +39,18 @@ enum TrainingDifficulty {
   beginner(
     'beginner',
     'Beginner',
-    playbackRate: 1.0,
+    playbackRate: 1,
     targetSnrDb: 20,
     snrNoiseDb: 30,
     qrnRate: 0.2,
     qrnPeakDb: 12,
     interference: <NoiseInterference>{},
-    qsbDepth: 0.00,
-    qsbRate: 0.0,
+    qsbDepth: 0,
+    qsbRate: 0,
     pileupCallers: 0,
     pileupStaggerSamples: 7200,
     pileupInterfererGains: <double>[0.794328],
-    pileupHeadroom: 1.0,
+    pileupHeadroom: 1,
     pileupSpeedSpread: 0.04,
     pileupTimbreDb: 2,
     pileupLetterGapSamples: 480,
@@ -64,7 +64,7 @@ enum TrainingDifficulty {
     playbackRate: 1.08,
     targetSnrDb: 10,
     snrNoiseDb: 20,
-    qrnRate: 1.0,
+    qrnRate: 1,
     qrnPeakDb: 18,
     interference: <NoiseInterference>{
       NoiseInterference.heterodyneWhistle,
@@ -98,7 +98,7 @@ enum TrainingDifficulty {
       NoiseInterference.adjacentChannelBabble,
     },
     qsbDepth: 0.22,
-    qsbRate: 1.0,
+    qsbRate: 1,
     pileupCallers: 3,
     pileupStaggerSamples: 3600,
     pileupInterfererGains: <double>[0.841395, 0.749894, 0.707946],
@@ -111,7 +111,7 @@ enum TrainingDifficulty {
     adjacentBabbleDb: -8,
   );
 
-  const TrainingDifficulty(
+  new(
     this.id,
     this.label, {
     required this.playbackRate,
@@ -219,7 +219,7 @@ enum TrainingDifficulty {
   ///
   /// Derived with the level model of design §5.1:
   ///
-  /// ```
+  /// ```text
   /// N_total = R_speech * 10^(-SNR/20)
   /// N_clip  = R_speech * 10^(-snrNoiseDb/20)
   /// N_bed   = sqrt(N_total^2 - N_clip^2)
@@ -257,13 +257,26 @@ enum TrainingDifficulty {
 /// Session-level training parameters. Two independent seeds keep the question
 /// sequence reproducible without the audio environment (and vice versa).
 class AudioTrainingProfile {
-  const AudioTrainingProfile({
+  const new({
     required this.difficulty,
     required this.volume,
     required this.questionSeed,
     required this.audioSeed,
     this.mode = TrainingMode.run,
   });
+  factory fromDifficulty({
+    required TrainingDifficulty difficulty,
+    required double volume,
+    required int questionSeed,
+    required int audioSeed,
+    TrainingMode mode = TrainingMode.run,
+  }) => AudioTrainingProfile(
+    difficulty: difficulty,
+    volume: volume,
+    questionSeed: questionSeed,
+    audioSeed: audioSeed,
+    mode: mode,
+  );
 
   final TrainingDifficulty difficulty;
   final double volume;
@@ -317,20 +330,6 @@ class AudioTrainingProfile {
   int get pileupFrequencyOffsetHz => difficulty.pileupFrequencyOffsetHz;
   double get pileupCompetitorSnrDb => difficulty.pileupCompetitorSnrDb;
   double? get adjacentBabbleDb => difficulty.adjacentBabbleDb;
-
-  factory AudioTrainingProfile.fromDifficulty({
-    required TrainingDifficulty difficulty,
-    required double volume,
-    required int questionSeed,
-    required int audioSeed,
-    TrainingMode mode = TrainingMode.run,
-  }) => AudioTrainingProfile(
-    difficulty: difficulty,
-    volume: volume,
-    questionSeed: questionSeed,
-    audioSeed: audioSeed,
-    mode: mode,
-  );
 }
 
 /// Applies deterministic, deliberately modest effects to remote-station PCM.
@@ -342,7 +341,7 @@ class AudioTrainingProfile {
 /// speech all share the same 8th-order elliptic 300–2700 Hz SSB IF filter, so
 /// every receive layer has one cohesive transceiver timbre.
 class AudioTrainingEffects {
-  AudioTrainingEffects(this.profile)
+  new(this.profile)
     : _random = SessionRandom(profile.audioSeed),
       _noiseShaper = profile.snrNoiseDb <= 0 ? null : SsbNoiseShaper() {
     _noiseScale = _noiseShaper == null
@@ -376,7 +375,7 @@ class AudioTrainingEffects {
   /// Set [applyQsb] to false when the caller already applied a per-station QSB
   /// envelope before mixing, so the whole mix is not faded a second time.
   /// Set [applyVolume] to false when the caller applies user volume after a
-  /// downstream level envelope (such as [SsbChannelSession]).
+  /// downstream level envelope (such as `SsbChannelSession`).
   Uint8List apply(
     Uint8List pcm, {
     bool normalize = true,

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
-import 'package:ssb_runner/ui/main_app/window_geometry.dart';
+import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:window_manager/window_manager.dart';
 
 /// Feeds window visibility into [AudioOutputMonitor].
@@ -11,7 +11,7 @@ import 'package:window_manager/window_manager.dart';
 /// lookup; when no handle can be found the monitor keeps polling at the full
 /// rate, which is the safe direction (design §4.1.1).
 class WindowManagerVisibility implements AudioWindowVisibility {
-  WindowManagerVisibility(this._window) {
+  new(this._window) {
     _listenerId = _window.addListener(_onWindowEvent);
   }
 
@@ -21,7 +21,7 @@ class WindowManagerVisibility implements AudioWindowVisibility {
       final window = resolveAppWindow();
       if (window == null) return null;
       return WindowManagerVisibility(window);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'window visibility unavailable',
         tag: 'audio.monitor',
@@ -53,7 +53,7 @@ class WindowManagerVisibility implements AudioWindowVisibility {
     try {
       if (_window.isMinimized) return false;
       return _window.occlusionState != WindowOcclusionState.occluded;
-    } catch (_) {
+    } on Object catch (_) {
       return true;
     }
   }
@@ -77,7 +77,7 @@ class WindowManagerVisibility implements AudioWindowVisibility {
     if (listenerId != null) {
       try {
         _window.removeListener(listenerId);
-      } catch (_) {
+      } on Object catch (_) {
         // The window may already be gone during exit.
       }
     }

@@ -9,8 +9,9 @@ import 'package:ssb_runner/logging/app_logger.dart';
 
 /// Window visibility as seen by the monitor.
 ///
-/// Implemented in the UI layer (`lib/ui/main_app/window_visibility.dart`) so the
-/// audio layer never touches window_manager or any widget (design §4.1.1).
+/// Implemented in the platform layer
+/// (`lib/platform/window/window_visibility.dart`) so the audio layer never
+/// touches window_manager or any widget (design §4.1.1).
 abstract interface class AudioWindowVisibility {
   bool get isVisible;
   Stream<bool> get changes;
@@ -23,7 +24,7 @@ abstract interface class AudioWindowVisibility {
 /// the fallback *and* as the health check: even a dead event channel can delay
 /// a state change by only one poll interval (design §4.3.1).
 class AudioOutputMonitor {
-  AudioOutputMonitor({
+  new({
     AudioOutputProbe? probe,
     AudioEngineStatus Function()? readEngine,
     AudioAlertAdjudicator? adjudicator,
@@ -191,7 +192,7 @@ class AudioOutputMonitor {
           );
         },
       );
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'audio output events could not be subscribed',
         tag: 'audio.monitor',
@@ -208,7 +209,7 @@ class AudioOutputMonitor {
     final AudioWindowVisibility? visibility;
     try {
       visibility = factory();
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'window visibility unavailable, polling at full rate',
         tag: 'audio.monitor',
@@ -223,7 +224,7 @@ class AudioOutputMonitor {
     _visible = visibility.isVisible;
     try {
       _visibilitySub = visibility.changes.listen(_onVisibilityChanged);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'window visibility events unavailable',
         tag: 'audio.monitor',
@@ -309,7 +310,7 @@ class AudioOutputMonitor {
           platform: platformStopwatch.elapsed,
         );
       }
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'audio output read failed',
         tag: 'audio.monitor',

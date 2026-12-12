@@ -1,6 +1,6 @@
 /// Storage facts shown in Settings and used by the startup health check.
 class DatabaseStorageStatus {
-  const DatabaseStorageStatus({
+  const new({
     this.applicable = false,
     this.persistent = false,
     this.implementation = '',
@@ -36,11 +36,7 @@ class DatabaseStorageStatus {
 
 /// Outcome of probing the database before the UI is shown.
 class DatabaseHealth {
-  const DatabaseHealth({
-    this.error,
-    this.implementation = '',
-    this.persistent = true,
-  });
+  const new({this.error, this.implementation = '', this.persistent = true});
 
   /// Machine-readable reason the database is not usable for history. Null when
   /// the database opened with persistent storage.

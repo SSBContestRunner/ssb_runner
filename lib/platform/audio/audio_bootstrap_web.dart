@@ -15,7 +15,7 @@ external JSString? get _soloudBuildFlavor;
 String _backendLabel() {
   try {
     return _soloudBuildFlavor?.toDart ?? 'unknown';
-  } catch (_) {
+  } on Object catch (_) {
     return 'unknown';
   }
 }
@@ -56,7 +56,7 @@ Future<bool> _init() async {
     );
     _setInitState(AudioInitState.ready);
     return true;
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     log.error(
       'SoLoud init failed, audio disabled',
       tag: 'audio.soloud',
@@ -77,11 +77,11 @@ Future<bool> _init() async {
 Future<bool> retryAudioInitialized() {
   if (SoLoud.instance.isInitialized) {
     _setInitState(AudioInitState.ready);
-    return Future<bool>.value(true);
+    return Future<bool>.syncValue(true);
   }
   // Joining an in-flight attempt avoids starting a second engine.
   if (_initializing) {
-    return _pending ?? Future<bool>.value(false);
+    return _pending ?? Future<bool>.syncValue(false);
   }
   _pending = null;
   _setInitState(AudioInitState.notAttempted);

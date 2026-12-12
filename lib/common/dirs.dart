@@ -6,7 +6,7 @@ const dirDb = 'db';
 
 /// A directory that was created and proven writable.
 class WritableDirectory {
-  const WritableDirectory({required this.path, required this.fallbackIndex});
+  const new({required this.path, required this.fallbackIndex});
 
   final String path;
 
@@ -64,7 +64,7 @@ Future<String?> _providerPath(Future<Directory> Function() provider) async {
 Future<WritableDirectory?> prepareDirectory(String path, int index) async {
   try {
     final directory = Directory(path);
-    if (!await directory.exists()) {
+    if (!directory.existsSync()) {
       await directory.create(recursive: true);
     }
 
@@ -102,10 +102,7 @@ Future<Map<String, Object?>> describeDirectory(String path) async {
 
 Future<String> _typeOf(String path, {required bool followLinks}) async {
   try {
-    return switch (await FileSystemEntity.type(
-      path,
-      followLinks: followLinks,
-    )) {
+    return switch (FileSystemEntity.typeSync(path, followLinks: followLinks)) {
       FileSystemEntityType.file => 'file',
       FileSystemEntityType.directory => 'directory',
       FileSystemEntityType.link => 'link',

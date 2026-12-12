@@ -61,9 +61,7 @@ void main() {
       audioLoader: _FakeAudioLoader(),
       audioPlayer: player,
       appSettings: settings,
-    );
-
-    service.prepare();
+    )..prepare();
 
     final profile = player.installedProfile;
     expect(profile, isNotNull);
@@ -95,9 +93,7 @@ void main() {
       audioPlayer: player,
       appSettings: settings,
       bedPrewarmer: prewarmer,
-    );
-
-    service.prepare();
+    )..prepare();
 
     expect(player.installedProfile?.audioSeed, 4242);
     // The same candidate is still available to the next training run.
@@ -237,7 +233,7 @@ class _FakeAudioLoader extends AudioLoader {
     List<String> dirs,
   ) async {
     loadedTexts.add(callsign);
-    return Uint8List.fromList([loadedTexts.length == 1 ? 1 : 3]);
+    return Uint8List.fromList([if (loadedTexts.length == 1) 1 else 3]);
   }
 
   @override

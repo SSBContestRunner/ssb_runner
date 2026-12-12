@@ -22,7 +22,7 @@ Future<void> _open(
 }) async {
   try {
     await reference.loadLibrary();
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     log.error(
       'key reference dialog failed to load',
       tag: 'ui',
@@ -46,7 +46,7 @@ Future<void> _open(
 Future<void> prefetchKeyReferenceDialog() async {
   try {
     await reference.loadLibrary();
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     log.warn(
       'key reference prefetch failed',
       tag: 'ui',

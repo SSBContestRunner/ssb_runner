@@ -31,7 +31,7 @@ Future<bool> confirmAudioPreflight({
 }
 
 class _AudioPreflightDialog extends StatefulWidget {
-  const _AudioPreflightDialog({required this.monitor, required this.settings});
+  const new({required this.monitor, required this.settings});
 
   final AudioOutputMonitor monitor;
   final AppSettings settings;

@@ -28,7 +28,7 @@ QsoTableData _qso({
 
 void main() {
   test('a corrected QSO is replayable only while the session is idle', () {
-    final qso = _qso(id: 1, callsign: 'K1ABD', callsignCorrect: 'K1ABC');
+    final qso = _qso(id: 1, callsign: 'K1ABD');
 
     final idle = qsoResultsFromRecords([qso]).single;
     expect(idle.hasCorrection, isTrue);
@@ -52,7 +52,7 @@ void main() {
 
   test('rows logged before v7 are legacy and not replayable', () {
     final row = qsoResultsFromRecords([
-      _qso(id: 1, callsign: 'K1ABD', callsignCorrect: 'K1ABC', accentDir: null),
+      _qso(id: 1, callsign: 'K1ABD', accentDir: null),
     ]).single;
 
     expect(row.isLegacy, isTrue);

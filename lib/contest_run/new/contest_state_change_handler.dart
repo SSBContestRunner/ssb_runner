@@ -20,19 +20,18 @@ import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
-import 'package:ssb_runner/contest_run/score_manager.dart';
 import 'package:ssb_runner/contest_run/qso_duplicates.dart';
+import 'package:ssb_runner/contest_run/score_manager.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/db/app_database.dart';
+import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/training_profile.dart';
-
-import '../../dxcc/dxcc_manager.dart';
 
 const _defaultTimeoutDuration = Duration(seconds: 10);
 
@@ -43,6 +42,30 @@ const _defaultTimeoutDuration = Duration(seconds: 10);
 /// advance" step cancellable. Nothing else may call the audio player, move the
 /// caret or arm the retry timer.
 class ContestStateChangeHandler {
+  new({
+    required String contestRunId,
+    required ContestTimer contestTimer,
+    required ContestType contestType,
+    required ContestDataManager contestDataManager,
+    required ScoreManager scoreManager,
+    required AnswerSource contestAnswerGenerator,
+    required AccentPolicy accentPolicy,
+    required Future<void> Function(QsoCommand command) dispatch,
+    void Function(String reason)? onAnswersExhausted,
+    Duration retryTimeout = _defaultTimeoutDuration,
+  }) : _contestRunId = contestRunId,
+       _contestTimer = contestTimer,
+       _contestType = contestType,
+       _contestDataManager = contestDataManager,
+       _scoreManager = scoreManager,
+       _accentPolicy = accentPolicy,
+       _answerGenerator = contestAnswerGenerator,
+       _onAnswersExhausted = onAnswersExhausted,
+       _retryTimeout = retryTimeout,
+       _dispatch = dispatch {
+    _inputHandler.onInputChanged = _onInputChanged;
+  }
+
   final String _contestRunId;
   final ContestTimer _contestTimer;
   final ContestType _contestType;
@@ -68,7 +91,7 @@ class ContestStateChangeHandler {
   late final DxccManager _dxccManager = _contestDataManager.dxccManager;
   late final AppSettings _appSettings = _contestDataManager.appSettings;
 
-  /// Fixed for the whole run: built by [ContestManager.startContest].
+  /// Fixed for the whole run: built by `ContestManager.startContest`.
   final AccentPolicy _accentPolicy;
 
   Timer? _retryTimer;
@@ -89,30 +112,6 @@ class ContestStateChangeHandler {
   /// Incremented for every new question, so a prepared slot can never leak
   /// into a later round that happens to use the same callsign and accent.
   int _roundGeneration = 0;
-
-  ContestStateChangeHandler({
-    required String contestRunId,
-    required ContestTimer contestTimer,
-    required ContestType contestType,
-    required ContestDataManager contestDataManager,
-    required ScoreManager scoreManager,
-    required AnswerSource contestAnswerGenerator,
-    required AccentPolicy accentPolicy,
-    required Future<void> Function(QsoCommand command) dispatch,
-    void Function(String reason)? onAnswersExhausted,
-    Duration retryTimeout = _defaultTimeoutDuration,
-  }) : _contestRunId = contestRunId,
-       _contestTimer = contestTimer,
-       _contestType = contestType,
-       _contestDataManager = contestDataManager,
-       _scoreManager = scoreManager,
-       _accentPolicy = accentPolicy,
-       _answerGenerator = contestAnswerGenerator,
-       _onAnswersExhausted = onAnswersExhausted,
-       _retryTimeout = retryTimeout,
-       _dispatch = dispatch {
-    _inputHandler.onInputChanged = _onInputChanged;
-  }
 
   void _completeResumeWaiter() {
     final completer = _resumeCompleter;
@@ -163,7 +162,7 @@ class ContestStateChangeHandler {
   /// generation (the "batch token") makes safe. Effects are split in two:
   ///
   /// * **cancellable** effects (audio, focus, timers, round skipping) are
-  ///   skipped once an [Esc] or a newer transmission bumped [_txGeneration], so
+  ///   skipped once an `Esc` or a newer transmission bumped [_txGeneration], so
   ///   a stopped clip can never trigger the wrong follow-up;
   /// * **mandatory** effects ([CommitQso], [ClearInput], [AdvanceAfterSignOff],
   ///   [StopAudio]) always run, so a signed-off QSO is never lost and the
@@ -207,19 +206,15 @@ class ContestStateChangeHandler {
         break;
       case PlayRemoteAudio():
         await _playRemoteAudio(effect, batchGen: batchGen);
-        break;
       case StopAudio():
         _txGeneration++;
         _audioPlayer.resetStream();
-        break;
       case MoveFocus(:final target):
         if (target == QsoFocusTarget.exchange) {
           _inputHandler.requestFocusExchange();
         }
-        break;
       case ClearInput():
         _inputHandler.clear();
-        break;
       case UpdateRetryTimer(:final policy):
         _retryArmed = policy == RetryTimerPolicy.arm;
         if (_retryArmed) {
@@ -228,16 +223,12 @@ class ContestStateChangeHandler {
           _retryTimer?.cancel();
           _retryTimer = null;
         }
-        break;
       case CommitQso():
         await _commitQso(effect);
-        break;
       case AdvanceAfterSignOff():
         await _advanceAfterSignOff(effect);
-        break;
       case AbandonAndFetchNext():
         await _abandonAndFetchNext(effect, batchGen: batchGen);
-        break;
       case NotifyIgnoredShortcut():
         break;
     }
@@ -264,7 +255,7 @@ class ContestStateChangeHandler {
     Uint8List pcm;
     try {
       pcm = await _composeMyAudio(effect.spec);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       // Audio is presentation only: a failed clip must never block the QSO.
       log.error(
         'Failed to compose my audio',
@@ -339,7 +330,7 @@ class ContestStateChangeHandler {
         pileupAccents: effect.pileupAccents,
         batchGen: batchGen,
       );
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.error(
         'Failed to play state change audio',
         tag: 'contest.state',
@@ -372,7 +363,7 @@ class ContestStateChangeHandler {
             loadCommon('CQ.mp3'),
             loadCall(_stationCallsign),
           ]);
-          return concatUint8List(pieces);
+          return await concatUint8List(pieces);
         }();
       case MyAgn():
         return loadCommon('AGN.mp3');
@@ -391,7 +382,7 @@ class ContestStateChangeHandler {
             loadCommon('EXCH.mp3'),
             loadCall(myExchange),
           ]);
-          return concatUint8List(pieces);
+          return await concatUint8List(pieces);
         }();
       case MyExchangeOnly(:final myExchange):
         return () async {
@@ -399,7 +390,7 @@ class ContestStateChangeHandler {
             loadCommon('EXCH.mp3'),
             loadCall(myExchange),
           ]);
-          return concatUint8List(pieces);
+          return await concatUint8List(pieces);
         }();
       case MyTu(:final correctedCall):
         return () async {
@@ -407,7 +398,7 @@ class ContestStateChangeHandler {
             if (correctedCall != null) loadCall(correctedCall),
             loadCommon('TU_QRZ.mp3'),
           ]);
-          return concatUint8List(pieces);
+          return await concatUint8List(pieces);
         }();
     }
   }
@@ -508,7 +499,6 @@ class ContestStateChangeHandler {
         final pcmData = await concatUint8List(pieces);
 
         queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
-        break;
       case PlayCallExchange():
         final assetDir = resolveAssetDir(isMe: playType.isMe);
         final pieces = await Future.wait(<Future<Uint8List>>[
@@ -542,7 +532,6 @@ class ContestStateChangeHandler {
         final pcmData = await concatUint8List(pieces);
 
         queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
-        break;
       case PlayCall():
         final pcmData = await _audioLoader.loadAudio(
           resolveAssetDir(isMe: playType.isMe),
@@ -552,7 +541,6 @@ class ContestStateChangeHandler {
           ),
         );
         queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
-        break;
       case PlayPileup():
         // Every caller resolves its own DXCC and accent. In `auto` accent mode a
         // deterministic rotation avoids two stations sharing a voice, which
@@ -577,7 +565,6 @@ class ContestStateChangeHandler {
           // whole mix a second time.
           qsbApplied: true,
         );
-        break;
       case PlaySearchAndPounce():
         final assetDir = _accentPolicy.resolve(isMe: false, dxccId: dxccId);
         final pieces = await Future.wait(<Future<Uint8List>>[
@@ -594,7 +581,6 @@ class ContestStateChangeHandler {
           ),
         ]);
         queue(await concatUint8List(pieces), reset: isResetAudioStream);
-        break;
       case PlayNrRequest():
         final assetDir = resolveAssetDir(isMe: false);
         final pieces = await Future.wait(<Future<Uint8List>>[
@@ -609,7 +595,6 @@ class ContestStateChangeHandler {
           _audioLoader.loadAudio(assetDir, CommonPayload(fileName: 'NR.mp3')),
         ]);
         queue(await concatUint8List(pieces), reset: isResetAudioStream);
-        break;
       case PlayReplyToMyCall():
         final assetDir = resolveAssetDir(isMe: false);
         final pieces = await Future.wait(<Future<Uint8List>>[
@@ -635,7 +620,6 @@ class ContestStateChangeHandler {
           ),
         ]);
         queue(await concatUint8List(pieces), reset: isResetAudioStream);
-        break;
       case PlayReceivedTu():
         queue(
           await _audioLoader.loadAudio(
@@ -644,7 +628,6 @@ class ContestStateChangeHandler {
           ),
           reset: isResetAudioStream,
         );
-        break;
     }
   }
 
@@ -732,7 +715,7 @@ class ContestStateChangeHandler {
           );
           _scoreManager.addQso(latestQsos, submitQso);
         }
-      } catch (error, stackTrace) {
+      } on Object catch (error, stackTrace) {
         log.error(
           'failed to log the QSO',
           tag: 'contest.state',
@@ -980,7 +963,7 @@ class ContestStateChangeHandler {
     final targetPcm = stationPcm(
       pieces.first,
       hash: targetHash,
-      rate: 1.0,
+      rate: 1,
       shiftHz: 0,
       timbreDb: 0,
       qsbDepth: difficulty.qsbDepth * 0.5,
@@ -1018,7 +1001,7 @@ class ContestStateChangeHandler {
       interferers.add(
         PileupInterferer(
           pcm: pcm,
-          gain: 1.0,
+          gain: 1,
           // Near-simultaneous callers: every station enters within a few
           // hundred milliseconds, so the result is a pile-up rather than a
           // queue of single voices.
@@ -1176,7 +1159,7 @@ class ContestStateChangeHandler {
         prepared = _audioPlayer.prepareNextAudio(pcm, key: key);
       }
       task.complete(prepared);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       task.complete(false);
       log.debug(
         'next answer prefetch failed',
@@ -1231,7 +1214,7 @@ class ContestStateChangeHandler {
 /// arrives early waits for the same composition instead of processing the
 /// question twice.
 class _PreparedAudioTask {
-  _PreparedAudioTask(this.key);
+  new(this.key);
 
   final String key;
   final Completer<bool> _ready = Completer<bool>();

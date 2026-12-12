@@ -6,8 +6,8 @@ import 'package:ssb_runner/audio/channel_sim/app_integration.dart';
 import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/audio/payload_to_audio.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
-import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/audio/noise_bed_renderer.dart';
+import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 /// Plays short PCM segments sequentially.
@@ -20,7 +20,7 @@ import 'package:ssb_runner/training/training_profile.dart';
 /// to freeze the old time-based "still playing" check and stall the state
 /// machine.
 class AudioPlayer {
-  AudioPlayer({
+  new({
     AudioEngine? engine,
     Duration Function(int byteLength)? estimateDuration,
     this._watchdogMargin = const Duration(seconds: 3),
@@ -148,7 +148,7 @@ class AudioPlayer {
   /// operator's own transmission mutes it (the receiver is switched off).
   static const Duration _bedDuckAttack = Duration(milliseconds: 30);
   static const Duration _bedDuckRelease = Duration(milliseconds: 350);
-  static const double _ownSignalDuck = 0.0;
+  static const double _ownSignalDuck = 0;
 
   bool get isStarted => !_stopped;
 
@@ -215,7 +215,9 @@ class AudioPlayer {
   /// Records how long the run-start header write took, for the first-audio
   /// latency breakdown. The write runs off the audio path.
   void recordDbHeaderMs(int milliseconds) {
-    _dbHeaderMs = milliseconds;
+    if (_dbHeaderMs != milliseconds) {
+      _dbHeaderMs = milliseconds;
+    }
   }
 
   /// Realtime bed gain adjustment from the settings page.
@@ -339,7 +341,7 @@ class AudioPlayer {
       // calibrated level unless our own transmission is active, in which case
       // the bed stays muted until [_releaseBed].
       final uploadWatch = Stopwatch()..start();
-      final started = await _engine.startNoiseBed(pcm, volume: 0.0);
+      final started = await _engine.startNoiseBed(pcm);
       uploadWatch.stop();
       await _onBedStarted(
         started: started,
@@ -400,7 +402,7 @@ class AudioPlayer {
         offMainThread: rendered.offMainThread,
         elapsedMs: stopwatch.elapsedMilliseconds,
       );
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       // Keep the session running without a floor instead of failing all audio;
       // the next pump retries the render.
       log.warn(
@@ -427,7 +429,7 @@ class AudioPlayer {
         fastBedDuration,
         isAudioActive: _hasQueuedAudio,
       );
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'noise bed fast intro failed',
         tag: 'audio.bed',
@@ -454,7 +456,7 @@ class AudioPlayer {
     _storeBed(fast.pcm, volume);
 
     final uploadWatch = Stopwatch()..start();
-    final started = await _engine.startNoiseBed(fast.pcm, volume: 0.0);
+    final started = await _engine.startNoiseBed(fast.pcm);
     uploadWatch.stop();
     final ok = await _onBedStarted(
       started: started,
@@ -482,7 +484,7 @@ class AudioPlayer {
         session.bedDuration,
         isAudioActive: _hasQueuedAudio,
       );
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'noise bed full render failed after fast intro',
         tag: 'audio.bed',
@@ -502,11 +504,7 @@ class AudioPlayer {
     final volume = session.resolvedBedVolumeWith(full.rms);
     // Never let the upgrade leak the floor while the operator transmits.
     final target = isMePlaying() ? _ownSignalDuck : volume;
-    final upgraded = await _engine.upgradeNoiseBed(
-      full.pcm,
-      volume: target,
-      crossfade: _bedFadeIn,
-    );
+    final upgraded = await _engine.upgradeNoiseBed(full.pcm, volume: target);
     if (!upgraded) {
       return;
     }
@@ -1004,7 +1002,7 @@ class AudioPlayer {
     final queueWatch = Stopwatch()..start();
     try {
       audioSegment = _engine.createSegment(segment.pcm);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.error(
         'failed to queue audio segment',
         tag: 'audio.player',
@@ -1040,20 +1038,20 @@ class AudioPlayer {
     _applyBedFor(segment.isMyAudio);
 
     // Listen before start() so even a very short clip cannot be missed.
-    active.finishedSubscription = audioSegment.finished.listen(
-      (_) => _onSegmentFinished(generation),
-    );
-
-    // Safety net: never leave the queue stuck if the engine fails to report
-    // the voice ending.
-    active.watchdog = Timer(
-      watchdogDuration,
-      () => _onSegmentFinished(generation),
-    );
+    // Safety net: never leave the queue stuck if the engine fails to report the
+    // voice ending.
+    active
+      ..finishedSubscription = audioSegment.finished.listen(
+        (_) => _onSegmentFinished(generation),
+      )
+      ..watchdog = Timer(
+        watchdogDuration,
+        () => _onSegmentFinished(generation),
+      );
 
     try {
       audioSegment.start();
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.error(
         'failed to play audio segment',
         tag: 'audio.player',
@@ -1167,18 +1165,14 @@ Duration _defaultEstimateDuration(int byteLength) {
 }
 
 class _PendingSegment {
-  const _PendingSegment(this.pcm, this.isMyAudio);
+  const new(this.pcm, this.isMyAudio);
 
   final Uint8List pcm;
   final bool isMyAudio;
 }
 
 class _PreparedSegment {
-  const _PreparedSegment({
-    required this.key,
-    required this.pcm,
-    required this.isMyAudio,
-  });
+  const new({required this.key, required this.pcm, required this.isMyAudio});
 
   final Object key;
   final Uint8List pcm;
@@ -1186,7 +1180,7 @@ class _PreparedSegment {
 }
 
 class _ActiveSegment {
-  _ActiveSegment({
+  new({
     required this.audioSegment,
     required this.isMyAudio,
     required this.generation,

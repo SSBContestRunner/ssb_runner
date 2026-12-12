@@ -27,7 +27,7 @@ enum NoiseInterference {
 /// Post-IF RMS of the white-noise hiss floor alone, before QRN and interference
 /// layers are added.
 ///
-/// [TrainingDifficulty.noiseBedGain] is derived from this reference so the
+/// `TrainingDifficulty.noiseBedGain` is derived from this reference so the
 /// calibrated SNR stays exact across difficulties and user volumes.
 const double noiseBedReferenceRms = 0.12;
 
@@ -85,24 +85,18 @@ Uint8List generateNoiseBedPcm({
 
   final config = SsbSimConfig(
     sampleRate: sampleRate,
-    noiseFloorRms: noiseBedReferenceRms,
     qrnDb: qrnDb,
     qrnRate: qrnRate,
     hetDb: hasHet ? -6.0 : ssbLayerOffDb,
     hetFreqHz: hetFreqHz,
-    cwDb: ssbLayerOffDb,
     cwFreqHz: cwFreqHz,
     cwWpm: cwWpm,
-    cwIntermittent: true,
     rttyDb: hasRtty ? -5.5 : ssbLayerOffDb,
-    rttyIntermittent: true,
     voiceDb: hasCoVoice ? -4.5 : ssbLayerOffDb,
     voiceOffsetHz: voiceOffsetHz,
-    voiceTurnPauses: true,
     adjDb: hasAdj ? 30.0 : ssbLayerOffDb,
     adjOffsetHz: adjOffsetHz,
     adjLeakDb: hasAdj ? (30.0 - adjacentBabbleDb).clamp(18.0, 48.0) : 30.0,
-    adjLeakOffsetHz: 400.0,
     splatterDb: hasAdj
         ? (adjacentBabbleDb - 4.0).clamp(-14.0, -5.0)
         : ssbLayerOffDb,

@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 
-import 'export_result.dart';
+import 'package:ssb_runner/platform/export/export_result.dart';
 
 export 'export_result.dart';
 

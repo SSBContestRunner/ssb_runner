@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
-import 'log_location.dart';
-import 'redaction.dart';
+import 'package:ssb_runner/logging/log_location.dart';
+import 'package:ssb_runner/logging/redaction.dart';
 
 export 'log_location.dart';
 export 'redaction.dart';
@@ -47,7 +47,7 @@ Future<LogLocation> resolveLogDirectory() async {
     final path = candidates[index];
     try {
       final directory = Directory(path);
-      if (!await directory.exists()) {
+      if (!directory.existsSync()) {
         await directory.create(recursive: true);
       }
 

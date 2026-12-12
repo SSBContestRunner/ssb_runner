@@ -56,7 +56,7 @@ Future<CrashSubmission> submitCrashReport(Report report) async {
       outcome: CrashReportOutcome.created,
       issueUrl: issueUrl,
     );
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     log.error(
       'crash issue submission failed',
       tag: 'crash',
@@ -68,7 +68,7 @@ Future<CrashSubmission> submitCrashReport(Report report) async {
 }
 
 class _ExistingIssue {
-  const _ExistingIssue({required this.number, required this.htmlUrl});
+  const new({required this.number, required this.htmlUrl});
 
   final int number;
   final Uri? htmlUrl;

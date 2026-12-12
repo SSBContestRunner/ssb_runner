@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' hide isNull;
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
@@ -22,13 +25,9 @@ import 'package:ssb_runner/ui/main_page/session_panel.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
+import 'package:toastification/toastification.dart';
 
 import 'test_fonts.dart';
-
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
-import 'package:toastification/toastification.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -447,7 +446,7 @@ final AppDatabase _neverOpenedDatabase = AppDatabase(
 /// Starts in the running phase and records every [stopContest] /
 /// [completeResume] call instead of touching the database.
 class _PhaseContestManager extends ContestManager {
-  _PhaseContestManager({
+  new({
     required super.contestDataManager,
     ContestSessionPhase initialPhase = ContestSessionPhase.running,
   }) : _phase = initialPhase;

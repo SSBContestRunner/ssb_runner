@@ -25,8 +25,9 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       // A single-subscription controller would throw here.
-      handler.clear();
-      handler.onSwitchCallsignAndExchange();
+      handler
+        ..clear()
+        ..onSwitchCallsignAndExchange();
       await Future<void>.delayed(Duration.zero);
 
       expect(second, [clearInput, switchCallsignAndExchange]);

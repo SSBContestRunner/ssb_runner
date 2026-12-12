@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'app_logger.dart';
+import 'package:ssb_runner/logging/app_logger.dart';
 
 /// Native startup timeline written by `windows/runner/startup_trace.cpp`.
 ///
@@ -8,7 +8,7 @@ import 'app_logger.dart';
 /// counter, so they are immune to system clock changes. Missing or partially
 /// written files yield null or absent fields instead of an exception.
 class NativeBootTrace {
-  const NativeBootTrace({
+  const new({
     this.state,
     this.entryUtcMs,
     this.elapsedUs,
@@ -76,7 +76,7 @@ Future<NativeBootTrace?> readBootTrace(String directory) async {
   final file = File(bootTraceFilePath(directory));
   List<String> lines;
   try {
-    if (!await file.exists()) {
+    if (!file.existsSync()) {
       return null;
     }
     lines = await file.readAsLines();
@@ -156,7 +156,7 @@ Future<NativeBootTrace?> readBootTrace(String directory) async {
 Future<void> deleteBootTrace(String directory) async {
   try {
     final file = File(bootTraceFilePath(directory));
-    if (await file.exists()) {
+    if (file.existsSync()) {
       await file.delete();
     }
   } on FileSystemException catch (error) {

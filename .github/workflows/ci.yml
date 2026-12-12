@@ -100,6 +100,49 @@ jobs:
             https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash)
           ./actionlint -color
 
+      - name: Lint the Bloc/Cubit layer (bloc_lint)
+        # The rule set lives in the `bloc:` section of analysis_options.yaml and
+        # is enforced by the `bloc` CLI from bloc_tools, so the analyzer needs no
+        # plugin (docs/design/ci_coverage_and_static_analysis_design.md §2.3).
+        run: |
+          set -euo pipefail
+          dart pub global activate bloc_tools 0.1.0-dev.27
+          "$HOME/.pub-cache/bin/bloc" lint lib test
+
+      - name: High-level static checks
+        # Architecture layering, import cycles, complexity guard rails, dead
+        # files and `// ignore` governance. The policy lives in
+        # tool/ci/static_checks.yaml (design §2.3); `dart pub get` already ran in
+        # the step above.
+        working-directory: tool/ci
+        run: dart run bin/static_checks.dart --repo ../..
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: deploy/cloudflare/package-lock.json
+
+      - name: Type-check and lint the Cloudflare Workers package
+        # `tsc --noEmit` plus Biome (lint and format in one pass over the
+        # hand-written TypeScript). wrangler's generated
+        # worker-configuration.d.ts is excluded by deploy/cloudflare/biome.json.
+        working-directory: deploy/cloudflare
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run typecheck
+          npm run lint
+
+      - name: Lint the Python helper scripts (ruff)
+        # ruff is pinned so the rule set and the formatter cannot change under
+        # us; the configuration lives in ruff.toml (design §2.4).
+        run: |
+          set -euo pipefail
+          pipx run ruff==0.17.7 check tool
+          pipx run ruff==0.17.7 format --check tool
+
   # Runs the suite exactly once and reports real, non-inflated coverage
   # (docs/design/ci_coverage_and_static_analysis_design.md §3-§4.3).
   test-and-coverage:

@@ -125,7 +125,7 @@ String obtainAccentByDxccId(int dxccId) {
 const myAudioAccentDir = 'Global';
 
 class AudioLoader {
-  AudioLoader() {
+  new() {
     // The asset index is shared with the load path; warming it at construction
     // removes the first `AssetManifest` await from the first question.
     unawaited(_primeAssetIndex());
@@ -167,7 +167,11 @@ class AudioLoader {
 
   /// Installs the session's question random source so mixed-phonic selection is
   /// reproducible. Cleared when the session ends.
-  void setSessionRandom(SessionRandom? random) => _sessionRandom = random;
+  void setSessionRandom(SessionRandom? random) {
+    if (!identical(_sessionRandom, random)) {
+      _sessionRandom = random;
+    }
+  }
 
   Future<Uint8List> loadAudio(
     String accentDir,
@@ -189,9 +193,7 @@ class AudioLoader {
   ) async {
     final pieces = await loadCallsignPieces(accentDir, callsignPayload);
     final byteBuilder = BytesBuilder();
-    for (final piece in pieces) {
-      byteBuilder.add(piece);
-    }
+    pieces.forEach(byteBuilder.add);
     return byteBuilder.toBytes();
   }
 
@@ -217,7 +219,7 @@ class AudioLoader {
     ];
 
     _resolvedPhonicDirs[_phonicDirsKey(accentDir, callsign, phonicType)] = dirs;
-    return Future.wait(audioPaths.map(loadAssetsPcmData));
+    return await Future.wait(audioPaths.map(loadAssetsPcmData));
   }
 
   /// Plays [callsign] with the per-character directories captured during the
@@ -403,7 +405,7 @@ class AudioLoader {
       ) async {
         try {
           await loadAssetsPcmData(path);
-        } catch (error, stackTrace) {
+        } on Object catch (error, stackTrace) {
           log.error(
             'audio warm-up clip failed',
             tag: 'audio',
@@ -503,9 +505,7 @@ class AudioLoader {
 
   Uint8List _concatPieces(List<Uint8List> pieces) {
     final builder = BytesBuilder(copy: false);
-    for (final piece in pieces) {
-      builder.add(piece);
-    }
+    pieces.forEach(builder.add);
     return builder.toBytes();
   }
 
@@ -560,19 +560,19 @@ class AudioLoader {
   }
 }
 
-sealed class AudioPayload {}
+sealed class AudioPayload;
 
 class CommonPayload extends AudioPayload {
-  final String fileName;
+  new({required this.fileName});
 
-  CommonPayload({required this.fileName});
+  final String fileName;
 }
 
 class CallsignPayload extends AudioPayload {
+  new({required this.callsign, required this.phonicType});
+
   final String callsign;
   final PhonicType phonicType;
-
-  CallsignPayload({required this.callsign, required this.phonicType});
 }
 
 enum PhonicType { standard, location, mixed }

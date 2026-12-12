@@ -27,7 +27,7 @@ abstract interface class AudioOutputProbe {
 
 /// No platform probe available: everything is `unknown`, so no badge.
 class UnsupportedAudioOutputProbe implements AudioOutputProbe {
-  const UnsupportedAudioOutputProbe();
+  const new();
 
   @override
   bool get supportsEvents => false;
@@ -91,7 +91,7 @@ AudioOutputStatus statusFromPlatformMap(Map<String, Object?>? raw) {
   return AudioOutputStatus(
     hasDevice: hasDevice is bool ? hasDevice : null,
     deviceName: deviceName is String ? deviceName : null,
-    volume: volume is num ? volume.toDouble().clamp(0.0, 1.0).toDouble() : null,
+    volume: volume is num ? volume.toDouble().clamp(0.0, 1.0) : null,
     muted: muted is bool ? muted : null,
     source: Platform.isMacOS
         ? AudioProbeSource.coreAudio
@@ -132,7 +132,7 @@ class LinuxAudioOutputProbe implements AudioOutputProbe {
     final wpctl = await _readWpctl();
     if (wpctl != null) return wpctl;
 
-    return const AudioOutputStatus(source: AudioProbeSource.unsupported);
+    return AudioOutputStatus.unknown;
   }
 
   @override
@@ -266,7 +266,7 @@ bool isPactlSinkEvent(String line) => line.contains('on sink #');
 
 /// One sink from `pactl --format=json list sinks`.
 class PactlSink {
-  const PactlSink({this.name, this.volume, this.muted});
+  const new({this.name, this.volume, this.muted});
 
   /// Symbolic name, the same value `pactl info` reports as `default_sink_name`.
   final String? name;
@@ -326,7 +326,7 @@ double? _pactlSinkVolume(Object? raw) {
   for (final channel in raw.values) {
     if (channel is! Map) continue;
     final value = channel['value'];
-    if (value is num) return (value / 65536).clamp(0.0, 1.0).toDouble();
+    if (value is num) return (value / 65536).clamp(0.0, 1.0);
   }
   return null;
 }
@@ -355,7 +355,7 @@ AudioOutputStatus parseWpctlVolume(String output) {
   ).firstMatch(output);
   final volume = volumeMatch == null
       ? null
-      : double.tryParse(volumeMatch.group(1)!)?.clamp(0.0, 1.0).toDouble();
+      : double.tryParse(volumeMatch.group(1)!)?.clamp(0.0, 1.0);
 
   return AudioOutputStatus(
     hasDevice: true,
@@ -401,7 +401,7 @@ Future<void> openSystemSoundSettings() async {
     if (Platform.isLinux) {
       await Process.start('pavucontrol', const []);
     }
-  } catch (error, stackTrace) {
+  } on Object catch (error, stackTrace) {
     log.warn(
       'opening sound settings failed',
       tag: 'audio.monitor',
@@ -433,7 +433,7 @@ AudioEngineStatus readSoLoudEngineStatus() {
       deviceUninitialized:
           soloud.getAudioDeviceState() == AudioDeviceState.uninitialized,
     );
-  } catch (_) {
+  } on Object catch (_) {
     return AudioEngineStatus.unknown;
   }
 }

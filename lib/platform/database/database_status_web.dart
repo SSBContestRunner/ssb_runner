@@ -1,8 +1,7 @@
 import 'package:ssb_runner/platform/database/database_bootstrap_web.dart';
+import 'package:ssb_runner/platform/database/database_status.dart';
 import 'package:ssb_runner/platform/database/web_database_state.dart';
 import 'package:ssb_runner/platform/web/browser_storage.dart';
-
-import 'database_status.dart';
 
 export 'database_status.dart';
 

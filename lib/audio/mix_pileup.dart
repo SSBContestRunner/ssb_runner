@@ -22,7 +22,7 @@ const int pileupFadeMs = 15;
 /// speech rate and delay, so the result sounds like several carriers inside one
 /// receiver passband instead of one reverberant chorus.
 class PileupInterferer {
-  const PileupInterferer({
+  const new({
     required this.pcm,
     this.frequencyOffsetHz = 0,
     this.gain = 0.5,
@@ -198,7 +198,7 @@ void _limitPeaks(Float64List samples, double ceiling, int sampleRate) {
 }
 
 class _MixChannel {
-  const _MixChannel({
+  const new({
     required this.pcm,
     required this.gain,
     required this.offsetSamples,

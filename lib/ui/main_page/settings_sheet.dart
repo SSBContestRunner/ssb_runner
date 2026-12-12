@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_check_service.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
@@ -97,7 +97,7 @@ Future<void> showSettingsSheet(
 }
 
 class SettingsSheet extends StatefulWidget {
-  const SettingsSheet({
+  const new({
     super.key,
     this.initialTab = SettingsTab.contestStation,
     this.focusFieldKey,
@@ -139,7 +139,7 @@ class _SettingsSheetState extends State<SettingsSheet>
   }
 
   GlobalKey _keyFor(String focusKey) =>
-      _fieldKeys.putIfAbsent(focusKey, () => GlobalKey());
+      _fieldKeys.putIfAbsent(focusKey, GlobalKey.new);
 
   void _revealFocusedField() {
     if (!mounted) return;
@@ -263,7 +263,7 @@ class _SettingsSheetState extends State<SettingsSheet>
 
 /// A tab label that shows a dot when the page still has issues.
 class _SettingsTab extends StatelessWidget {
-  const _SettingsTab({required this.label, required this.issueCount});
+  const new({required this.label, required this.issueCount});
 
   final String label;
   final int issueCount;
@@ -304,7 +304,7 @@ class _SettingsTab extends StatelessWidget {
 
 /// Exposes the field anchors so a deep link can scroll to its target.
 class _SettingsFocusRegistry extends InheritedWidget {
-  const _SettingsFocusRegistry({required this.keyFor, required super.child});
+  const new({required this.keyFor, required super.child});
 
   final GlobalKey Function(String focusKey) keyFor;
 
@@ -313,7 +313,7 @@ class _SettingsFocusRegistry extends InheritedWidget {
 }
 
 class _FieldAnchor extends StatelessWidget {
-  const _FieldAnchor({required this.focusKey, required this.child});
+  const new({required this.focusKey, required this.child});
 
   final String focusKey;
   final Widget child;
@@ -328,7 +328,7 @@ class _FieldAnchor extends StatelessWidget {
 }
 
 class _SheetHeader extends StatelessWidget {
-  const _SheetHeader({required this.onClose});
+  const new({required this.onClose});
 
   final VoidCallback onClose;
 
@@ -372,7 +372,7 @@ class _SheetHeader extends StatelessWidget {
 }
 
 class _ContestStationPanel extends StatelessWidget {
-  const _ContestStationPanel({required this.focusedIssue});
+  const new({required this.focusedIssue});
 
   final SettingsIssue? focusedIssue;
 
@@ -405,7 +405,7 @@ class _ContestStationPanel extends StatelessWidget {
           const SizedBox(height: 10),
           _ContestFields(enabled: !contestLocked),
           const SizedBox(height: 12),
-          _ContestRulesRow(enabled: true),
+          const _ContestRulesRow(enabled: true),
           const SizedBox(height: 20),
           Divider(color: Theme.of(context).colorScheme.outlineVariant),
           const SizedBox(height: 20),
@@ -419,7 +419,7 @@ class _ContestStationPanel extends StatelessWidget {
 }
 
 class _TrainingPanel extends StatelessWidget {
-  const _TrainingPanel({required this.focusedIssue});
+  const new({required this.focusedIssue});
 
   final SettingsIssue? focusedIssue;
 
@@ -550,7 +550,7 @@ class _TrainingPanel extends StatelessWidget {
 }
 
 class _AudioPanel extends StatelessWidget {
-  const _AudioPanel();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -646,7 +646,7 @@ class _AudioPanel extends StatelessWidget {
 }
 
 class _AudioTestToneRow extends StatefulWidget {
-  const _AudioTestToneRow({required this.enabled});
+  const new({required this.enabled});
 
   final bool enabled;
 
@@ -696,7 +696,7 @@ class _AudioTestToneRowState extends State<_AudioTestToneRow> {
 }
 
 class _LowVolumeWarningSwitch extends StatefulWidget {
-  const _LowVolumeWarningSwitch({required this.enabled});
+  const new({required this.enabled});
 
   final bool enabled;
 
@@ -735,7 +735,7 @@ class _LowVolumeWarningSwitchState extends State<_LowVolumeWarningSwitch> {
 }
 
 class _SystemPanel extends StatefulWidget {
-  const _SystemPanel();
+  const new();
 
   @override
   State<_SystemPanel> createState() => _SystemPanelState();
@@ -976,7 +976,7 @@ class _SystemPanelState extends State<_SystemPanel> {
         style: ToastificationStyle.fillColored,
       );
       unawaited(_loadStorageStatus());
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.error(
         'history backup failed',
         tag: 'history',
@@ -1083,7 +1083,7 @@ class _SystemPanelState extends State<_SystemPanel> {
         type: ToastificationType.warning,
         style: ToastificationStyle.fillColored,
       );
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.error(
         'history restore failed',
         tag: 'history',
@@ -1152,7 +1152,7 @@ class _SystemPanelState extends State<_SystemPanel> {
 }
 
 class _ContestFields extends StatefulWidget {
-  const _ContestFields({required this.enabled});
+  const new({required this.enabled});
 
   final bool enabled;
 
@@ -1240,7 +1240,7 @@ class _ContestFieldsState extends State<_ContestFields> {
 }
 
 class _ContestRulesRow extends StatelessWidget {
-  const _ContestRulesRow({required this.enabled});
+  const new({required this.enabled});
 
   final bool enabled;
 
@@ -1267,7 +1267,7 @@ class _ContestRulesRow extends StatelessWidget {
 }
 
 class _StationFields extends StatelessWidget {
-  const _StationFields({required this.enabled, required this.focusedIssue});
+  const new({required this.enabled, required this.focusedIssue});
 
   final bool enabled;
   final SettingsIssue? focusedIssue;
@@ -1341,7 +1341,7 @@ class _StationFields extends StatelessWidget {
 
 /// Read-only "Sending: 59 05" preview under the station fields (D4).
 class _StationSentPreview extends StatelessWidget {
-  const _StationSentPreview({
+  const new({
     required this.definitionId,
     required this.plan,
     required this.callsign,
@@ -1455,7 +1455,7 @@ class _StationSentPreview extends StatelessWidget {
 }
 
 class _CallsignField extends StatefulWidget {
-  const _CallsignField({required this.enabled, this.focusedIssue});
+  const new({required this.enabled, this.focusedIssue});
 
   final bool enabled;
   final SettingsIssue? focusedIssue;
@@ -1506,7 +1506,7 @@ class _CallsignFieldState extends State<_CallsignField> {
 /// One station-configured exchange field. Shows the explicit value when set,
 /// otherwise the value derived from the callsign; editing stores it explicitly.
 class _StationExchangeFieldInput extends StatefulWidget {
-  const _StationExchangeFieldInput({
+  const new({
     super.key,
     required this.definitionId,
     required this.field,
@@ -1593,7 +1593,7 @@ class _StationExchangeFieldInputState
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
+  const new(this.text);
 
   final String text;
 
@@ -1604,7 +1604,7 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _PanelNote extends StatelessWidget {
-  const _PanelNote({required this.icon, required this.text});
+  const new({required this.icon, required this.text});
 
   final IconData icon;
   final String text;
@@ -1634,7 +1634,7 @@ class _PanelNote extends StatelessWidget {
 }
 
 class _ListRow extends StatelessWidget {
-  const _ListRow({
+  const new({
     required this.icon,
     required this.title,
     required this.subtitle,
@@ -1727,7 +1727,7 @@ Widget _menu<T>({
 }
 
 class _PracticeSeedDialog extends StatefulWidget {
-  const _PracticeSeedDialog({required this.settings});
+  const new({required this.settings});
 
   final AppSettings settings;
 
@@ -1852,7 +1852,7 @@ class _PracticeSeedDialogState extends State<_PracticeSeedDialog> {
 }
 
 class _SessionHistoryDialog extends StatelessWidget {
-  const _SessionHistoryDialog({required this.settings});
+  const new({required this.settings});
 
   final AppSettings settings;
 

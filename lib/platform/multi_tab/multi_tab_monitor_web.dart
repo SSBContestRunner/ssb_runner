@@ -1,8 +1,7 @@
 import 'dart:js_interop';
 
+import 'package:ssb_runner/platform/multi_tab/multi_tab_status.dart';
 import 'package:web/web.dart' as web;
-
-import 'multi_tab_status.dart';
 
 const String _channelName = 'ssb_runner_tabs';
 
@@ -48,7 +47,7 @@ void startMultiTabMonitor() {
     }).toJS;
 
     channel.postMessage(<String, Object?>{'type': 'hello', 'id': id}.jsify());
-  } catch (_) {
+  } on Object catch (_) {
     // BroadcastChannel is unavailable or blocked; multi-tab detection is a
     // best-effort warning, not a requirement.
   }

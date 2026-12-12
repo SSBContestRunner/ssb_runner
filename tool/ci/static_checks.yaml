@@ -1,0 +1,355 @@
+# Policy for `dart run tool/ci/bin/static_checks.dart`
+# (docs/design/ci_coverage_and_static_analysis_design.md §2.3).
+#
+# The policy lives in the repository so a change is reviewed like code instead
+# of being buried in the workflow YAML. Every section maps to one check.
+
+# Machine-generated sources are not hand-edited or layered, so they are excluded
+# from all graph-based checks (imports, cycles, dead files, complexity).
+exclude:
+  - "lib/**/*.g.dart"
+  - "lib/dxcc/generated/**"
+  - "lib/l10n/generated/**"
+
+architecture:
+  # 1. The domain core owns the contest rules and must stay independent of the
+  # presentation layer and of Flutter widgets.
+  domain_paths:
+    - "lib/contest_run/**"
+    - "lib/contest_type/**"
+    - "lib/state_machine/**"
+    - "lib/training/**"
+    - "lib/dxcc/**"
+  domain_forbidden:
+    - "lib/ui/**"
+    - "package:material_ui/**"
+    - "package:flutter/widgets.dart"
+    - "package:flutter/material.dart"
+    - "package:flutter/cupertino.dart"
+
+  # 2. Browser and desktop-window APIs stay inside the platform layer. Web
+  # conditional implementations (`*_web.dart`, `**/web/**`) are the one place
+  # outside `lib/platform/` where `dart:js_interop` and `package:web` belong,
+  # because the VM never compiles them.
+  native_paths:
+    - "lib/**"
+  native_except:
+    - "lib/platform/**"
+    - "lib/**/*_web.dart"
+    - "lib/**/web/**"
+  native_forbidden:
+    - "dart:js_interop"
+    - "dart:js_interop_unsafe"
+    - "package:web/**"
+    - "package:window_manager/**"
+    - "package:nativeapi/**"
+
+  # 3. Production code logs through AppLogger, never through the console.
+  call_paths:
+    - "lib/**"
+  forbidden_calls:
+    - print
+    - debugPrint
+
+  # Tracked exceptions, each carrying the reason it cannot be fixed yet. The
+  # check fails when an entry stops being needed, so this list can only shrink.
+  allow:
+    - file: lib/contest_run/new/contest_running_manager.dart
+      rule: domain_layer
+      reason: >-
+        The running manager still observes app lifecycle and keyboard input
+        through WidgetsBinding; extracting a lifecycle port is a separate
+        change and must not ride along with the CI work.
+
+cycles:
+  # Historical cycles kept as reviewed debt: the list may only shrink
+  # (design §2.3 rule 2). Add nothing here without a design note.
+  allowed:
+    - - lib/contest_run/state_machine/single_call/qso_effect.dart
+      - lib/contest_run/state_machine/single_call/single_call_run_event.dart
+      - lib/contest_run/state_machine/single_call/single_call_run_state.dart
+
+complexity:
+  paths:
+    - "lib/**"
+  max_cyclomatic: 15
+  max_nesting: 4
+  max_lines: 80
+  # Functions that were already over a limit when the gate landed. They are
+  # measured on every run and may never get worse; the recorded numbers are
+  # lowered as the functions are cleaned up. Anything not listed here must stay
+  # within the limits above.
+  # Regenerate with `dart run bin/static_checks.dart --print-baseline`.
+  baseline:
+  - file: lib/audio/audio_loader.dart
+    name: AudioLoader.warmUp
+    cyclomatic: 23
+    nesting: 4
+    lines: 88
+  - file: lib/audio/audio_player.dart
+    name: AudioPlayer._startNoiseBed
+    cyclomatic: 18
+    nesting: 5
+    lines: 70
+  - file: lib/audio/channel_sim/app_integration.dart
+    name: SsbChannelSession.processIncoming
+    cyclomatic: 24
+    nesting: 3
+    lines: 92
+  - file: lib/audio/ssb_baseband_sim.dart
+    name: SsbBasebandSimulator
+    cyclomatic: 15
+    nesting: 2
+    lines: 85
+  - file: lib/audio/ssb_baseband_sim.dart
+    name: SsbBasebandSimulator.generateBlock
+    cyclomatic: 19
+    nesting: 3
+    lines: 57
+  - file: lib/audio/ssb_baseband_sim.dart
+    name: _VoiceSynthSource.process
+    cyclomatic: 20
+    nesting: 4
+    lines: 124
+  - file: lib/audio/ssb_baseband_sim.dart
+    name: _limitPeaksLookAheadAsync
+    cyclomatic: 18
+    nesting: 3
+    lines: 59
+  - file: lib/audio/ssb_if_filter.dart
+    name: designEllipticBandpassSos
+    cyclomatic: 21
+    nesting: 3
+    lines: 106
+  - file: lib/contest_run/new/contest_answer_generator.dart
+    name: ContestAnswerGenerator._generatePileupAnswer
+    cyclomatic: 19
+    nesting: 4
+    lines: 80
+  - file: lib/contest_run/new/contest_manager.dart
+    name: ContestManager.startContest
+    cyclomatic: 21
+    nesting: 3
+    lines: 250
+  - file: lib/contest_run/new/contest_operation_event_handler.dart
+    name: ContestOperationEventHandler._handleOperationEvent
+    cyclomatic: 17
+    nesting: 2
+    lines: 49
+  - file: lib/contest_run/new/contest_state_change_handler.dart
+    name: ContestStateChangeHandler._commitQso
+    cyclomatic: 5
+    nesting: 4
+    lines: 82
+  - file: lib/contest_run/new/contest_state_change_handler.dart
+    name: ContestStateChangeHandler._composePileupPcm
+    cyclomatic: 12
+    nesting: 3
+    lines: 112
+  - file: lib/contest_run/new/contest_state_change_handler.dart
+    name: ContestStateChangeHandler._playAudioByPlayType
+    cyclomatic: 25
+    nesting: 3
+    lines: 190
+  - file: lib/contest_run/new/run_plan_resolver.dart
+    name: RunPlanResolver.resolve
+    cyclomatic: 21
+    nesting: 2
+    lines: 143
+  - file: lib/contest_run/pileup_matcher.dart
+    name: matchPileupCallsign
+    cyclomatic: 44
+    nesting: 4
+    lines: 102
+  - file: lib/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart
+    name: initSearchAndPounceRunStateMachine
+    cyclomatic: 10
+    nesting: 4
+    lines: 255
+  - file: lib/contest_run/state_machine/single_call/single_call_run_state_machine.dart
+    name: initSingleCallRunStateMachine
+    cyclomatic: 33
+    nesting: 6
+    lines: 600
+  - file: lib/logging/crash_payload.dart
+    name: buildCrashIssuePayload
+    cyclomatic: 6
+    nesting: 1
+    lines: 81
+  - file: lib/platform/compute/compute_pool_native.dart
+    name: _workerMain
+    cyclomatic: 5
+    nesting: 5
+    lines: 25
+  - file: lib/platform/crash/crash_verification_web.dart
+    name: _CrashVerificationWidgetState._mountTurnstile
+    cyclomatic: 25
+    nesting: 4
+    lines: 101
+  - file: lib/ui/crash_report_page.dart
+    name: _CrashReportPageState.build
+    cyclomatic: 5
+    nesting: 2
+    lines: 87
+  - file: lib/ui/main_app/main_app.dart
+    name: _MainAppCubit.load
+    cyclomatic: 15
+    nesting: 3
+    lines: 107
+  - file: lib/ui/main_app/main_app.dart
+    name: _MainAppState.build
+    cyclomatic: 7
+    nesting: 5
+    lines: 99
+  - file: lib/ui/main_page/app_topbar.dart
+    name: AppTopbar.build
+    cyclomatic: 5
+    nesting: 2
+    lines: 116
+  - file: lib/ui/main_page/first_launch_setup_dialog.dart
+    name: _FirstLaunchSetupDialogState.build
+    cyclomatic: 3
+    nesting: 2
+    lines: 100
+  - file: lib/ui/main_page/key_reference_dialog.dart
+    name: KeyReferenceDialog.build
+    cyclomatic: 4
+    nesting: 2
+    lines: 122
+  - file: lib/ui/main_page/key_reference_dialog.dart
+    name: _KeyBindingsDialogState.build
+    cyclomatic: 11
+    nesting: 4
+    lines: 91
+  - file: lib/ui/main_page/qso_console.dart
+    name: _ActionRow.build
+    cyclomatic: 5
+    nesting: 5
+    lines: 56
+  - file: lib/ui/main_page/qso_console.dart
+    name: _QsoField.build
+    cyclomatic: 9
+    nesting: 1
+    lines: 89
+  - file: lib/ui/main_page/release_channel_controls.dart
+    name: ReleaseChannelBadge.build
+    cyclomatic: 23
+    nesting: 4
+    lines: 123
+  - file: lib/ui/main_page/replay_armed_banner.dart
+    name: ReplayArmedBanner.build
+    cyclomatic: 2
+    nesting: 1
+    lines: 82
+  - file: lib/ui/main_page/replay_armed_banner.dart
+    name: _ReplayDetailsPanel.build
+    cyclomatic: 1
+    nesting: 1
+    lines: 212
+  - file: lib/ui/main_page/replay_armed_banner.dart
+    name: _ReplayStatusCapsuleState.build
+    cyclomatic: 8
+    nesting: 3
+    lines: 113
+  - file: lib/ui/main_page/session_panel.dart
+    name: _RunButtonState._onPressed
+    cyclomatic: 16
+    nesting: 2
+    lines: 50
+  - file: lib/ui/main_page/session_panel.dart
+    name: _SessionHeader.build
+    cyclomatic: 9
+    nesting: 4
+    lines: 118
+  - file: lib/ui/main_page/session_panel.dart
+    name: _SessionStatsBlock.build
+    cyclomatic: 3
+    nesting: 3
+    lines: 184
+  - file: lib/ui/main_page/session_panel.dart
+    name: _StatusChip.build
+    cyclomatic: 14
+    nesting: 1
+    lines: 92
+  - file: lib/ui/main_page/settings_sheet.dart
+    name: _AudioPanel.build
+    cyclomatic: 3
+    nesting: 1
+    lines: 89
+  - file: lib/ui/main_page/settings_sheet.dart
+    name: _PracticeSeedDialogState.build
+    cyclomatic: 2
+    nesting: 2
+    lines: 87
+  - file: lib/ui/main_page/settings_sheet.dart
+    name: _SettingsSheetState.build
+    cyclomatic: 2
+    nesting: 2
+    lines: 83
+  - file: lib/ui/main_page/settings_sheet.dart
+    name: _StationSentPreview.build
+    cyclomatic: 7
+    nesting: 2
+    lines: 92
+  - file: lib/ui/main_page/settings_sheet.dart
+    name: _SystemPanelState._restoreHistory
+    cyclomatic: 12
+    nesting: 3
+    lines: 98
+  - file: lib/ui/main_page/settings_sheet.dart
+    name: _SystemPanelState.build
+    cyclomatic: 16
+    nesting: 3
+    lines: 180
+  - file: lib/ui/main_page/settings_sheet.dart
+    name: _TrainingPanel.build
+    cyclomatic: 9
+    nesting: 2
+    lines: 122
+  - file: lib/ui/main_page/training_review_overlay.dart
+    name: _TrainingReviewOverlayState.build
+    cyclomatic: 6
+    nesting: 2
+    lines: 109
+  - file: lib/ui/qso_result_table/qso_result_list/qso_result_row.dart
+    name: QsoRecordRow._buildRow
+    cyclomatic: 10
+    nesting: 1
+    lines: 108
+  - file: lib/ui/qso_result_table/qso_voice_replay_dialog.dart
+    name: QsoVoiceReplayDialog.build
+    cyclomatic: 2
+    nesting: 2
+    lines: 84
+  - file: lib/ui/theme/app_theme.dart
+    name: AppTheme._build
+    cyclomatic: 4
+    nesting: 1
+    lines: 344
+
+dead_files:
+  # Everything under `lib/` must be reachable from the app entry point, a
+  # conditional-import branch or a test.
+  entries:
+    - lib/main.dart
+  scope:
+    - "lib/**"
+  exclude: []
+
+ignores:
+  paths:
+    - "lib/**"
+    - "test/**"
+    - "tool/**"
+  # Generated files are allowed to disable `type=lint` wholesale.
+  generated:
+    - "lib/**/*.g.dart"
+    - "lib/dxcc/generated/**"
+    - "lib/l10n/generated/**"
+  # Suppressing one of these needs a written reason and is listed in the job
+  # summary so reviewers see it.
+  sensitive_rules:
+    - unawaited_futures
+    - cancel_subscriptions
+    - close_sinks
+    - avoid_dynamic_calls

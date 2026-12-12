@@ -48,9 +48,10 @@ void main() {
     final disturbed = SessionRandom(7);
 
     for (var index = 0; index < 10; index++) {
-      disturbed.nextCallsignIndex(50);
-      disturbed.nextExchange(50);
-      disturbed.nextPhonicType(3);
+      disturbed
+        ..nextCallsignIndex(50)
+        ..nextExchange(50)
+        ..nextPhonicType(3);
     }
 
     for (var index = 0; index < 100; index++) {

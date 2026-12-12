@@ -22,7 +22,7 @@ import 'package:ssb_runner/training/training_profile.dart';
 ///
 /// Operator audio (`isMyAudio: true`) never passes through this session.
 class SsbChannelSession {
-  SsbChannelSession(
+  new(
     this.profile, {
     SsbSimConfig? simConfig,
     this.bedDuration = defaultBedDuration,
@@ -64,7 +64,7 @@ class SsbChannelSession {
 
   Uint8List? _cachedBed;
   double? _cachedBedRms;
-  double _qsbPhase = 0.0;
+  double _qsbPhase = 0;
 
   /// Builds the difficulty-calibrated complex-baseband simulator config.
   ///
@@ -94,51 +94,42 @@ class SsbChannelSession {
     return switch (profile.difficulty) {
       TrainingDifficulty.beginner => SsbSimConfig(
         seed: seed,
-        noiseFloorRms: noiseBedReferenceRms,
-        qrnDb: -6.0,
+        qrnDb: -6,
         qrnRate: 1.5,
       ),
       TrainingDifficulty.standard => SsbSimConfig(
         seed: seed,
-        noiseFloorRms: noiseBedReferenceRms,
-        qrnDb: 0.0,
         qrnRate: 3.5,
-        hetDb: -9.0,
+        hetDb: -9,
         hetFreqHz: hetFreqHz,
-        cwDb: -5.0,
+        cwDb: -5,
         cwFreqHz: cwFreqHz,
         cwWpm: cwWpm,
-        cwIntermittent: true,
-        voiceDb: -5.0,
+        voiceDb: -5,
         voiceOffsetHz: voiceOffsetHz,
-        voiceTurnPauses: true,
-        adjDb: 28.0,
+        adjDb: 28,
         adjOffsetHz: adjOffsetHz,
-        adjLeakDb: 33.0,
+        adjLeakDb: 33,
         adjLeakOffsetHz: adjLeakOffsetHz,
-        splatterDb: -6.0,
+        splatterDb: -6,
       ),
       TrainingDifficulty.advanced => SsbSimConfig(
         seed: seed,
-        noiseFloorRms: noiseBedReferenceRms,
-        qrnDb: 2.0,
+        qrnDb: 2,
         qrnRate: 5.5,
-        hetDb: -6.0,
+        hetDb: -6,
         hetFreqHz: hetFreqHz,
         cwDb: -1.5,
         cwFreqHz: cwFreqHz,
         cwWpm: cwWpm,
-        cwIntermittent: true,
         rttyDb: -5.5,
-        rttyIntermittent: true,
-        voiceDb: -2.0,
+        voiceDb: -2,
         voiceOffsetHz: voiceOffsetHz,
-        voiceTurnPauses: true,
-        adjDb: 34.0,
+        adjDb: 34,
         adjOffsetHz: adjOffsetHz,
-        adjLeakDb: 35.0,
+        adjLeakDb: 35,
         adjLeakOffsetHz: adjLeakOffsetHz,
-        splatterDb: -3.0,
+        splatterDb: -3,
       ),
     };
   }
@@ -152,14 +143,14 @@ class SsbChannelSession {
   /// - In Run and S&P modes, the white-noise floor inside [bedPcm] is already
   ///   calibrated to [noiseBedReferenceRms], so `profile.bedVolume` places the
   ///   band floor at the exact designed [TrainingDifficulty.targetSnrDb] below
-  ///   incoming speech (and scales linearly with [profile.volume]).
+  ///   incoming speech (and scales linearly with `profile.volume`).
   /// - In Pile-up mode, the gain is calibrated against the actual measured RMS
   ///   of [bedPcm] (including interferers) so the weakest competitor keeps its
   ///   configured [TrainingDifficulty.pileupCompetitorSnrDb] margin.
   double resolvedBedVolume() {
     if (profile.isPileup) {
       final measured = _cachedBedRms ??= pcmRms(bedPcm());
-      if (measured <= 0) return 0.0;
+      if (measured <= 0) return 0;
       return (profile.pileupDesiredBedRms / measured) * profile.volume;
     }
     return profile.bedVolume * (noiseBedReferenceRms / simConfig.noiseFloorRms);
@@ -170,7 +161,7 @@ class SsbChannelSession {
   /// never scans the 1.44 MB buffer again.
   double resolvedBedVolumeWith(double measuredRms) {
     if (profile.isPileup) {
-      if (measuredRms <= 0) return 0.0;
+      if (measuredRms <= 0) return 0;
       return (profile.pileupDesiredBedRms / measuredRms) * profile.volume;
     }
     return profile.bedVolume * (noiseBedReferenceRms / simConfig.noiseFloorRms);
@@ -236,8 +227,9 @@ class SsbChannelSession {
       }
     }
 
-    _ifFilter.reset();
-    _ifFilter.processInPlace(samples, count);
+    _ifFilter
+      ..reset()
+      ..processInPlace(samples, count);
 
     // 4. Re-normalise post-IF active RMS so cutting <300 Hz and >2700 Hz never
     //    silently shifts the station's SNR relative to the noise bed.
@@ -309,7 +301,7 @@ class SsbChannelSession {
       TrainingDifficulty.standard => (-1.5, 2.0),
       TrainingDifficulty.advanced => (-1.5, 2.5),
     };
-    if (minDb == 0.0 && maxDb == 0.0) return 1.0;
+    if (minDb == 0.0 && maxDb == 0.0) return 1;
     final db = minDb + _stationRandom.nextDouble() * (maxDb - minDb);
     return math.pow(10.0, db / 20.0).toDouble();
   }
@@ -321,7 +313,7 @@ double _activeRms(Float64List samples, int count) {
     final mag = samples[i].abs();
     if (mag > peak) peak = mag;
   }
-  if (peak <= 1e-9) return 0.0;
+  if (peak <= 1e-9) return 0;
 
   final threshold = math.max(peak * 0.02, 0.003);
   var start = 0;
@@ -332,7 +324,7 @@ double _activeRms(Float64List samples, int count) {
   while (end > start && samples[end - 1].abs() < threshold) {
     end--;
   }
-  if (end <= start) return 0.0;
+  if (end <= start) return 0;
 
   var sumSq = 0.0;
   for (var i = start; i < end; i++) {
@@ -352,8 +344,8 @@ double _softLimit(double x, double ceiling) {
 }
 
 double _tanh(double x) {
-  if (x > 10.0) return 1.0;
-  if (x < -10.0) return -1.0;
+  if (x > 10.0) return 1;
+  if (x < -10.0) return -1;
   final e2x = math.exp(2.0 * x);
   return (e2x - 1.0) / (e2x + 1.0);
 }

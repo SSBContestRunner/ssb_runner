@@ -9,7 +9,7 @@ const double speechPeakCeiling = 0.7079457843841379;
 
 /// Measured level of a 16-bit mono PCM clip.
 class PcmLevel {
-  const PcmLevel({
+  const new({
     required this.rms,
     required this.peak,
     required this.startSample,
@@ -50,7 +50,7 @@ PcmLevel measurePcmLevel(Uint8List pcm) {
     if (value > peak) peak = value;
   }
   if (peak == 0) {
-    return PcmLevel(rms: 0, peak: 0, startSample: 0, endSample: 0);
+    return const PcmLevel(rms: 0, peak: 0, startSample: 0, endSample: 0);
   }
 
   final threshold = max(peak * 0.02, 0.003);

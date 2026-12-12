@@ -78,13 +78,14 @@ Future<void> _ensureTurnstileScriptLoaded() {
     }
   }
 
-  script.addEventListener('load', ((web.Event _) => finishSuccess()).toJS);
-  script.addEventListener(
-    'error',
-    ((web.Event _) => finishError(
-      StateError('Failed to load Turnstile script'),
-    )).toJS,
-  );
+  script
+    ..addEventListener('load', ((web.Event _) => finishSuccess()).toJS)
+    ..addEventListener(
+      'error',
+      ((web.Event _) => finishError(
+        StateError('Failed to load Turnstile script'),
+      )).toJS,
+    );
 
   timer = Timer(_scriptLoadTimeout, () {
     finishError(TimeoutException('Timed out loading Turnstile script'));
@@ -124,7 +125,7 @@ String _turnstileLanguage(Locale locale) {
 /// The Turnstile script is never loaded during normal app startup; it is only
 /// requested when this widget mounts on an actual crash page.
 class CrashVerificationWidget extends StatefulWidget {
-  const CrashVerificationWidget({required this.onTokenChanged, super.key});
+  const new({required this.onTokenChanged, super.key});
 
   final ValueChanged<String?> onTokenChanged;
 
@@ -196,7 +197,7 @@ class _CrashVerificationWidgetState extends State<CrashVerificationWidget> {
 
     try {
       await _ensureTurnstileScriptLoaded();
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'turnstile script load failed',
         tag: 'crash',
@@ -275,7 +276,7 @@ class _CrashVerificationWidgetState extends State<CrashVerificationWidget> {
 
     try {
       _widgetId = api.callMethod<JSAny?>('render'.toJS, _container, options);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       log.warn(
         'turnstile render failed',
         tag: 'crash',

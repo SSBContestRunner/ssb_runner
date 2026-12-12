@@ -24,9 +24,9 @@ Future<AppExitResponse> handlePlatformExitRequest({
   required AudioInitTracker audio,
   required AsyncAction stopAudioMonitor,
   required AsyncAction deinitAudio,
-  AsyncAction? disposeWorkers,
   required AsyncAction flushLogs,
   required ExitCleanupErrorHandler onError,
+  AsyncAction? disposeWorkers,
 }) async {
   _trace('enter');
   Timer(const Duration(seconds: 5), _forceExit);
@@ -51,7 +51,7 @@ Future<AppExitResponse> handlePlatformExitRequest({
   final settled = await audio.settledWithin(const Duration(seconds: 2));
   _trace(settled ? 'settled' : 'settled_timeout');
   if (!settled) {
-    return _hardExit(
+    return await _hardExit(
       'hard_exit_init_running',
       flushLogs: flushLogs,
       onError: onError,
@@ -69,7 +69,7 @@ Future<AppExitResponse> handlePlatformExitRequest({
   );
   _trace(disposed ? 'deinit_done' : 'deinit_unfinished');
   if (!disposed) {
-    return _hardExit(
+    return await _hardExit(
       'hard_exit_deinit_unfinished',
       flushLogs: flushLogs,
       onError: onError,
@@ -102,7 +102,7 @@ Future<AppExitResponse> _hardExit(
     exit(1);
   }
   // The process is being terminated; never answer the request.
-  return Completer<AppExitResponse>().future;
+  return await Completer<AppExitResponse>().future;
 }
 
 /// Ends the process when the bounded cleanup never answers.
@@ -141,7 +141,7 @@ void _trace(String mark) {
         ' phase=${boot.phase}\n';
     File('$directory/exit_$pid.log')
         .writeAsStringSync(line, mode: FileMode.append, flush: true);
-  } catch (_) {
+  } on Object catch (_) {
     // Tracing must never affect the exit path.
   }
 }

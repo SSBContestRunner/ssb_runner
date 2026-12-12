@@ -8,7 +8,7 @@ import 'package:ssb_runner/training/training_profile.dart';
 
 void main() {
   test('the level model reproduces the target SNR for every difficulty', () {
-    const volumes = <double>[0.2, 1.0];
+    const volumes = <double>[0.2, 1];
 
     for (final difficulty in TrainingDifficulty.values) {
       // The level model is calibrated on the hiss layer; QRN and interference
@@ -51,13 +51,13 @@ void main() {
 
   test('pile-up relieves the in-signal noise by 3 dB', () {
     const difficulty = TrainingDifficulty.advanced;
-    final runProfile = AudioTrainingProfile(
+    const runProfile = AudioTrainingProfile(
       difficulty: difficulty,
       volume: 1,
       questionSeed: 0,
       audioSeed: 7,
     );
-    final pileupProfile = AudioTrainingProfile(
+    const pileupProfile = AudioTrainingProfile(
       difficulty: difficulty,
       volume: 1,
       questionSeed: 0,
