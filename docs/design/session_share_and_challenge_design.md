@@ -3,7 +3,7 @@
 > 状态：待审阅（2026-12-10，经交互式设计对齐收敛）
 > 基线：`35de06d`（`main`）
 > 适用范围：Flutter 桌面端（Windows / macOS / Linux）、桌面 Web（`app.ssbrunner.com` / `nightly.ssbrunner.com`）、独立静态分享落地页（单一规范域名 `s.ssbrunner.com`）
-> 关联文档：[赛制/交换错配设计](./replay_contest_mismatch_design.md)、[Web 静态部署设计](./web_static_deployment_design.md)、[手机端 Web 拦截设计](./web_phone_unsupported_design.md)、[Cloudflare 部署说明](../../deploy/cloudflare/README.md)
+> 关联文档：[分享页文案与字体一致性设计](./share_page_copy_and_font_parity_design.md)、[赛制/交换错配设计](./replay_contest_mismatch_design.md)、[Web 静态部署设计](./web_static_deployment_design.md)、[手机端 Web 拦截设计](./web_phone_unsupported_design.md)、[Cloudflare 部署说明](../../deploy/cloudflare/README.md)
 > 不在范围：云端排行榜与账号体系（见 [排行榜调研](../research/v0.3.0-leaderboard-backend.md)）、服务端防作弊校验、系统原生 Share Sheet / AirDrop（暂不纳入本期）、手机端直接运行训练器
 
 ---
@@ -21,6 +21,7 @@
 | 7 | 语言策略 | 默认跟随当前应用语言，分享弹窗与手机落地页均提供紧凑的 4 语言切换器（简中 / 繁中 / EN / 日本語） |
 | 8 | 同题挑战闭环 | **完整 PK 闭环**：海报底部二维码指向分享/挑战页；客户端支持顶栏粘贴口令/链接与 Web `?challenge=` 自动装载双种子 + 锁定参数与时长；赛后展示 VS 对比，支持一键分享带 VS 条幅的应战海报（弹窗内可一键关闭 VS 条幅） |
 | 9 | 入口与边界 | 赛后复盘弹窗（`TrainingReviewOverlay`）与设置历史记录列表（`settings_sheet.dart`）均可触发分享；`qsoCount == 0` 场次置灰不可分享；顶栏（`AppTopbar`）提供轻量「挑战口令」入口 |
+| 10 | 跨端文案与字体一致性 | 分享页与 App 共享文案及赛制名以 App 端 ARB 与 `ContestRegistry` 为唯一事实来源，通过构建脚本生成 `i18n_shared.generated.js` 并由 CI 契约测试强拦截；海报字体两端统一采用 `Iosevka (400/700)` 优先 + 按语言 `Noto Sans SC` 子集回退（落地页同源托管极小 WOFF2 子集，零外部 CDN），详见 [分享页文案与字体一致性设计](./share_page_copy_and_font_parity_design.md) |
 
 ---
 
@@ -220,9 +221,10 @@ flowchart LR
 - **客户端（Flutter）**：编写纯 Canvas 绘制类 `SharePosterPainter`（基于 `dart:ui` `PictureRecorder` + `Canvas`），直接以确定性尺寸 `1080 × 1440` 离屏绘制输出 PNG 字节；预览区通过 `CustomPaint` 复用同一套绘制逻辑。
   - 好处：不依赖窗口 DPI 或当前控件布局宽度；可直接在无头 `flutter test` 中跑黄金图与像素断言；与 H5 Canvas 共享同一套坐标常量表。
 - **落地页（`s.ssbrunner.com`）**：HTML5 `<canvas width="1080" height="1440">` 按同一份坐标与色板常量绘制，通过 `canvas.toDataURL('image/png')` 赋给真实 `<img src="data:image/png;base64,...">`。
-- **字体策略**：
-  - Flutter 端继续使用内置 `Iosevka` + `fonts/noto/` 按语言子集（弹窗内切换语言时，若切到尚未加载的 CJK 子集，复用现有 `lib/ui/theme/app_fonts.dart` 按需加载后再重绘）；
-  - 落地页使用轻量系统栈（拉丁数字用等宽 `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`，CJK 用系统 `PingFang SC / Noto Sans SC / Microsoft YaHei`），保证整页首屏资源 `< 40 KB`，在手机微信弱网下也能秒出图。
+- **字体与排版策略**（详见 [分享页文案与字体一致性设计](./share_page_copy_and_font_parity_design.md)）：
+  - **统一字符归属规则与双字重**：两端一律遵循 `Iosevka`（400/700）优先负责 ASCII/数字/符号、按语言拆分的 `Noto Sans SC` 子集仅负责 CJK/假名（同时修复 Flutter 端 `SharePosterPainter` 先 CJK 后 Iosevka 导致的混排跳变，并在两端补齐 `Iosevka-Bold` 700 字重以消除 44px 主总分跨引擎伪粗体差异）；英文海报全图直接使用 `Iosevka`。
+  - **落地页同源极小 WOFF2 子集（零外部 CDN）**：`deploy/cloudflare/share/public/fonts/` 同源托管 `iosevka-{regular,bold}-sub.v1.woff2`（首屏带 `crossorigin` 预加载）以及仅包含海报 92–96 个非 ASCII 字符的按语言 `noto-{zh-Hans,zh-Hant,ja}-{regular,bold}.v1.woff2`（英文加载 0 KiB CJK，中日文按当前语言按需加载约 25–35 KiB，`/fonts/*` 启用 `immutable` 长缓存）；
+  - **异步字体重绘与微排版对齐**：Canvas 绘制前通过 `document.fonts.load` 等待当前语言字体就绪（带 2500ms 超时降级与 `renderGeneration` 防竞态静默重绘），并对齐显式字距（`drawTrackedText`）、底部引导语两行折行（`maxLines: 2`）及垂直基线偏移。
 
 ---
 
@@ -276,13 +278,13 @@ flowchart LR
 中文（简体）示例：
 
 ```text
-[SSB Runner 成绩单] BG1XXX · CQ WW · 主叫 · 标准难度 · 自动口音
+[SSB Runner 成绩单] BG1XXX · CQ WW · 主叫 · 标准 · 自动
 总分 14,280 | 48 QSO | 288.0/h | 准确率 93.8% | 时长 10:00
 明细：呼号错 2 · 交换错 1 · 重复 1 · 暂停 1 次 (00:24) | 种子 #1234567890
 来挑战同一套题：https://s.ssbrunner.com/#v1=...
 ```
 
-应战局会在首行后追加一行：`⚔ 同题挑战 vs BA4YYY：+320 分胜出（对手 13,960 分）`。英文、繁中、日文按 ARB 模板等价生成。
+应战局会在首行后追加一行：`[PK] 同题挑战 vs BA4YYY：领先 +320 分（对方 13,960 分）`。英文、繁中、日文按 ARB 模板等价生成。
 
 ---
 
@@ -350,19 +352,23 @@ flowchart LR
 deploy/cloudflare/
 ├── web/                  # app.ssbrunner.com / nightly.ssbrunner.com
 ├── crash-proxy/          # /api/crash
+├── scripts/
+│   └── sync-share-i18n.mjs       # 从 ARB 与 ContestRegistry 生成分享页共享字典
 ├── share/                # 新增：单一规范域名 s.ssbrunner.com
 │   ├── wrangler.jsonc
 │   └── public/
-│       ├── index.html    # 极简落地页壳（无外部 CDN）
-│       ├── app.js        # 解码 v1 + i18n + 双视图状态 + Canvas 渲染 + 交互
-│       ├── inflate.js    # 轻量 RFC 1951 inflate 兜底（兼容老 WebView）
-│       ├── qr.js         # 极简 QR 矩阵绘制（用于海报底部内嵌二维码）
-│       ├── styles.css
-│       ├── logo_mark.png # 复用 assets/logo/logo_mark.png
-│       └── _headers      # 普通安全头（不设 COOP/COEP，不设激进 SW）
+│       ├── index.html            # 极简落地页壳（预加载 Iosevka WOFF2，无外部 CDN）
+│       ├── i18n_shared.generated.js  # 由 ARB 与 ContestRegistry 自动同步的共享字典
+│       ├── app.js                # 解码 v1 + PAGE_I18N + 双视图状态 + Canvas 渲染 + 交互
+│       ├── inflate.js            # 轻量 RFC 1951 inflate 兜底（兼容老 WebView）
+│       ├── qr.js                 # 极简 QR 矩阵绘制（用于海报底部内嵌二维码）
+│       ├── styles.css            # 含按语言拆分的 @font-face 声明
+│       ├── fonts/                # 同源极小海报 WOFF2 子集（iosevka-*.woff2 + noto-*.woff2）
+│       ├── logo_mark.png         # 复用 assets/logo/logo_mark.png
+│       └── _headers              # 普通安全头（/fonts/* 设 immutable 长缓存，不设 COOP/COEP 与 SW）
 └── test/
-    ├── wrangler-config.test.ts  # 扩展覆盖 share/wrangler.jsonc
-    └── share-codec.test.ts      # 新增：验证 JS 解码与黄金测试向量一致
+    ├── wrangler-config.test.ts   # 扩展覆盖 share/wrangler.jsonc
+    └── share-codec.test.ts       # 验证 JS 解码、ARB/赛制文案强一致、字体子集覆盖与安全基线
 ```
 
 `deploy/cloudflare/share/wrangler.jsonc` 核心结构：
@@ -390,7 +396,7 @@ deploy/cloudflare/
 ### 7.2 微信内置浏览器兼容关键点
 
 1. **长按保存图片必须使用 `data:image/png;base64,...`**：在微信 iOS WKWebView 与 Android XWeb 中，`<img src="blob:...">` 常出现长按无「保存图片」菜单或保存失败；将 Canvas 直接导出为 `data:` URL 挂载到真实的 `<img>` 元素，且不给图片加 `pointer-events: none` / `-webkit-touch-callout: none`，可稳定触发微信原生「保存图片 / 转发给朋友」。
-2. **零外部字体与 CDN 请求**：所有 JS/CSS/Logo 全部同源静态托管，不请求 Google Fonts / unpkg，确保中国大陆微信环境下秒开无阻塞。
+2. **零外部字体与 CDN 请求**：所有 JS/CSS/Logo 以及同源 WOFF2 海报字体子集全部同源静态托管，不请求 Google Fonts / unpkg，确保中国大陆微信环境下秒开无阻塞。
 3. **无 COOP/COEP、无 Service Worker**：落地页不涉及 SharedArrayBuffer，保持普通 HTTPS 响应头即可，彻底避开微信 WebView 缓存陈旧问题。
 4. **损坏或篡改链接兜底**：若 `#v1=...` 缺失、解码失败或字段超界，展示友好的「成绩链接无效或已损坏」卡片与官网入口，不出现白屏或未捕获异常。
 
@@ -403,7 +409,7 @@ deploy/cloudflare/
 - **好友挑战视图（海报底部二维码默认视图）**：
   - 顶部展示高清成绩单预览图（同样支持长按保存）；
   - 紧跟主行动卡「接受这场同题挑战」：
-    - 检测到桌面浏览器 → 主按钮「立即在浏览器开打」（始终跳转 Stable `https://app.ssbrunner.com/?challenge=v1:...`）+ 次按钮「复制挑战口令（供桌面客户端使用）」+ 下方轻量辅助链接「或使用 Nightly 预览版打开」（跳转 `https://nightly.ssbrunner.com/?challenge=v1:...`）；
+    - 检测到桌面浏览器 → 主按钮「立即在浏览器开打」（始终跳转 Stable `https://app.ssbrunner.com/?challenge=v1:...`）+ 次按钮「复制挑战口令（供桌面客户端使用）」+ 下方轻量辅助链接「或使用 Nightly 测试版打开」（跳转 `https://nightly.ssbrunner.com/?challenge=v1:...`）；
     - 检测到手机浏览器（含微信） → 主按钮「复制挑战口令」+ 简明提示「训练台需使用电脑物理键盘，复制口令后可在电脑端 SSB Runner 或桌面 Chrome 打开 `app.ssbrunner.com` 应战」+ 官网下载链接 `https://ssbrunner.com`。
 
 ### 7.4 客户端域名注入与 CI 部署
