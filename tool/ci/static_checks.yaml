@@ -191,16 +191,6 @@ complexity:
     cyclomatic: 5
     nesting: 2
     lines: 87
-  - file: lib/ui/main_app/main_app.dart
-    name: _MainAppCubit.load
-    cyclomatic: 15
-    nesting: 3
-    lines: 107
-  - file: lib/ui/main_app/main_app.dart
-    name: _MainAppState.build
-    cyclomatic: 7
-    nesting: 5
-    lines: 99
   - file: lib/ui/main_page/app_topbar.dart
     name: AppTopbar.build
     cyclomatic: 5
@@ -296,11 +286,6 @@ complexity:
     cyclomatic: 12
     nesting: 3
     lines: 98
-  - file: lib/ui/main_page/settings_sheet.dart
-    name: _SystemPanelState.build
-    cyclomatic: 16
-    nesting: 3
-    lines: 180
   - file: lib/ui/main_page/settings_sheet.dart
     name: _TrainingPanel.build
     cyclomatic: 9

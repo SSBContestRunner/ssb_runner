@@ -22,6 +22,7 @@ import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/ui/main_page/app_topbar.dart';
@@ -775,6 +776,39 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets('pauses a running session on hide only when platform pauses', (
+    tester,
+  ) async {
+    addTearDown(PlatformCapabilities.resetForTesting);
+    final reasons = <String>[];
+    await _pumpMainPage(
+      tester,
+      const Size(1280, 720),
+      contestManagerBuilder: (dataManager) => _SpyContestManager(
+        contestDataManager: dataManager,
+        onPause: reasons.add,
+      ),
+    );
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump();
+    expect(reasons, isEmpty);
+
+    PlatformCapabilities.debugIsWebOverride = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump();
+    expect(reasons, <String>['hidden']);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _ReplayHeaderCase {
@@ -892,6 +926,8 @@ Future<AppSettings> _pumpMainPage(
   Locale locale = const Locale('en'),
   double textScale = 1,
   AudioOutputMonitor? audioMonitor,
+  ContestManager Function(ContestDataManager dataManager)?
+  contestManagerBuilder,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -917,7 +953,9 @@ Future<AppSettings> _pumpMainPage(
     dxccManager: dxccManager,
     inputHandler: inputHandler,
   );
-  final contestManager = ContestManager(contestDataManager: dataManager);
+  final contestManager =
+      contestManagerBuilder?.call(dataManager) ??
+      ContestManager(contestDataManager: dataManager);
 
   await tester.pumpWidget(
     ToastificationWrapper(
@@ -980,3 +1018,14 @@ AppDatabase _createNeverOpenedDatabase() =>
             throw StateError('The layout widgets must not touch the database.'),
       ),
     );
+
+class _SpyContestManager extends ContestManager {
+  new({required super.contestDataManager, required this.onPause});
+
+  final void Function(String reason) onPause;
+
+  @override
+  void pauseContest({String reason = 'user'}) {
+    onPause(reason);
+  }
+}
