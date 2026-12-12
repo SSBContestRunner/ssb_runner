@@ -6,8 +6,8 @@
 > 扫描基线：`SonarQube Cloud`（组织 `ssbcontestrunner`、项目 `SSBContestRunner_ssb_runner`、`main` 分支分析 `2026-12-12T13:47:08Z`，commit `b19ac434`）
 > 关联文档：[ci_code_quality_report_design.md](./ci_code_quality_report_design.md)
 > 适用范围（待实施时修改/新增）：
-> - 修改：[deploy/cloudflare/crash-proxy/src/index.ts](../../deploy/cloudflare/crash-proxy/src/index.ts)、[deploy/cloudflare/crash-proxy/test/index.test.ts](../../deploy/cloudflare/crash-proxy/test/index.test.ts)、[tool/generate_callsign_pool.py](../../tool/generate_callsign_pool.py)、[tool/prune_callsigns.dart](../../tool/prune_callsigns.dart)（仅注释）
-> - 新增：`tool/test_generate_callsign_pool.py`
+> - 修改：[deploy/cloudflare/crash-proxy/src/index.ts](../../deploy/cloudflare/crash-proxy/src/index.ts)、[deploy/cloudflare/crash-proxy/test/index.test.ts](../../deploy/cloudflare/crash-proxy/test/index.test.ts)、[tool/generate_callsign_pool.py](../../tool/generate_callsign_pool.py)、[tool/prune_callsigns.dart](../../tool/prune_callsigns.dart)（仅注释）、[.github/workflows/ci.yml](../../.github/workflows/ci.yml)（`code-quality` job 追加 CI Quality Gate 校验步骤）
+> - 新增：`tool/test_generate_callsign_pool.py`、`tool/ci/check_sonar_gate.py`、`tool/ci/test_check_sonar_gate.py`
 > - 本次落盘边界：仅固化设计方案文档，**不修改任何代码、测试或配置**
 
 ---
@@ -20,8 +20,9 @@
 | 2 | `typescript:S8786`（2 项） | 在 [deploy/cloudflare/crash-proxy/src/index.ts](../../deploy/cloudflare/crash-proxy/src/index.ts) 中抽取无正则、严格 $O(n)$ 的 `normalizeOrigin()` 辅助函数，替换第 81 行与第 555 行的 `.replace(/\/+$/, '')`。 |
 | 3 | `pythonsecurity:S8707`（2 项） | 在 [tool/generate_callsign_pool.py](../../tool/generate_callsign_pool.py) 中新增 `resolve_workspace_path()`，遵循 Sonar 识别的 `os.path.realpath` + `startswith(base_dir + os.sep)` 范式约束 `--existing` 与 `--out` 不越出当前工作目录。 |
 | 4 | `pythonsecurity:S8706`（1 项，**已确认方案 A**） | 移除 `--scp` CLI 参数，改由受信任环境变量 `SCP_DB_PATH` 指定 `SCP.DB` 路径，校验文件存在后以只读 URI（`?mode=ro`）打开 SQLite；同步更新 [tool/generate_callsign_pool.py](../../tool/generate_callsign_pool.py) 文档头与 [tool/prune_callsigns.dart](../../tool/prune_callsigns.dart) 注释。 |
-| 5 | 代码重复项（`0.3%`，6 块 / 5 文件） | 远低于 3% 质量门禁且无 Issue，明确**不在本次修复范围内**。 |
-| 6 | 本次落盘边界 | 本文档仅固化方案设计，**不修改任何代码、测试、工作流或配置文件**。 |
+| 5 | 自定义 Quality Gate（CI 门禁替代） | SonarQube Cloud Free 计划服务端禁止绑定自定义 Quality Gate（`POST /api/qualitygates/select` 返回 `403`）；改为在 [.github/workflows/ci.yml](../../.github/workflows/ci.yml) 的 `code-quality` job 中新增纯标准库脚本 `tool/ci/check_sonar_gate.py`，复用 OIDC 短期 `SONAR_TOKEN` 与 `.scannerwork/report-task.txt` 轮询 Compute Engine 完成后，在保留内置 `Sonar way` 检查的基础上，强制校验 **Overall Code + New Code 均为 `0 issues` 且 `0 security issues`**。 |
+| 6 | 代码重复项（`0.3%`，6 块 / 5 文件） | 远低于 3% 质量门禁且无 Issue，明确**不在本次修复范围内**。 |
+| 7 | 本次落盘边界 | 本文档仅固化方案设计，**不修改任何代码、测试、工作流或配置文件**。 |
 
 ---
 
@@ -221,7 +222,110 @@ def resolve_workspace_path(raw_path: str) -> str:
 
 ---
 
-## 4. 扫描报告中的代码重复项说明（非阻塞，不在本次范围）
+## 4. CI 侧 Quality Gate 强制门禁设计（替代 SonarCloud Free 套餐限制）
+
+### 4.1 背景与平台限制实证
+
+1. **SonarQube Cloud Free 套餐限制**：经通过 `sonar` CLI 实测验证，组织 `ssbcontestrunner` 的订阅级别为 `"subscription": "FREE"`。虽然服务端允许通过 API 复制内置 `Sonar way`（`id=9`）生成自定义 Quality Gate，但在尝试通过 `POST /api/qualitygates/select` 将其绑定至项目 `SSBContestRunner_ssb_runner` 时，服务端返回：
+   ```json
+   HTTP 403: {"errors":[{"msg":"Organization '17a9d415-4dfe-4979-a0fc-7349420ed157' is not allowed to modify Quality gates"}]}
+   ```
+   Web 控制台亦不向 Free 组织开放自定义门禁绑定入口（未生效的临时门禁 `id=168682` 已清理销毁，组织内仅保留内置 `Sonar way`）。
+2. **内置 `Sonar way` 的缺口**：内置 `Sonar way` 仅校验 New Code 的评级、覆盖率（`≥ 80%`）、重复率（`≤ 3%`）与安全热点审阅（`100%`）。在 MQR 模式下，少量 `LOW`/`MEDIUM` Code Smell 仍可能维持 Maintainability A 而不触发阻断；同时 `main` 分支存量 `5` 个问题也不会触发内置门禁失败，无法满足 **`0 issues` 且 `0 security issues`** 的硬约束。
+
+### 4.2 总体架构与无竞态同步机制
+
+在 [.github/workflows/ci.yml](../../.github/workflows/ci.yml) 的 `code-quality` job 中直接复用已接入的 Secretless OIDC 认证与扫描产出，新增纯 Python 标准库门禁脚本 `tool/ci/check_sonar_gate.py`：
+
+```text
+Authenticate with SonarQube Cloud (OIDC)  [sonarqube-auth-action@v1 -> 写入短期 SONAR_TOKEN 到 GITHUB_ENV]
+   │
+   ▼
+Scan with SonarQube Cloud                 [sonarqube-scan-action@v8.5.1 -> 生成 .scannerwork/report-task.txt]
+   │
+   ▼
+Enforce SonarQube Quality Gate            [python3 tool/ci/check_sonar_gate.py]
+   ├─ 1. 读取 .scannerwork/report-task.txt -> 白名单校验 serverUrl & ceTaskUrl (https://sonarcloud.io)
+   ├─ 2. 轮询 ceTaskUrl (Bearer $SONAR_TOKEN, 每 3s, 上限 300s) -> 等待 status=SUCCESS 并取 analysisId
+   ├─ 3. 检查 /api/qualitygates/project_status?analysisId=... -> 保留内置 Sonar way 校验
+   ├─ 4. 检查 /api/measures/component (branch 或 pullRequest) -> Overall + New Code 均须为 0
+   └─ 5. 失败时拉取 /api/issues/search 明细 -> 输出表格至 stdout & $GITHUB_STEP_SUMMARY 并 exit 1
+```
+
+无竞态与安全校验要点：
+
+1. **零长期密钥**：直接读取 `SonarSource/sonarqube-auth-action@v1` 自动导出至环境变量的 30 分钟短期、项目级 OIDC `SONAR_TOKEN`，无需在仓库配置长期 `SONAR_TOKEN` Secret。
+2. **固定本地路径 + URL 白名单防 SSRF**：脚本仅读取固定路径 `.scannerwork/report-task.txt`（不接收外部路径参数）；解析后强制校验 `serverUrl == "https://sonarcloud.io"` 且 `ceTaskUrl` 以 `"https://sonarcloud.io/api/ce/task?id="` 开头，防止意外凭据外泄。
+3. **Compute Engine 同步等待**：`sonarqube-scan-action` 上传扫描包后服务端异步计算指标；必须先轮询 `ceTaskUrl` 直至 `task.status == "SUCCESS"` 并拿到 `analysisId`，才能查询对应本次分析的 Quality Gate 与度量结果（`FAILED`、`CANCELED` 或 300 秒超时均立即失败退出）。
+4. **精准识别扫描维度**：优先从 `report-task.txt` 的 `dashboardUrl` 查询参数提取 `pullRequest=<N>` 或 `branch=<name>`；若缺失则兜底读取 GitHub Actions 环境变量（`GITHUB_EVENT_NAME` / `GITHUB_REF_NAME`）。
+
+### 4.3 双层校验规则与实测 API 结构
+
+脚本依次执行两层门禁校验，任一层不满足即判定失败：
+
+1. **检查 1 — 保留内置 `Sonar way` 门禁**
+   调用 `GET /api/qualitygates/project_status?analysisId=<analysisId>`：
+   - 要求 `projectStatus.status` 为 `"OK"` 或 `"NONE"`（保留覆盖率 `≥ 80%`、重复率 `≤ 3%`、安全热点 `100%` 审阅及三项 A 评级；其中 `"NONE"` 仅在分支首轮扫描尚无 New Code 基线时返回，此时由检查 2 的 Overall 指标兜底拦截）。
+   - 若返回 `"ERROR"` 或 `"WARN"`，直接输出失败条件清单并判定门禁不通过。
+
+2. **检查 2 — 强制 `0 issues` + `0 security issues`（Overall Code + New Code）**
+   调用 `GET /api/measures/component`（参数 `component=SSBContestRunner_ssb_runner`，按本次维度附带 `branch=<name>` 或 `pullRequest=<N>`，`metricKeys=violations,software_quality_security_issues,new_violations,new_software_quality_security_issues`）。
+   经实测 SonarQube Cloud 该接口返回结构存在两类字段位置，脚本须按指标分类解析：
+
+   | 指标 Key | 作用域 | JSON 取值路径 | 门禁条件 | 说明 |
+   |---|---|---|---|---|
+   | `violations` | Overall Code | `measure["value"]` | `int(val) == 0` | 全量未解决 Issues 必须为 0 |
+   | `software_quality_security_issues` | Overall Code | `measure["value"]` | `int(val) == 0` | 全量 Security Issues 必须为 0 |
+   | `new_violations` | New Code | `measure["periods"][0]["value"]` | `int(val) == 0` | 新增 Issues 必须为 0（注意无顶层 `value`） |
+   | `new_software_quality_security_issues` | New Code | `measure["periods"][0]["value"]` | `int(val) == 0` | 新增 Security Issues 必须为 0（注意无顶层 `value`） |
+
+   > **PR 与 `main` 语义差异说明**：在 PR 扫描中，SonarQube Cloud 自动将 `violations` 与 `software_quality_security_issues` 限定为该 PR 变更集范围；在 `main` 分支扫描中，则反映仓库全量基线。因此该组规则可同时保证“PR 零引入”与“主干零存量”。
+
+### 4.4 失败诊断输出与 `$GITHUB_STEP_SUMMARY`
+
+当任一指标 `> 0` 或内置 `Sonar way` 失败时，脚本执行以下诊断输出：
+
+1. 调用 `GET /api/issues/search?componentKeys=SSBContestRunner_ssb_runner&[branch|pullRequest]=...&resolved=false&ps=20` 拉取最多 20 条未解决明细。
+2. 向标准输出及 `$GITHUB_STEP_SUMMARY`（如环境变量存在）写入 Markdown 报告：
+   - **门禁指标汇总表**：逐项列出内置 `Sonar way` 状态及 4 项 `0` 阈值指标的当前值与通过状态；
+   - **违规 Issue 明细表**：展示 Key、规则、MQR 严重度/类型、文件与行号、摘要信息；
+   - **直达链接**：输出 `dashboardUrl`，方便开发者一键跳转 SonarQube Cloud 查看完整上下文。
+3. 以非零退出码（`1`）终止步骤。
+
+### 4.5 `.github/workflows/ci.yml` 改动与降级/安全边界
+
+在 [.github/workflows/ci.yml](../../.github/workflows/ci.yml) 的 `code-quality` job（L406–L417）调整如下：
+
+1. **`Authenticate with SonarQube Cloud (OIDC)`**：保留 `continue-on-error: true`（避免上游 OIDC 握手偶发不可用时在无凭证情况下触发未知错误）。
+2. **`Scan with SonarQube Cloud`**：设置 `id: sonar-scan` 并移除 `continue-on-error: true`（仅当 `steps.sonar-auth.outcome == 'success'` 时运行）。
+3. **新增 `Enforce SonarQube Quality Gate (0 issues / 0 security issues)`**：
+   ```yaml
+   - name: Enforce SonarQube Quality Gate (0 issues / 0 security issues)
+     if: steps.sonar-auth.outcome == 'success' && steps.sonar-scan.outcome == 'success'
+     run: python3 tool/ci/check_sonar_gate.py
+   ```
+   不设置 `continue-on-error`，指标违规时 `Code Quality (SonarQube Cloud)` job 直接标红。
+4. **Fork PR 与 Required Checks 安全边界**：
+   - Job 级 `if:` 已严格排除 Fork PR（`github.event.pull_request.head.repo.full_name == github.repository`），绝不向外部 Fork 暴露 OIDC Token。
+   - `Code Quality (SonarQube Cloud)` 默认保持在 GitHub 分支保护 Required Checks 之外（保留 `Static Analysis` 与 `Test & Coverage` 作为硬合并门禁），待运行稳定且确认无需防范外部 SaaS 偶发故障卡住合并队列时，再按需由仓库管理员手动加入 Required Checks。
+
+### 4.6 脚本自检与单元测试（`tool/ci/test_check_sonar_gate.py`）
+
+1. **`tool/ci/check_sonar_gate.py` 规范约束**：
+   - 仅使用 Python 标准库（`urllib.request`、`urllib.error`、`urllib.parse`、`json`、`os`、`sys`、`time`、`pathlib`），零第三方包、零运行期 `pip install`。
+   - 不接收命令行文件路径参数、仅通过固定常量路径读取 `.scannerwork/report-task.txt`、严格校验 `https://sonarcloud.io` 前缀，确保自身通过 `ruff==0.17.7` 与 SonarQube Python 安全规则（零新问题）。
+2. **新增 `tool/ci/test_check_sonar_gate.py`**：
+   使用 `unittest` 与本地 HTTP mock / `urllib` stub 覆盖以下场景：
+   - `main` 分支全量与增量均为 `0`、`Sonar way` 为 `OK` 或首轮 `NONE` 时返回 `0`；
+   - PR 维度全通过；
+   - `violations > 0`、`software_quality_security_issues > 0`、`new_violations > 0`（`periods[0].value`）、`new_software_quality_security_issues > 0` 任一项超标时拉取明细并退出 `1`；
+   - 内置 `Sonar way` 状态为 `ERROR` 时退出 `1`；
+   - Compute Engine 任务 `FAILED`、`CANCELED` 或轮询超时时失败退出；
+   - 非法 `serverUrl` / 非 `https://sonarcloud.io` 域名被安全校验拦截拒绝。
+
+---
+
+## 5. 扫描报告中的代码重复项说明（非阻塞，不在本次范围）
 
 SonarQube Cloud 当前报出 `6` 处重复块（全仓重复行密度 `0.3%`，远低于 3% 门禁，且未产生任何 Issue）：
 
@@ -233,11 +337,11 @@ SonarQube Cloud 当前报出 `6` 处重复块（全仓重复行密度 `0.3%`，�
 
 ---
 
-## 5. 实施步骤与验收清单
+## 6. 实施步骤与验收清单
 
-### 5.1 实施分支与改动文件清单
+### 6.1 实施分支、前置顺序与改动文件清单
 
-从最新 `main` 创建修复分支 `fix/sonar-quality-and-security-issues`，单 PR 交付以下 5 个文件：
+从最新 `main` 创建修复分支 `fix/sonar-quality-and-security-issues`，**必须在同一 PR 中同步完成以下 5 个已知问题的代码修复与 CI 门禁上线**（否则在 5 个存量问题未清零前启用 `check_sonar_gate.py` 会导致合并后的 `main` 扫描立即标红）。单 PR 交付以下 8 个文件：
 
 | 文件路径 | 操作 | 变更内容 |
 |---|---|---|
@@ -246,8 +350,11 @@ SonarQube Cloud 当前报出 `6` 处重复块（全仓重复行密度 `0.3%`，�
 | [tool/generate_callsign_pool.py](../../tool/generate_callsign_pool.py) | 修改 | 新增 `resolve_workspace_path()` 与 `resolve_scp_db_path()`，移除 `--scp`，启用 `SCP_DB_PATH` + `?mode=ro`，更新 docstring |
 | [tool/prune_callsigns.dart](../../tool/prune_callsigns.dart) | 修改 | 更新顶部注释中的 `generate_callsign_pool.py` 调用示例（仅注释） |
 | `tool/test_generate_callsign_pool.py` | 新增 | 呼号池脚本功能与路径/环境变量安全校验单元测试 |
+| [.github/workflows/ci.yml](../../.github/workflows/ci.yml) | 修改 | `code-quality` job 移除扫描步骤 `continue-on-error` 并追加 `check_sonar_gate.py` 门禁步骤 |
+| `tool/ci/check_sonar_gate.py` | 新增 | 轮询 SonarCloud CE 任务并强制校验 `Sonar way` + Overall/New Code `0 issues` / `0 security issues` |
+| `tool/ci/test_check_sonar_gate.py` | 新增 | `check_sonar_gate.py` 的 HTTP mock 单元测试 |
 
-### 5.2 本地验收命令
+### 6.2 本地验收命令
 
 实施完成后，必须在提交前本地跑通全部对应语言门禁：
 
@@ -258,16 +365,22 @@ npm run typecheck
 npm run lint
 npm run test:crash-proxy
 
-# 2. Python 呼号池脚本（ruff 检查与格式校验 + unittest，版本对齐 CI）
+# 2. Python 脚本（ruff 检查与格式校验 + 呼号池与 Sonar 门禁脚本单元测试，版本对齐 CI）
 pipx run ruff==0.17.7 check tool
 pipx run ruff==0.17.7 format --check tool
 python3 -m unittest discover -s tool -p "test_*.py"
+python3 -m unittest discover -s tool/ci -p "test_*.py"
+
+# 3. GitHub Actions workflow 校验（与 CI static-analysis 对齐）
+bash <(curl --silent --show-error --fail --location \
+  https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash)
+./actionlint -color
 ```
 
-### 5.3 远端 SonarQube Cloud 验收标准
+### 6.3 远端 SonarQube Cloud 验收标准
 
-1. **PR 阶段**：GitHub Actions `Code Quality (SonarQube Cloud)` job 执行成功，PR Quality Gate 状态为 `OK` 且新增问题为 `0`。
-2. **合入 `main` 并完成主干扫描后**，执行以下命令行核验：
+1. **PR 阶段**：GitHub Actions `Code Quality (SonarQube Cloud)` job 执行成功，`Enforce SonarQube Quality Gate (0 issues / 0 security issues)` 步骤通过，PR 维度 `Sonar way` 为 `OK` 且 `violations = 0`、`software_quality_security_issues = 0`、`new_violations = 0`、`new_software_quality_security_issues = 0`。
+2. **合入 `main` 并完成主干扫描后**，`Code Quality (SonarQube Cloud)` job 保持绿色通过，且执行以下命令行核验全部达成：
 
    ```bash
    sonar list issues -p SSBContestRunner_ssb_runner
@@ -284,8 +397,9 @@ python3 -m unittest discover -s tool -p "test_*.py"
 
 ---
 
-## 6. 风险与回滚
+## 7. 风险与回滚
 
 1. **CLI 接口变更影响**：[tool/generate_callsign_pool.py](../../tool/generate_callsign_pool.py) 仅为维护者离线刷新呼号池时手动运行的辅助脚本，不参与 Flutter App 运行、打包发布或任何自动化 CI 流水线；移除 `--scp` 改为 `SCP_DB_PATH` 的变更已通过全仓检索确认仅涉及 2 处注释/文档，且缺失环境变量时脚本会输出明确的设置指引并快速失败。
 2. **工作目录边界约束影响**：`--existing` 与 `--out` 均按仓库内路径设计（如 `assets/callsign/callsigns.txt`），与既有设计完全兼容；若从仓库外部路径直接调用，需在工作目录内执行。
-3. **回滚策略**：实施 PR 仅改动 2 处非核心文件及其配套测试/注释，不涉及 Dart 业务逻辑；如出现意外行为，可对实施 PR 执行单次 `git revert` 秒级回滚。
+3. **SonarQube Cloud 外部服务延迟或波动风险**：`check_sonar_gate.py` 依赖 SonarQube Cloud Compute Engine 异步计算完成（设定 300 秒轮询上限），且依赖 `.github/workflows/ci.yml` 中 `SonarSource/sonarqube-scan-action@v8.5.1` 默认在仓库根目录生成的 `.scannerwork/report-task.txt`。为此保留认证步骤 `continue-on-error: true` 且默认不将 `Code Quality (SonarQube Cloud)` 列为 GitHub Required Check，确保 SonarCloud 维护或瞬时抖动不会锁死正常合并队列。
+4. **回滚策略**：实施 PR 仅改动非 App 运行时文件与 CI 后置脚本，不涉及 Dart 业务逻辑；如出现意外行为，可对实施 PR 执行单次 `git revert` 秒级回滚。
