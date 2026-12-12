@@ -559,7 +559,10 @@ class AppSettings {
       log.warn(
         'settings.challenge',
         tag: 'settings',
-        fields: {'action': 'rejected-running', 'contestId': challenge.contestId},
+        fields: {
+          'action': 'rejected-running',
+          'contestId': challenge.contestId,
+        },
       );
       return;
     }

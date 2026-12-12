@@ -3,7 +3,7 @@ import 'package:web/web.dart' as web;
 
 /// Result of consuming `?challenge=` from the browser URL.
 class WebChallengeQuery {
-  const WebChallengeQuery({required this.present, this.payload});
+  const new({required this.present, this.payload});
 
   static const WebChallengeQuery absent = WebChallengeQuery(present: false);
 

@@ -6,14 +6,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
 
-Map<String, dynamic> _fixtures() =>
-    jsonDecode(File('test/fixtures/share_payload_vectors.json').readAsStringSync())
-        as Map<String, dynamic>;
+Map<String, dynamic> _fixtures() => jsonDecode(
+  File('test/fixtures/share_payload_vectors.json').readAsStringSync(),
+) as Map<String, dynamic>;
 
 /// Encodes arbitrary JSON with the same layout the codec uses, so tests can
 /// feed malformed payloads through a real deflate stream.
 String _encodeJson(Map<String, Object?> json) {
-  final zlib = ZLibEncoder().encodeBytes(utf8.encode(jsonEncode(json)), level: 6);
+  final zlib = const ZLibEncoder().encodeBytes(
+    utf8.encode(jsonEncode(json)),
+    level: 6,
+  );
   final raw = zlib.sublist(2, zlib.length - 4);
   return base64Url.encode(raw).replaceAll('=', '');
 }
@@ -48,10 +51,7 @@ TrainingRunReview _review({
     difficultyId: 'standard',
     questionSeed: 123,
     audioSeed: 456,
-    startedAt: DateTime.fromMillisecondsSinceEpoch(
-      1796905200000,
-      isUtc: true,
-    ),
+    startedAt: DateTime.fromMillisecondsSinceEpoch(1796905200000, isUtc: true),
     appVersion: '0.4.0',
     accentId: 'jp',
     configuredDurationMinutes: configuredDurationMinutes,
@@ -83,7 +83,11 @@ void main() {
           reason: 'vector ${vector['name']}',
         );
         // Encoding is deterministic, so the same input reproduces the token.
-        expect(decoded.token, vector['token'], reason: vector['name'] as String);
+        expect(
+          decoded.token,
+          vector['token'],
+          reason: vector['name'] as String,
+        );
       }
     });
 
@@ -168,9 +172,8 @@ void main() {
         throwsA(isA<SharePayloadException>()),
       );
       expect(
-        () => SharePayload.decodeToken(
-          _encodeJson({...base, 'cs': 'lowercase'}),
-        ),
+        () =>
+            SharePayload.decodeToken(_encodeJson({...base, 'cs': 'lowercase'})),
         throwsA(isA<SharePayloadException>()),
       );
       expect(
@@ -283,6 +286,57 @@ void main() {
         'https://nightly.ssbrunner.com/?challenge=v1:${payload.token}',
       );
       expect(payload.challengeToken, 'SSB-CHALLENGE-v1:${payload.token}');
+      expect(payload.version, SharePayload.protocolVersion);
+    });
+  });
+
+  group('edge cases and error formatting', () {
+    test('formats exception and maps all review end reasons', () {
+      const err = SharePayloadException('bad token');
+      expect(err.toString(), 'SharePayloadException: bad token');
+      expect(
+        ShareEndReason.fromReviewReason('callsign_pool_exhausted'),
+        ShareEndReason.callsignPoolExhausted,
+      );
+      expect(
+        ShareEndReason.fromReviewReason('replay_completed'),
+        ShareEndReason.replayCompleted,
+      );
+    });
+
+    test('tryExtract skips invalid prefixed tokens and rejects invalid bare tokens', () {
+      final valid = _basePayload().token;
+      expect(
+        SharePayload.tryExtract(
+          'prefix v1:AAAAAAAAAAAAAAAAAAAA_invalid_token_chars and v1:$valid',
+        )?.questionSeed,
+        _basePayload().questionSeed,
+      );
+      expect(SharePayload.tryExtract('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'), isNull);
+    });
+
+    test('rejects non-int required numeric field', () {
+      final json = {
+        'v': 1,
+        'c': 'CQ-WPX',
+        'm': 'run',
+        'd': 'standard',
+        'a': 'auto',
+        'qs': 'not-an-int',
+        'as': 1,
+        'dm': 5,
+        'sc': 0,
+        'q': 1,
+        'ok': 1,
+        'ce': 0,
+        'ee': 0,
+        'es': 1,
+        'ts': 0,
+      };
+      expect(
+        () => SharePayload.decodeToken(_encodeJson(json)),
+        throwsA(isA<SharePayloadException>()),
+      );
     });
   });
 }

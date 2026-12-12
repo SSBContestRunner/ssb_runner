@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/common/app_info.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
@@ -25,11 +25,7 @@ Future<void> showChallengeAcceptDialog(BuildContext context) {
 
 /// Paste-to-challenge entry (design §6.3).
 class ChallengeAcceptDialog extends StatefulWidget {
-  const ChallengeAcceptDialog({
-    super.key,
-    this.settings,
-    this.contestManager,
-  });
+  const new({super.key, this.settings, this.contestManager});
 
   final AppSettings? settings;
   final ContestManager? contestManager;
@@ -85,8 +81,8 @@ class _ChallengeAcceptDialogState extends State<ChallengeAcceptDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final running =
-        (widget.contestManager ?? context.read<ContestManager>()).isContestRunning;
+    final running = (widget.contestManager ?? context.read<ContestManager>())
+        .isContestRunning;
     final payload = _payload;
     final challengerVersion = payload?.appVersion;
     final versionMismatch =
@@ -160,7 +156,7 @@ class _ChallengeAcceptDialogState extends State<ChallengeAcceptDialog> {
 }
 
 class _PayloadPreview extends StatelessWidget {
-  const _PayloadPreview({required this.payload});
+  const new({required this.payload});
 
   final SharePayload payload;
 
@@ -170,8 +166,7 @@ class _PayloadPreview extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final definition = ContestRegistry.byIdOrNull(payload.contestId);
     final contest = definition?.name ?? payload.contestId;
-    final target =
-        payload.callsign ?? l10n.challengeAnonymous;
+    final target = payload.callsign ?? l10n.challengeAnonymous;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -185,7 +180,11 @@ class _PayloadPreview extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.emoji_events_outlined, size: 16, color: scheme.tertiary),
+              Icon(
+                Icons.emoji_events_outlined,
+                size: 16,
+                color: scheme.tertiary,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -214,9 +213,8 @@ class _PayloadPreview extends StatelessWidget {
           Text(
             '${l10n.incomingAccentFieldLabel}: '
             '${l10n.incomingAccentLabel(IncomingAccent.fromId(payload.accentId))}',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ],
       ),

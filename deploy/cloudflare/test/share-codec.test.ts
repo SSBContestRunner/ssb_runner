@@ -111,9 +111,12 @@ function loadVectors(): GoldenVector[] {
 }
 
 function encodeRawDeflate(json: Record<string, unknown>): string {
-  const deflated = zlib.deflateRawSync(Buffer.from(JSON.stringify(json), 'utf8'), {
-    level: 6,
-  });
+  const deflated = zlib.deflateRawSync(
+    Buffer.from(JSON.stringify(json), 'utf8'),
+    {
+      level: 6,
+    },
+  );
   return deflated
     .toString('base64')
     .replace(/\+/g, '-')
@@ -141,8 +144,14 @@ test('JS decoder reproduces every golden Dart vector identically', () => {
   }
 });
 
+function requireVector(vectors: GoldenVector[], index: number): GoldenVector {
+  const vec = vectors[index];
+  assert.ok(vec, `expected golden vector at index ${index}`);
+  return vec;
+}
+
 test('JS decoder enforces strict schema and zip-bomb bounds', () => {
-  const base = loadVectors()[0]!.json;
+  const base = requireVector(loadVectors(), 0).json;
 
   assert.throws(() => decodeShareToken(''));
   assert.throws(() => decodeShareToken('a'.repeat(MAX_TOKEN_LENGTH + 1)));
@@ -152,7 +161,9 @@ test('JS decoder enforces strict schema and zip-bomb bounds', () => {
   );
 
   assert.throws(() => decodeShareToken(encodeRawDeflate({ ...base, v: 2 })));
-  assert.throws(() => decodeShareToken(encodeRawDeflate({ ...base, c: 'UNKNOWN' })));
+  assert.throws(() =>
+    decodeShareToken(encodeRawDeflate({ ...base, c: 'UNKNOWN' })),
+  );
   assert.throws(() => decodeShareToken(encodeRawDeflate({ ...base, q: 0 })));
   assert.throws(() =>
     decodeShareToken(encodeRawDeflate({ ...base, ok: (base.q as number) + 1 })),
@@ -172,7 +183,7 @@ test('JS decoder enforces strict schema and zip-bomb bounds', () => {
 });
 
 test('fragment parser and host resolver handle save and challenge views', () => {
-  const token = loadVectors()[0]!.token;
+  const token = requireVector(loadVectors(), 0).token;
   assert.deepEqual(plain(parseShareFragment(`#v1=${token}`)), {
     token,
     mode: 'challenge',
@@ -197,12 +208,12 @@ test('fragment parser and host resolver handle save and challenge views', () => 
 });
 
 test('text report formatter covers personal and VS challenge payloads', () => {
-  const vectors = loadVectors();
-  const vsDecoded = decodeShareToken(vectors[1]!.token);
+  const vec = requireVector(loadVectors(), 1);
+  const vsDecoded = decodeShareToken(vec.token);
   const report = buildTextReport(
     vsDecoded,
     'en',
-    `https://s.ssbrunner.com/#v1=${vectors[1]!.token}`,
+    `https://s.ssbrunner.com/#v1=${vec.token}`,
   );
   assert.match(report, /\[PK\]/);
   assert.match(report, /BG1XXX/);
@@ -230,7 +241,13 @@ test('QR encoder builds valid finder and timing matrices for share URLs', () => 
 });
 
 test('share landing page static assets never use innerHTML or external CDNs', () => {
-  for (const name of ['index.html', 'app.js', 'inflate.js', 'qr.js', 'styles.css']) {
+  for (const name of [
+    'index.html',
+    'app.js',
+    'inflate.js',
+    'qr.js',
+    'styles.css',
+  ]) {
     const content = fs.readFileSync(path.join(SHARE_PUBLIC_DIR, name), 'utf8');
     assert.equal(
       content.includes('innerHTML'),

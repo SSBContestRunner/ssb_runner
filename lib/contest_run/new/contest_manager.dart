@@ -24,6 +24,8 @@ import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/db/history_maintenance.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/pending_challenge.dart';
+import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/replay_answer_source.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
@@ -202,22 +204,11 @@ class ContestManager {
         (settings.lockQuestionSeed
             ? (settings.questionSeed ?? generatedSeed)
             : generatedSeed);
-    final int settingsAudioSeed;
-    if (settings.pendingAudioSeed != null) {
-      settingsAudioSeed = settings.pendingAudioSeed!;
-    } else if (settings.lockAudioSeed) {
-      settingsAudioSeed = settings.audioSeed ?? settingsQuestionSeed;
-    } else if (pendingReplay == null) {
-      // Ordinary run with a fresh random audio seed: claim the idle-prewarmed
-      // candidate so the already-rendered floor matches this run exactly. The
-      // claimed seed is still recorded in the metadata and event log, so a
-      // replay stays bit-identical (design §2.1.1).
-      settingsAudioSeed =
-          noiseBedPrewarmer.claimAudioSeed(settings.difficulty) ??
-          settingsQuestionSeed;
-    } else {
-      settingsAudioSeed = settingsQuestionSeed;
-    }
+    final settingsAudioSeed = _resolveAudioSeed(
+      settings,
+      pendingReplay,
+      settingsQuestionSeed,
+    );
 
     final plan = RunPlanResolver.resolve(
       pendingReplay: pendingReplay,
@@ -274,38 +265,13 @@ class ContestManager {
       );
     }
 
-    if (plan.abortedReason != null) {
-      if (plan.abortedReason == ReplayAbortReason.challengeInvalid) {
-        settings.clearPendingChallenge();
-      } else {
-        settings.clearPendingReplay();
-      }
-      log.info(
-        'contest.replay.abort',
-        tag: 'contest',
-        fields: {
-          'reason': plan.abortedReason!.name,
-          'pendingContestId': pendingReplay?.contestId,
-          'pendingModeId': pendingReplay?.modeId,
-          'pendingDifficultyId': pendingReplay?.difficultyId,
-          'challengeContestId': pendingChallenge?.contestId,
-          'challengeModeId': pendingChallenge?.modeId,
-          'challengeDifficultyId': pendingChallenge?.difficultyId,
-          'recordedContestId': replayLog?.header?.contestId,
-          'recordedModeId': replayLog?.header?.modeId,
-          'recordedDifficultyId': replayLog?.header?.difficultyId,
-          'fallbackContestId': plan.contestId,
-        },
-      );
-    } else if (plan.source == RunPlanSource.pending) {
-      // Only a verified replay turns the pending snapshot into ordinary
-      // settings. One bump covers all three values plus the cleared snapshot.
-      settings.commitRunSpec(plan);
-    } else if (plan.source == RunPlanSource.challenge) {
-      // A challenge never overwrites the ordinary settings; only the armed
-      // snapshot is consumed so it cannot drive the run twice.
-      settings.clearPendingChallenge();
-    }
+    _applyPlanOutcome(
+      settings: settings,
+      plan: plan,
+      pendingReplay: pendingReplay,
+      pendingChallenge: pendingChallenge,
+      replayLog: replayLog,
+    );
 
     settings
       ..pendingQuestionSeed = null
@@ -479,6 +445,69 @@ class ContestManager {
       replayContestName: plan.abortedContestName,
       notices: plan.warnings,
     );
+  }
+
+  int _resolveAudioSeed(
+    AppSettings settings,
+    PendingReplay? pendingReplay,
+    int settingsQuestionSeed,
+  ) {
+    if (settings.pendingAudioSeed != null) {
+      return settings.pendingAudioSeed!;
+    }
+    if (settings.lockAudioSeed) {
+      return settings.audioSeed ?? settingsQuestionSeed;
+    }
+    if (pendingReplay == null) {
+      // Ordinary run with a fresh random audio seed: claim the idle-prewarmed
+      // candidate so the already-rendered floor matches this run exactly. The
+      // claimed seed is still recorded in the metadata and event log, so a
+      // replay stays bit-identical (design §2.1.1).
+      return noiseBedPrewarmer.claimAudioSeed(settings.difficulty) ??
+          settingsQuestionSeed;
+    }
+    return settingsQuestionSeed;
+  }
+
+  void _applyPlanOutcome({
+    required AppSettings settings,
+    required RunPlan plan,
+    required PendingReplay? pendingReplay,
+    required PendingChallenge? pendingChallenge,
+    required ReplayLog? replayLog,
+  }) {
+    if (plan.abortedReason != null) {
+      if (plan.abortedReason == ReplayAbortReason.challengeInvalid) {
+        settings.clearPendingChallenge();
+      } else {
+        settings.clearPendingReplay();
+      }
+      log.info(
+        'contest.replay.abort',
+        tag: 'contest',
+        fields: {
+          'reason': plan.abortedReason!.name,
+          'pendingContestId': pendingReplay?.contestId,
+          'pendingModeId': pendingReplay?.modeId,
+          'pendingDifficultyId': pendingReplay?.difficultyId,
+          'challengeContestId': pendingChallenge?.contestId,
+          'challengeModeId': pendingChallenge?.modeId,
+          'challengeDifficultyId': pendingChallenge?.difficultyId,
+          'recordedContestId': replayLog?.header?.contestId,
+          'recordedModeId': replayLog?.header?.modeId,
+          'recordedDifficultyId': replayLog?.header?.difficultyId,
+          'fallbackContestId': plan.contestId,
+        },
+      );
+    } else if (plan.source == RunPlanSource.pending) {
+      // Only a verified replay turns the pending snapshot into ordinary
+      // settings. One bump covers all three values plus the cleared snapshot.
+      settings.commitRunSpec(plan);
+    } else if (plan.source == RunPlanSource.challenge) {
+      // A challenge never overwrites the ordinary settings; only the armed
+      // snapshot is consumed so it cannot drive the run twice.
+      settings.clearPendingChallenge();
+    }
   }
 
   List<String> _stationExchangeErrors(RunPlan plan) {

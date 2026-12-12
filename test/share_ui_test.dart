@@ -5,11 +5,8 @@ import 'package:drift/drift.dart' hide Column, isNotNull, isNull;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-// ignore: depend_on_referenced_packages
 import 'package:shared_preferences/shared_preferences.dart';
-// ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-// ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
@@ -23,12 +20,12 @@ import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/share/share_result.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
 import 'package:ssb_runner/ui/main_page/challenge_accept_dialog.dart';
 import 'package:ssb_runner/ui/main_page/challenge_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/training_review_overlay.dart';
-import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/ui/share/share_poster_painter.dart';
 import 'package:ssb_runner/ui/share/share_session_dialog.dart';
 import 'package:ssb_runner/ui/share/share_text_report.dart';
@@ -47,70 +44,78 @@ void main() {
   });
 
   group('SharePosterPainter', () {
-    test('renders deterministic 1080x1440 PNGs in light and dark themes', () async {
-      await loadBundledTestFonts();
-      final payload = SharePayload.fromReview(
-        _sampleReview(withTarget: true),
-        languageId: 'en',
-        themeId: 'l',
-        includeCallsign: true,
-        includeChallengeTarget: true,
-        stationCallsign: 'BG1XXX',
-      );
-      final l10n = lookupAppLocalizations(const Locale('en'));
-
-      for (final theme in SharePosterTheme.values) {
-        final painter = SharePosterPainter(
-          payload: payload,
-          strings: SharePosterStrings.from(l10n),
-          theme: theme,
-          showChallenge: true,
-          fontScript: AppFontScript.latin,
-          modeLabels: shareModeLabels(l10n),
-          difficultyLabels: shareDifficultyLabels(l10n),
-          accentLabels: shareAccentLabels(l10n),
+    test(
+      'renders deterministic 1080x1440 PNGs in light and dark themes',
+      () async {
+        await loadBundledTestFonts();
+        final payload = SharePayload.fromReview(
+          _sampleReview(withTarget: true),
+          languageId: 'en',
+          themeId: 'l',
+          includeCallsign: true,
+          includeChallengeTarget: true,
+          stationCallsign: 'BG1XXX',
         );
-        final bytes = await painter.renderPng();
-        // PNG magic signature + IHDR width (1080) & height (1440).
-        expect(bytes.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]);
-        final header = ByteData.sublistView(bytes, 16, 24);
-        expect(header.getUint32(0), 1080);
-        expect(header.getUint32(4), 1440);
-      }
-    });
+        final l10n = lookupAppLocalizations(const Locale('en'));
 
-    test('text report includes PK summary only when challenge target is present', () {
-      final l10n = lookupAppLocalizations(const Locale('en'));
-      final withVs = SharePayload.fromReview(
-        _sampleReview(withTarget: true),
-        languageId: 'en',
-        themeId: 'l',
-        includeCallsign: true,
-        includeChallengeTarget: true,
-        stationCallsign: 'BG1XXX',
-      );
-      final withoutVs = SharePayload.fromReview(
-        _sampleReview(withTarget: true),
-        languageId: 'en',
-        themeId: 'l',
-        includeCallsign: false,
-        includeChallengeTarget: false,
-        stationCallsign: 'BG1XXX',
-      );
+        for (final theme in SharePosterTheme.values) {
+          final painter = SharePosterPainter(
+            payload: payload,
+            strings: SharePosterStrings.from(l10n),
+            theme: theme,
+            showChallenge: true,
+            fontScript: AppFontScript.latin,
+            modeLabels: shareModeLabels(l10n),
+            difficultyLabels: shareDifficultyLabels(l10n),
+            accentLabels: shareAccentLabels(l10n),
+          );
+          final bytes = await painter.renderPng();
+          // PNG magic signature + IHDR width (1080) & height (1440).
+          expect(bytes.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]);
+          final header = ByteData.sublistView(bytes, 16, 24);
+          expect(header.getUint32(0), 1080);
+          expect(header.getUint32(4), 1440);
+        }
+      },
+    );
 
-      final reportVs = buildShareTextReport(withVs, l10n);
-      expect(reportVs, contains('[PK]'));
-      expect(reportVs, contains('BA4YYY'));
-      expect(reportVs, contains('BG1XXX'));
+    test(
+      'text report includes PK summary only when challenge target is present',
+      () {
+        final l10n = lookupAppLocalizations(const Locale('en'));
+        final withVs = SharePayload.fromReview(
+          _sampleReview(withTarget: true),
+          languageId: 'en',
+          themeId: 'l',
+          includeCallsign: true,
+          includeChallengeTarget: true,
+          stationCallsign: 'BG1XXX',
+        );
+        final withoutVs = SharePayload.fromReview(
+          _sampleReview(withTarget: true),
+          languageId: 'en',
+          themeId: 'l',
+          includeCallsign: false,
+          includeChallengeTarget: false,
+          stationCallsign: 'BG1XXX',
+        );
 
-      final reportNoVs = buildShareTextReport(withoutVs, l10n);
-      expect(reportNoVs, isNot(contains('[PK]')));
-      expect(reportNoVs, isNot(contains('BG1XXX')));
-    });
+        final reportVs = buildShareTextReport(withVs, l10n);
+        expect(reportVs, contains('[PK]'));
+        expect(reportVs, contains('BA4YYY'));
+        expect(reportVs, contains('BG1XXX'));
+
+        final reportNoVs = buildShareTextReport(withoutVs, l10n);
+        expect(reportNoVs, isNot(contains('[PK]')));
+        expect(reportNoVs, isNot(contains('BG1XXX')));
+      },
+    );
   });
 
   group('ShareSessionDialog', () {
-    testWidgets('triggers all 5 sharing actions and privacy/VS switches', (tester) async {
+    testWidgets('triggers all 5 sharing actions and privacy/VS switches', (
+      tester,
+    ) async {
       await _ensureFonts(tester);
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1280, 800);
@@ -183,10 +188,14 @@ void main() {
       expect(copiedTexts[2], startsWith('SSB-CHALLENGE-v1:'));
 
       // Toggle Hide Callsign & Hide VS Strip -> payload drops both.
-      await tester.ensureVisible(find.byKey(const Key('shareHideCallsignSwitch')));
+      await tester.ensureVisible(
+        find.byKey(const Key('shareHideCallsignSwitch')),
+      );
       await tester.tap(find.byKey(const Key('shareHideCallsignSwitch')));
       await tester.pump();
-      await tester.ensureVisible(find.byKey(const Key('shareShowChallengeSwitch')));
+      await tester.ensureVisible(
+        find.byKey(const Key('shareShowChallengeSwitch')),
+      );
       await tester.tap(find.byKey(const Key('shareShowChallengeSwitch')));
       await tester.pump();
       await tester.ensureVisible(find.byKey(const Key('shareCopyTextButton')));
@@ -204,7 +213,9 @@ void main() {
   });
 
   group('TrainingReviewOverlay VS & Share', () {
-    testWidgets('shows VS card and disables Share when qsoCount == 0', (tester) async {
+    testWidgets('shows VS card and disables Share when qsoCount == 0', (
+      tester,
+    ) async {
       await _ensureFonts(tester);
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1024, 720);
@@ -215,7 +226,9 @@ void main() {
         cacheOptions: const SharedPreferencesWithCacheOptions(),
       );
       final settings = AppSettings(prefs: prefs);
-      final db = AppDatabase(LazyDatabase(() async => throw StateError('no db')));
+      final db = AppDatabase(
+        LazyDatabase(() async => throw StateError('no db')),
+      );
       final dataManager = ContestDataManager(
         audioLoader: AudioLoader(),
         audioPlayer: AudioPlayer(),
@@ -240,7 +253,7 @@ void main() {
         ),
       );
 
-      manager.emit(_sampleReview(withTarget: true, qsoCount: 48, score: 14280));
+      manager.emit(_sampleReview(withTarget: true));
       await tester.pump();
       await tester.pump();
       expect(find.byKey(const Key('reviewVsCard')), findsOneWidget);
@@ -266,13 +279,17 @@ void main() {
   });
 
   group('ChallengeAcceptDialog & ChallengeArmedBanner', () {
-    testWidgets('parses battle report, arms challenge, and cancels with undo', (tester) async {
+    testWidgets('parses battle report, arms challenge, and cancels with undo', (
+      tester,
+    ) async {
       await _ensureFonts(tester);
       final prefs = await SharedPreferencesWithCache.create(
         cacheOptions: const SharedPreferencesWithCacheOptions(),
       );
       final settings = AppSettings(prefs: prefs);
-      final db = AppDatabase(LazyDatabase(() async => throw StateError('no db')));
+      final db = AppDatabase(
+        LazyDatabase(() async => throw StateError('no db')),
+      );
       final dataManager = ContestDataManager(
         audioLoader: AudioLoader(),
         audioPlayer: AudioPlayer(),
@@ -365,70 +382,81 @@ void main() {
       manager.dispose();
     });
 
-    testWidgets('ShareSessionDialog switches theme/language and surfaces unsupported copy status', (tester) async {
-      await _ensureFonts(tester);
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1280, 800);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
+    testWidgets(
+      'ShareSessionDialog switches theme/language and surfaces unsupported copy status',
+      (tester) async {
+        await _ensureFonts(tester);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(1280, 800);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
 
-      final copiedTexts = <String>[];
-      await tester.pumpWidget(
-        ToastificationWrapper(
-          child: MaterialApp(
-            theme: AppTheme.light,
-            locale: const Locale('en'),
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: Scaffold(
-              body: ShareSessionDialog(
-                review: _sampleReview(withTarget: false),
-                stationCallsign: 'BG1XXX',
-                onCopyPng: (_) async => ShareCopyStatus.unsupported,
-                onCopyText: (t) async => copiedTexts.add(t),
+        final copiedTexts = <String>[];
+        await tester.pumpWidget(
+          ToastificationWrapper(
+            child: MaterialApp(
+              theme: AppTheme.light,
+              locale: const Locale('en'),
+              localizationsDelegates: appLocalizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: ShareSessionDialog(
+                  review: _sampleReview(withTarget: false),
+                  stationCallsign: 'BG1XXX',
+                  onCopyPng: (_) async => ShareCopyStatus.unsupported,
+                  onCopyText: (t) async => copiedTexts.add(t),
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Switch to dark theme and Japanese language.
-      await tester.tap(find.text('Night radio'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('shareLanguageDropdown')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('日本語').last);
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pumpAndSettle();
+        // Switch to dark theme and Japanese language.
+        await tester.tap(find.text('Night radio'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('shareLanguageDropdown')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('日本語').last);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.byKey(const Key('shareCopyTextButton')));
-      await tester.tap(find.byKey(const Key('shareCopyTextButton')));
-      await tester.pumpAndSettle();
-      expect(copiedTexts.single, contains('スコア'));
+        await tester.ensureVisible(
+          find.byKey(const Key('shareCopyTextButton')),
+        );
+        await tester.tap(find.byKey(const Key('shareCopyTextButton')));
+        await tester.pumpAndSettle();
+        expect(copiedTexts.single, contains('スコア'));
 
-      // Copy image returns unsupported -> shows warning toast without crashing.
-      await tester.ensureVisible(find.byKey(const Key('shareCopyImageButton')));
-      await tester.tap(find.byKey(const Key('shareCopyImageButton')));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 250)),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Copying an image is unavailable here; use Save PNG instead.'),
-        findsOneWidget,
-      );
+        // Copy image returns unsupported -> shows warning toast without crashing.
+        await tester.ensureVisible(
+          find.byKey(const Key('shareCopyImageButton')),
+        );
+        await tester.tap(find.byKey(const Key('shareCopyImageButton')));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 250)),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'Copying an image is unavailable here; use Save PNG instead.',
+          ),
+          findsOneWidget,
+        );
 
-      toastification.dismissAll(delayForAnimation: false);
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    });
+        toastification.dismissAll(delayForAnimation: false);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
 
-    testWidgets('ChallengeStatusCapsule opens details popover and cancels', (tester) async {
+    testWidgets('ChallengeStatusCapsule opens details popover and cancels', (
+      tester,
+    ) async {
       await _ensureFonts(tester);
       final prefs = await SharedPreferencesWithCache.create(
         cacheOptions: const SharedPreferencesWithCacheOptions(),
@@ -457,7 +485,6 @@ void main() {
                 body: Center(
                   child: ChallengeStatusCapsule(
                     pending: settings.pendingChallenge!,
-                    showTarget: true,
                   ),
                 ),
               ),
@@ -507,7 +534,6 @@ TrainingRunReview _sampleReview({
     audioSeed: 654321,
     startedAt: DateTime.utc(2026, 12, 10, 14, 15),
     appVersion: '0.4.0',
-    accentId: 'auto',
     configuredDurationMinutes: 10,
     challengeTarget: withTarget
         ? const ChallengeTarget(
@@ -533,7 +559,7 @@ TrainingRunReview _sampleReview({
 );
 
 class _ReviewControllerManager extends ContestManager {
-  _ReviewControllerManager({required super.contestDataManager});
+  new({required super.contestDataManager});
 
   final _reviews = StreamController<TrainingRunReview>.broadcast();
 
@@ -543,6 +569,6 @@ class _ReviewControllerManager extends ContestManager {
   void emit(TrainingRunReview review) => _reviews.add(review);
 
   void dispose() {
-    _reviews.close();
+    unawaited(_reviews.close());
   }
 }

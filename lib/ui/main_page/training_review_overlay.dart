@@ -80,89 +80,20 @@ class _TrainingReviewOverlayState extends State<TrainingReviewOverlay> {
                     ),
                     if (review.metadata.challengeTarget != null) ...[
                       const SizedBox(height: 12),
-                      _VsCard(review: review, target: review.metadata.challengeTarget!),
+                      _VsCard(
+                        review: review,
+                        target: review.metadata.challengeTarget!,
+                      ),
                     ],
                     const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 24,
-                      runSpacing: 12,
-                      children: [
-                        _stat(l10n.statQsos, '${review.qsoCount}'),
-                        if (review.duplicateCount > 0)
-                          _stat(
-                            l10n.statDuplicates,
-                            '${review.duplicateCount}',
-                          ),
-                        _stat(
-                          l10n.statAccuracy,
-                          '${(review.accuracy * 100).toStringAsFixed(1)}%',
-                        ),
-                        _stat(
-                          l10n.statRate,
-                          '${review.qsosPerHour.toStringAsFixed(1)}/h',
-                        ),
-                        // Rate already uses the effective duration, so show
-                        // both numbers: paused time never counts as practice.
-                        _stat(
-                          l10n.statDuration,
-                          formatDuration(review.duration),
-                        ),
-                        if (review.pausedDuration > Duration.zero)
-                          _stat(
-                            l10n.statPaused,
-                            formatDuration(review.pausedDuration),
-                            subValue: l10n.pausedCount(review.pauseCount),
-                          ),
-                        _stat(l10n.scoreScore, '${review.score}'),
-                        _stat(l10n.statCallErrors, '${review.callsignErrors}'),
-                        _stat(
-                          l10n.statExchangeErrors,
-                          '${review.exchangeErrors}',
-                        ),
-                      ],
-                    ),
+                    _buildStatsWrap(l10n, review),
                     const SizedBox(height: 14),
                     Text(
                       l10n.practiceSeedLine(review.metadata.questionSeed),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: Wrap(
-                        alignment: WrapAlignment.end,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          Tooltip(
-                            message: review.qsoCount == 0
-                                ? l10n.shareQsoRequired
-                                : '',
-                            child: TextButton.icon(
-                              key: const Key('reviewShareButton'),
-                              onPressed: review.qsoCount == 0
-                                  ? null
-                                  : () => showShareSessionDialog(
-                                      context,
-                                      review: review,
-                                    ),
-                              icon: const Icon(Icons.share_outlined),
-                              label: Text(l10n.shareScore),
-                            ),
-                          ),
-                          TextButton.icon(
-                            onPressed: () => _replay(review),
-                            icon: const Icon(Icons.replay),
-                            label: Text(l10n.replayThisSession),
-                          ),
-                          FilledButton(
-                            onPressed: () => setState(() => _review = null),
-                            child: Text(l10n.close),
-                          ),
-                        ],
-                      ),
-                    ),
+                    _buildActionsRow(context, l10n, review),
                   ],
                 ),
               ),
@@ -172,6 +103,70 @@ class _TrainingReviewOverlayState extends State<TrainingReviewOverlay> {
       ),
     );
   }
+
+  Widget _buildStatsWrap(AppLocalizations l10n, TrainingRunReview review) =>
+      Wrap(
+        spacing: 24,
+        runSpacing: 12,
+        children: [
+          _stat(l10n.statQsos, '${review.qsoCount}'),
+          if (review.duplicateCount > 0)
+            _stat(l10n.statDuplicates, '${review.duplicateCount}'),
+          _stat(
+            l10n.statAccuracy,
+            '${(review.accuracy * 100).toStringAsFixed(1)}%',
+          ),
+          _stat(l10n.statRate, '${review.qsosPerHour.toStringAsFixed(1)}/h'),
+          // Rate already uses the effective duration, so show both numbers:
+          // paused time never counts as practice.
+          _stat(l10n.statDuration, formatDuration(review.duration)),
+          if (review.pausedDuration > Duration.zero)
+            _stat(
+              l10n.statPaused,
+              formatDuration(review.pausedDuration),
+              subValue: l10n.pausedCount(review.pauseCount),
+            ),
+          _stat(l10n.scoreScore, '${review.score}'),
+          _stat(l10n.statCallErrors, '${review.callsignErrors}'),
+          _stat(l10n.statExchangeErrors, '${review.exchangeErrors}'),
+        ],
+      );
+
+  Widget _buildActionsRow(
+    BuildContext context,
+    AppLocalizations l10n,
+    TrainingRunReview review,
+  ) => SizedBox(
+    width: double.infinity,
+    child: Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        Tooltip(
+          message: review.qsoCount == 0 ? l10n.shareQsoRequired : '',
+          child: TextButton.icon(
+            key: const Key('reviewShareButton'),
+            onPressed: review.qsoCount == 0
+                ? null
+                : () => showShareSessionDialog(context, review: review),
+            icon: const Icon(Icons.share_outlined),
+            label: Text(l10n.shareScore),
+          ),
+        ),
+        TextButton.icon(
+          onPressed: () => _replay(review),
+          icon: const Icon(Icons.replay),
+          label: Text(l10n.replayThisSession),
+        ),
+        FilledButton(
+          onPressed: () => setState(() => _review = null),
+          child: Text(l10n.close),
+        ),
+      ],
+    ),
+  );
 
   void _replay(TrainingRunReview review) {
     final l10n = AppLocalizations.of(context);
@@ -213,7 +208,7 @@ class _TrainingReviewOverlayState extends State<TrainingReviewOverlay> {
 
 /// Compact VS settlement card shown after a same-seed challenge (design §6.4).
 class _VsCard extends StatelessWidget {
-  const _VsCard({required this.review, required this.target});
+  const new({required this.review, required this.target});
 
   final TrainingRunReview review;
   final ChallengeTarget target;
@@ -222,25 +217,17 @@ class _VsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final success = context.semanticColors.onSuccess;
-
     final scoreDelta = review.score - target.score;
-    final qsoDelta = review.qsoCount - target.qsoCount;
-    final accuracyDelta = (review.accuracy - target.accuracy) * 100;
-    final rateDelta = review.qsosPerHour - target.qsosPerHour;
     final badge = scoreDelta > 0
         ? l10n.challengeVsWin(scoreDelta)
         : scoreDelta < 0
         ? l10n.challengeVsBehind(-scoreDelta)
         : l10n.challengeVsTie;
     final badgeColor = scoreDelta > 0
-        ? success
+        ? context.semanticColors.onSuccess
         : scoreDelta < 0
         ? scheme.onSurfaceVariant
         : scheme.primary;
-
-    String signed(double value, {int digits = 1}) =>
-        '${value > 0 ? '+' : ''}${value.toStringAsFixed(digits)}';
 
     return Container(
       key: const Key('reviewVsCard'),
@@ -253,65 +240,79 @@ class _VsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.emoji_events_outlined, size: 16, color: badgeColor),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  l10n.challengeVsTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: badgeColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  badge,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: badgeColor,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          _buildHeader(context, l10n, badge, badgeColor),
           const SizedBox(height: 4),
           Text(
             l10n.challengeVsTarget(
               target.challengerCallsign ?? l10n.challengeAnonymous,
               target.score,
             ),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 16,
-            runSpacing: 6,
-            children: [
-              _delta(
-                context,
-                l10n.scoreScore,
-                signed(scoreDelta.toDouble(), digits: 0),
-              ),
-              _delta(
-                context,
-                l10n.statQsos,
-                signed(qsoDelta.toDouble(), digits: 0),
-              ),
-              _delta(context, l10n.statAccuracy, '${signed(accuracyDelta)}%'),
-              _delta(context, l10n.statRate, '${signed(rateDelta)}/h'),
-            ],
-          ),
+          _buildDeltaWrap(context, l10n, scoreDelta),
         ],
       ),
+    );
+  }
+
+  Widget _buildHeader(
+    BuildContext context,
+    AppLocalizations l10n,
+    String badge,
+    Color badgeColor,
+  ) => Row(
+    children: [
+      Icon(Icons.emoji_events_outlined, size: 16, color: badgeColor),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Text(
+          l10n.challengeVsTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+      ),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: badgeColor.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          badge,
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: badgeColor, fontWeight: FontWeight.w600),
+        ),
+      ),
+    ],
+  );
+
+  Widget _buildDeltaWrap(
+    BuildContext context,
+    AppLocalizations l10n,
+    int scoreDelta,
+  ) {
+    final qsoDelta = review.qsoCount - target.qsoCount;
+    final accuracyDelta = (review.accuracy - target.accuracy) * 100;
+    final rateDelta = review.qsosPerHour - target.qsosPerHour;
+    String signed(double value, {int digits = 1}) =>
+        '${value > 0 ? '+' : ''}${value.toStringAsFixed(digits)}';
+
+    return Wrap(
+      spacing: 16,
+      runSpacing: 6,
+      children: [
+        _delta(
+          context,
+          l10n.scoreScore,
+          signed(scoreDelta.toDouble(), digits: 0),
+        ),
+        _delta(context, l10n.statQsos, signed(qsoDelta.toDouble(), digits: 0)),
+        _delta(context, l10n.statAccuracy, '${signed(accuracyDelta)}%'),
+        _delta(context, l10n.statRate, '${signed(rateDelta)}/h'),
+      ],
     );
   }
 
@@ -324,9 +325,8 @@ class _VsCard extends StatelessWidget {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         Text(
           value,

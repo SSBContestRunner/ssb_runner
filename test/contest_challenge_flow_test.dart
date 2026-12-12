@@ -1,10 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-// ignore: depend_on_referenced_packages
 import 'package:shared_preferences/shared_preferences.dart';
-// ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-// ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
@@ -64,27 +61,29 @@ void main() {
     await database.close();
   });
 
-  test('missing station exchange blocks start without consuming pendingChallenge', () async {
-    settings
-      ..stationCallsign = 'K1ABC'
-      ..contestId = 'CQ-WPX'
-      ..contestModeId = TrainingMode.run.id
-      ..difficulty = TrainingDifficulty.beginner
-      ..incomingAccent = IncomingAccent.auto
-      ..contestDuration = 10;
+  test(
+    'missing station exchange blocks start without consuming pendingChallenge',
+    () async {
+      settings
+        ..stationCallsign = 'K1ABC'
+        ..contestId = 'CQ-WPX'
+        ..contestModeId = TrainingMode.run.id
+        ..difficulty = TrainingDifficulty.beginner
+        ..incomingAccent = IncomingAccent.auto
+        ..contestDuration = 10
+        // ARRL-DX requires US/VE stations to configure their state/province exchange.
+        ..armChallenge(_challenge(contestId: 'ARRL-DX'));
 
-    // ARRL-DX requires US/VE stations to configure their state/province exchange.
-    settings.armChallenge(_challenge(contestId: 'ARRL-DX'));
-
-    final result = await manager.startContest();
-    expect(result.started, isFalse);
-    expect(result.notices, isNotEmpty);
-    expect(
-      settings.pendingChallenge,
-      isNotNull,
-      reason: 'failed preflight must preserve pendingChallenge for retry',
-    );
-  });
+      final result = await manager.startContest();
+      expect(result.started, isFalse);
+      expect(result.notices, isNotEmpty);
+      expect(
+        settings.pendingChallenge,
+        isNotNull,
+        reason: 'failed preflight must preserve pendingChallenge for retry',
+      );
+    },
+  );
 
   test('valid challenge locks seeds/duration/accent without mutating ordinary settings and records VS metadata', () async {
     settings
@@ -93,9 +92,8 @@ void main() {
       ..contestModeId = TrainingMode.run.id
       ..difficulty = TrainingDifficulty.beginner
       ..incomingAccent = IncomingAccent.auto
-      ..contestDuration = 10;
-
-    settings.armChallenge(_challenge());
+      ..contestDuration = 10
+      ..armChallenge(_challenge());
 
     final reviews = <TrainingRunReview>[];
     final sub = manager.reviewStream.listen(reviews.add);
@@ -116,7 +114,7 @@ void main() {
     // Timer locked to the challenge's 15 minutes.
     expect(manager.contestTimer.totalDuration, const Duration(minutes: 15));
 
-    manager.stopContest(reason: 'stopped');
+    manager.stopContest();
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
     expect(reviews, hasLength(1));

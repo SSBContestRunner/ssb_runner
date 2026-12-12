@@ -9,7 +9,7 @@ import 'package:ssb_runner/training/share_payload.dart';
 /// Like an armed replay it describes the armed session without touching the
 /// operator's ordinary settings. It is mutually exclusive with an armed replay.
 class PendingChallenge {
-  const PendingChallenge({
+  const new({
     required this.contestId,
     required this.contestName,
     required this.modeId,
@@ -21,24 +21,7 @@ class PendingChallenge {
     required this.target,
     required this.armedAtUtc,
   });
-
-  final String contestId;
-  final String contestName;
-  final String modeId;
-  final String difficultyId;
-  final String accentId;
-  final int durationMinutes;
-  final int questionSeed;
-  final int audioSeed;
-
-  /// Opponent snapshot advertised by the challenge link.
-  final ChallengeTarget target;
-  final DateTime armedAtUtc;
-
-  factory PendingChallenge.fromPayload(
-    SharePayload payload, {
-    DateTime? armedAtUtc,
-  }) {
+  factory fromPayload(SharePayload payload, {DateTime? armedAtUtc}) {
     final canonical =
         ContestRegistry.canonicalId(payload.contestId) ?? payload.contestId;
     final definition = ContestRegistry.byIdOrNull(canonical);
@@ -55,6 +38,47 @@ class PendingChallenge {
       armedAtUtc: armedAtUtc ?? DateTime.now().toUtc(),
     );
   }
+
+  factory fromJson(Map<String, dynamic> json) {
+    final targetRaw = json['target'];
+    final target = targetRaw is Map<String, dynamic>
+        ? ChallengeTarget.fromJson(targetRaw)
+        : const ChallengeTarget(
+            score: 0,
+            qsoCount: 0,
+            correctCount: 0,
+            effectiveDurationSeconds: 0,
+          );
+    final duration = json['durationMinutes'] as int? ?? 1;
+    return PendingChallenge(
+      contestId: _stringOrEmpty(json['contestId']),
+      contestName: _stringOrEmpty(json['contestName']),
+      modeId: _stringOrEmpty(json['modeId']),
+      difficultyId: _stringOrEmpty(json['difficultyId']),
+      accentId: _stringOrEmpty(json['accentId']),
+      durationMinutes: duration.clamp(
+        SharePayload.minDurationMinutes,
+        SharePayload.maxDurationMinutes,
+      ),
+      questionSeed: (json['questionSeed'] as int? ?? 0) & 0x7fffffff,
+      audioSeed: (json['audioSeed'] as int? ?? 0) & 0x7fffffff,
+      target: target,
+      armedAtUtc: _parseDate(json['armedAtUtc']),
+    );
+  }
+
+  final String contestId;
+  final String contestName;
+  final String modeId;
+  final String difficultyId;
+  final String accentId;
+  final int durationMinutes;
+  final int questionSeed;
+  final int audioSeed;
+
+  /// Opponent snapshot advertised by the challenge link.
+  final ChallengeTarget target;
+  final DateTime armedAtUtc;
 
   bool get hasKnownContest => ContestRegistry.canonicalId(contestId) != null;
 
@@ -86,38 +110,7 @@ class PendingChallenge {
 
   String encode() => jsonEncode(toJson());
 
-  factory PendingChallenge.fromJson(Map<String, dynamic> json) {
-    final targetRaw = json['target'];
-    final target = targetRaw is Map<String, dynamic>
-        ? ChallengeTarget.fromJson(targetRaw)
-        : const ChallengeTarget(
-            score: 0,
-            qsoCount: 0,
-            correctCount: 0,
-            effectiveDurationSeconds: 0,
-          );
-    final duration = json['durationMinutes'] as int? ?? 1;
-    return PendingChallenge(
-      contestId: _stringOrEmpty(json['contestId']),
-      contestName: _stringOrEmpty(json['contestName']),
-      modeId: _stringOrEmpty(json['modeId']),
-      difficultyId: _stringOrEmpty(json['difficultyId']),
-      accentId: _stringOrEmpty(json['accentId']),
-      durationMinutes: duration
-          .clamp(
-            SharePayload.minDurationMinutes,
-            SharePayload.maxDurationMinutes,
-          )
-          .toInt(),
-      questionSeed: (json['questionSeed'] as int? ?? 0) & 0x7fffffff,
-      audioSeed: (json['audioSeed'] as int? ?? 0) & 0x7fffffff,
-      target: target,
-      armedAtUtc: _parseDate(json['armedAtUtc']),
-    );
-  }
-
-  static String _stringOrEmpty(Object? value) =>
-      value is String ? value : '';
+  static String _stringOrEmpty(Object? value) => value is String ? value : '';
 
   static DateTime _parseDate(Object? value) {
     if (value is String) {

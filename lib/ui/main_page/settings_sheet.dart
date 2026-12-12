@@ -24,12 +24,14 @@ import 'package:ssb_runner/platform/export/export_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
 import 'package:ssb_runner/settings/settings_readiness.dart';
+import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/diagnostics_actions.dart';
+import 'package:ssb_runner/ui/main_page/challenge_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_dialog.dart';
 import 'package:ssb_runner/ui/main_page/release_channel_controls.dart';
-import 'package:ssb_runner/ui/main_page/challenge_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/replay_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_settings/contest_rules_dialog.dart';
@@ -457,14 +459,7 @@ class _TrainingPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (pendingReplay != null) ...[
-            ReplayArmedBanner(pending: pendingReplay, showLockHint: true),
-            const SizedBox(height: 16),
-          ],
-          if (pendingChallenge != null) ...[
-            ChallengeArmedBanner(pending: pendingChallenge, showLockHint: true),
-            const SizedBox(height: 16),
-          ],
+          ..._buildArmedBanners(pendingReplay, pendingChallenge),
           _SectionTitle(l10n.trainingModeFieldLabel),
           const SizedBox(height: 10),
           SegmentedButton<TrainingMode>(
@@ -565,6 +560,20 @@ class _TrainingPanel extends StatelessWidget {
       ),
     );
   }
+
+  List<Widget> _buildArmedBanners(
+    PendingReplay? pendingReplay,
+    PendingChallenge? pendingChallenge,
+  ) => [
+    if (pendingReplay != null) ...[
+      ReplayArmedBanner(pending: pendingReplay, showLockHint: true),
+      const SizedBox(height: 16),
+    ],
+    if (pendingChallenge != null) ...[
+      ChallengeArmedBanner(pending: pendingChallenge, showLockHint: true),
+      const SizedBox(height: 16),
+    ],
+  ];
 }
 
 class _AudioPanel extends StatelessWidget {
@@ -576,8 +585,6 @@ class _AudioPanel extends StatelessWidget {
     final cubit = context.watch<TrainingOptionsCubit>();
     final settings = context.read<AppSettings>();
     final enabled = !context.watch<MainSettingsCubit>().state;
-    final accentLocked =
-        settings.pendingReplay != null || settings.pendingChallenge != null;
     final percent = (cubit.state.volume * 100).round();
 
     return SingleChildScrollView(
@@ -618,52 +625,62 @@ class _AudioPanel extends StatelessWidget {
             _LowVolumeWarningSwitch(enabled: enabled),
           ],
           const SizedBox(height: 16),
-          _menu<IncomingAccent>(
-            context: context,
-            enabled: enabled && !accentLocked,
-            label: l10n.incomingAccentFieldLabel,
-            value: cubit.state.incomingAccent,
-            entries: IncomingAccent.values
-                .map(
-                  (it) => DropdownMenuEntry(
-                    value: it,
-                    label: l10n.incomingAccentLabel(it),
-                  ),
-                )
-                .toList(),
-            onSelected: cubit.setIncomingAccent,
-          ),
+          _buildAccentMenu(context, l10n, cubit, settings, enabled),
           const SizedBox(height: 4),
           Text(
             l10n.incomingAccentAutoHint,
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
-          _menu<PhonicType>(
-            context: context,
-            enabled: enabled,
-            label: l10n.phonicTypeFieldLabel,
-            value: cubit.state.phonicType,
-            entries: [
-              DropdownMenuEntry(
-                value: PhonicType.standard,
-                label: l10n.phonicStandard,
-              ),
-              DropdownMenuEntry(
-                value: PhonicType.location,
-                label: l10n.phonicLocation,
-              ),
-              DropdownMenuEntry(
-                value: PhonicType.mixed,
-                label: l10n.phonicMixed,
-              ),
-            ],
-            onSelected: cubit.setPhonic,
-          ),
+          _buildPhonicMenu(context, l10n, cubit, enabled),
         ],
       ),
     );
   }
+
+  Widget _buildAccentMenu(
+    BuildContext context,
+    AppLocalizations l10n,
+    TrainingOptionsCubit cubit,
+    AppSettings settings,
+    bool enabled,
+  ) {
+    final accentLocked =
+        settings.pendingReplay != null || settings.pendingChallenge != null;
+    return _menu<IncomingAccent>(
+      context: context,
+      enabled: enabled && !accentLocked,
+      label: l10n.incomingAccentFieldLabel,
+      value: cubit.state.incomingAccent,
+      entries: IncomingAccent.values
+          .map(
+            (it) => DropdownMenuEntry(
+              value: it,
+              label: l10n.incomingAccentLabel(it),
+            ),
+          )
+          .toList(),
+      onSelected: cubit.setIncomingAccent,
+    );
+  }
+
+  Widget _buildPhonicMenu(
+    BuildContext context,
+    AppLocalizations l10n,
+    TrainingOptionsCubit cubit,
+    bool enabled,
+  ) => _menu<PhonicType>(
+    context: context,
+    enabled: enabled,
+    label: l10n.phonicTypeFieldLabel,
+    value: cubit.state.phonicType,
+    entries: [
+      DropdownMenuEntry(value: PhonicType.standard, label: l10n.phonicStandard),
+      DropdownMenuEntry(value: PhonicType.location, label: l10n.phonicLocation),
+      DropdownMenuEntry(value: PhonicType.mixed, label: l10n.phonicMixed),
+    ],
+    onSelected: cubit.setPhonic,
+  );
 }
 
 class _AudioTestToneRow extends StatefulWidget {
@@ -1955,69 +1972,13 @@ class _SessionHistoryDialog extends StatelessWidget {
                   shrinkWrap: true,
                   itemCount: sessions.length,
                   separatorBuilder: (_, _) => const Divider(),
-                  itemBuilder: (_, index) {
-                    final review = sessions[index];
-                    final accuracy = (review.accuracy * 100).toStringAsFixed(1);
-                    return Semantics(
-                      label: l10n.sessionHistorySemantics(
-                        review.metadata.contestName,
-                        accuracy,
-                      ),
-                      child: ListTile(
-                        enabled: !running,
-                        onTap: () {
-                          final messenger = ScaffoldMessenger.of(context);
-                          // Arming replaces the snapshot only; ordinary
-                          // settings stay exactly as they were until a run
-                          // really starts.
-                          settings.armReplay(PendingReplay.fromReview(review));
-                          Navigator.pop(context);
-                          messenger.showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                l10n.replaySeedSnack(
-                                  review.metadata.questionSeed,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                        title: Text(
-                          '${review.metadata.contestName} · '
-                          '${l10n.trainingModeLabelById(review.metadata.modeId)}',
-                        ),
-                        subtitle: Text(
-                          l10n.sessionHistorySubtitle(
-                            review.qsoCount,
-                            accuracy,
-                            review.qsosPerHour.toStringAsFixed(1),
-                            review.metadata.questionSeed,
-                          ),
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(l10n.sessionHistoryScore(review.score)),
-                            const SizedBox(width: 4),
-                            IconButton(
-                              key: Key('historyShareButton_$index'),
-                              icon: const Icon(Icons.share_outlined, size: 18),
-                              tooltip: review.qsoCount == 0
-                                  ? l10n.shareQsoRequired
-                                  : l10n.shareScore,
-                              onPressed: review.qsoCount == 0
-                                  ? null
-                                  : () => showShareSessionDialog(
-                                      context,
-                                      review: review,
-                                      settings: settings,
-                                    ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+                  itemBuilder: (_, index) => _buildSessionTile(
+                    context,
+                    l10n,
+                    sessions[index],
+                    index,
+                    running,
+                  ),
                 ),
               ),
       ),
@@ -2027,6 +1988,70 @@ class _SessionHistoryDialog extends StatelessWidget {
           child: Text(l10n.close),
         ),
       ],
+    );
+  }
+
+  Widget _buildSessionTile(
+    BuildContext context,
+    AppLocalizations l10n,
+    TrainingRunReview review,
+    int index,
+    bool running,
+  ) {
+    final accuracy = (review.accuracy * 100).toStringAsFixed(1);
+    return Semantics(
+      label: l10n.sessionHistorySemantics(
+        review.metadata.contestName,
+        accuracy,
+      ),
+      child: ListTile(
+        enabled: !running,
+        onTap: () {
+          final messenger = ScaffoldMessenger.of(context);
+          // Arming replaces the snapshot only; ordinary settings stay exactly
+          // as they were until a run really starts.
+          settings.armReplay(PendingReplay.fromReview(review));
+          Navigator.pop(context);
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(l10n.replaySeedSnack(review.metadata.questionSeed)),
+            ),
+          );
+        },
+        title: Text(
+          '${review.metadata.contestName} · '
+          '${l10n.trainingModeLabelById(review.metadata.modeId)}',
+        ),
+        subtitle: Text(
+          l10n.sessionHistorySubtitle(
+            review.qsoCount,
+            accuracy,
+            review.qsosPerHour.toStringAsFixed(1),
+            review.metadata.questionSeed,
+          ),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(l10n.sessionHistoryScore(review.score)),
+            const SizedBox(width: 4),
+            IconButton(
+              key: Key('historyShareButton_$index'),
+              icon: const Icon(Icons.share_outlined, size: 18),
+              tooltip: review.qsoCount == 0
+                  ? l10n.shareQsoRequired
+                  : l10n.shareScore,
+              onPressed: review.qsoCount == 0
+                  ? null
+                  : () => showShareSessionDialog(
+                      context,
+                      review: review,
+                      settings: settings,
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

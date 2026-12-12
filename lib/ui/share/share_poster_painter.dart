@@ -20,7 +20,7 @@ enum SharePosterTheme { light, dark }
 /// Localized labels used by the poster. Kept as plain values so the painter can
 /// run off-screen without a `BuildContext`.
 class SharePosterStrings {
-  const SharePosterStrings({
+  const new({
     required this.operator,
     required this.anonymousOperator,
     required this.score,
@@ -51,7 +51,7 @@ class SharePosterStrings {
     required this.behindBy,
   });
 
-  factory SharePosterStrings.from(AppLocalizations l10n) => SharePosterStrings(
+  factory from(AppLocalizations l10n) => SharePosterStrings(
     operator: l10n.sharePosterOperator,
     anonymousOperator: l10n.sharePosterAnonymousOperator,
     score: l10n.sharePosterScore,
@@ -134,7 +134,7 @@ Map<String, String> shareAccentLabels(AppLocalizations l10n) => {
 /// at 3x (1080 x 1440) so the same numbers can be mirrored by the landing page
 /// canvas renderer. Colours follow the Clear Sky palette.
 class SharePosterPainter extends CustomPainter {
-  SharePosterPainter({
+  new({
     required this.payload,
     required this.strings,
     required this.theme,
@@ -205,8 +205,9 @@ class SharePosterPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.scale(size.width / logicalWidth, size.height / logicalHeight);
+    canvas
+      ..save()
+      ..scale(size.width / logicalWidth, size.height / logicalHeight);
 
     _paintBackground(canvas);
     _paintTopBar(canvas);
@@ -237,11 +238,10 @@ class SharePosterPainter extends CustomPainter {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = ui.Gradient.linear(
-          rect.topCenter,
-          rect.bottomCenter,
-          [_backgroundTop, _backgroundBottom],
-        ),
+        ..shader = ui.Gradient.linear(rect.topCenter, rect.bottomCenter, [
+          _backgroundTop,
+          _backgroundBottom,
+        ]),
     );
 
     // Frequency-scale tick texture along the very top edge.
@@ -330,17 +330,18 @@ class SharePosterPainter extends CustomPainter {
         : delta < 0
         ? _secondary
         : _accent;
-    canvas.drawRRect(
-      rect,
-      Paint()..color = _surface.withValues(alpha: _dark ? 0.92 : 1.0),
-    );
-    canvas.drawRRect(
-      rect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.4
-        ..color = badgeColor.withValues(alpha: 0.35),
-    );
+    canvas
+      ..drawRRect(
+        rect,
+        Paint()..color = _surface.withValues(alpha: _dark ? 0.92 : 1.0),
+      )
+      ..drawRRect(
+        rect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.4
+          ..color = badgeColor.withValues(alpha: 0.35),
+      );
 
     final result = delta > 0
         ? strings.wonBy(delta)
@@ -375,17 +376,18 @@ class SharePosterPainter extends CustomPainter {
         Rect.fromLTWH(x, y, width, 14),
         const Radius.circular(7),
       );
-      canvas.drawRRect(
-        rect,
-        Paint()..color = _surface.withValues(alpha: _dark ? 0.82 : 1.0),
-      );
-      canvas.drawRRect(
-        rect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.33
-          ..color = _hairline,
-      );
+      canvas
+        ..drawRRect(
+          rect,
+          Paint()..color = _surface.withValues(alpha: _dark ? 0.82 : 1.0),
+        )
+        ..drawRRect(
+          rect,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.33
+            ..color = _hairline,
+        );
       _drawText(
         canvas,
         chip,
@@ -426,7 +428,7 @@ class SharePosterPainter extends CustomPainter {
 
   void _paintMetricGrid(Canvas canvas, double y) {
     const gap = 10.67;
-    final width = (logicalWidth - 42.67 - gap) / 2;
+    const width = (logicalWidth - 42.67 - gap) / 2;
     final cards = <(String, String)>[
       (strings.qsos, formatShareNumber(payload.qsoCount)),
       (strings.rate, '${payload.qsosPerHour.toStringAsFixed(1)}/h'),
@@ -440,17 +442,18 @@ class SharePosterPainter extends CustomPainter {
         Rect.fromLTWH(left, top, width, 40),
         const Radius.circular(5.33),
       );
-      canvas.drawRRect(
-        rect,
-        Paint()..color = _surface.withValues(alpha: _dark ? 0.9 : 1.0),
-      );
-      canvas.drawRRect(
-        rect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.33
-          ..color = _hairline,
-      );
+      canvas
+        ..drawRRect(
+          rect,
+          Paint()..color = _surface.withValues(alpha: _dark ? 0.9 : 1.0),
+        )
+        ..drawRRect(
+          rect,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.33
+            ..color = _hairline,
+        );
       _drawText(
         canvas,
         cards[i].$1,
@@ -534,18 +537,18 @@ class SharePosterPainter extends CustomPainter {
   void _paintFooter(Canvas canvas) {
     const qrSize = 56.0;
     const qrRight = 21.33;
-    final qrLeft = logicalWidth - qrRight - qrSize;
-    final qrTop = logicalHeight - 21.33 - qrSize;
+    const qrLeft = logicalWidth - qrRight - qrSize;
+    const qrTop = logicalHeight - 21.33 - qrSize;
 
     canvas.drawRect(
-      Rect.fromLTWH(21.33, qrTop - 8.67, logicalWidth - 42.67, 0.33),
+      const Rect.fromLTWH(21.33, qrTop - 8.67, logicalWidth - 42.67, 0.33),
       Paint()..color = _hairline,
     );
 
     _drawText(
       canvas,
       strings.scanPrompt,
-      at: Offset(21.33, qrTop + 1),
+      at: const Offset(21.33, qrTop + 1),
       size: 10,
       weight: FontWeight.w700,
       color: _text,
@@ -554,7 +557,7 @@ class SharePosterPainter extends CustomPainter {
     _drawText(
       canvas,
       strings.scanBody,
-      at: Offset(21.33, qrTop + 16),
+      at: const Offset(21.33, qrTop + 16),
       size: 7,
       color: _secondary,
       maxWidth: qrLeft - 32,
@@ -563,7 +566,7 @@ class SharePosterPainter extends CustomPainter {
     _drawText(
       canvas,
       displayHost,
-      at: Offset(21.33, qrTop + 40),
+      at: const Offset(21.33, qrTop + 40),
       size: 8,
       color: _accent,
       family: qsoFontFamily,
@@ -576,13 +579,13 @@ class SharePosterPainter extends CustomPainter {
     paintQrCode(
       canvas,
       data: payload.shareUrl(baseUrl: shareBaseUrl),
-      rect: Rect.fromLTWH(qrLeft, qrTop, qrSize, qrSize),
+      rect: const Rect.fromLTWH(qrLeft, qrTop, qrSize, qrSize),
     );
   }
 
   double _measure(String text, double size, {required double maxWidth}) {
-    final painter = _painter(text, size, FontWeight.w400, _secondary);
-    painter.layout(maxWidth: maxWidth);
+    final painter = _painter(text, size, FontWeight.w400, _secondary)
+      ..layout(maxWidth: maxWidth);
     return painter.width;
   }
 
@@ -600,22 +603,22 @@ class SharePosterPainter extends CustomPainter {
     bool tabular = false,
     int maxLines = 1,
   }) {
-    final painter = _painter(
-      text,
-      size,
-      weight,
-      color,
-      letterSpacing: letterSpacing,
-      align: align,
-      family: family,
-      tabular: tabular,
-      maxLines: maxLines,
-    );
-    painter.layout(
-      minWidth: align == TextAlign.left ? 0 : maxWidth,
-      maxWidth: maxWidth,
-    );
-    painter.paint(canvas, at);
+    _painter(
+        text,
+        size,
+        weight,
+        color,
+        letterSpacing: letterSpacing,
+        align: align,
+        family: family,
+        tabular: tabular,
+        maxLines: maxLines,
+      )
+      ..layout(
+        minWidth: align == TextAlign.left ? 0 : maxWidth,
+        maxWidth: maxWidth,
+      )
+      ..paint(canvas, at);
   }
 
   TextPainter _painter(
@@ -638,9 +641,7 @@ class SharePosterPainter extends CustomPainter {
         letterSpacing: letterSpacing,
         fontFamily: family ?? (_needsCjk ? _cjkFamily : qsoFontFamily),
         fontFamilyFallback: _needsCjk ? const [qsoFontFamily] : null,
-        fontFeatures: tabular
-            ? const [ui.FontFeature.tabularFigures()]
-            : null,
+        fontFeatures: tabular ? const [ui.FontFeature.tabularFigures()] : null,
         height: 1.25,
       ),
     ),

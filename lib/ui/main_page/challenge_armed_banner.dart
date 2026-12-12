@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
@@ -14,10 +14,7 @@ import 'package:toastification/toastification.dart';
 ///
 /// The ordinary settings were never touched, so arming the same snapshot again
 /// is the complete undo.
-void cancelChallengeWithUndo(
-  BuildContext context,
-  PendingChallenge pending,
-) {
+void cancelChallengeWithUndo(BuildContext context, PendingChallenge pending) {
   final l10n = AppLocalizations.of(context);
   final settings = context.read<AppSettings>();
   final onSuccess = context.semanticColors.onSuccess;
@@ -80,11 +77,7 @@ String challengeTargetCapsuleText(
 
 /// The settings drawer banner for an armed challenge.
 class ChallengeArmedBanner extends StatelessWidget {
-  const ChallengeArmedBanner({
-    super.key,
-    required this.pending,
-    this.showLockHint = false,
-  });
+  const new({super.key, required this.pending, this.showLockHint = false});
 
   final PendingChallenge pending;
   final bool showLockHint;
@@ -93,9 +86,6 @@ class ChallengeArmedBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final mode = l10n.trainingModeLabelById(pending.modeId);
-    final difficulty = l10n.trainingDifficultyLabelById(pending.difficultyId);
-    final target = challengeTargetName(l10n, pending);
 
     return Container(
       key: const Key('challengeArmedBanner'),
@@ -116,76 +106,97 @@ class ChallengeArmedBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.emoji_events_outlined, size: 16, color: scheme.tertiary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l10n.challengeArmedTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall
-                      ?.copyWith(color: scheme.tertiary),
-                ),
-              ),
-            ],
-          ),
+          _buildHeader(context, l10n, scheme),
           const SizedBox(height: 4),
-          Text(
-            l10n.challengeArmedDetail(
-              pending.contestName,
-              mode,
-              difficulty,
-              pending.durationMinutes,
-            ),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            l10n.challengeTargetLine(target, pending.target.score),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            l10n.challengeArmedHint,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-          if (showLockHint) ...[
-            const SizedBox(height: 2),
-            Text(
-              l10n.challengeLockedHint,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: () => cancelChallengeWithUndo(context, pending),
-              icon: const Icon(Icons.close, size: 16),
-              label: Text(l10n.challengeCancel),
-              style: TextButton.styleFrom(
-                foregroundColor: scheme.tertiary,
-                visualDensity: VisualDensity.compact,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-            ),
-          ),
+          ..._buildBody(context, l10n, scheme),
+          _buildCancelAction(context, l10n, scheme),
         ],
       ),
     );
   }
+
+  Widget _buildHeader(
+    BuildContext context,
+    AppLocalizations l10n,
+    ColorScheme scheme,
+  ) => Row(
+    children: [
+      Icon(Icons.emoji_events_outlined, size: 16, color: scheme.tertiary),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          l10n.challengeArmedTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(color: scheme.tertiary),
+        ),
+      ),
+    ],
+  );
+
+  List<Widget> _buildBody(
+    BuildContext context,
+    AppLocalizations l10n,
+    ColorScheme scheme,
+  ) {
+    final mode = l10n.trainingModeLabelById(pending.modeId);
+    final difficulty = l10n.trainingDifficultyLabelById(pending.difficultyId);
+    final target = challengeTargetName(l10n, pending);
+    return [
+      Text(
+        l10n.challengeArmedDetail(
+          pending.contestName,
+          mode,
+          difficulty,
+          pending.durationMinutes,
+        ),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      const SizedBox(height: 2),
+      Text(
+        l10n.challengeTargetLine(target, pending.target.score),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      const SizedBox(height: 2),
+      Text(
+        l10n.challengeArmedHint,
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: scheme.onSurfaceVariant),
+      ),
+      if (showLockHint) ...[
+        const SizedBox(height: 2),
+        Text(
+          l10n.challengeLockedHint,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
+    ];
+  }
+
+  Widget _buildCancelAction(
+    BuildContext context,
+    AppLocalizations l10n,
+    ColorScheme scheme,
+  ) => Align(
+    alignment: Alignment.centerRight,
+    child: TextButton.icon(
+      onPressed: () => cancelChallengeWithUndo(context, pending),
+      icon: const Icon(Icons.close, size: 16),
+      label: Text(l10n.challengeCancel),
+      style: TextButton.styleFrom(
+        foregroundColor: scheme.tertiary,
+        visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    ),
+  );
 }
 
 /// Header capsule that opens the armed-challenge details popover.
 class ChallengeStatusCapsule extends StatelessWidget {
-  const ChallengeStatusCapsule({
-    super.key,
-    required this.pending,
-    this.showTarget = true,
-  });
+  const new({super.key, required this.pending, this.showTarget = true});
 
   final PendingChallenge pending;
   final bool showTarget;
@@ -225,7 +236,6 @@ class ChallengeStatusCapsule extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final target = challengeTargetName(l10n, pending);
     final targetSummary = showTarget
         ? challengeTargetCapsuleText(l10n, pending)
         : null;
@@ -237,138 +247,156 @@ class ChallengeStatusCapsule extends StatelessWidget {
         minimumSize: const WidgetStatePropertyAll(Size(300, 0)),
         maximumSize: const WidgetStatePropertyAll(Size(340, 520)),
       ),
-      menuChildren: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.challengeArmedTitle,
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(color: scheme.tertiary),
+      menuChildren: _buildMenuChildren(context, l10n, scheme),
+      builder: (context, controller, _) =>
+          _buildCapsuleButton(context, controller, l10n, scheme, targetSummary),
+    );
+  }
+
+  List<Widget> _buildMenuChildren(
+    BuildContext context,
+    AppLocalizations l10n,
+    ColorScheme scheme,
+  ) {
+    final target = challengeTargetName(l10n, pending);
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.challengeArmedTitle,
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(color: scheme.tertiary),
+            ),
+            const SizedBox(height: 8),
+            _DetailRow(
+              label: l10n.settingsContest,
+              value: challengeContestLabel(pending),
+            ),
+            _DetailRow(
+              label: l10n.replayPanelModeLabel,
+              value: challengeModeLabel(l10n, pending),
+            ),
+            _DetailRow(
+              label: l10n.difficultyFieldLabel,
+              value: challengeDifficultyLabel(l10n, pending),
+            ),
+            _DetailRow(
+              label: l10n.incomingAccentFieldLabel,
+              value: l10n.incomingAccentLabel(
+                IncomingAccent.fromId(pending.accentId),
               ),
-              const SizedBox(height: 8),
-              _DetailRow(
-                label: l10n.settingsContest,
-                value: challengeContestLabel(pending),
-              ),
-              _DetailRow(
-                label: l10n.replayPanelModeLabel,
-                value: challengeModeLabel(l10n, pending),
-              ),
-              _DetailRow(
-                label: l10n.difficultyFieldLabel,
-                value: challengeDifficultyLabel(l10n, pending),
-              ),
-              _DetailRow(
-                label: l10n.incomingAccentFieldLabel,
-                value: l10n.incomingAccentLabel(
-                  IncomingAccent.fromId(pending.accentId),
+            ),
+            _DetailRow(
+              label: l10n.durationLabel,
+              value: '${pending.durationMinutes} ${l10n.durationUnit}',
+            ),
+            _DetailRow(
+              label: l10n.challengeVsTitle,
+              value: l10n.challengeTargetLine(target, pending.target.score),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l10n.challengeLockedHint,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+      MenuItemButton(
+        key: const Key('challengePanelCancel'),
+        leadingIcon: Icon(Icons.close, size: 16, color: scheme.error),
+        onPressed: () => cancelChallengeWithUndo(context, pending),
+        child: Text(
+          l10n.challengeCancel,
+          style: TextStyle(color: scheme.error),
+        ),
+      ),
+      const SizedBox(height: 4),
+    ];
+  }
+
+  Widget _buildCapsuleButton(
+    BuildContext context,
+    MenuController controller,
+    AppLocalizations l10n,
+    ColorScheme scheme,
+    String? targetSummary,
+  ) => Tooltip(
+    message: l10n.challengeArmedTitle,
+    child: Semantics(
+      button: true,
+      label: l10n.challengeArmedDetail(
+        pending.contestName,
+        l10n.trainingModeLabelById(pending.modeId),
+        l10n.trainingDifficultyLabelById(pending.difficultyId),
+        pending.durationMinutes,
+      ),
+      excludeSemantics: true,
+      child: SizedBox(
+        height: 48,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: () =>
+                controller.isOpen ? controller.close() : controller.open(),
+            borderRadius: BorderRadius.circular(8),
+            child: Center(
+              widthFactor: 1,
+              child: Container(
+                height: 26,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ReplayStatusCapsule.padH,
                 ),
-              ),
-              _DetailRow(
-                label: l10n.durationLabel,
-                value: '${pending.durationMinutes} ${l10n.durationUnit}',
-              ),
-              _DetailRow(
-                label: l10n.challengeVsTitle,
-                value: l10n.challengeTargetLine(target, pending.target.score),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                l10n.challengeLockedHint,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ),
-        MenuItemButton(
-          key: const Key('challengePanelCancel'),
-          leadingIcon: Icon(Icons.close, size: 16, color: scheme.error),
-          onPressed: () => cancelChallengeWithUndo(context, pending),
-          child: Text(
-            l10n.challengeCancel,
-            style: TextStyle(color: scheme.error),
-          ),
-        ),
-        const SizedBox(height: 4),
-      ],
-      builder: (context, controller, _) => Tooltip(
-        message: l10n.challengeArmedTitle,
-        child: Semantics(
-          button: true,
-          label: l10n.challengeArmedDetail(
-            pending.contestName,
-            l10n.trainingModeLabelById(pending.modeId),
-            l10n.trainingDifficultyLabelById(pending.difficultyId),
-            pending.durationMinutes,
-          ),
-          excludeSemantics: true,
-          child: SizedBox(
-            height: 48,
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                onTap: () =>
-                    controller.isOpen ? controller.close() : controller.open(),
-                borderRadius: BorderRadius.circular(8),
-                child: Center(
-                  widthFactor: 1,
-                  child: Container(
-                    height: 26,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: ReplayStatusCapsule.padH,
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.emoji_events_outlined,
+                      size: ReplayStatusCapsule.iconSize,
+                      color: scheme.tertiary,
                     ),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(8),
+                    const SizedBox(width: ReplayStatusCapsule.iconGap),
+                    Text(
+                      l10n.challengeStatusChip,
+                      maxLines: 1,
+                      style: labelStyleOf(context),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.emoji_events_outlined,
-                          size: ReplayStatusCapsule.iconSize,
-                          color: scheme.tertiary,
-                        ),
-                        const SizedBox(width: ReplayStatusCapsule.iconGap),
-                        Text(
-                          l10n.challengeStatusChip,
-                          maxLines: 1,
-                          style: labelStyleOf(context),
-                        ),
-                        if (targetSummary != null) ...[
-                          const SizedBox(width: ReplayStatusCapsule.timeGap),
-                          Text(
-                            targetSummary,
-                            maxLines: 1,
-                            style: targetStyleOf(context),
-                          ),
-                        ],
-                        const SizedBox(width: ReplayStatusCapsule.chevronGap),
-                        Icon(
-                          Icons.keyboard_arrow_down,
-                          size: ReplayStatusCapsule.chevronSize,
-                          color: scheme.tertiary,
-                        ),
-                      ],
+                    if (targetSummary != null) ...[
+                      const SizedBox(width: ReplayStatusCapsule.timeGap),
+                      Text(
+                        targetSummary,
+                        maxLines: 1,
+                        style: targetStyleOf(context),
+                      ),
+                    ],
+                    const SizedBox(width: ReplayStatusCapsule.chevronGap),
+                    Icon(
+                      Icons.keyboard_arrow_down,
+                      size: ReplayStatusCapsule.chevronSize,
+                      color: scheme.tertiary,
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
+  const new({required this.label, required this.value});
 
   final String label;
   final String value;

@@ -187,7 +187,6 @@ void main() {
           settingsContestId: 'CQ-WW-SSB',
           settingsModeId: 'run',
           settingsDifficultyId: 'beginner',
-          settingsAccentId: 'auto',
           settingsDurationMinutes: 10,
           questionSeed: 1,
           audioSeed: 2,

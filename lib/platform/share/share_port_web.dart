@@ -2,9 +2,8 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+import 'package:ssb_runner/platform/share/share_result.dart';
 import 'package:web/web.dart' as web;
-
-import 'share_result.dart';
 
 export 'share_result.dart';
 
@@ -25,8 +24,9 @@ Future<ShareSaveResult?> savePngFile({
     ..style.display = 'none';
 
   web.document.body?.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
+  anchor
+    ..click()
+    ..remove();
 
   // Revoking immediately can cancel the download in some browsers.
   unawaited(
@@ -56,7 +56,7 @@ Future<ShareCopyStatus> copyPngToClipboard(Uint8List bytes) async {
     ].toJS;
     await web.window.navigator.clipboard.write(items).toDart;
     return ShareCopyStatus.copied;
-  } catch (_) {
+  } on Object catch (_) {
     return ShareCopyStatus.failed;
   }
 }

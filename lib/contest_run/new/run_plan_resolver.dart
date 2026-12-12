@@ -27,15 +27,15 @@ class ReplayLog {
 class RunPlanResolver {
   static RunPlan resolve({
     required PendingReplay? pendingReplay,
-    PendingChallenge? pendingChallenge,
     required ReplayLog? replayLog,
     required String settingsContestId,
     required String settingsModeId,
     required String settingsDifficultyId,
-    String settingsAccentId = 'auto',
-    int settingsDurationMinutes = 0,
     required int questionSeed,
     required int audioSeed,
+    PendingChallenge? pendingChallenge,
+    String settingsAccentId = 'auto',
+    int settingsDurationMinutes = 0,
   }) {
     final settingsContestCanonical = ContestRegistry.canonicalId(
       settingsContestId,
@@ -285,7 +285,6 @@ class RunPlanResolver {
     audioSeed: settingsPlan.audioSeed,
     accentId: settingsPlan.accentId,
     durationMinutes: settingsPlan.durationMinutes,
-    source: RunPlanSource.settings,
     abortedReason: ReplayAbortReason.challengeInvalid,
     abortedContestName: challenge.contestName.isNotEmpty
         ? challenge.contestName

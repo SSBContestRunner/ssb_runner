@@ -18,7 +18,6 @@ import 'package:ssb_runner/platform/multi_tab/multi_tab_status.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
-import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/diagnostics_actions.dart';
 import 'package:ssb_runner/ui/main_app/home_page.dart';
 import 'package:ssb_runner/ui/main_app/main_app_boot.dart';

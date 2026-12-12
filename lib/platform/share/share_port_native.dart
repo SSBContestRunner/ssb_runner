@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 
-import 'share_result.dart';
+import 'package:ssb_runner/platform/share/share_result.dart';
 
 export 'share_result.dart';
 
@@ -19,7 +19,7 @@ Future<ShareSaveResult?> savePngFile({
   final target = await getSaveLocation(
     suggestedName: suggestedName,
     acceptedTypeGroups: [
-      XTypeGroup(label: 'PNG image', extensions: const ['png']),
+      const XTypeGroup(label: 'PNG image', extensions: ['png']),
     ],
   );
   if (target == null) {
@@ -37,14 +37,14 @@ Future<ShareSaveResult?> savePngFile({
 /// in a typical desktop session.
 Future<ShareCopyStatus> copyPngToClipboard(Uint8List bytes) async {
   if (Platform.isLinux) {
-    return _copyWithLinuxTool(bytes);
+    return await _copyWithLinuxTool(bytes);
   }
   try {
     final copied = await _channel.invokeMethod<bool>('copyPng', bytes);
     return copied == true ? ShareCopyStatus.copied : ShareCopyStatus.failed;
   } on MissingPluginException {
     return ShareCopyStatus.unsupported;
-  } catch (_) {
+  } on Object catch (_) {
     return ShareCopyStatus.failed;
   }
 }
@@ -67,7 +67,7 @@ Future<ShareCopyStatus> _copyWithLinuxTool(Uint8List bytes) async {
       if (exitCode == 0) {
         return ShareCopyStatus.copied;
       }
-    } catch (_) {
+    } on Object catch (_) {
       continue;
     }
   }

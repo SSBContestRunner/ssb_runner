@@ -29,8 +29,10 @@ import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/compute/compute_pool.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
 import 'package:ssb_runner/platform/multi_tab/multi_tab_status.dart';
+import 'package:ssb_runner/platform/share/web_challenge_query.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/training/share_payload.dart';
 import 'package:ssb_runner/ui/main_app/home_page.dart';
 import 'package:ssb_runner/ui/main_app/main_app.dart';
 import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
@@ -447,6 +449,7 @@ void main() {
     expect(bundle.createDxccManager(harness.database), isA<DxccManager>());
     expect(bundle.createGeometry(), isNotNull);
     expect(bundle.startsAudioDuringBoot(), isTrue);
+    expect(bundle.takeWebChallengeQuery().present, isFalse);
   });
 
   test('MainAppBootstrap default audio player factory can be invoked', () {
@@ -587,4 +590,99 @@ void main() {
       });
     },
   );
+
+  testWidgets('arms valid web challenge query and warns on invalid query', (
+    tester,
+  ) async {
+    await _configureViewportAndFonts(tester);
+    final payload = SharePayload(
+      contestId: 'CQ-WPX',
+      modeId: 'pileup',
+      difficultyId: 'advanced',
+      accentId: 'jp',
+      questionSeed: 42,
+      audioSeed: 4242,
+      durationMinutes: 15,
+      score: 9870,
+      qsoCount: 33,
+      correctCount: 32,
+      callsignErrors: 1,
+      exchangeErrors: 0,
+      effectiveDurationSeconds: 900,
+      endedAtUtc: DateTime.utc(2026, 12, 10, 12),
+    );
+
+    MainAppBootstrap buildBundle(
+      TestMainAppHarness harness,
+      WebChallengeQuery query,
+    ) => MainAppBootstrap(
+      createDatabase: harness.bootstrap.createDatabase,
+      createAudioLoader: harness.bootstrap.createAudioLoader,
+      createAudioPlayer: harness.bootstrap.createAudioPlayer,
+      createCallsignLoader: harness.bootstrap.createCallsignLoader,
+      createDxccManager: harness.bootstrap.createDxccManager,
+      createGeometry: harness.bootstrap.createGeometry,
+      bootstrapLogging: harness.bootstrap.bootstrapLogging,
+      flushLogs: harness.bootstrap.flushLogs,
+      ensureDatabaseReady: harness.bootstrap.ensureDatabaseReady,
+      verifyDatabaseHealth: harness.bootstrap.verifyDatabaseHealth,
+      initAudio: harness.bootstrap.initAudio,
+      deinitAudio: harness.bootstrap.deinitAudio,
+      startsAudioDuringBoot: harness.bootstrap.startsAudioDuringBoot,
+      revealWindow: harness.bootstrap.revealWindow,
+      installExitHooks: harness.bootstrap.installExitHooks,
+      requestAppExit: harness.bootstrap.requestAppExit,
+      startMultiTabMonitor: harness.bootstrap.startMultiTabMonitor,
+      scheduleTestWindowClose: harness.bootstrap.scheduleTestWindowClose,
+      startAudioMonitor: harness.bootstrap.startAudioMonitor,
+      stopAudioMonitor: harness.bootstrap.stopAudioMonitor,
+      disposeAudioMonitor: harness.bootstrap.disposeAudioMonitor,
+      restartApplication: harness.bootstrap.restartApplication,
+      loadFonts: harness.bootstrap.loadFonts,
+      initComputePool: harness.bootstrap.initComputePool,
+      disposeComputePool: harness.bootstrap.disposeComputePool,
+      prefetchDeferredUi: harness.bootstrap.prefetchDeferredUi,
+      takeWebChallengeQuery: () => query,
+    );
+
+    final invalidHarness = TestMainAppHarness();
+    addTearDown(invalidHarness.dispose);
+    await tester.pumpWidget(
+      MainApp(
+        bootstrap: buildBundle(
+          invalidHarness,
+          const WebChallengeQuery(present: true),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text(AppL10n.current.shareWebChallengeFailed), findsOneWidget);
+    toastification.dismissAll(delayForAnimation: false);
+    await tester.pump(const Duration(seconds: 12));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+
+    final validHarness = TestMainAppHarness();
+    addTearDown(validHarness.dispose);
+    await tester.pumpWidget(
+      MainApp(
+        bootstrap: buildBundle(
+          validHarness,
+          WebChallengeQuery(present: true, payload: payload),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text(AppL10n.current.shareWebChallengeLoaded), findsOneWidget);
+    final settings = tester.element(find.byType(MainPage)).read<AppSettings>();
+    expect(settings.pendingChallenge?.questionSeed, 42);
+
+    toastification.dismissAll(delayForAnimation: false);
+    await tester.pump(const Duration(seconds: 12));
+    await tester.pump();
+  });
 }

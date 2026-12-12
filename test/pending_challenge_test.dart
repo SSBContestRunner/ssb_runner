@@ -1,11 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-// ignore: depend_on_referenced_packages
 import 'package:shared_preferences/shared_preferences.dart';
-// ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-// ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
@@ -53,9 +50,8 @@ void main() {
       ..contestModeId = TrainingMode.run.id
       ..difficulty = TrainingDifficulty.beginner
       ..incomingAccent = IncomingAccent.auto
-      ..contestDuration = 10;
-
-    settings.armChallenge(_challenge());
+      ..contestDuration = 10
+      ..armChallenge(_challenge());
 
     expect(settings.pendingChallenge, isNotNull);
     expect(settings.effectiveContestId, 'CQ-WPX');
@@ -88,9 +84,9 @@ void main() {
   test('armChallenge is refused while a contest is running', () async {
     final settings = await _settings();
     var running = true;
-    settings.contestRunningCheck = () => running;
-
-    settings.armChallenge(_challenge());
+    settings
+      ..contestRunningCheck = (() => running)
+      ..armChallenge(_challenge());
     expect(settings.pendingChallenge, isNull);
 
     running = false;
@@ -107,7 +103,7 @@ void main() {
       'difficultyId': 'standard',
       'questionSeed': 10,
       'audioSeed': 20,
-      'startedAt': DateTime.utc(2026, 1, 1).toIso8601String(),
+      'startedAt': DateTime.utc(2026).toIso8601String(),
       'endedAt': DateTime.utc(2026, 1, 1, 0, 10).toIso8601String(),
       'qsoCount': 5,
       'correctCount': 5,
@@ -155,6 +151,38 @@ void main() {
     expect(roundtrip.metadata.configuredDurationMinutes, 15);
     expect(roundtrip.metadata.challengeTarget?.challengerCallsign, 'BA4YYY');
     expect(roundtrip.metadata.challengeTarget?.score, 9870);
+  });
+
+  test('validates accent, duration and fallback armedAtUtc', () {
+    final valid = _challenge();
+    expect(valid.hasKnownAccent, isTrue);
+    expect(valid.hasValidDuration, isTrue);
+
+    final fromBadJson = PendingChallenge.fromJson({
+      ...valid.toJson(),
+      'accentId': 'xx',
+      'armedAtUtc': 'not-a-date',
+    });
+    expect(fromBadJson.hasKnownAccent, isFalse);
+    expect(
+      fromBadJson.armedAtUtc,
+      DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+    );
+
+    final outOfRange = PendingChallenge(
+      contestId: 'CQ-WPX',
+      contestName: 'CQ WPX',
+      modeId: 'pileup',
+      difficultyId: 'advanced',
+      accentId: 'xx',
+      durationMinutes: 0,
+      questionSeed: 42,
+      audioSeed: 4242,
+      target: valid.target,
+      armedAtUtc: valid.armedAtUtc,
+    );
+    expect(outOfRange.hasKnownAccent, isFalse);
+    expect(outOfRange.hasValidDuration, isFalse);
   });
 }
 

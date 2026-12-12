@@ -14,22 +14,31 @@ import 'package:ssb_runner/ui/share/share_text_report.dart';
 import 'package:ssb_runner/ui/theme/app_fonts.dart';
 import 'package:toastification/toastification.dart';
 
-typedef ShareCopyPngCallback = Future<ShareCopyStatus> Function(Uint8List bytes);
-typedef ShareSavePngCallback =
-    Future<ShareSaveResult?> Function({
-      required String suggestedName,
-      required Uint8List bytes,
-    });
+typedef ShareCopyPngCallback = Future<ShareCopyStatus> Function(
+  Uint8List bytes,
+);
+typedef ShareSavePngCallback = Future<ShareSaveResult?> Function({
+  required String suggestedName,
+  required Uint8List bytes,
+});
 typedef ShareCopyTextCallback = Future<void> Function(String text);
 
 /// Poster language choices supported by both the desktop dialog and `s.ssbrunner.com`.
 enum SharePosterLanguage {
-  simplifiedChinese('zh-Hans', '简中', Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans')),
-  traditionalChinese('zh-Hant', '繁中', Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')),
+  simplifiedChinese(
+    'zh-Hans',
+    '简中',
+    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+  ),
+  traditionalChinese(
+    'zh-Hant',
+    '繁中',
+    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+  ),
   english('en', 'EN', Locale('en')),
   japanese('ja', '日本語', Locale('ja'));
 
-  const SharePosterLanguage(this.payloadId, this.shortLabel, this.locale);
+  new(this.payloadId, this.shortLabel, this.locale);
 
   final String payloadId;
   final String shortLabel;
@@ -52,8 +61,7 @@ Future<void> showShareSessionDialog(
   required TrainingRunReview review,
   AppSettings? settings,
 }) {
-  final resolvedSettings =
-      settings ?? _tryReadSettings(context);
+  final resolvedSettings = settings ?? _tryReadSettings(context);
   return showDialog<void>(
     context: context,
     builder: (_) => ShareSessionDialog(
@@ -66,10 +74,10 @@ Future<void> showShareSessionDialog(
 AppSettings? _tryReadSettings(BuildContext context) {
   try {
     return context.read<AppSettings>();
-  } catch (_) {
+  } on Object catch (_) {
     try {
       return context.read<ContestManager>().appSettings;
-    } catch (_) {
+    } on Object catch (_) {
       return null;
     }
   }
@@ -81,7 +89,7 @@ AppSettings? _tryReadSettings(BuildContext context) {
 /// methods on the right: WeChat QR scan-to-save, Copy PNG, Save PNG, Copy text
 /// battle report, and Copy challenge link / token.
 class ShareSessionDialog extends StatefulWidget {
-  const ShareSessionDialog({
+  const new({
     super.key,
     required this.review,
     this.stationCallsign,
@@ -176,7 +184,7 @@ class _ShareSessionDialogState extends State<ShareSessionDialog> {
         case ShareCopyStatus.failed:
           _showToast(l10n.shareCopyImageFailed, ToastificationType.warning);
       }
-    } catch (_) {
+    } on Object catch (_) {
       if (mounted) {
         _showToast(l10n.shareCopyImageFailed, ToastificationType.warning);
       }
@@ -205,7 +213,7 @@ class _ShareSessionDialogState extends State<ShareSessionDialog> {
         l10n.shareSaveSuccess(result.displayName),
         ToastificationType.success,
       );
-    } catch (_) {
+    } on Object catch (_) {
       if (mounted) {
         _showToast(l10n.shareSaveFailed, ToastificationType.warning);
       }
@@ -236,14 +244,12 @@ class _ShareSessionDialogState extends State<ShareSessionDialog> {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final payload = _buildPayload();
-    final painter = _buildPainter(payload);
     final posterL10n = lookupAppLocalizations(_language.locale);
     final report = buildShareTextReport(
       payload,
       posterL10n,
       baseUrl: widget.shareBaseUrl,
     );
-    final hasChallenge = widget.review.metadata.challengeTarget != null;
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
@@ -255,94 +261,10 @@ class _ShareSessionDialogState extends State<ShareSessionDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.shareDialogTitle,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.close,
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
+              _buildHeader(context, l10n),
               const SizedBox(height: 12),
               Flexible(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final wide = constraints.maxWidth >= 660;
-                    final previewPane = _PosterPreviewPane(
-                      painter: painter,
-                      theme: _theme,
-                      language: _language,
-                      hideCallsign: _hideCallsign,
-                      hasChallenge: hasChallenge,
-                      showChallenge: _showChallenge,
-                      onThemeChanged: (next) => setState(() => _theme = next),
-                      onLanguageChanged: (next) {
-                        setState(() => _language = next);
-                        unawaited(_ensurePosterFonts(next));
-                      },
-                      onHideCallsignChanged: (next) =>
-                          setState(() => _hideCallsign = next),
-                      onShowChallengeChanged: (next) =>
-                          setState(() => _showChallenge = next),
-                    );
-                    final actionsPane = _ShareActionsPane(
-                      payload: payload,
-                      report: report,
-                      shareBaseUrl: widget.shareBaseUrl,
-                      exporting: _exporting,
-                      onCopyImage: () => _copyImage(payload),
-                      onSavePng: () => _savePng(payload),
-                      onCopyReport: () =>
-                          _copyText(report, l10n.shareTextCopied),
-                      onCopyLink: () => _copyText(
-                        payload.shareUrl(baseUrl: widget.shareBaseUrl),
-                        l10n.shareLinkCopied,
-                      ),
-                      onCopyToken: () => _copyText(
-                        payload.challengeToken,
-                        l10n.shareTokenCopied,
-                      ),
-                    );
-
-                    if (wide) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 340,
-                            child: SingleChildScrollView(child: previewPane),
-                          ),
-                          const SizedBox(width: 20),
-                          VerticalDivider(width: 1, color: scheme.outlineVariant),
-                          const SizedBox(width: 20),
-                          Expanded(
-                            child: SingleChildScrollView(child: actionsPane),
-                          ),
-                        ],
-                      );
-                    }
-
-                    return SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          previewPane,
-                          const SizedBox(height: 16),
-                          Divider(height: 1, color: scheme.outlineVariant),
-                          const SizedBox(height: 16),
-                          actionsPane,
-                        ],
-                      ),
-                    );
-                  },
-                ),
+                child: _buildResponsiveBody(payload, report, scheme, l10n),
               ),
             ],
           ),
@@ -350,10 +272,96 @@ class _ShareSessionDialogState extends State<ShareSessionDialog> {
       ),
     );
   }
+
+  Widget _buildHeader(BuildContext context, AppLocalizations l10n) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          l10n.shareDialogTitle,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+      ),
+      IconButton(
+        tooltip: l10n.close,
+        onPressed: () => Navigator.of(context).pop(),
+        icon: const Icon(Icons.close),
+      ),
+    ],
+  );
+
+  Widget _buildResponsiveBody(
+    SharePayload payload,
+    String report,
+    ColorScheme scheme,
+    AppLocalizations l10n,
+  ) {
+    final previewPane = _PosterPreviewPane(
+      painter: _buildPainter(payload),
+      theme: _theme,
+      language: _language,
+      hideCallsign: _hideCallsign,
+      hasChallenge: widget.review.metadata.challengeTarget != null,
+      showChallenge: _showChallenge,
+      onThemeChanged: (next) => setState(() => _theme = next),
+      onLanguageChanged: (next) {
+        setState(() => _language = next);
+        unawaited(_ensurePosterFonts(next));
+      },
+      onHideCallsignChanged: (next) => setState(() => _hideCallsign = next),
+      onShowChallengeChanged: (next) => setState(() => _showChallenge = next),
+    );
+    final actionsPane = _ShareActionsPane(
+      payload: payload,
+      report: report,
+      shareBaseUrl: widget.shareBaseUrl,
+      exporting: _exporting,
+      onCopyImage: () => _copyImage(payload),
+      onSavePng: () => _savePng(payload),
+      onCopyReport: () => _copyText(report, l10n.shareTextCopied),
+      onCopyLink: () => _copyText(
+        payload.shareUrl(baseUrl: widget.shareBaseUrl),
+        l10n.shareLinkCopied,
+      ),
+      onCopyToken: () =>
+          _copyText(payload.challengeToken, l10n.shareTokenCopied),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 660) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 340,
+                child: SingleChildScrollView(child: previewPane),
+              ),
+              const SizedBox(width: 20),
+              VerticalDivider(width: 1, color: scheme.outlineVariant),
+              const SizedBox(width: 20),
+              Expanded(child: SingleChildScrollView(child: actionsPane)),
+            ],
+          );
+        }
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              previewPane,
+              const SizedBox(height: 16),
+              Divider(height: 1, color: scheme.outlineVariant),
+              const SizedBox(height: 16),
+              actionsPane,
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _PosterPreviewPane extends StatelessWidget {
-  const _PosterPreviewPane({
+  const new({
     required this.painter,
     required this.theme,
     required this.language,
@@ -386,111 +394,125 @@ class _PosterPreviewPane extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 300),
-            child: Semantics(
-              label: l10n.sharePreviewSemantics,
-              image: true,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: scheme.outlineVariant),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: AspectRatio(
-                    aspectRatio: 3 / 4,
-                    child: CustomPaint(painter: painter),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+        _buildPosterPreview(l10n, scheme),
         const SizedBox(height: 12),
-        SegmentedButton<SharePosterTheme>(
-          key: const Key('shareThemeSegmented'),
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment(
-              value: SharePosterTheme.light,
-              icon: const Icon(Icons.light_mode_outlined, size: 16),
-              label: Text(l10n.shareThemeLight),
-            ),
-            ButtonSegment(
-              value: SharePosterTheme.dark,
-              icon: const Icon(Icons.dark_mode_outlined, size: 16),
-              label: Text(l10n.shareThemeDark),
-            ),
-          ],
-          selected: {theme},
-          onSelectionChanged: (selection) => onThemeChanged(selection.first),
-        ),
+        _buildThemeSelector(l10n),
         const SizedBox(height: 8),
-        Row(
-          children: [
-            Text(
-              l10n.shareLanguageLabel,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: DropdownButtonFormField<SharePosterLanguage>(
-                key: const Key('shareLanguageDropdown'),
-                initialValue: language,
-                isDense: true,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                ),
-                items: [
-                  for (final item in SharePosterLanguage.values)
-                    DropdownMenuItem(value: item, child: Text(item.shortLabel)),
-                ],
-                onChanged: (value) {
-                  if (value != null) onLanguageChanged(value);
-                },
-              ),
-            ),
-          ],
-        ),
+        _buildLanguageRow(context, l10n, scheme),
         const SizedBox(height: 4),
-        SwitchListTile(
-          key: const Key('shareHideCallsignSwitch'),
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          value: hideCallsign,
-          title: Text(
-            l10n.shareHideCallsign,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          onChanged: onHideCallsignChanged,
-        ),
-        if (hasChallenge)
-          SwitchListTile(
-            key: const Key('shareShowChallengeSwitch'),
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            value: showChallenge,
-            title: Text(
-              l10n.shareShowChallenge,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            onChanged: onShowChallengeChanged,
-          ),
+        ..._buildToggleSwitches(context, l10n),
       ],
     );
   }
+
+  Widget _buildPosterPreview(AppLocalizations l10n, ColorScheme scheme) =>
+      Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 300),
+          child: Semantics(
+            label: l10n.sharePreviewSemantics,
+            image: true,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: scheme.outlineVariant),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: AspectRatio(
+                  aspectRatio: 3 / 4,
+                  child: CustomPaint(painter: painter),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget _buildThemeSelector(AppLocalizations l10n) =>
+      SegmentedButton<SharePosterTheme>(
+        key: const Key('shareThemeSegmented'),
+        showSelectedIcon: false,
+        segments: [
+          ButtonSegment(
+            value: SharePosterTheme.light,
+            icon: const Icon(Icons.light_mode_outlined, size: 16),
+            label: Text(l10n.shareThemeLight),
+          ),
+          ButtonSegment(
+            value: SharePosterTheme.dark,
+            icon: const Icon(Icons.dark_mode_outlined, size: 16),
+            label: Text(l10n.shareThemeDark),
+          ),
+        ],
+        selected: {theme},
+        onSelectionChanged: (selection) => onThemeChanged(selection.first),
+      );
+
+  Widget _buildLanguageRow(
+    BuildContext context,
+    AppLocalizations l10n,
+    ColorScheme scheme,
+  ) => Row(
+    children: [
+      Text(
+        l10n.shareLanguageLabel,
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: scheme.onSurfaceVariant),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: DropdownButtonFormField<SharePosterLanguage>(
+          key: const Key('shareLanguageDropdown'),
+          initialValue: language,
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          ),
+          items: [
+            for (final item in SharePosterLanguage.values)
+              DropdownMenuItem(value: item, child: Text(item.shortLabel)),
+          ],
+          onChanged: (value) {
+            if (value != null) onLanguageChanged(value);
+          },
+        ),
+      ),
+    ],
+  );
+
+  List<Widget> _buildToggleSwitches(
+    BuildContext context,
+    AppLocalizations l10n,
+  ) => [
+    SwitchListTile(
+      key: const Key('shareHideCallsignSwitch'),
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      value: hideCallsign,
+      title: Text(
+        l10n.shareHideCallsign,
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
+      onChanged: onHideCallsignChanged,
+    ),
+    if (hasChallenge)
+      SwitchListTile(
+        key: const Key('shareShowChallengeSwitch'),
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        value: showChallenge,
+        title: Text(
+          l10n.shareShowChallenge,
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        onChanged: onShowChallengeChanged,
+      ),
+  ];
 }
 
 class _ShareActionsPane extends StatelessWidget {
-  const _ShareActionsPane({
+  const new({
     required this.payload,
     required this.report,
     required this.shareBaseUrl,
@@ -522,109 +544,119 @@ class _ShareActionsPane extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ActionCard(
-          title: l10n.shareScanTitle,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              SizedBox(
-                width: 200,
-                height: 200,
-                child: CustomPaint(
-                  key: const Key('shareWeChatQrCode'),
-                  painter: _DialogQrPainter(data: saveUrl),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  l10n.shareScanSteps,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        _buildScanCard(context, l10n, scheme, saveUrl),
         const SizedBox(height: 12),
-        _ActionCard(
-          title: l10n.shareDesktopTitle,
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              FilledButton.icon(
-                key: const Key('shareCopyImageButton'),
-                onPressed: exporting ? null : onCopyImage,
-                icon: const Icon(Icons.copy_all_outlined, size: 18),
-                label: Text(l10n.shareCopyImage),
-              ),
-              OutlinedButton.icon(
-                key: const Key('shareSavePngButton'),
-                onPressed: exporting ? null : onSavePng,
-                icon: const Icon(Icons.download_outlined, size: 18),
-                label: Text(l10n.shareSavePng),
-              ),
-            ],
-          ),
-        ),
+        _buildDesktopCard(l10n),
         const SizedBox(height: 12),
-        _ActionCard(
-          title: l10n.shareTextSectionTitle,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLowest,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: scheme.outlineVariant),
-                ),
-                child: SelectableText(
-                  report,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    height: 1.4,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    key: const Key('shareCopyTextButton'),
-                    onPressed: onCopyReport,
-                    icon: const Icon(Icons.article_outlined, size: 18),
-                    label: Text(l10n.shareCopyText),
-                  ),
-                  OutlinedButton.icon(
-                    key: const Key('shareCopyLinkButton'),
-                    onPressed: onCopyLink,
-                    icon: const Icon(Icons.link, size: 18),
-                    label: Text(l10n.shareCopyLink),
-                  ),
-                  OutlinedButton.icon(
-                    key: const Key('shareCopyTokenButton'),
-                    onPressed: onCopyToken,
-                    icon: const Icon(Icons.emoji_events_outlined, size: 18),
-                    label: Text(l10n.shareCopyToken),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        _buildTextCard(context, l10n, scheme),
       ],
     );
   }
+
+  Widget _buildScanCard(
+    BuildContext context,
+    AppLocalizations l10n,
+    ColorScheme scheme,
+    String saveUrl,
+  ) => _ActionCard(
+    title: l10n.shareScanTitle,
+    child: Row(
+      children: [
+        SizedBox(
+          width: 200,
+          height: 200,
+          child: CustomPaint(
+            key: const Key('shareWeChatQrCode'),
+            painter: _DialogQrPainter(data: saveUrl),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Text(
+            l10n.shareScanSteps,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: scheme.onSurfaceVariant, height: 1.45),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildDesktopCard(AppLocalizations l10n) => _ActionCard(
+    title: l10n.shareDesktopTitle,
+    child: Wrap(
+      spacing: 10,
+      runSpacing: 8,
+      children: [
+        FilledButton.icon(
+          key: const Key('shareCopyImageButton'),
+          onPressed: exporting ? null : onCopyImage,
+          icon: const Icon(Icons.copy_all_outlined, size: 18),
+          label: Text(l10n.shareCopyImage),
+        ),
+        OutlinedButton.icon(
+          key: const Key('shareSavePngButton'),
+          onPressed: exporting ? null : onSavePng,
+          icon: const Icon(Icons.download_outlined, size: 18),
+          label: Text(l10n.shareSavePng),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildTextCard(
+    BuildContext context,
+    AppLocalizations l10n,
+    ColorScheme scheme,
+  ) => _ActionCard(
+    title: l10n.shareTextSectionTitle,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: SelectableText(
+            report,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.4),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              key: const Key('shareCopyTextButton'),
+              onPressed: onCopyReport,
+              icon: const Icon(Icons.article_outlined, size: 18),
+              label: Text(l10n.shareCopyText),
+            ),
+            OutlinedButton.icon(
+              key: const Key('shareCopyLinkButton'),
+              onPressed: onCopyLink,
+              icon: const Icon(Icons.link, size: 18),
+              label: Text(l10n.shareCopyLink),
+            ),
+            OutlinedButton.icon(
+              key: const Key('shareCopyTokenButton'),
+              onPressed: onCopyToken,
+              icon: const Icon(Icons.emoji_events_outlined, size: 18),
+              label: Text(l10n.shareCopyToken),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 }
 
 class _ActionCard extends StatelessWidget {
-  const _ActionCard({required this.title, required this.child});
+  const new({required this.title, required this.child});
 
   final String title;
   final Widget child;
@@ -642,10 +674,7 @@ class _ActionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
+          Text(title, style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 10),
           child,
         ],
@@ -655,18 +684,13 @@ class _ActionCard extends StatelessWidget {
 }
 
 class _DialogQrPainter extends CustomPainter {
-  const _DialogQrPainter({required this.data});
+  const new({required this.data});
 
   final String data;
 
   @override
   void paint(Canvas canvas, Size size) {
-    paintQrCode(
-      canvas,
-      data: data,
-      rect: Offset.zero & size,
-      cornerRadius: 8,
-    );
+    paintQrCode(canvas, data: data, rect: Offset.zero & size, cornerRadius: 8);
   }
 
   @override
