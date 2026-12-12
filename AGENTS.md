@@ -23,6 +23,13 @@ description: Repository workflow guardrails for ssb_contest_runner.
 - Follow the existing Conventional Commits style, e.g., `fix(windows): reword same-version prompt to emphasize file overwrite`.
 - Stage files using explicit file paths with `git add`; never use `git add -A`, to avoid staging unrelated files.
 
+## Task Completion (Mandatory)
+
+After completing any task that creates, modifies, or deletes repository files, you **MUST** complete both steps below before concluding your response (do not leave completed work uncommitted or unpushed unless the user explicitly asks not to commit or push):
+
+1. **Commit all relevant changes**: Stage only the task-related files using explicit file paths (`git add <path>...`) and commit them on the current non-`main` branch following Conventional Commits.
+2. **Push the corresponding branch**: Push the current branch to `origin` (`git push -u origin <branch>` if no upstream is set yet, or `git push`), and confirm with `git status` that no task changes remain uncommitted and the branch is up to date with `origin`.
+
 ## Release Descriptions
 
 - Every release must include both Chinese and English release descriptions, kept aligned and updated in sync.
