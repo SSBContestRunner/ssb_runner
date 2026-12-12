@@ -296,7 +296,10 @@ void main() {
 
       final payload = _basePayload();
       expect(AppInfo.shareBaseUri, 'https://s.ssbrunner.com');
-      expect(payload.shareUrl(), 'https://s.ssbrunner.com/#v1=${payload.token}');
+      expect(
+        payload.shareUrl(),
+        'https://s.ssbrunner.com/#v1=${payload.token}',
+      );
       expect(
         payload.saveUrl(),
         'https://s.ssbrunner.com/#v1=${payload.token}&m=save',
