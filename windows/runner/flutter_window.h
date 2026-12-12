@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "audio_output_probe.h"
+#include "share_clipboard_bridge.h"
 #include "startup_trace.h"
 #include "win32_window.h"
 
@@ -37,6 +38,9 @@ class FlutterWindow : public Win32Window {
 
   // Reports the system output volume/mute to Dart (audio preflight design).
   std::unique_ptr<AudioOutputProbe> audio_output_probe_;
+
+  // Copies share poster PNGs to the Win32 clipboard.
+  std::unique_ptr<ShareClipboardBridge> share_clipboard_bridge_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

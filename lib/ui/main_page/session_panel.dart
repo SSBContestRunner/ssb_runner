@@ -6,6 +6,7 @@ import 'package:ssb_runner/common/time_format.dart';
 import 'package:ssb_runner/contest_run/data/score_data.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
+import 'package:ssb_runner/contest_run/new/run_plan.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
@@ -16,7 +17,9 @@ import 'package:ssb_runner/platform/input/immersive_input.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
 import 'package:ssb_runner/settings/settings_readiness.dart';
+import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/ui/main_page/challenge_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/replay_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_page/settings_issues_dialog.dart';
@@ -79,12 +82,17 @@ class _SessionCard extends StatelessWidget {
                     dxccManager: dxccManager,
                   );
             final pendingReplay = isActive ? null : settings.pendingReplay;
+            final pendingChallenge = isActive
+                ? null
+                : settings.pendingChallenge;
             // A paused or finished run keeps its frozen duration: the live
             // setting must not re-scale the timer or the progress bar.
             final frozenTotal = context.read<ContestTimer>().totalDuration;
+            final standbyMinutes =
+                pendingChallenge?.durationMinutes ?? options.duration;
             final totalDuration = isActive && frozenTotal > Duration.zero
                 ? frozenTotal
-                : Duration(minutes: options.duration);
+                : Duration(minutes: standbyMinutes);
 
             return Container(
               decoration: BoxDecoration(
@@ -101,6 +109,7 @@ class _SessionCard extends StatelessWidget {
                     phase: phase,
                     issues: issues,
                     pendingReplay: pendingReplay,
+                    pendingChallenge: pendingChallenge,
                     contestName: contest.name,
                     duration: totalDuration.inMinutes,
                   ),
@@ -125,6 +134,7 @@ class _SessionCard extends StatelessWidget {
                       phase: phase,
                       issues: issues,
                       hasPendingReplay: pendingReplay != null,
+                      hasPendingChallenge: pendingChallenge != null,
                     ),
                   ),
                 ],
@@ -142,6 +152,7 @@ class _SessionHeader extends StatelessWidget {
     required this.phase,
     required this.issues,
     required this.pendingReplay,
+    required this.pendingChallenge,
     required this.contestName,
     required this.duration,
   });
@@ -149,6 +160,7 @@ class _SessionHeader extends StatelessWidget {
   final ContestSessionPhase phase;
   final List<SettingsIssue> issues;
   final PendingReplay? pendingReplay;
+  final PendingChallenge? pendingChallenge;
   final String contestName;
   final int duration;
 
@@ -156,7 +168,6 @@ class _SessionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
-    final pending = pendingReplay;
 
     return ConstrainedBox(
       key: const Key('sessionHeader'),
@@ -167,113 +178,28 @@ class _SessionHeader extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final available = constraints.maxWidth;
-            final scaler = MediaQuery.textScalerOf(context);
-            final direction = Directionality.of(context);
-            final titleStyle = textTheme.titleMedium;
-            final metaStyle = textTheme.bodySmall;
-
-            // The replay capsule is the only status item that can carry an
-            // extra time label, so it yields first when the title row is tight.
-            var showTime = false;
-            var compactStatus = false;
-            if (pending != null) {
-              final statusWidth = _StatusChip.widthFor(
-                context: context,
-                phase: phase,
-                issues: issues,
-              );
-              final compactStatusWidth = _StatusChip.compactWidthFor(
-                phase: phase,
-                issues: issues,
-              );
-              final titleWidth = measureText(
-                l10n.sessionTitle,
-                titleStyle,
-                scaler,
-                direction,
-              );
-              final labelStyle = ReplayStatusCapsule.labelStyleOf(context);
-              final timeStyle = ReplayStatusCapsule.timeStyleOf(context);
-              final capsuleWidth = ReplayStatusCapsule.measureWidth(
-                labelStyle: labelStyle,
-                timeStyle: timeStyle,
-                textScaler: scaler,
-                textDirection: direction,
-                label: l10n.replayStatusChip,
-              );
-              final capsuleTimeWidth = ReplayStatusCapsule.measureWidth(
-                labelStyle: labelStyle,
-                timeStyle: timeStyle,
-                textScaler: scaler,
-                textDirection: direction,
-                label: l10n.replayStatusChip,
-                time: formatReplayArmedTimeOnly(context, pending.armedAtUtc),
-              );
-              final budget = available - 2;
-              if (titleWidth + 8 + statusWidth + 6 + capsuleTimeWidth <=
-                  budget) {
-                showTime = true;
-              } else if (titleWidth + 8 + statusWidth + 6 + capsuleWidth >
-                  budget) {
-                // The label is the least critical part of the readiness chip:
-                // keep the icon, its tooltip and its tap target instead of
-                // ellipsising the session title.
-                compactStatus = true;
-              }
-              // If even the compact chip cannot fit, the title ellipsises as
-              // the last resort rather than hiding a state the operator needs.
-              compactStatus =
-                  compactStatus ||
-                  titleWidth + 8 + compactStatusWidth + 6 + capsuleWidth >
-                      budget;
-            }
-
-            final items = <_HeaderItem, String>{
-              _HeaderItem.contest: pending == null
-                  ? contestName
-                  : replayContestLabel(pending),
-              if (pending != null)
-                _HeaderItem.mode: replayModeLabel(l10n, pending),
-              if (pending != null)
-                _HeaderItem.difficulty: replayDifficultyLabel(l10n, pending),
-              _HeaderItem.duration: '$duration ${l10n.durationUnit}',
-            };
-
+            final layout = _layoutCapsules(
+              context,
+              available: available,
+              titleStyle: textTheme.titleMedium,
+              l10n: l10n,
+            );
             return Column(
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        l10n.sessionTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: titleStyle,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _StatusChip(
-                      phase: phase,
-                      issues: issues,
-                      compact: compactStatus,
-                    ),
-                    if (pending != null) ...[
-                      const SizedBox(width: 6),
-                      ReplayStatusCapsule(
-                        pending: pending,
-                        duration: duration,
-                        showTime: showTime,
-                      ),
-                    ],
-                  ],
+                _buildTitleRow(
+                  l10n,
+                  textTheme.titleMedium,
+                  showTime: layout.showTime,
+                  showChallengeTarget: layout.showChallengeTarget,
+                  compactStatus: layout.compactStatus,
                 ),
                 const SizedBox(height: 1),
                 _HeaderMetadataLine(
-                  items: items,
-                  style: metaStyle,
+                  items: _buildMetadataItems(l10n),
+                  style: textTheme.bodySmall,
                   maxWidth: available,
                 ),
               ],
@@ -283,6 +209,218 @@ class _SessionHeader extends StatelessWidget {
       ),
     );
   }
+
+  ({bool showTime, bool showChallengeTarget, bool compactStatus})
+  _layoutCapsules(
+    BuildContext context, {
+    required double available,
+    required TextStyle? titleStyle,
+    required AppLocalizations l10n,
+  }) {
+    final pending = pendingReplay;
+    final challenge = pendingChallenge;
+    if (pending == null && challenge == null) {
+      return (
+        showTime: false,
+        showChallengeTarget: false,
+        compactStatus: false,
+      );
+    }
+
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final statusWidth = _StatusChip.widthFor(
+      context: context,
+      phase: phase,
+      issues: issues,
+    );
+    final compactStatusWidth = _StatusChip.compactWidthFor(
+      phase: phase,
+      issues: issues,
+    );
+    final titleWidth = measureText(
+      l10n.sessionTitle,
+      titleStyle,
+      scaler,
+      direction,
+    );
+    final budget = available - 2;
+    final replayFit = pending == null
+        ? (showDetail: false, compactStatus: false)
+        : _fitReplayCapsule(
+            context,
+            pending: pending,
+            budget: budget,
+            titleWidth: titleWidth,
+            statusWidth: statusWidth,
+            compactStatusWidth: compactStatusWidth,
+            scaler: scaler,
+            direction: direction,
+            l10n: l10n,
+          );
+    final challengeFit = challenge == null
+        ? (showDetail: false, compactStatus: false)
+        : _fitChallengeCapsule(
+            context,
+            challenge: challenge,
+            budget: budget,
+            titleWidth: titleWidth,
+            statusWidth: statusWidth,
+            compactStatusWidth: compactStatusWidth,
+            scaler: scaler,
+            direction: direction,
+            l10n: l10n,
+          );
+
+    return (
+      showTime: replayFit.showDetail,
+      showChallengeTarget: challengeFit.showDetail,
+      compactStatus: replayFit.compactStatus || challengeFit.compactStatus,
+    );
+  }
+
+  ({bool showDetail, bool compactStatus}) _fitReplayCapsule(
+    BuildContext context, {
+    required PendingReplay pending,
+    required double budget,
+    required double titleWidth,
+    required double statusWidth,
+    required double compactStatusWidth,
+    required TextScaler scaler,
+    required TextDirection direction,
+    required AppLocalizations l10n,
+  }) => _fitCapsule(
+    budget: budget,
+    titleWidth: titleWidth,
+    statusWidth: statusWidth,
+    compactStatusWidth: compactStatusWidth,
+    capsuleWidth: ReplayStatusCapsule.measureWidth(
+      labelStyle: ReplayStatusCapsule.labelStyleOf(context),
+      timeStyle: ReplayStatusCapsule.timeStyleOf(context),
+      textScaler: scaler,
+      textDirection: direction,
+      label: l10n.replayStatusChip,
+    ),
+    capsuleDetailWidth: ReplayStatusCapsule.measureWidth(
+      labelStyle: ReplayStatusCapsule.labelStyleOf(context),
+      timeStyle: ReplayStatusCapsule.timeStyleOf(context),
+      textScaler: scaler,
+      textDirection: direction,
+      label: l10n.replayStatusChip,
+      time: formatReplayArmedTimeOnly(context, pending.armedAtUtc),
+    ),
+  );
+
+  ({bool showDetail, bool compactStatus}) _fitChallengeCapsule(
+    BuildContext context, {
+    required PendingChallenge challenge,
+    required double budget,
+    required double titleWidth,
+    required double statusWidth,
+    required double compactStatusWidth,
+    required TextScaler scaler,
+    required TextDirection direction,
+    required AppLocalizations l10n,
+  }) => _fitCapsule(
+    budget: budget,
+    titleWidth: titleWidth,
+    statusWidth: statusWidth,
+    compactStatusWidth: compactStatusWidth,
+    capsuleWidth: ChallengeStatusCapsule.measureWidth(
+      labelStyle: ChallengeStatusCapsule.labelStyleOf(context),
+      targetStyle: ChallengeStatusCapsule.targetStyleOf(context),
+      textScaler: scaler,
+      textDirection: direction,
+      label: l10n.challengeStatusChip,
+    ),
+    capsuleDetailWidth: ChallengeStatusCapsule.measureWidth(
+      labelStyle: ChallengeStatusCapsule.labelStyleOf(context),
+      targetStyle: ChallengeStatusCapsule.targetStyleOf(context),
+      textScaler: scaler,
+      textDirection: direction,
+      label: l10n.challengeStatusChip,
+      targetSummary: challengeTargetCapsuleText(l10n, challenge),
+    ),
+  );
+
+  ({bool showDetail, bool compactStatus}) _fitCapsule({
+    required double budget,
+    required double titleWidth,
+    required double statusWidth,
+    required double compactStatusWidth,
+    required double capsuleWidth,
+    required double capsuleDetailWidth,
+  }) {
+    // A replay or challenge capsule is the only status item that can carry
+    // extra details, so it yields first when the title row is tight.
+    var showDetail = false;
+    var compactStatus = false;
+    if (titleWidth + 8 + statusWidth + 6 + capsuleDetailWidth <= budget) {
+      showDetail = true;
+    } else if (titleWidth + 8 + statusWidth + 6 + capsuleWidth > budget) {
+      compactStatus = true;
+    }
+    compactStatus =
+        compactStatus ||
+        titleWidth + 8 + compactStatusWidth + 6 + capsuleWidth > budget;
+    return (showDetail: showDetail, compactStatus: compactStatus);
+  }
+
+  Map<_HeaderItem, String> _buildMetadataItems(AppLocalizations l10n) {
+    final pending = pendingReplay;
+    final challenge = pendingChallenge;
+    return <_HeaderItem, String>{
+      _HeaderItem.contest: challenge != null
+          ? challengeContestLabel(challenge)
+          : pending != null
+          ? replayContestLabel(pending)
+          : contestName,
+      if (challenge != null) ...{
+        _HeaderItem.mode: challengeModeLabel(l10n, challenge),
+        _HeaderItem.difficulty: challengeDifficultyLabel(l10n, challenge),
+      } else if (pending != null) ...{
+        _HeaderItem.mode: replayModeLabel(l10n, pending),
+        _HeaderItem.difficulty: replayDifficultyLabel(l10n, pending),
+      },
+      _HeaderItem.duration: '$duration ${l10n.durationUnit}',
+    };
+  }
+
+  Widget _buildTitleRow(
+    AppLocalizations l10n,
+    TextStyle? titleStyle, {
+    required bool showTime,
+    required bool showChallengeTarget,
+    required bool compactStatus,
+  }) => Row(
+    children: [
+      Flexible(
+        child: Text(
+          l10n.sessionTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: titleStyle,
+        ),
+      ),
+      const SizedBox(width: 8),
+      _StatusChip(phase: phase, issues: issues, compact: compactStatus),
+      if (pendingReplay != null) ...[
+        const SizedBox(width: 6),
+        ReplayStatusCapsule(
+          pending: pendingReplay!,
+          duration: duration,
+          showTime: showTime,
+        ),
+      ],
+      if (pendingChallenge != null) ...[
+        const SizedBox(width: 6),
+        ChallengeStatusCapsule(
+          pending: pendingChallenge!,
+          showTarget: showChallengeTarget,
+        ),
+      ],
+    ],
+  );
 }
 
 /// Header facts with whole-item hiding.
@@ -957,11 +1095,13 @@ class _RunSection extends StatelessWidget {
     required this.phase,
     required this.issues,
     required this.hasPendingReplay,
+    required this.hasPendingChallenge,
   });
 
   final ContestSessionPhase phase;
   final List<SettingsIssue> issues;
   final bool hasPendingReplay;
+  final bool hasPendingChallenge;
 
   @override
   Widget build(BuildContext context) {
@@ -977,6 +1117,7 @@ class _RunSection extends StatelessWidget {
             phase: phase,
             issues: issues,
             hasPendingReplay: hasPendingReplay,
+            hasPendingChallenge: hasPendingChallenge,
           ),
         if (phase != ContestSessionPhase.idle) ...[
           const SizedBox(height: 8),
@@ -994,11 +1135,13 @@ class _RunButton extends StatefulWidget {
     required this.phase,
     required this.issues,
     required this.hasPendingReplay,
+    required this.hasPendingChallenge,
   });
 
   final ContestSessionPhase phase;
   final List<SettingsIssue> issues;
   final bool hasPendingReplay;
+  final bool hasPendingChallenge;
 
   @override
   State<_RunButton> createState() => _RunButtonState();
@@ -1067,13 +1210,22 @@ class _RunButtonState extends State<_RunButton> {
     // An abandoned replay started a fresh session instead; say so explicitly
     // rather than silently changing what RUN did.
     if (result.started && result.abortedReason != null) {
-      toastification.show(
-        title: Text(l10n.replayAbortedToast(result.replayContestName ?? '—')),
-        autoCloseDuration: const Duration(seconds: 3),
-        type: ToastificationType.warning,
-        style: ToastificationStyle.fillColored,
-      );
+      _showAbortedToast(l10n, result);
     }
+  }
+
+  void _showAbortedToast(AppLocalizations l10n, RunStartResult result) {
+    final name = result.replayContestName ?? '—';
+    toastification.show(
+      title: Text(
+        result.abortedReason == ReplayAbortReason.challengeInvalid
+            ? l10n.challengeAbortedToast(name)
+            : l10n.replayAbortedToast(name),
+      ),
+      autoCloseDuration: const Duration(seconds: 3),
+      type: ToastificationType.warning,
+      style: ToastificationStyle.fillColored,
+    );
   }
 
   @override
@@ -1084,7 +1236,11 @@ class _RunButtonState extends State<_RunButton> {
 
     final label = switch (phase) {
       ContestSessionPhase.idle =>
-        widget.hasPendingReplay ? l10n.startReplay : l10n.startTraining,
+        widget.hasPendingChallenge
+            ? l10n.startChallenge
+            : widget.hasPendingReplay
+            ? l10n.startReplay
+            : l10n.startTraining,
       ContestSessionPhase.running => l10n.pauseTraining,
       ContestSessionPhase.paused ||
       ContestSessionPhase.resuming => l10n.resumeTraining,

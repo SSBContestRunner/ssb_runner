@@ -21,6 +21,7 @@ import 'package:ssb_runner/platform/database/database_health.dart';
 import 'package:ssb_runner/platform/exit/exit_port.dart';
 import 'package:ssb_runner/platform/multi_tab/multi_tab_monitor.dart';
 import 'package:ssb_runner/platform/restart/restart_app.dart';
+import 'package:ssb_runner/platform/share/web_challenge_query.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/platform/window/window_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
@@ -65,6 +66,7 @@ class MainAppBootstrap {
     this.initComputePool = _initComputePool,
     this.disposeComputePool = _disposeComputePool,
     this.prefetchDeferredUi = prefetchDeferredUiForSettings,
+    this.takeWebChallengeQuery = _takeWebChallengeQuery,
     this.databaseHealthTimeout = const Duration(seconds: 10),
   });
 
@@ -128,6 +130,9 @@ class MainAppBootstrap {
 
   /// Loads the deferred settings and keyboard-reference parts during idle time.
   final Future<void> Function(AppSettings? settings) prefetchDeferredUi;
+
+  /// Consumes `?challenge=` from the browser URL (returns absent on native).
+  final WebChallengeQuery Function() takeWebChallengeQuery;
 
   /// Bound on the startup database health probe before failing as timed out.
   final Duration databaseHealthTimeout;
@@ -288,3 +293,5 @@ Future<void> _loadFonts(Locale locale) => loadAppFontsForLocale(locale);
 Future<void> _initComputePool() => computePool.init(maxWorkers: 4);
 
 Future<void> _disposeComputePool() => computePool.dispose();
+
+WebChallengeQuery _takeWebChallengeQuery() => takeWebChallengeQuery();

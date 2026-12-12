@@ -13,6 +13,8 @@ const String _envRepoUrl = String.fromEnvironment(
   'APP_REPO_URL',
   defaultValue: 'https://github.com/SSBContestRunner/ssb_runner',
 );
+const String _envShareBaseUrl = String.fromEnvironment('APP_SHARE_BASE_URL');
+const String _envWebBaseUrl = String.fromEnvironment('APP_WEB_BASE_URL');
 
 final RegExp _gitCommitPattern = RegExp(
   r'^[0-9a-f]{7,40}$',
@@ -96,6 +98,25 @@ abstract final class AppInfo {
   static bool get isNightly => channel == ReleaseChannel.nightly;
 
   static bool get isStable => channel == ReleaseChannel.stable;
+
+  /// Base URL of the canonical static share landing page (`s.ssbrunner.com`).
+  ///
+  /// All release channels (desktop, Stable web, and Nightly web) share this
+  /// single domain unless overridden at build time via `APP_SHARE_BASE_URL`.
+  static String get shareBaseUri {
+    final raw = _envShareBaseUrl.trim();
+    if (raw.isNotEmpty) return raw;
+    return 'https://s.ssbrunner.com';
+  }
+
+  /// Base URL of the web trainer used by the challenge deep link.
+  static String get webBaseUrl {
+    final raw = _envWebBaseUrl.trim();
+    if (raw.isNotEmpty) return raw;
+    return isNightly
+        ? 'https://nightly.ssbrunner.com'
+        : 'https://app.ssbrunner.com';
+  }
 
   /// GitHub commit URL for this build, or `null` if no commit SHA was injected.
   static Uri? get commitUri {

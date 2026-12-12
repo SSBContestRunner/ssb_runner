@@ -7,6 +7,8 @@ SSB Runner Web deploys to two isolated channels on Cloudflare Workers managed by
 | **Stable** | `https://app.ssbrunner.com` | Release tag `vX.Y.Z` (prerelease tags containing `-` are skipped) | `ssb-runner-web` | `ssb-runner-crash-proxy` (`/api/crash`, label `web-crash`) |
 | **Nightly** | `https://nightly.ssbrunner.com` | Push to `main` (unless skipped) | `ssb-runner-web-nightly` (`--env nightly`) | `ssb-runner-crash-proxy-nightly` (`--env nightly`, `/api/crash`, labels `web-crash,nightly`) |
 
+The stateless share landing page runs as a single channel-independent Worker (`ssb-runner-share`, bound to `https://s.ssbrunner.com`) deployed from `main` whenever `deploy/cloudflare/share/**` changes (or via manual `workflow_dispatch` with `target=share` / `all`), so QR codes and share links stay on one permanent domain across desktop, Stable web, and Nightly web. Pre-merge device testing uses Cloudflare Workers Preview URLs (`npm run preview:share -- --preview-alias <name>`).
+
 Static asset requests are free and unlimited. Both channels run on separate origins, so IndexedDB/OPFS history, settings, and Service Worker caches remain completely isolated.
 
 ## CI Automation ([deploy-web.yml](../../.github/workflows/deploy-web.yml))
@@ -24,7 +26,7 @@ Configure these GitHub Actions Repository Secrets and Variables before enabling 
 
 Skipping a Nightly deploy on `main`:
 - Include `[skip web]` or `[skip nightly]` in the commit message (does not skip normal `ci.yml` tests), or use GitHub's native `[skip ci]`.
-- Commits touching only `docs/**`, `README*.md`, `img/**`, `LICENSE`, native platform folders (`windows/`, `macos/`, `linux/`, `android/`, `ios/`), `tool/packaging/`, or `deploy/cloudflare/{crash-proxy,test,waf,scripts}/` skip rebuilding the Flutter Web bundle automatically.
+- Commits touching only `docs/**`, `README*.md`, `img/**`, `LICENSE`, native platform folders (`windows/`, `macos/`, `linux/`, `android/`, `ios/`), `tool/packaging/`, or `deploy/cloudflare/{crash-proxy,share,test,waf,scripts}/` skip rebuilding the Flutter Web bundle automatically (`deploy/cloudflare/share/**` deploys `ssb-runner-share` independently).
 
 ## Abuse & Quota Protection (P0 + P1)
 
@@ -125,7 +127,7 @@ dart run tool/web/builder/bin/build_web.dart \
   --release-channel=nightly \
   --channel-switch-url=https://app.ssbrunner.com
 
-# 2. Typecheck, test configs + WAF + crash-proxy, and dry-run all four Workers
+# 2. Typecheck, test configs + WAF + crash-proxy + share, and dry-run all Workers
 cd deploy/cloudflare
 npm ci
 npm run typecheck
@@ -135,6 +137,10 @@ npm run dry-run:web
 npm run dry-run:web:nightly
 npm run dry-run:crash-proxy
 npm run dry-run:crash-proxy:nightly
+npm run dry-run:share
+
+# Optional: upload an isolated share preview URL for pre-merge phone/WeChat testing
+# npm run preview:share -- --preview-alias pr-preview
 ```
 
 ## Optional: 24-Hour Fingerprint Deduplication with KV

@@ -1,13 +1,21 @@
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/training/session_review.dart';
 
 /// Which source the starting run took its plan from.
-enum RunPlanSource { pending, settings }
+enum RunPlanSource { pending, challenge, settings }
 
 /// Why an armed replay was abandoned. A replay is never merged with the
 /// settings; the run either replays exactly what was recorded or starts a
 /// fresh session from the ordinary settings.
-enum ReplayAbortReason { eventsMissing, headerMismatch, contestUnknown }
+enum ReplayAbortReason {
+  eventsMissing,
+  headerMismatch,
+  contestUnknown,
+
+  /// An armed challenge carried values this build cannot run.
+  challengeInvalid,
+}
 
 /// The resolved parameters for one `startContest` call (design §7.5).
 class RunPlan {
@@ -17,6 +25,9 @@ class RunPlan {
     required this.difficultyId,
     required this.questionSeed,
     required this.audioSeed,
+    this.accentId = 'auto',
+    this.durationMinutes = 0,
+    this.challengeTarget,
     this.replayRunId,
     this.source = RunPlanSource.settings,
     this.abortedReason,
@@ -30,19 +41,30 @@ class RunPlan {
   final int questionSeed;
   final int audioSeed;
 
+  /// Incoming accent for this run (a challenge locks the challenger's accent).
+  final String accentId;
+
+  /// Locked run duration in minutes; `0` means "use the ordinary setting".
+  final int durationMinutes;
+
+  /// Opponent snapshot when the run answers a same-seed challenge.
+  final ChallengeTarget? challengeTarget;
+
   /// Non-null means this run replays the recorded answers of that run id.
   final String? replayRunId;
   final RunPlanSource source;
   final ReplayAbortReason? abortedReason;
 
   /// The recording's display name, kept even when the replay is abandoned so
-  /// the toast can say which session could not be replayed.
+  /// the toast can say which session could not be replayed. A rejected
+  /// challenge also carries the challenger's contest name here.
   final String? abortedContestName;
   final List<String> warnings;
 
   String get contestId => definition.id;
   String get contestName => definition.name;
   bool get isReplay => replayRunId != null;
+  bool get isChallenge => source == RunPlanSource.challenge;
 }
 
 /// The self-describing header written as the first event of every new run.

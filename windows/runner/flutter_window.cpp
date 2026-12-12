@@ -63,6 +63,8 @@ bool FlutterWindow::OnCreate() {
 
   audio_output_probe_ = std::make_unique<AudioOutputProbe>(
       flutter_controller_->engine()->messenger(), GetHandle());
+  share_clipboard_bridge_ = std::make_unique<ShareClipboardBridge>(
+      flutter_controller_->engine()->messenger(), GetHandle());
 
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 

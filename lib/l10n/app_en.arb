@@ -719,5 +719,239 @@
   "channelSwitchRunningTitle": "Switch release channel?",
   "channelSwitchRunningBody": "A practice session is currently running. Switching will leave this page.",
   "channelSwitchConfirm": "Switch",
-  "buildInfoSectionTitle": "Build & channel"
+  "buildInfoSectionTitle": "Build & channel",
+  "challengeEntryTooltip": "Accept a same-seed challenge",
+  "challengeDialogTitle": "Accept a same-seed challenge",
+  "challengeDialogHint": "Paste a challenge token, a share link or a whole battle report. It is recognised automatically.",
+  "challengeDialogPlaceholder": "SSB-CHALLENGE-v1:... or https://s.ssbrunner.com/#v1=...",
+  "challengeArmAction": "Arm challenge",
+  "challengeParseError": "No valid challenge found in the text.",
+  "challengeVersionMismatch": "The challenger used v{version}; question details may differ slightly.",
+  "@challengeVersionMismatch": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "challengeArmedToast": "Challenge armed · vs {name}",
+  "@challengeArmedToast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "challengeArmedTitle": "Challenge ready",
+  "challengeArmedDetail": "{contest} · {mode} · {difficulty} · {minutes} min",
+  "@challengeArmedDetail": {
+    "placeholders": {
+      "contest": {
+        "type": "String"
+      },
+      "mode": {
+        "type": "String"
+      },
+      "difficulty": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "challengeTargetLine": "Target {name} · {score} pts",
+  "@challengeTargetLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "challengeArmedHint": "Starting now uses the challenged seeds and locked settings. Your regular settings stay unchanged.",
+  "challengeLockedHint": "Contest, mode, difficulty, accent and duration are locked by the challenge.",
+  "challengeCancel": "Cancel challenge",
+  "challengeCancelledToast": "Challenge cancelled",
+  "startChallenge": "Start challenge",
+  "challengeAbortedToast": "The challenge from {name} could not be started, so a normal session started instead.",
+  "@challengeAbortedToast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "challengeStatusChip": "Challenge",
+  "challengeAnonymous": "Anonymous challenger",
+  "challengeVsWin": "Ahead by {points} pts",
+  "@challengeVsWin": {
+    "placeholders": {
+      "points": {
+        "type": "int"
+      }
+    }
+  },
+  "challengeVsTie": "Tie",
+  "challengeVsBehind": "Behind by {points} pts",
+  "@challengeVsBehind": {
+    "placeholders": {
+      "points": {
+        "type": "int"
+      }
+    }
+  },
+  "challengeVsTitle": "Same-seed challenge",
+  "challengeVsTarget": "vs {name} · {score} pts",
+  "@challengeVsTarget": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "shareScore": "Share result",
+  "shareDialogTitle": "Share this result",
+  "shareQsoRequired": "Complete at least 1 QSO to share",
+  "shareThemeLight": "Clear sky",
+  "shareThemeDark": "Night radio",
+  "shareHideCallsign": "Hide callsign",
+  "shareShowChallenge": "Show challenge comparison",
+  "shareScanTitle": "Post to Moments with WeChat",
+  "shareScanSteps": "1. Scan with WeChat → 2. Long-press the poster to save it, then post",
+  "shareDesktopTitle": "Send from this computer",
+  "shareCopyImage": "Copy image",
+  "shareCopyImageSuccess": "Image copied — paste it into WeChat, QQ or Discord",
+  "shareCopyImageUnavailable": "Copying an image is unavailable here; use Save PNG instead.",
+  "shareCopyImageFailed": "Could not copy the image",
+  "shareSavePng": "Save PNG",
+  "shareSaveSuccess": "Saved to {path}",
+  "@shareSaveSuccess": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "shareSaveFailed": "Could not save the PNG",
+  "shareTextSectionTitle": "Text report and challenge",
+  "shareCopyText": "Copy text report",
+  "shareTextCopied": "Text report copied",
+  "shareCopyLink": "Copy challenge link",
+  "shareLinkCopied": "Challenge link copied",
+  "shareCopyToken": "Copy challenge token",
+  "shareTokenCopied": "Challenge token copied",
+  "shareWebChallengeLoaded": "Challenge loaded from the link. Review the settings and start when ready.",
+  "shareWebChallengeFailed": "The challenge link could not be read; starting from the regular settings.",
+  "shareLanguageLabel": "Poster language",
+  "sharePreviewSemantics": "Score poster preview",
+  "sharePosterOperator": "OPERATOR",
+  "sharePosterAnonymousOperator": "Anonymous",
+  "sharePosterScore": "SCORE",
+  "sharePosterRate": "RATE",
+  "sharePosterAccuracy": "ACCURACY",
+  "sharePosterDuration": "DURATION",
+  "sharePosterQsos": "QSOs",
+  "sharePosterDetails": "Full log review",
+  "sharePosterCallsignErrors": "Call errors",
+  "sharePosterExchangeErrors": "Exchange errors",
+  "sharePosterDuplicates": "Duplicates",
+  "sharePosterPaused": "Paused",
+  "sharePosterSeed": "SEED",
+  "sharePosterEndedEarly": "Stopped early",
+  "sharePosterEndedCompleted": "Completed",
+  "sharePosterEndedPool": "Pool exhausted",
+  "sharePosterEndedReplay": "Replay finished",
+  "sharePosterScanPrompt": "Scan to take the same challenge",
+  "sharePosterScanBody": "Same callsigns and band conditions",
+  "shareTextHeader": "[SSB Runner result] {callsign} · {contest} · {mode} · {difficulty} · {accent}",
+  "@shareTextHeader": {
+    "placeholders": {
+      "callsign": {
+        "type": "String"
+      },
+      "contest": {
+        "type": "String"
+      },
+      "mode": {
+        "type": "String"
+      },
+      "difficulty": {
+        "type": "String"
+      },
+      "accent": {
+        "type": "String"
+      }
+    }
+  },
+  "shareTextMetrics": "Score {score} | {qso} QSO | {rate}/h | Accuracy {accuracy}% | {duration}",
+  "@shareTextMetrics": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      },
+      "qso": {
+        "type": "int"
+      },
+      "rate": {
+        "type": "String"
+      },
+      "accuracy": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "shareTextDetails": "Details: call errors {callErrors} · exchange errors {exchangeErrors} · duplicates {duplicates} · pauses {pauseCount} ({paused}) | seed #{seed}",
+  "@shareTextDetails": {
+    "placeholders": {
+      "callErrors": {
+        "type": "int"
+      },
+      "exchangeErrors": {
+        "type": "int"
+      },
+      "duplicates": {
+        "type": "int"
+      },
+      "pauseCount": {
+        "type": "int"
+      },
+      "paused": {
+        "type": "String"
+      },
+      "seed": {
+        "type": "int"
+      }
+    }
+  },
+  "shareTextVs": "[PK] Same-seed challenge vs {name}: {result} (opponent {score} pts)",
+  "@shareTextVs": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "result": {
+        "type": "String"
+      },
+      "score": {
+        "type": "String"
+      }
+    }
+  },
+  "shareTextChallenge": "Take the same challenge: {url}",
+  "@shareTextChallenge": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -168,7 +168,11 @@ function assertObservabilityEnabled(
 }
 
 test('wrangler compatibility_date is valid and never ahead of UTC today', () => {
-  for (const file of ['web/wrangler.jsonc', 'crash-proxy/wrangler.jsonc']) {
+  for (const file of [
+    'web/wrangler.jsonc',
+    'crash-proxy/wrangler.jsonc',
+    'share/wrangler.jsonc',
+  ]) {
     const config = loadConfig(file);
     assertValidCompatibilityDate(config.compatibility_date, file);
     for (const [envName, envConfig] of Object.entries(config.env ?? {})) {
@@ -180,6 +184,34 @@ test('wrangler compatibility_date is valid and never ahead of UTC today', () => 
       }
     }
   }
+});
+
+test('share config serves static assets on single canonical s.ssbrunner.com', () => {
+  const share = loadConfig('share/wrangler.jsonc');
+  assert.equal(share.name, 'ssb-runner-share');
+  assert.equal(
+    share.assets?.directory,
+    './public',
+    'share must point assets.directory to ./public',
+  );
+  assert.equal(
+    share.assets?.not_found_handling,
+    'single-page-application',
+    'share must use single-page-application handling',
+  );
+  assert.equal(
+    share.preview_urls,
+    true,
+    'share must enable preview_urls for pre-merge device verification',
+  );
+  assert.deepEqual(share.routes, [
+    { pattern: 's.ssbrunner.com', custom_domain: true },
+  ]);
+  assert.equal(
+    share.env,
+    undefined,
+    'share must not define channel-specific env overrides',
+  );
 });
 
 test('web and crash-proxy configs stay aligned across stable and nightly channels', () => {

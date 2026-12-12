@@ -1,0 +1,13 @@
+# Cloudflare Workers Static Assets headers for s.ssbrunner.com.
+# Deliberately omits COOP/COEP and Service Worker registration so WeChat
+# WebView (iOS WKWebView / Android XWeb) caches stay fresh and long-press
+# image saving works cleanly.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Cache-Control: public, max-age=0, must-revalidate
+
+/logo_mark.png
+  Cache-Control: public, max-age=86400
