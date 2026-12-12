@@ -126,6 +126,45 @@ test('rejects forged origin or cross-site requests with 403', async () => {
   assert.equal(missingSecFetch.status, 403);
 });
 
+test('normalizes whitespace and trailing slashes in allowed and request origins', async () => {
+  const res = await handleCrashRequest(
+    makeRequest(validPayload(), {
+      origin: '  https://app.ssbrunner.com///  ',
+    }),
+    baseEnv({
+      ALLOWED_ORIGINS:
+        '  https://app.ssbrunner.com//  , https://nightly.ssbrunner.com/ ',
+      TURNSTILE_REQUIRED: 'false',
+    }),
+    async () =>
+      new Response(
+        JSON.stringify({
+          html_url:
+            'https://github.com/SSBContestRunner/ssb_runner/issues/1003',
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } },
+      ),
+  );
+  assert.equal(res.status, 201);
+});
+
+test('rejects slash-only or whitespace-only origin with 403', async () => {
+  for (const origin of ['///', '/', '   ']) {
+    const res = await handleCrashRequest(
+      makeRequest(validPayload(), { origin }),
+      baseEnv({
+        ALLOWED_ORIGINS: '///,https://app.ssbrunner.com',
+        TURNSTILE_REQUIRED: 'false',
+      }),
+    );
+    assert.equal(
+      res.status,
+      403,
+      `expected 403 for origin ${JSON.stringify(origin)}`,
+    );
+  }
+});
+
 test('rejects non-JSON content type with 415', async () => {
   const res = await handleCrashRequest(
     makeRequest(validPayload(), { contentType: 'text/plain' }),

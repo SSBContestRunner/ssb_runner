@@ -39,8 +39,8 @@ a second run produces a byte-identical file and the prune step removes nothing.
 
 Usage
 -----
+    SCP_DB_PATH=/path/to/SCP.DB \
     python3 tool/generate_callsign_pool.py \
-        --scp /path/to/SCP.DB \
         --existing assets/callsign/callsigns.txt \
         --min-rate 100 \
         --phone-only \
@@ -50,17 +50,19 @@ Usage
 
 import argparse
 import datetime as dt
+import os
 import re
 import sqlite3
 import sys
+from pathlib import Path
 
 PHONE_BIT = 2
 ILLEGAL_RE = re.compile(r"[^A-Z0-9/]")
+SCP_DB_ENV = "SCP_DB_PATH"
 
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--scp", required=True, help="path to SCP.DB (SQLite)")
     parser.add_argument(
         "--existing",
         required=True,
@@ -89,6 +91,31 @@ def parse_args(argv):
     return parser.parse_args(argv)
 
 
+def resolve_workspace_path(raw_path: str) -> str:
+    """Resolve raw_path and ensure it stays strictly inside the working directory."""
+    base_dir = os.path.realpath(os.getcwd())
+    resolved = os.path.realpath(raw_path)
+    if not resolved.startswith(base_dir + os.sep):
+        raise ValueError(
+            f"path {raw_path!r} is outside the allowed directory {base_dir!r}"
+        )
+    return resolved
+
+
+def resolve_scp_db_path() -> Path:
+    """Read and validate the SCP.DB path from the trusted environment variable."""
+    raw = os.environ.get(SCP_DB_ENV, "").strip()
+    if not raw:
+        raise SystemExit(
+            f"Missing {SCP_DB_ENV} environment variable. "
+            f"Set {SCP_DB_ENV}=/path/to/SCP.DB before running this script."
+        )
+    db_path = Path(raw).resolve()
+    if not db_path.is_file():
+        raise SystemExit(f"{SCP_DB_ENV} does not point to a file: {db_path}")
+    return db_path
+
+
 def normalise(raw):
     """Return (normalised_callsign, had_illegal_chars)."""
     cleaned = raw.strip().upper()
@@ -98,7 +125,7 @@ def normalise(raw):
 
 def load_existing(path, stats):
     entries = []
-    with open(path, encoding="utf-8") as handle:
+    with open(resolve_workspace_path(path), encoding="utf-8") as handle:
         for line in handle:
             raw = line.strip()
             if not raw:
@@ -113,8 +140,8 @@ def load_existing(path, stats):
     return entries
 
 
-def load_scp(path, min_rate, phone_only, stats):
-    conn = sqlite3.connect(path)
+def load_scp(db_path: Path, min_rate, phone_only, stats):
+    conn = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)
     try:
         meta = dict(conn.execute("select key, value from metadata"))
         stats["scp_generated"] = meta.get("generated", "unknown")
@@ -158,7 +185,8 @@ def main(argv=None):
         "empty_dropped": 0,
     }
 
-    scp_entries = load_scp(args.scp, args.min_rate, args.phone_only, stats)
+    db_path = resolve_scp_db_path()
+    scp_entries = load_scp(db_path, args.min_rate, args.phone_only, stats)
     existing_entries = load_existing(args.existing, stats)
 
     existing_set = set(existing_entries)
@@ -166,7 +194,8 @@ def main(argv=None):
     stats["scp_duplicated_with_existing"] = len(scp_set & existing_set)
     union = sorted(existing_set | scp_set)
 
-    with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
+    out_path = resolve_workspace_path(args.out)
+    with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
         for callsign in union:
             fh.write(f"{callsign}\n")
 
