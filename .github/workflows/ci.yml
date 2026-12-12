@@ -143,6 +143,15 @@ jobs:
           pipx run ruff==0.17.7 check tool
           pipx run ruff==0.17.7 format --check tool
 
+      - name: Upload the quality report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-report
+          path: quality/report/**
+          if-no-files-found: warn
+          retention-days: 7
+
   # Runs the suite exactly once and reports real, non-inflated coverage
   # (docs/design/ci_coverage_and_static_analysis_design.md §3-§4.3).
   test-and-coverage:
@@ -345,6 +354,66 @@ jobs:
           fail_ci_if_error: false
           skip_validation: ${{ steps.codecov.outputs.skip_validation }}
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  # Non-blocking SonarQube Cloud analysis powered by Secretless GitHub OIDC.
+  # Reuses coverage/lcov.filtered.info from test-and-coverage without running
+  # the test suite a second time (docs/design/ci_code_quality_report_design.md §4).
+  code-quality:
+    name: Code Quality (SonarQube Cloud)
+    needs: [test-and-coverage]
+    if: >-
+      always() &&
+      ((github.event_name == 'push' && github.ref_type == 'branch') ||
+        (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
+      # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
+      - name: Clone submodules over HTTPS
+        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # Full history for accurate git blame and New Code attribution.
+          fetch-depth: 0
+
+      - name: Shallow-clone submodules
+        # Avoid fetching full audio history while keeping pubspec.yaml assets valid.
+        run: git submodule update --init --depth 1
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Download coverage report
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: coverage-report
+          path: coverage
+
+      - name: Authenticate with SonarQube Cloud (OIDC)
+        id: sonar-auth
+        continue-on-error: true
+        uses: SonarSource/sonarqube-auth-action@v1
+        with:
+          project-key: SSBContestRunner_ssb_runner
+
+      - name: Scan with SonarQube Cloud
+        if: steps.sonar-auth.outcome == 'success'
+        continue-on-error: true
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
 
   # Resolves which platforms the package jobs should build. Tag pushes always build
   # everything; a manual dispatch can also request a single platform. This job runs
