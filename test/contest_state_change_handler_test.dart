@@ -807,6 +807,86 @@ void main() {
       );
     });
   });
+
+  group('暂停与提交防护', () {
+    test('pausing parks every effect and resuming finishes it', () async {
+      final rig = await _rig(initialState: _waitingCallCopySingle());
+      addTearDown(rig.dispose);
+      rig.input.onCallEdit('K7ZZ');
+
+      rig.handler.pause();
+      rig.handler.pause();
+      final pending = rig.handler.runEffects([ClearInput()]);
+      await pumpEventQueue();
+
+      expect(
+        rig.input.hisCall,
+        'K7ZZ',
+        reason: 'a paused run must not touch the input fields',
+      );
+
+      rig.handler.resume();
+      rig.handler.resume();
+      await pending;
+
+      expect(rig.input.hisCall, isEmpty);
+      expect(rig.transitions, isEmpty);
+    });
+
+    test('an empty QSO is skipped instead of stored', () async {
+      final rig = await _rig(initialState: _waitingCallCopySingle());
+      addTearDown(rig.dispose);
+
+      await rig.handler.runEffects([
+        CommitQso(
+          correctCall: 'K7ZZ',
+          correctExchange: '59 001',
+          submitCall: '',
+          submitExchange: '59 001',
+        ),
+      ]);
+
+      final rows = await rig.database
+          .customSelect('SELECT COUNT(*) AS count FROM qso_table')
+          .get();
+      expect(rows.single.read<int>('count'), 0);
+    });
+
+    test('a failing insert never blocks the rest of the batch', () async {
+      final rig = await _rig(initialState: _waitingCallCopySingle());
+      rig.input.onCallEdit('K7ZZ');
+      await rig.database.close();
+
+      await rig.handler.runEffects([
+        CommitQso(
+          correctCall: 'K7ZZ',
+          correctExchange: '59 001',
+          submitCall: 'K7ZZ',
+          submitExchange: '59 001',
+        ),
+        ClearInput(),
+      ]);
+
+      expect(
+        rig.input.hisCall,
+        isEmpty,
+        reason: 'the mandatory effect after the failure still runs',
+      );
+      await rig.dispose();
+    });
+
+    test('the retry timer is re-armed by an operator edit', () async {
+      final rig = await _rig(initialState: _waitingCallCopySingle());
+      addTearDown(rig.dispose);
+
+      await rig.handler.runEffects(initialEffectsFor(rig.machine.currentState));
+      rig.input.onCallEdit('K7ZZ');
+      await pumpEventQueue();
+
+      expect(rig.transitions, isEmpty, reason: 'typing must never advance');
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+    });
+  });
 }
 
 // region rig

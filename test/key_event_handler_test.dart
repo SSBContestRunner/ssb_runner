@@ -137,6 +137,29 @@ void main() {
     expect(operations, [OperationEvent.hisCallAndMyExchange]);
   });
 
+  test('the physical semicolon key still consumes an auto-repeat', () async {
+    // A layout may report `:` for the same physical key; the repeat branch
+    // must fall back to the physical key instead of letting the event escape.
+    HardwareKeyboard.instance.clearState();
+    final handler = KeyEventHandler();
+    final operations = <OperationEvent>[];
+    handler.operationEventStream.listen(operations.add);
+
+    expect(
+      handler.onKeyEvent(
+        const KeyRepeatEvent(
+          logicalKey: LogicalKeyboardKey.colon,
+          physicalKey: PhysicalKeyboardKey.semicolon,
+          timeStamp: Duration.zero,
+        ),
+      ),
+      isTrue,
+    );
+    await pumpEventQueue();
+
+    expect(operations, isEmpty, reason: 'auto-repeat never dispatches');
+  });
+
   test('失焦复位后功能键不会卡住', () async {
     final handler = KeyEventHandler();
     final operations = <OperationEvent>[];
