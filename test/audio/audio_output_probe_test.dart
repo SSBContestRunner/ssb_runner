@@ -564,6 +564,7 @@ void main() {
         }
 
         await openSystemSoundSettings(startProcess: fakeStart);
+        launched.clear();
 
         await openSystemSoundSettings(
           isMacOS: false,
