@@ -179,8 +179,8 @@ analyzer:
 所有阈值集中维护在仓库内配置文件 `tool/ci/coverage_thresholds.yaml`，随代码评审演进，不硬编码在工作流 YAML 中：
 
 ```yaml
-# 示意结构（实施时依据 Phase 1 实测基线填入初始 floor）
-mode: report_only # Phase 1 设为 report_only，Phase 4 切换为 enforce
+# Phase 4 已按 Phase 1–3 实测基线回填真实 floor，并切换为 enforce
+mode: enforce
 
 exclude:
   - "lib/**/*.g.dart"
@@ -196,28 +196,29 @@ diff:
 # 维度二：核心目录分层底线（只升不降）
 directories:
   - path: "lib/training/"
-    min_percent: 85.0      # 以 Phase 1 实测值 - 1% 起步，目标 ≥ 85%
+    min_percent: 93.2      # 实测基线（94.2%）- 1%
   - path: "lib/dxcc/"
-    min_percent: 85.0
+    min_percent: 90.7      # 实测基线（91.7%）- 1%
   - path: "lib/contest_type/"
-    min_percent: 80.0
+    min_percent: 90.0      # 实测基线（91.0%）- 1%
   - path: "lib/state_machine/"
-    min_percent: 80.0
+    min_percent: 83.8      # 实测基线（84.8%）- 1%
   - path: "lib/contest_run/"
-    min_percent: 75.0      # 目标逐步拉升至 ≥ 80%
+    min_percent: 82.8      # 实测基线（83.8%）- 1%
   - path: "lib/db/"
-    min_percent: 65.0      # 目标逐步拉升至 ≥ 70%
+    min_percent: 82.1      # 实测基线（83.1%）- 1%
   - path: "lib/settings/"
-    min_percent: 70.0
+    min_percent: 94.3      # 实测基线（95.3%）- 1%
   - path: "lib/audio/"
-    min_percent: 60.0      # 目标逐步拉升至 ≥ 65%
-  # lib/ui/ 与 lib/platform/ 初期不设目录硬底线，纳入观测表并由 PR Diff 门禁自然拉升
+    min_percent: 81.5      # 实测基线（82.5%）- 1%
+  # lib/ui/ 与 lib/platform/ 不设目录硬底线，纳入观测表并由 PR Diff 门禁自然拉升
 
 # 维度三：全局覆盖率棘轮（防回退）
 total:
-  min_percent: 0.0         # Phase 1 实测后填入真实基线
-  max_drop_percent: 0.5    # 容许纯重构删除已测代码导致的极微小波动
+  min_percent: 77.4        # 实测基线（78.4%）- 1%，棘轮只升不降
 ```
+
+> 实施说明（2026-12-12）：原设计草案中的 `total.max_drop_percent` 未被实现——棘轮改为把容许波动直接折算进 `total.min_percent`（实测基线 - 1%），既能容忍纯重构带来的微小抖动，又不需要额外持久化历史基线，因此该键已从配置与解析代码中移除。
 
 ### 3.4 报告输出、HTML 报告与 Codecov 免费集成
 

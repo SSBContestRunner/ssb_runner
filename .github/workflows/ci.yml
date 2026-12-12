@@ -223,9 +223,10 @@ jobs:
           "${{ github.event.pull_request.base.sha }}"
 
       - name: Evaluate the coverage gates
-        # The report never fails in Phase 1 (`mode: report_only`); Phase 4 flips
-        # the mode in tool/ci/coverage_thresholds.yaml. bash is requested
-        # explicitly because container steps default to sh, which has no arrays.
+        # A missed threshold fails this step and therefore the job: the policy
+        # in tool/ci/coverage_thresholds.yaml runs in `enforce` mode. bash is
+        # requested explicitly because container steps default to sh, which has
+        # no arrays.
         shell: bash
         working-directory: tool/ci
         env:
@@ -242,11 +243,18 @@ jobs:
           dart run bin/coverage.dart report "${args[@]}"
 
       - name: Render the HTML coverage report
-        # The lcov package that provides genhtml ships in the ci-linux image from
-        # the Dockerfile change in this PR on; the rolling tag is rebuilt on main
-        # and weekly. Skip loudly until the tag contains it so this PR's own CI
-        # is not blocked by the image it ships.
+        # Runs even after a failed gate: the HTML report is the artefact a
+        # reviewer needs in order to see which lines are missing tests. The lcov
+        # package that provides genhtml ships in the ci-linux image from the
+        # Dockerfile change in this PR on; the rolling tag is rebuilt on main and
+        # weekly. Skip loudly until the tag contains it so this PR's own CI is
+        # not blocked by the image it ships.
+        if: always()
         run: |
+          if [ ! -f coverage/lcov.filtered.info ]; then
+            echo "::warning::coverage/lcov.filtered.info is missing; HTML report skipped"
+            exit 0
+          fi
           if command -v genhtml >/dev/null; then
             genhtml coverage/lcov.filtered.info \
               --output-directory coverage/html --quiet
@@ -267,11 +275,13 @@ jobs:
           retention-days: 7
 
       - name: Update the PR coverage comment
-        # One sticky comment, updated in place. Fork PRs get a read-only token,
-        # so they fall back to the job summary only (never
+        # One sticky comment, updated in place, and it must still be published
+        # when the gate fails so the reviewer sees why. Fork PRs get a read-only
+        # token, so they fall back to the job summary only (never
         # pull_request_target, which would run untrusted PR code with a write
         # token).
         if: >-
+          always() &&
           github.event_name == 'pull_request' &&
           github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v7
@@ -279,7 +289,12 @@ jobs:
           script: |
             const fs = require('fs');
             const marker = '<!-- ssb-runner-coverage-report -->';
-            const body = fs.readFileSync('coverage/report/pr-comment.md', 'utf8');
+            const reportPath = 'coverage/report/pr-comment.md';
+            if (!fs.existsSync(reportPath)) {
+              core.warning(`${reportPath} is missing; no coverage comment is published`);
+              return;
+            }
+            const body = fs.readFileSync(reportPath, 'utf8');
             if (!body.includes(marker)) {
               core.setFailed('coverage/report/pr-comment.md is missing the sticky marker');
               return;
@@ -319,7 +334,9 @@ jobs:
       - name: Upload coverage to Codecov
         # Trend visualisation only: every pass/fail decision is made by the
         # GitHub-native report above, so an outage or a missing token in a fork
-        # PR must never turn CI red.
+        # PR must never turn CI red. It still runs after a failed gate so the
+        # trend keeps a data point for the red build.
+        if: always()
         continue-on-error: true
         uses: codecov/codecov-action@v5
         with:
