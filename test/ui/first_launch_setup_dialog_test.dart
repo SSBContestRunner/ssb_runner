@@ -345,6 +345,8 @@ Future<void> _ensureAppFonts(WidgetTester tester) async {
   await tester.runAsync(() async {
     await loadBundledTestFonts();
   });
+  // Flush the `fontsChange` transient frame callback before subsequent work.
+  await tester.pump();
 }
 
 AppDatabase? _neverOpenedDatabase;

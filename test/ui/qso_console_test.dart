@@ -911,9 +911,10 @@ Future<void> _ensureAppFonts(WidgetTester tester) async {
   _appFontsLoaded = true;
   // The Flutter 3.50 engine sends a `fontsChange` system message after a font
   // loads. Loading inside runAsync lets that real async message arrive while
-  // the test still owns the tree; otherwise it lands after disposal and the
-  // binding reports a pending transient callback.
+  // the test still owns the tree, and pumping flushes its transient frame
+  // callback so it never lands after disposal or starves Priority.idle tasks.
   await tester.runAsync(loadBundledTestFonts);
+  await tester.pump();
 }
 
 class _ContestManagerSpy extends ContestManager {

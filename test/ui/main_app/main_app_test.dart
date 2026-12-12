@@ -26,6 +26,7 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
 import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
+import 'package:ssb_runner/platform/compute/compute_pool.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
 import 'package:ssb_runner/platform/multi_tab/multi_tab_status.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
@@ -52,6 +53,10 @@ Future<void> _configureViewportAndFonts(WidgetTester tester) async {
   }
   _appFontsLoaded = true;
   await tester.runAsync(loadBundledTestFonts);
+  // Flush the `fontsChange` transient frame callback scheduled by the
+  // Flutter 3.50 engine; leaving `transientCallbackCount > 0` starves
+  // `Priority.idle` tasks scheduled inside `runAsync`.
+  await tester.pump();
 }
 
 void main() {
@@ -74,6 +79,8 @@ void main() {
     toastification.dismissAll(delayForAnimation: false);
     toastification.managers.clear();
   });
+
+  tearDownAll(computePool.dispose);
 
   testWidgets(
     'shows splash with boot stages then transitions to HomePage and starts audio monitor',
@@ -529,7 +536,6 @@ void main() {
   testWidgets(
     'prefetchDeferredUiForSettings schedules idle warm-up across seed modes',
     (tester) async {
-      await _configureViewportAndFonts(tester);
       addTearDown(noiseBedPrewarmer.cancel);
 
       final prefs = await SharedPreferencesWithCache.create(
