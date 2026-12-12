@@ -104,22 +104,43 @@ List<int> _buildBackupZip({
   return ZipEncoder().encode(archive);
 }
 
-Future<void> _flushIo(WidgetTester tester) async {
-  for (var i = 0; i < 4; i++) {
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  bool Function() condition, {
+  required String description,
+  Duration timeout = const Duration(seconds: 5),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (true) {
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    if (condition()) {
+      return;
+    }
+    if (!DateTime.now().isBefore(deadline)) {
+      fail('Timed out after $timeout waiting for $description');
+    }
   }
-  await tester.pump(const Duration(milliseconds: 200));
-  await tester.pump(const Duration(milliseconds: 200));
 }
+
+Future<void> _pumpUntilFound(
+  WidgetTester tester,
+  Finder finder, {
+  Duration timeout = const Duration(seconds: 5),
+}) => _pumpUntil(
+  tester,
+  () => finder.evaluate().isNotEmpty,
+  description: finder.toString(),
+  timeout: timeout,
+);
 
 typedef _SheetHarness = ({
   AppSettings settings,
   AppDatabase database,
   ContestSettingCubit contestCubit,
-  void Function() dispose,
 });
 
 Future<_SheetHarness> _pumpSheet(
@@ -190,18 +211,15 @@ Future<_SheetHarness> _pumpSheet(
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
 
-  return (
-    settings: settings,
-    database: database,
-    contestCubit: contestCubit,
-    dispose: () {
-      unawaited(runningCubit.close());
-      unawaited(contestCubit.close());
-      unawaited(stationCubit.close());
-      unawaited(optionsCubit.close());
-      unawaited(database.close());
-    },
-  );
+  addTearDown(() async {
+    await runningCubit.close();
+    await contestCubit.close();
+    await stationCubit.close();
+    await optionsCubit.close();
+    await database.close();
+  });
+
+  return (settings: settings, database: database, contestCubit: contestCubit);
 }
 
 void main() {
@@ -316,12 +334,10 @@ void main() {
 
   testWidgets('hides low-volume warning switch on web', (tester) async {
     PlatformCapabilities.debugIsWebOverride = true;
-    final harness = await _pumpSheet(tester, initialTab: SettingsTab.audio);
+    await _pumpSheet(tester, initialTab: SettingsTab.audio);
 
     expect(find.text('Play test sound'), findsOneWidget);
     expect(find.text('Warn about low volume'), findsNothing);
-
-    harness.dispose();
   });
 
   testWidgets('practice seed dialog copies, toggles locks, and saves seeds', (
@@ -370,8 +386,6 @@ void main() {
     expect(harness.settings.pendingQuestionSeed, 12345);
     expect(harness.settings.pendingAudioSeed, 67890);
     expect(harness.settings.practiceSeedSummary, contains('12345'));
-
-    harness.dispose();
   });
 
   testWidgets(
@@ -405,8 +419,6 @@ void main() {
         harness.settings.stationExchangeConfig('ARRL-DX')['stateProvince'],
         'MA',
       );
-
-      harness.dispose();
     },
   );
 
@@ -418,8 +430,14 @@ void main() {
       LogSession.location = LogLocation(path: logs.path, fallbackIndex: 0);
       LogSession.headerLines = const <String>['os=test'];
 
+      var saveCalls = 0;
       _mockClipboard((_) async => null);
-      _mockFileSelector((_) async => null);
+      _mockFileSelector((call) async {
+        if (call.method == 'getSavePath') {
+          saveCalls++;
+        }
+        return null;
+      });
 
       final openedUrls = <Uri>[];
       final navigatedUrls = <Uri>[];
@@ -472,11 +490,18 @@ void main() {
       expect(harness.settings.verboseLogging, isTrue);
 
       await tester.tap(find.text('Copy diagnostics'));
-      await _flushIo(tester);
+      await _pumpUntilFound(tester, find.text('Diagnostics copied'));
       expect(find.text('Diagnostics copied'), findsOneWidget);
 
       await tester.tap(find.text('Export logs'));
-      await _flushIo(tester);
+      await _pumpUntil(
+        tester,
+        () => saveCalls == 1,
+        description: 'log export save dialog',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('Log export failed'), findsNothing);
 
       await tester.tap(find.byType(DropdownMenu<AppLanguage>));
       await tester.pumpAndSettle();
@@ -486,7 +511,6 @@ void main() {
 
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      harness.dispose();
     },
   );
 
@@ -498,9 +522,8 @@ void main() {
       usage: 2048,
       quota: 50 * 1024 * 1024,
     );
-    final harness1 = await _pumpSheet(tester, initialTab: SettingsTab.system);
+    await _pumpSheet(tester, initialTab: SettingsTab.system);
     expect(find.textContaining('2.0 KB of 50.0 MB used'), findsOneWidget);
-    harness1.dispose();
 
     debugReadDatabaseStorageStatus = () async =>
         const DatabaseStorageStatus(applicable: true);
@@ -509,14 +532,13 @@ void main() {
       releaseChannel: 'stable',
       channelSwitchUrl: 'https://nightly.ssbrunner.com',
     );
-    final harness2 = await _pumpSheet(
+    await _pumpSheet(
       tester,
       sheetKey: UniqueKey(),
       initialTab: SettingsTab.system,
     );
     expect(find.text('Best effort only — back up regularly'), findsOneWidget);
     expect(find.text('Switch to Nightly'), findsOneWidget);
-    harness2.dispose();
   });
 
   testWidgets('backups history to zip, handles cancel and failure', (
@@ -528,8 +550,10 @@ void main() {
 
     String? saveTarget;
     var throwOnSave = false;
+    var saveCalls = 0;
     _mockFileSelector((call) async {
       if (call.method == 'getSavePath') {
+        saveCalls++;
         if (throwOnSave) {
           throw PlatformException(code: 'disk_error');
         }
@@ -538,29 +562,37 @@ void main() {
       return null;
     });
 
-    final harness = await _pumpSheet(tester, initialTab: SettingsTab.system);
+    await _pumpSheet(tester, initialTab: SettingsTab.system);
 
     // Cancel path
     await tester.tap(find.text('Back up history'));
-    await _flushIo(tester);
+    await _pumpUntil(
+      tester,
+      () => saveCalls == 1,
+      description: 'history backup save dialog cancel',
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
     expect(find.text('History backup failed'), findsNothing);
 
     // Success path
     saveTarget = backupPath;
     await tester.tap(find.text('Back up history'));
-    await _flushIo(tester);
+    await _pumpUntilFound(
+      tester,
+      find.text('History backup exported · 0 QSOs'),
+    );
     expect(find.text('History backup exported · 0 QSOs'), findsOneWidget);
     expect(File(backupPath).existsSync(), isTrue);
 
     // Failure path
     throwOnSave = true;
     await tester.tap(find.text('Back up history'));
-    await _flushIo(tester);
+    await _pumpUntilFound(tester, find.text('History backup failed'));
     expect(find.text('History backup failed'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    harness.dispose();
   });
 
   testWidgets(
@@ -606,8 +638,10 @@ void main() {
 
       String? pickedPath;
       var throwOnOpen = false;
+      var openCalls = 0;
       _mockFileSelector((call) async {
         if (call.method == 'openFile') {
+          openCalls++;
           if (throwOnOpen) {
             throw PlatformException(code: 'picker_failed');
           }
@@ -621,13 +655,19 @@ void main() {
 
       // 1. Cancel file picker
       await tester.tap(find.text('Restore history'));
-      await _flushIo(tester);
+      await _pumpUntil(
+        tester,
+        () => openCalls == 1,
+        description: 'history restore file picker cancel',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
       expect(find.text('Restore this backup?'), findsNothing);
 
       // 2. Empty version + cancel confirm dialog
       pickedPath = noVersionFile.path;
       await tester.tap(find.text('Restore history'));
-      await _flushIo(tester);
+      await _pumpUntilFound(tester, find.text('Restore this backup?'));
       expect(find.text('Restore this backup?'), findsOneWidget);
       expect(find.textContaining('app —'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
@@ -636,7 +676,7 @@ void main() {
       // 3. Version without buildNumber + cancel confirm dialog
       pickedPath = shortVersionFile.path;
       await tester.tap(find.text('Restore history'));
-      await _flushIo(tester);
+      await _pumpUntilFound(tester, find.textContaining('app v0.4.0'));
       expect(find.textContaining('app v0.4.0'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
@@ -644,10 +684,10 @@ void main() {
       // 4. Full version + confirm restore
       pickedPath = validFile.path;
       await tester.tap(find.text('Restore history'));
-      await _flushIo(tester);
+      await _pumpUntilFound(tester, find.textContaining('v0.4.0·400002'));
       expect(find.textContaining('v0.4.0·400002'), findsOneWidget);
       await tester.tap(find.text('Replace history'));
-      await _flushIo(tester);
+      await _pumpUntilFound(tester, find.text('History restored · 1 QSOs'));
       expect(find.text('History restored · 1 QSOs'), findsOneWidget);
       final qsos = await harness.database
           .select(harness.database.qsoTable)
@@ -671,7 +711,12 @@ void main() {
       // 6. Newer version backup rejected
       pickedPath = newerFile.path;
       await tester.tap(find.text('Restore history'));
-      await _flushIo(tester);
+      await _pumpUntilFound(
+        tester,
+        find.text(
+          'This backup was created by a newer app version and cannot be imported.',
+        ),
+      );
       expect(
         find.text(
           'This backup was created by a newer app version and cannot be imported.',
@@ -682,7 +727,10 @@ void main() {
       // 7. Invalid backup rejected
       pickedPath = badFile.path;
       await tester.tap(find.text('Restore history'));
-      await _flushIo(tester);
+      await _pumpUntilFound(
+        tester,
+        find.text('This file is not a valid SSB Runner history backup.'),
+      );
       expect(
         find.text('This file is not a valid SSB Runner history backup.'),
         findsOneWidget,
@@ -691,12 +739,11 @@ void main() {
       // 8. Picker throws generic error
       throwOnOpen = true;
       await tester.tap(find.text('Restore history'));
-      await _flushIo(tester);
+      await _pumpUntilFound(tester, find.text('History restore failed'));
       expect(find.text('History restore failed'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 7));
       await tester.pumpAndSettle();
-      harness.dispose();
     },
   );
 }
