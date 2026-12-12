@@ -405,6 +405,23 @@ jobs:
           name: coverage-report
           path: coverage
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Generate Cloudflare Workers coverage report
+        run: |
+          mkdir -p coverage
+          node --test \
+            --experimental-test-coverage \
+            --test-reporter=spec \
+            --test-reporter-destination=stdout \
+            --test-reporter=lcov \
+            --test-reporter-destination=coverage/cloudflare.lcov \
+            deploy/cloudflare/crash-proxy/test/index.test.ts \
+            deploy/cloudflare/test/waf-rules.test.ts
+
       - name: Authenticate with SonarQube Cloud (OIDC)
         id: sonar-auth
         continue-on-error: true
