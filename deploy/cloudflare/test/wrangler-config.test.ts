@@ -186,38 +186,32 @@ test('wrangler compatibility_date is valid and never ahead of UTC today', () => 
   }
 });
 
-test('share config serves static assets on s.ssbrunner.com and s-nightly.ssbrunner.com', () => {
+test('share config serves static assets on single canonical s.ssbrunner.com', () => {
   const share = loadConfig('share/wrangler.jsonc');
   assert.equal(share.name, 'ssb-runner-share');
-
-  const channels: Array<{
-    name: string;
-    expectedHost: string;
-    cfg: WranglerEnvConfig;
-  }> = [
-    { name: 'stable', expectedHost: 's.ssbrunner.com', cfg: share },
-    {
-      name: 'nightly',
-      expectedHost: 's-nightly.ssbrunner.com',
-      cfg: share.env?.nightly ?? {},
-    },
-  ];
-
-  for (const { name, expectedHost, cfg } of channels) {
-    assert.equal(
-      cfg.assets?.directory,
-      './public',
-      `share (${name}) must point assets.directory to ./public`,
-    );
-    assert.equal(
-      cfg.assets?.not_found_handling,
-      'single-page-application',
-      `share (${name}) must use single-page-application handling`,
-    );
-    assert.deepEqual(cfg.routes, [
-      { pattern: expectedHost, custom_domain: true },
-    ]);
-  }
+  assert.equal(
+    share.assets?.directory,
+    './public',
+    'share must point assets.directory to ./public',
+  );
+  assert.equal(
+    share.assets?.not_found_handling,
+    'single-page-application',
+    'share must use single-page-application handling',
+  );
+  assert.equal(
+    share.preview_urls,
+    true,
+    'share must enable preview_urls for pre-merge device verification',
+  );
+  assert.deepEqual(share.routes, [
+    { pattern: 's.ssbrunner.com', custom_domain: true },
+  ]);
+  assert.equal(
+    share.env,
+    undefined,
+    'share must not define channel-specific env overrides',
+  );
 });
 
 test('web and crash-proxy configs stay aligned across stable and nightly channels', () => {

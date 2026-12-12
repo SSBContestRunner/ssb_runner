@@ -99,16 +99,14 @@ abstract final class AppInfo {
 
   static bool get isStable => channel == ReleaseChannel.stable;
 
-  /// Base URL of the static share landing page (`s.ssbrunner.com`).
+  /// Base URL of the canonical static share landing page (`s.ssbrunner.com`).
   ///
-  /// The Nightly web build resolves to `s-nightly.ssbrunner.com`; desktop
-  /// releases and the Stable web build use `APP_SHARE_BASE_URL` or the default.
+  /// All release channels (desktop, Stable web, and Nightly web) share this
+  /// single domain unless overridden at build time via `APP_SHARE_BASE_URL`.
   static String get shareBaseUri {
     final raw = _envShareBaseUrl.trim();
     if (raw.isNotEmpty) return raw;
-    return isNightly
-        ? 'https://s-nightly.ssbrunner.com'
-        : 'https://s.ssbrunner.com';
+    return 'https://s.ssbrunner.com';
   }
 
   /// Base URL of the web trainer used by the challenge deep link.

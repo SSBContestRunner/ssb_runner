@@ -4,10 +4,15 @@ name: Deploy Web (Cloudflare)
 #   - Push to `main`        -> Nightly (`https://nightly.ssbrunner.com`),
 #                              skipped on [skip web] / [skip nightly] or when
 #                              only docs / native-platform paths changed.
-#   - Push to `vX.Y.Z` tag  -> Stable (`https://app.ssbrunner.com`);
+#                              Changes under `deploy/cloudflare/share/**` also
+#                              deploy the single canonical share Worker
+#                              (`https://s.ssbrunner.com`).
+#   - Push to `vX.Y.Z` tag  -> Stable (`https://app.ssbrunner.com`) web +
+#                              crash-proxy only (share deploys from `main`);
 #                              prerelease tags containing `-` (e.g. v0.4.0-alpha01)
 #                              are skipped.
-#   - workflow_dispatch     -> Manual deploy for either channel and target.
+#   - workflow_dispatch     -> Manual deploy for web/crash-proxy channel and target
+#                              (`share` always deploys to `https://s.ssbrunner.com`).
 on:
   push:
     branches: [main]
@@ -130,7 +135,6 @@ jobs:
               switch_url="https://nightly.ssbrunner.com"
               deploy_web=true
               deploy_crash_proxy=true
-              deploy_share=true
               reason="stable tag $GITHUB_REF"
             else
               channel="stable"
@@ -375,7 +379,7 @@ jobs:
           fi
 
   deploy-share:
-    name: Deploy share landing page (${{ needs.resolve.outputs.channel }})
+    name: Deploy share landing page (s.ssbrunner.com)
     needs: resolve
     if: needs.resolve.outputs.deploy_share == 'true'
     runs-on: ubuntu-latest
@@ -405,10 +409,4 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER_ENV: ${{ needs.resolve.outputs.wrangler_env }}
-        run: |
-          if [ -n "$WRANGLER_ENV" ]; then
-            npm run deploy:share:nightly
-          else
-            npm run deploy:share
-          fi
+        run: npm run deploy:share

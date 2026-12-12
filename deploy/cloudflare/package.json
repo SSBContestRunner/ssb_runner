@@ -22,14 +22,13 @@
     "dry-run:web:nightly": "wrangler deploy -c web/wrangler.jsonc --env nightly --dry-run",
     "dry-run:crash-proxy": "wrangler deploy -c crash-proxy/wrangler.jsonc --env=\"\" --dry-run",
     "dry-run:crash-proxy:nightly": "wrangler deploy -c crash-proxy/wrangler.jsonc --env nightly --dry-run",
-    "dry-run:share": "wrangler deploy -c share/wrangler.jsonc --env=\"\" --dry-run",
-    "dry-run:share:nightly": "wrangler deploy -c share/wrangler.jsonc --env nightly --dry-run",
+    "dry-run:share": "wrangler deploy -c share/wrangler.jsonc --dry-run",
     "deploy:web": "wrangler deploy -c web/wrangler.jsonc --env=\"\"",
     "deploy:web:nightly": "wrangler deploy -c web/wrangler.jsonc --env nightly",
     "deploy:crash-proxy": "wrangler deploy -c crash-proxy/wrangler.jsonc --env=\"\"",
     "deploy:crash-proxy:nightly": "wrangler deploy -c crash-proxy/wrangler.jsonc --env nightly",
-    "deploy:share": "wrangler deploy -c share/wrangler.jsonc --env=\"\"",
-    "deploy:share:nightly": "wrangler deploy -c share/wrangler.jsonc --env nightly"
+    "deploy:share": "wrangler deploy -c share/wrangler.jsonc",
+    "preview:share": "wrangler versions upload -c share/wrangler.jsonc"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

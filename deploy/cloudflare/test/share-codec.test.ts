@@ -200,10 +200,12 @@ test('fragment parser and host resolver handle save and challenge views', () => 
   assert.deepEqual(plain(resolveHosts('s.ssbrunner.com')), {
     shareOrigin: 'https://s.ssbrunner.com',
     webOrigin: 'https://app.ssbrunner.com',
+    nightlyWebOrigin: 'https://nightly.ssbrunner.com',
   });
-  assert.deepEqual(plain(resolveHosts('s-nightly.ssbrunner.com')), {
-    shareOrigin: 'https://s-nightly.ssbrunner.com',
-    webOrigin: 'https://nightly.ssbrunner.com',
+  assert.deepEqual(plain(resolveHosts('preview.workers.dev')), {
+    shareOrigin: 'https://s.ssbrunner.com',
+    webOrigin: 'https://app.ssbrunner.com',
+    nightlyWebOrigin: 'https://nightly.ssbrunner.com',
   });
 });
 

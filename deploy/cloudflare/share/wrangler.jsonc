@@ -14,21 +14,5 @@
       "pattern": "s.ssbrunner.com",
       "custom_domain": true
     }
-  ],
-  "env": {
-    "nightly": {
-      "workers_dev": true,
-      "preview_urls": true,
-      "assets": {
-        "directory": "./public",
-        "not_found_handling": "single-page-application"
-      },
-      "routes": [
-        {
-          "pattern": "s-nightly.ssbrunner.com",
-          "custom_domain": true
-        }
-      ]
-    }
-  }
+  ]
 }

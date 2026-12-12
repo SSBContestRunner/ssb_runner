@@ -2,7 +2,7 @@
 
 > 状态：待审阅（2026-12-10，经交互式设计对齐收敛）
 > 基线：`35de06d`（`main`）
-> 适用范围：Flutter 桌面端（Windows / macOS / Linux）、桌面 Web（`app.ssbrunner.com` / `nightly.ssbrunner.com`）、独立静态分享落地页（`s.ssbrunner.com` / `s-nightly.ssbrunner.com`）
+> 适用范围：Flutter 桌面端（Windows / macOS / Linux）、桌面 Web（`app.ssbrunner.com` / `nightly.ssbrunner.com`）、独立静态分享落地页（单一规范域名 `s.ssbrunner.com`）
 > 关联文档：[赛制/交换错配设计](./replay_contest_mismatch_design.md)、[Web 静态部署设计](./web_static_deployment_design.md)、[手机端 Web 拦截设计](./web_phone_unsupported_design.md)、[Cloudflare 部署说明](../../deploy/cloudflare/README.md)
 > 不在范围：云端排行榜与账号体系（见 [排行榜调研](../research/v0.3.0-leaderboard-backend.md)）、服务端防作弊校验、系统原生 Share Sheet / AirDrop（暂不纳入本期）、手机端直接运行训练器
 
@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 1 | 目标渠道 | **国内外兼顾、以国内微信生态为主**：优先打通「扫码转手机发朋友圈」+「复制图片发 PC 微信/QQ 群」，同时覆盖保存 PNG、文字战报与同题挑战（适配 X / Discord / QRZ 论坛） |
 | 2 | 扫码转手机架构 | **零后端无状态静态页**：本局统计与种子参数压缩编入 URL fragment（`#v1=...`），离线出码、零云端存储、零防刷运维、永久有效 |
-| 3 | 托管与域名 | 在本仓库 `deploy/cloudflare/share/` 独立部署第三个 Cloudflare Workers Static Assets Worker，绑定独立短域名 `https://s.ssbrunner.com`（Nightly：`https://s-nightly.ssbrunner.com`） |
+| 3 | 托管与域名 | 在本仓库 `deploy/cloudflare/share/` 独立部署第三个 Cloudflare Workers Static Assets Worker，全渠道统一绑定单一规范短域名 `https://s.ssbrunner.com`（不再拆分 `s-nightly`；合并前真机验证走 Wrangler Preview URL） |
 | 4 | 分享方式组合 | 统一收口在分享弹窗内提供 5 种方式：① 手机扫码出图 ② 复制 PNG 到剪贴板 ③ 保存 PNG 到本地 ④ 复制文字战报 ⑤ 复制「同题挑战」链接/口令 |
 | 5 | 海报版式与主题 | **3:4 竖版「完整硬核复盘单」**（`1080 × 1440`），弹窗内一键切换「晴空浅色 / 夜间电台深色」 |
 | 6 | 海报内容与隐私 | 展示完整指标（呼号、赛制/模式/难度/口音、总分、QSO、速率、准确率、有效时长、呼号/交换错误数、重复通联、暂停次数/时长、种子号）+ 底部内嵌挑战小二维码；提供「隐藏呼号」隐私开关（同步剔除载荷内呼号） |
@@ -350,7 +350,7 @@ flowchart LR
 deploy/cloudflare/
 ├── web/                  # app.ssbrunner.com / nightly.ssbrunner.com
 ├── crash-proxy/          # /api/crash
-├── share/                # 新增：s.ssbrunner.com / s-nightly.ssbrunner.com
+├── share/                # 新增：单一规范域名 s.ssbrunner.com
 │   ├── wrangler.jsonc
 │   └── public/
 │       ├── index.html    # 极简落地页壳（无外部 CDN）
@@ -383,23 +383,7 @@ deploy/cloudflare/
       "pattern": "s.ssbrunner.com",
       "custom_domain": true
     }
-  ],
-  "env": {
-    "nightly": {
-      "workers_dev": true,
-      "preview_urls": true,
-      "assets": {
-        "directory": "./public",
-        "not_found_handling": "single-page-application"
-      },
-      "routes": [
-        {
-          "pattern": "s-nightly.ssbrunner.com",
-          "custom_domain": true
-        }
-      ]
-    }
-  }
+  ]
 }
 ```
 
@@ -419,16 +403,16 @@ deploy/cloudflare/
 - **好友挑战视图（海报底部二维码默认视图）**：
   - 顶部展示高清成绩单预览图（同样支持长按保存）；
   - 紧跟主行动卡「接受这场同题挑战」：
-    - 检测到桌面浏览器 → 主按钮「立即在浏览器开打」（跳转 `https://app.ssbrunner.com/?challenge=v1:...`，Nightly 跳 `nightly.ssbrunner.com`）+ 次按钮「复制挑战口令（供桌面客户端使用）」；
+    - 检测到桌面浏览器 → 主按钮「立即在浏览器开打」（始终跳转 Stable `https://app.ssbrunner.com/?challenge=v1:...`）+ 次按钮「复制挑战口令（供桌面客户端使用）」+ 下方轻量辅助链接「或使用 Nightly 预览版打开」（跳转 `https://nightly.ssbrunner.com/?challenge=v1:...`）；
     - 检测到手机浏览器（含微信） → 主按钮「复制挑战口令」+ 简明提示「训练台需使用电脑物理键盘，复制口令后可在电脑端 SSB Runner 或桌面 Chrome 打开 `app.ssbrunner.com` 应战」+ 官网下载链接 `https://ssbrunner.com`。
 
 ### 7.4 客户端域名注入与 CI 部署
 
-- 在 [app_info.dart](../../lib/common/app_info.dart) 新增编译期配置 `APP_SHARE_BASE_URL`（默认 `https://s.ssbrunner.com`）；Nightly Web 构建注入 `https://s-nightly.ssbrunner.com`，正式桌面版与 Stable Web 固定使用 `https://s.ssbrunner.com`。
+- 在 [app_info.dart](../../lib/common/app_info.dart) 新增编译期配置 `APP_SHARE_BASE_URL`（默认 `https://s.ssbrunner.com`）；桌面版、Stable Web 与 Nightly Web **全渠道统一使用 `https://s.ssbrunner.com`**，避免将临时预览域名永久编码进用户分享出的二维码与短链。
 - 扩展 [.github/workflows/deploy-web.yml](../../.github/workflows/deploy-web.yml)：
   - `workflow_dispatch` 的 `target` 选项增加 `share`（`all` / `web` / `crash-proxy` / `share`）；
-  - 当提交仅改动 `deploy/cloudflare/share/**` 时，**只部署 `ssb-runner-share` Worker，无需耗时重编 Flutter Web WASM**；
-  - 正式 `vX.Y.Z` tag 发布时一并同步部署 `ssb-runner-share` 到 `s.ssbrunner.com`。
+  - 当提交合入 `main` 且改动 `deploy/cloudflare/share/**`（或手动触发 `target=share`/`all`）时，**直接部署单一 `ssb-runner-share` Worker 到 `s.ssbrunner.com`，无需重编 Flutter Web WASM，也不随 `vX.Y.Z` tag 重复触发**；
+  - 合并前需要在手机微信实机验证分享页改动时，通过 `npm run preview:share -- --preview-alias <name>` 上传 Cloudflare Workers 临时 Preview URL 进行验证。
 
 ---
 
@@ -481,7 +465,7 @@ deploy/cloudflare/
   - 更新 `.github/workflows/deploy-web.yml`、`deploy/cloudflare/README.md` 与 `AppInfo.shareBaseUri`
 - **验收**：
   - `cd deploy/cloudflare && npm run typecheck && npm test` 与 `wrangler deploy --dry-run` 全通过；
-  - Nightly 部署到 `s-nightly.ssbrunner.com` 后，在 **iOS 微信** 与 **Android 微信** 实机验证：
+  - 通过 `npm run preview:share -- --preview-alias <name>` 预览验证或合入 `main` 部署到 `s.ssbrunner.com` 后，在 **iOS 微信** 与 **Android 微信** 实机验证：
     1. 扫桌面端二维码秒开取图页，长按成绩单成功「保存图片」与「转发」；
     2. 朋友圈发图后，另一台手机长按识别图片底部小二维码，正常进入挑战视图并成功复制口令；
-    3. 电脑浏览器打开短链，点击「立即在浏览器开打」自动跳转到 `nightly.ssbrunner.com/?challenge=...` 并完成一局 PK 闭环。
+    3. 电脑浏览器打开短链，点击「立即在浏览器开打」自动跳转到 `app.ssbrunner.com/?challenge=...`（以及点击次级链接跳转到 `nightly.ssbrunner.com/?challenge=...`）并完成一局 PK 闭环。

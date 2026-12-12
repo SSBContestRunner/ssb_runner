@@ -243,6 +243,10 @@ body {
   justify-content: center;
 }
 
+.link-row-compact {
+  margin-top: 8px;
+}
+
 .link-muted {
   color: var(--accent);
   font-size: 13px;

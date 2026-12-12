@@ -2,10 +2,12 @@
 
 SSB Runner Web deploys to two isolated channels on Cloudflare Workers managed by Wrangler:
 
-| Channel | Domain | Trigger | Static Assets Worker | Crash Proxy Worker | Share Landing Worker |
-| --- | --- | --- | --- | --- | --- |
-| **Stable** | `https://app.ssbrunner.com` | Release tag `vX.Y.Z` (prerelease tags containing `-` are skipped) | `ssb-runner-web` | `ssb-runner-crash-proxy` (`/api/crash`, label `web-crash`) | `ssb-runner-share` (`https://s.ssbrunner.com`) |
-| **Nightly** | `https://nightly.ssbrunner.com` | Push to `main` (unless skipped) | `ssb-runner-web-nightly` (`--env nightly`) | `ssb-runner-crash-proxy-nightly` (`--env nightly`, `/api/crash`, labels `web-crash,nightly`) | `ssb-runner-share-nightly` (`--env nightly`, `https://s-nightly.ssbrunner.com`) |
+| Channel | Domain | Trigger | Static Assets Worker | Crash Proxy Worker |
+| --- | --- | --- | --- | --- |
+| **Stable** | `https://app.ssbrunner.com` | Release tag `vX.Y.Z` (prerelease tags containing `-` are skipped) | `ssb-runner-web` | `ssb-runner-crash-proxy` (`/api/crash`, label `web-crash`) |
+| **Nightly** | `https://nightly.ssbrunner.com` | Push to `main` (unless skipped) | `ssb-runner-web-nightly` (`--env nightly`) | `ssb-runner-crash-proxy-nightly` (`--env nightly`, `/api/crash`, labels `web-crash,nightly`) |
+
+The stateless share landing page runs as a single channel-independent Worker (`ssb-runner-share`, bound to `https://s.ssbrunner.com`) deployed from `main` whenever `deploy/cloudflare/share/**` changes (or via manual `workflow_dispatch` with `target=share` / `all`), so QR codes and share links stay on one permanent domain across desktop, Stable web, and Nightly web. Pre-merge device testing uses Cloudflare Workers Preview URLs (`npm run preview:share -- --preview-alias <name>`).
 
 Static asset requests are free and unlimited. Both channels run on separate origins, so IndexedDB/OPFS history, settings, and Service Worker caches remain completely isolated.
 
@@ -125,7 +127,7 @@ dart run tool/web/builder/bin/build_web.dart \
   --release-channel=nightly \
   --channel-switch-url=https://app.ssbrunner.com
 
-# 2. Typecheck, test configs + WAF + crash-proxy, and dry-run all four Workers
+# 2. Typecheck, test configs + WAF + crash-proxy + share, and dry-run all Workers
 cd deploy/cloudflare
 npm ci
 npm run typecheck
@@ -136,7 +138,9 @@ npm run dry-run:web:nightly
 npm run dry-run:crash-proxy
 npm run dry-run:crash-proxy:nightly
 npm run dry-run:share
-npm run dry-run:share:nightly
+
+# Optional: upload an isolated share preview URL for pre-merge phone/WeChat testing
+# npm run preview:share -- --preview-alias pr-preview
 ```
 
 ## Optional: 24-Hour Fingerprint Deduplication with KV

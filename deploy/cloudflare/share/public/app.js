@@ -44,6 +44,7 @@
       challengeCardBodyDesktop: '使用完全一致的题目种子、口音、难度与时长，和好友来一场同台 PK。',
       challengeCardBodyMobile: '训练台需使用电脑物理键盘，复制口令后可在电脑端 SSB Runner 或桌面 Chrome 打开 app.ssbrunner.com 应战。',
       openWebBtn: '立即在浏览器开打',
+      openNightlyLink: '或使用 Nightly 预览版打开',
       copyTokenDesktopBtn: '复制挑战口令（供桌面客户端使用）',
       copyTokenMobileBtn: '复制挑战口令',
       copiedToken: '挑战口令已复制',
@@ -103,6 +104,7 @@
       challengeCardBodyDesktop: '使用完全一致的題目種子、口音、難度與時長，與好友進行同場 PK。',
       challengeCardBodyMobile: '訓練台需使用電腦實體鍵盤，複製口令後可在電腦端 SSB Runner 或桌面 Chrome 開啟 app.ssbrunner.com 應戰。',
       openWebBtn: '立即在瀏覽器開打',
+      openNightlyLink: '或使用 Nightly 預覽版開啟',
       copyTokenDesktopBtn: '複製挑戰口令（供桌面用戶端使用）',
       copyTokenMobileBtn: '複製挑戰口令',
       copiedToken: '已複製挑戰口令',
@@ -162,6 +164,7 @@
       challengeCardBodyDesktop: 'Play the exact same callsign sequence, accent, difficulty and duration.',
       challengeCardBodyMobile: 'Training requires a desktop keyboard. Copy the token and open SSB Runner or desktop Chrome at app.ssbrunner.com.',
       openWebBtn: 'Play now in browser',
+      openNightlyLink: 'Or open in Nightly preview',
       copyTokenDesktopBtn: 'Copy challenge token (for desktop app)',
       copyTokenMobileBtn: 'Copy challenge token',
       copiedToken: 'Challenge token copied',
@@ -221,6 +224,7 @@
       challengeCardBodyDesktop: '同じコールサイン列・アクセント・難易度・時間で対戦できます。',
       challengeCardBodyMobile: 'トレーニングには PC の物理キーボードが必要です。トークンをコピーして PC 版 SSB Runner または Chrome で app.ssbrunner.com を開いてください。',
       openWebBtn: 'ブラウザで今すぐ対戦',
+      openNightlyLink: 'または Nightly プレビュー版で開く',
       copyTokenDesktopBtn: 'チャレンジトークンをコピー（デスクトップ版用）',
       copyTokenMobileBtn: 'チャレンジトークンをコピー',
       copiedToken: 'チャレンジトークンをコピーしました',
@@ -413,11 +417,11 @@
     return { token: token, mode: mode };
   }
 
-  function resolveHosts(hostname) {
-    var isNightly = hostname === 's-nightly.ssbrunner.com';
+  function resolveHosts() {
     return {
-      shareOrigin: isNightly ? 'https://s-nightly.ssbrunner.com' : 'https://s.ssbrunner.com',
-      webOrigin: isNightly ? 'https://nightly.ssbrunner.com' : 'https://app.ssbrunner.com'
+      shareOrigin: 'https://s.ssbrunner.com',
+      webOrigin: 'https://app.ssbrunner.com',
+      nightlyWebOrigin: 'https://nightly.ssbrunner.com'
     };
   }
 
@@ -805,7 +809,7 @@
 
   function mount(rootEl) {
     if (!rootEl) return;
-    var hosts = resolveHosts(window.location.hostname);
+    var hosts = resolveHosts();
     var parsed = parseShareFragment(window.location.hash);
     var browserLang = normalizeLang(navigator.language || (navigator.languages && navigator.languages[0])) || 'zh-Hans';
 
@@ -920,6 +924,7 @@
       var shareUrl = hosts.shareOrigin + '/#v1=' + parsed.token;
       var challengeToken = 'SSB-CHALLENGE-v1:' + parsed.token;
       var webUrl = hosts.webOrigin + '/?challenge=v1:' + parsed.token;
+      var nightlyWebUrl = hosts.nightlyWebOrigin + '/?challenge=v1:' + parsed.token;
 
       var copyReportBtn = el('button', {
         type: 'button',
@@ -969,6 +974,15 @@
       });
       actions.appendChild(tokenBtn);
       card.appendChild(actions);
+
+      if (!mobile) {
+        var nightlyRow = el('div', { class: 'link-row link-row-compact' });
+        nightlyRow.appendChild(el('a', {
+          class: 'link-muted',
+          href: nightlyWebUrl
+        }, t.openNightlyLink));
+        card.appendChild(nightlyRow);
+      }
 
       card.appendChild(el('div', { class: 'token-box' }, challengeToken));
       card.appendChild(el('div', { class: 'feedback' }, state.feedback));

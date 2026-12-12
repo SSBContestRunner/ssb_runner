@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ssb_runner/common/app_info.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
 
@@ -287,6 +288,23 @@ void main() {
       );
       expect(payload.challengeToken, 'SSB-CHALLENGE-v1:${payload.token}');
       expect(payload.version, SharePayload.protocolVersion);
+    });
+
+    test('uses canonical s.ssbrunner.com even on nightly release channel', () {
+      AppInfo.debugOverrideBuildInfo(releaseChannel: 'nightly');
+      addTearDown(AppInfo.debugResetBuildInfo);
+
+      final payload = _basePayload();
+      expect(AppInfo.shareBaseUri, 'https://s.ssbrunner.com');
+      expect(payload.shareUrl(), 'https://s.ssbrunner.com/#v1=${payload.token}');
+      expect(
+        payload.saveUrl(),
+        'https://s.ssbrunner.com/#v1=${payload.token}&m=save',
+      );
+      expect(
+        payload.webChallengeUrl(),
+        'https://nightly.ssbrunner.com/?challenge=v1:${payload.token}',
+      );
     });
   });
 
