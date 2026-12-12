@@ -18,12 +18,11 @@ class DirectoryThreshold {
   final double minPercent;
 }
 
-/// Dimension 3 of the gate: the repository-wide floor and ratchet allowance.
+/// Dimension 3 of the gate: the repository-wide ratchet floor.
 class TotalThreshold {
-  const new({required this.minPercent, required this.maxDropPercent});
+  const new({required this.minPercent});
 
   final double minPercent;
-  final double maxDropPercent;
 }
 
 /// `tool/ci/coverage_thresholds.yaml`, the single source of truth shared by CI
@@ -64,10 +63,7 @@ class CoverageThresholds {
             minPercent: _toDouble(entry['min_percent']) ?? 0,
           ),
       ],
-      total: TotalThreshold(
-        minPercent: _toDouble(total?['min_percent']) ?? 0,
-        maxDropPercent: _toDouble(total?['max_drop_percent']) ?? 0,
-      ),
+      total: TotalThreshold(minPercent: _toDouble(total?['min_percent']) ?? 0),
     );
   }
 

@@ -1,10 +1,10 @@
 # Coverage policy for `dart run tool/ci/bin/coverage.dart report`.
 #
-# Phase 1 ships in `report_only` mode: every threshold is evaluated and shown in
-# the job summary / PR comment, but the job never fails on coverage. Phase 4
-# flips this to `enforce` once the real baseline is stable
-# (docs/design/ci_coverage_and_static_analysis_design.md §5).
-mode: report_only
+# Phase 4: the three dimensions below are hard gates. A missed threshold fails
+# the `Test & Coverage` job and blocks the merge; the same numbers are still
+# printed in the job summary and the sticky PR comment
+# (docs/design/ci_coverage_and_static_analysis_design.md §3.3, §5).
+mode: enforce
 
 # Files removed from both the denominator and the diff calculation. Generated
 # code is not hand-tested, and the web-only implementations are unreachable on
@@ -21,32 +21,37 @@ exclude:
 # Dimension 1: coverage of the executable lines this PR adds or changes.
 diff:
   min_percent: 75.0
+  # Raise to 80% once the 75% gate has held for a few weeks (§3.3).
+  #
   # A 1-4 line change can swing between 0% and 100%, so it is reported but not
   # gated.
   min_changed_lines: 5
 
-# Dimension 2: per-directory floors. Floors only go up over time, never down.
+# Dimension 2: per-directory floors. Every floor is the lowest Phase 1-3
+# baseline of that tree minus a 1% tolerance, which absorbs run-to-run noise and
+# the coverage a pure refactor legitimately deletes. Floors only go up over
+# time, never down: when a directory moves clearly above its floor, raise it.
 directories:
   - path: "lib/training/"
-    min_percent: 85.0
+    min_percent: 93.2
   - path: "lib/dxcc/"
-    min_percent: 85.0
+    min_percent: 90.7
   - path: "lib/contest_type/"
-    min_percent: 80.0
+    min_percent: 90.0
   - path: "lib/state_machine/"
-    min_percent: 80.0
+    min_percent: 83.8
   - path: "lib/contest_run/"
-    min_percent: 75.0
+    min_percent: 82.8
   - path: "lib/db/"
-    min_percent: 65.0
+    min_percent: 82.1
   - path: "lib/settings/"
-    min_percent: 70.0
+    min_percent: 94.3
   - path: "lib/audio/"
-    min_percent: 60.0
+    min_percent: 81.5
 
-# Dimension 3: global ratchet. `min_percent` is the floor backfilled from the
-# Phase 1 baseline; `max_drop_percent` is reserved for the Phase 4 baseline
-# comparison and is not enforced in `report_only` mode.
+# Dimension 3: global ratchet. The floor is the lowest Phase 1-3 baseline minus
+# the same 1% tolerance, so small coverage drift from refactors or skipped
+# platform tests does not fail a build while a real regression does. Raise it
+# whenever the baseline on `main` moves up.
 total:
-  min_percent: 0.0
-  max_drop_percent: 0.5
+  min_percent: 77.4
