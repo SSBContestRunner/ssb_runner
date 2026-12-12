@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
@@ -10,6 +11,7 @@ import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_engine.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
+import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
@@ -22,6 +24,7 @@ import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/dxcc/prefix_row.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 void main() {
@@ -296,6 +299,119 @@ void main() {
       expect(running.currentState, states.last);
     },
   );
+
+  test('locked seeds are written into the run-start header', () async {
+    settings
+      ..lockQuestionSeed = true
+      ..questionSeed = 4242
+      ..lockAudioSeed = true
+      ..audioSeed = 777;
+
+    await manager.startContest();
+    await pumpEventQueue();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    final rows = await (database.select(
+      database.eventLogTable,
+    )..where((row) => row.eventType.equals('run-start'))).get();
+    final header = jsonDecode(rows.single.payload) as Map<String, dynamic>;
+    expect(header['questionSeed'], 4242);
+    expect(header['audioSeed'], 777);
+
+    manager.stopContest();
+  });
+
+  test('a replay whose header contradicts the snapshot is abandoned with both '
+      'sides logged', () async {
+    await database
+        .into(database.eventLogTable)
+        .insert(
+          EventLogTableCompanion.insert(
+            runId: 'mismatched-run',
+            elapsedMs: 0,
+            eventType: 'run-start',
+            payload: jsonEncode(
+              const RecordedRunHeader(
+                contestId: 'CQ-WPX',
+                contestName: 'CQ WPX',
+                modeId: 'pileup',
+                difficultyId: 'standard',
+                questionSeed: 5,
+                audioSeed: 6,
+              ).toJson(),
+            ),
+            createdAtUtc: 1,
+          ),
+        );
+    await database
+        .into(database.eventLogTable)
+        .insert(
+          EventLogTableCompanion.insert(
+            runId: 'mismatched-run',
+            elapsedMs: 0,
+            eventType: 'answer',
+            payload: jsonEncode(
+              const TrainingRunEvent(
+                type: 'answer',
+                elapsedMs: 0,
+                callsign: 'DL1ABC',
+                exchange: '001',
+                modeId: 'run',
+              ).toJson(),
+            ),
+            createdAtUtc: 1,
+          ),
+        );
+    settings.armReplay(_pendingReplay('mismatched-run'));
+
+    final result = await manager.startContest();
+
+    expect(result.started, isTrue);
+    expect(result.abortedReason, ReplayAbortReason.headerMismatch);
+    expect(result.notices, ['replay_header_mismatch']);
+    expect(settings.pendingReplay, isNull);
+    manager.stopContest();
+  });
+
+  test('a missing event log table only downgrades both writes', () async {
+    await database.customStatement('DROP TABLE event_log_table');
+
+    final result = await manager.startContest();
+    expect(result.started, isTrue);
+
+    final reviewFuture = manager.reviewStream.first;
+    manager.stopContest();
+    final review = await reviewFuture;
+
+    expect(review.qsoCount, 0);
+    expect(manager.isContestRunning, isFalse);
+  });
+
+  test('stopping arms the floor for the locked audio seed', () async {
+    settings
+      ..lockAudioSeed = true
+      ..audioSeed = 31337;
+
+    await manager.startContest();
+    manager.stopContest();
+    await pumpEventQueue();
+
+    final prepared = noiseBedPrewarmer.prepared;
+    expect(
+      noiseBedPrewarmer.isPreparing || prepared?.audioSeed == 31337,
+      isTrue,
+    );
+  });
+
+  test('stopping arms the floor for the next replay seed', () async {
+    await manager.startContest();
+    settings.armReplay(_pendingReplay('next-run'));
+    manager.stopContest();
+    await pumpEventQueue();
+
+    final prepared = noiseBedPrewarmer.prepared;
+    expect(noiseBedPrewarmer.isPreparing || prepared?.audioSeed == 6, isTrue);
+  });
 }
 
 PendingReplay _pendingReplay(String runId) =>

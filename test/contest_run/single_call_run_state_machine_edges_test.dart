@@ -464,6 +464,68 @@ void main() {
       expect(toState.currentExchangeAnswer, '208');
       expect(toState.accentDir, 'US');
     });
+
+    test('a narrowed subset without the primary falls back to its first '
+        'caller', () {
+      final machine = _machine(
+        initial: WaitingCallCopy(
+          currentCallAnswer: 'AB4LD',
+          currentExchangeAnswer: '208',
+          pileupCallsigns: _pileup,
+          pileupExchanges: _exchanges,
+          pileupAccents: _accents,
+          narrowedCallsigns: const ['2M0NZB', 'K7ZZ'],
+        ),
+      );
+
+      final toState =
+          machine.transition(CmdEnter(input: _fields('B'), myExchange: '061'))!
+              as SendingMyReport;
+
+      expect(toState.currentCallAnswer, '2M0NZB');
+      expect(toState.currentExchangeAnswer, '519');
+    });
+  });
+
+  group('HeRepeatingCall', () {
+    test('an ambiguous copy while repeating narrows the replay', () {
+      final recorder = _Recorder();
+      final machine = _machine(initial: _repeating(), recorder: recorder);
+
+      final toState = machine.transition(
+        EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'ZZ'),
+      );
+
+      expect(toState, isA<WaitingCallCopy>());
+      expect((toState! as WaitingCallCopy).narrowedCallsigns, ['K7ZZ', 'W7ZZ']);
+      final play = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
+      expect((play.playType as PlayPileup).calls, ['K7ZZ', 'W7ZZ']);
+    });
+
+    test(
+      'a single-caller repeat with nobody else falls back to the primary',
+      () {
+        final recorder = _Recorder();
+        final machine = _machine(
+          initial: HeRepeatingCall(
+            currentCallAnswer: '2M0NZB',
+            currentExchangeAnswer: '519',
+            lastSentCall: 'ZB',
+            accentDir: 'UK',
+          ),
+          recorder: recorder,
+        );
+
+        final toState = machine.transition(
+          EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'W9QQ'),
+        );
+
+        expect(toState, isA<WaitingCallCopy>());
+        final next = toState! as WaitingCallCopy;
+        expect(next.currentCallAnswer, '2M0NZB');
+        expect(next.currentExchangeAnswer, '519');
+      },
+    );
   });
 }
 

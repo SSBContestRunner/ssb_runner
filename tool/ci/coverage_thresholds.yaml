@@ -9,13 +9,17 @@
 # pure-UI tests; Phase B added Seam #1, Seam #2, `app_fonts` seam and UI
 # integration tests; Phase C added Seam #3, Seam #4, and native audio port
 # tests; Phase D added Seam #5–#8, the logging long tail and the native
-# platform adapters, raising overall to 95.5% (97.7% measured), `lib/platform/`
-# to 90.0% (95.8% measured) and `lib/logging/` to 94.5% (99.2% measured).
+# platform adapters; Phase E swept the remaining long tail (contest_run
+# coordinator, backup error branches, l10n/callsign helpers) and locked the
+# final policy. Measured on the Phase E branch: 98.5% overall, `lib/db/` 97.9%
+# after the schema-DSL exclusion, `lib/contest_run/` 98.4%.
 mode: enforce
 
 # Files removed from both the denominator and the diff calculation. Generated
-# code is not hand-tested, and the web-only implementations are unreachable on
-# the Dart VM, so counting them would only dilute the VM number.
+# code is not hand-tested, the web-only implementations are unreachable on the
+# Dart VM, and the Drift table declarations under `lib/db/table/` are
+# compile-time schema DSL that never runs, so counting them would only dilute
+# the VM number.
 exclude:
   - "lib/**/*.g.dart"
   - "lib/dxcc/generated/**"
@@ -24,6 +28,8 @@ exclude:
   # Web-only implementations grouped in a `web/` directory instead of a
   # `*_web.dart` filename (lib/platform/web/**, lib/platform/audio/web/**).
   - "lib/**/web/**"
+  # Drift schema DSL, aligned with lib/db/app_database.g.dart (Phase E).
+  - "lib/db/table/**"
 
 # Dimension 1: coverage of the executable lines this PR adds or changes.
 diff:
@@ -38,9 +44,12 @@ diff:
 # that tree minus a tolerance, which absorbs run-to-run noise and
 # the coverage a pure refactor legitimately deletes. Floors only go up over
 # time, never down: when a directory moves clearly above its floor, raise it.
+#
+# Phase E locks the final thirteen directories from
+# docs/design/test_coverage_95_design.md §5.
 directories:
   - path: "lib/training/"
-    min_percent: 97.0
+    min_percent: 97.5
   - path: "lib/dxcc/"
     min_percent: 96.0
   - path: "lib/contest_type/"
@@ -48,32 +57,38 @@ directories:
   - path: "lib/state_machine/"
     min_percent: 95.0
   - path: "lib/contest_run/"
-    # 96.3% measured; the floor keeps a wider margin than 1% because the Linux
-    # CI run omits a few `Platform.is*` branches that macOS covers (§7).
-    min_percent: 95.5
+    # The coordinator long tail is covered; the floor keeps a 1% buffer for
+    # the `Platform.is*` branches only macOS executes (§7).
+    min_percent: 96.5
   - path: "lib/db/"
-    min_percent: 82.1
+    # Measured with the compile-time table DSL excluded, which Phase E added
+    # to `exclude` above.
+    min_percent: 95.0
   - path: "lib/settings/"
-    min_percent: 97.0
+    min_percent: 97.5
   - path: "lib/audio/"
     min_percent: 95.5
   - path: "lib/ui/"
     min_percent: 95.0
   # Added in Phase D: the native window, exit, crash-report and filesystem
   # bootstraps now have injected seams, so the platform layer is measurable on
-  # the Dart VM (95.8% measured).
+  # the Dart VM.
   - path: "lib/platform/"
     min_percent: 90.0
   - path: "lib/logging/"
     min_percent: 94.5
+  # 97.6% measured after the callsign parser tests; the floor keeps the
+  # documented 1% tolerance below the lowest baseline (§7).
   - path: "lib/common/"
-    # 97.6% measured after the callsign parser tests; the floor keeps the
-    # documented 1% tolerance below the lowest baseline (§7).
     min_percent: 95.0
+  # Added in Phase E: the domain-label, locale-resolution and delegate
+  # helpers are now covered.
+  - path: "lib/l10n/"
+    min_percent: 94.0
 
 # Dimension 3: global ratchet. The floor is the lowest baseline of the current
 # phase minus a tolerance, so small coverage drift from refactors or skipped
 # platform tests does not fail a build while a real regression does. Raise it
-# whenever the baseline on `main` moves up; Phase D measured 97.7%.
+# whenever the baseline on `main` moves up; Phase E measures 98.5%.
 total:
   min_percent: 95.5

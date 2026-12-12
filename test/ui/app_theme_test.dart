@@ -64,4 +64,21 @@ void main() {
       'Noto Sans SC',
     );
   });
+
+  test('copying the semantic colors only replaces the named roles', () {
+    final semantic = AppTheme.light.extension<AppSemanticColors>()!;
+
+    final copied = semantic.copyWith(success: const Color(0xFF010203));
+
+    expect(copied.success, const Color(0xFF010203));
+    expect(copied.onSuccess, semantic.onSuccess);
+    expect(copied.successContainer, semantic.successContainer);
+    expect(copied.onSuccessContainer, semantic.onSuccessContainer);
+
+    final unchanged = semantic.copyWith();
+    expect(unchanged.success, semantic.success);
+    expect(unchanged.onSuccess, semantic.onSuccess);
+    expect(unchanged.successContainer, semantic.successContainer);
+    expect(unchanged.onSuccessContainer, semantic.onSuccessContainer);
+  });
 }
