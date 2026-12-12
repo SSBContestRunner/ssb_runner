@@ -355,9 +355,11 @@ jobs:
           skip_validation: ${{ steps.codecov.outputs.skip_validation }}
           token: ${{ secrets.CODECOV_TOKEN }}
 
-  # Non-blocking SonarQube Cloud analysis powered by Secretless GitHub OIDC.
+  # Enforced SonarQube Cloud analysis powered by Secretless GitHub OIDC.
   # Reuses coverage/lcov.filtered.info from test-and-coverage without running
   # the test suite a second time (docs/design/ci_code_quality_report_design.md §4).
+  # Enforces built-in Sonar way plus 0 issues / 0 security issues via
+  # tool/ci/check_sonar_gate.py (docs/design/sonar_issues_remediation_design.md §4).
   code-quality:
     name: Code Quality (SonarQube Cloud)
     needs: [test-and-coverage]
@@ -403,6 +405,23 @@ jobs:
           name: coverage-report
           path: coverage
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Generate Cloudflare Workers coverage report
+        run: |
+          mkdir -p coverage
+          node --test \
+            --experimental-test-coverage \
+            --test-reporter=spec \
+            --test-reporter-destination=stdout \
+            --test-reporter=lcov \
+            --test-reporter-destination=coverage/cloudflare.lcov \
+            deploy/cloudflare/crash-proxy/test/index.test.ts \
+            deploy/cloudflare/test/waf-rules.test.ts
+
       - name: Authenticate with SonarQube Cloud (OIDC)
         id: sonar-auth
         continue-on-error: true
@@ -411,9 +430,13 @@ jobs:
           project-key: SSBContestRunner_ssb_runner
 
       - name: Scan with SonarQube Cloud
+        id: sonar-scan
         if: steps.sonar-auth.outcome == 'success'
-        continue-on-error: true
         uses: SonarSource/sonarqube-scan-action@v8.5.1
+
+      - name: Enforce SonarQube Quality Gate (0 issues / 0 security issues)
+        if: steps.sonar-auth.outcome == 'success' && steps.sonar-scan.outcome == 'success'
+        run: python3 tool/ci/check_sonar_gate.py
 
   # Resolves which platforms the package jobs should build. Tag pushes always build
   # everything; a manual dispatch can also request a single platform. This job runs

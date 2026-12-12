@@ -3,8 +3,8 @@
 /// Run after `tool/generate_callsign_pool.py`, which produces the SCP ∪ existing
 /// union, and before the file is bundled:
 ///
+///     SCP_DB_PATH=/path/to/SCP.DB \
 ///     python3 tool/generate_callsign_pool.py \
-///         --scp /path/to/SCP.DB \
 ///         --existing assets/callsign/callsigns.txt \
 ///         --min-rate 100 --phone-only \
 ///         --out assets/callsign/callsigns.txt

@@ -74,11 +74,20 @@ function logEvent(fields: Record<string, unknown>): void {
   );
 }
 
+function normalizeOrigin(raw: string): string {
+  const trimmed = raw.trim();
+  let end = trimmed.length;
+  while (end > 0 && trimmed.charCodeAt(end - 1) === 47 /* '/' */) {
+    end--;
+  }
+  return end === trimmed.length ? trimmed : trimmed.slice(0, end);
+}
+
 function parseAllowedOrigins(raw: string | undefined): Set<string> {
   const result = new Set<string>();
   if (!raw) return result;
   for (const part of raw.split(',')) {
-    const trimmed = part.trim().replace(/\/+$/, '');
+    const trimmed = normalizeOrigin(part);
     if (trimmed) result.add(trimmed);
   }
   return result;
@@ -551,8 +560,7 @@ export async function handleCrashRequest(
   }
 
   const allowedOrigins = parseAllowedOrigins(env.ALLOWED_ORIGINS);
-  const origin =
-    request.headers.get('origin')?.trim().replace(/\/+$/, '') ?? '';
+  const origin = normalizeOrigin(request.headers.get('origin') ?? '');
   const secFetchSite = request.headers.get('sec-fetch-site')?.trim() ?? '';
   if (
     !origin ||
