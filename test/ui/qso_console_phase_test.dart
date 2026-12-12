@@ -1,0 +1,420 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:ssb_runner/contest_run/key_event_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_manager.dart';
+import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_running_manager.dart';
+import 'package:ssb_runner/contest_run/score_manager.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
+import 'package:ssb_runner/contest_type/contest_type.dart';
+import 'package:ssb_runner/contest_type/exchange_manager.dart';
+import 'package:ssb_runner/contest_type/score_calculator.dart';
+import 'package:ssb_runner/l10n/app_l10n.dart';
+import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/ui/main_page/qso_console.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
+import 'package:ssb_runner/ui/theme/app_theme.dart';
+
+import 'qso_voice_replay_fakes.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+  });
+
+  final hints = <(SingleCallRunState, String, bool)>[
+    (
+      WaitingCallCopy(
+        currentCallAnswer: 'A1AAA',
+        currentExchangeAnswer: '59 001',
+      ),
+      'Listening — copy his call, then Enter',
+      true,
+    ),
+    (
+      HeRepeatingCall(
+        currentCallAnswer: 'A1AAA',
+        currentExchangeAnswer: '59 001',
+        lastSentCall: 'A1AAA',
+      ),
+      'Call not copied — press Enter to submit, or AGN to repeat',
+      true,
+    ),
+    (
+      HeAskingMyExchange(
+        currentCallAnswer: 'A1AAA',
+        currentExchangeAnswer: '59 001',
+        lastSentCall: 'A1AAA',
+        isPlayMyCall: false,
+      ),
+      'He wants your serial — type it, Enter to send; CQ abandons the round',
+      true,
+    ),
+    (
+      WaitingHisExchange(
+        currentCallAnswer: 'A1AAA',
+        currentExchangeAnswer: '59 001',
+        lastSentCall: 'A1AAA',
+      ),
+      'Report sent — type his serial, then Enter; AGN repeats',
+      true,
+    ),
+    (
+      SendingMyReport(
+        currentCallAnswer: 'A1AAA',
+        currentExchangeAnswer: '59 001',
+        submitCall: 'A1AAA',
+        myExchange: '59 001',
+        includeCall: false,
+        returnState: WaitingCallCopy(
+          currentCallAnswer: 'A1AAA',
+          currentExchangeAnswer: '59 001',
+        ),
+      ),
+      'Sending your report…',
+      true,
+    ),
+    (
+      SigningOff(
+        currentCallAnswer: 'A1AAA',
+        currentExchangeAnswer: '59 001',
+        submitCall: 'A1AAA',
+        submitExchange: '59 001',
+      ),
+      'QSO complete — starting the next one',
+      false,
+    ),
+    (
+      SpListeningCq(
+        currentCallAnswer: 'A1AAA',
+        currentExchangeAnswer: '59 001',
+      ),
+      'Listening — Enter to pounce, CQ for another CQ',
+      false,
+    ),
+    (
+      SpWaitingHisExchange(
+        currentCallAnswer: 'A1AAA',
+        currentExchangeAnswer: '59 001',
+      ),
+      'He answered — copy his serial, then Enter; AGN repeats',
+      false,
+    ),
+    (
+      SpSigningOff(
+        currentCallAnswer: 'A1AAA',
+        currentExchangeAnswer: '59 001',
+        submitCall: 'A1AAA',
+        submitExchange: '59 001',
+        myExchange: '59 001',
+      ),
+      'Signing off — the next CQ follows',
+      false,
+    ),
+  ];
+
+  for (final (state, hint, canAbandon) in hints) {
+    testWidgets('${state.runtimeType} shows its own hint', (tester) async {
+      final harness = await _Harness.create(state: state);
+
+      await harness.pump(tester);
+
+      expect(find.byKey(const Key('phase-hint')), findsOneWidget);
+      expect(find.text(hint), findsOneWidget);
+      expect(
+        find.text('Abandon round'),
+        canAbandon ? findsOneWidget : findsNothing,
+        reason: 'only a mid-QSO phase can be abandoned',
+      );
+      expect(tester.takeException(), isNull);
+      await harness.tearDown(tester);
+    });
+  }
+
+  testWidgets('ending the run hides the hint row again', (tester) async {
+    final harness = await _Harness.create();
+    await harness.pump(tester);
+
+    expect(find.byKey(const Key('phase-hint')), findsOneWidget);
+
+    harness.pushRunning(false);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byKey(const Key('phase-hint')), findsNothing);
+    expect(find.text('Abandon round'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await harness.tearDown(tester);
+  });
+
+  testWidgets('Space moves the caret between the two editable fields', (
+    tester,
+  ) async {
+    final harness = await _Harness.create();
+    await harness.pump(tester);
+
+    final call = find.byKey(const Key('call-field'));
+    final exchange = find.byKey(const Key('received-exchange-field'));
+
+    // Nothing is focused yet: the switch is a documented no-op.
+    harness.inputHandler.onSwitchCallsignAndExchange();
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<TextField>(call).focusNode!.hasFocus, isFalse);
+    expect(tester.widget<TextField>(exchange).focusNode!.hasFocus, isFalse);
+
+    await tester.tap(call);
+    await tester.pump();
+    expect(tester.widget<TextField>(call).focusNode!.hasFocus, isTrue);
+
+    harness.inputHandler.onSwitchCallsignAndExchange();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+    }
+    expect(tester.widget<TextField>(exchange).focusNode!.hasFocus, isTrue);
+
+    harness.inputHandler.onSwitchCallsignAndExchange();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+    }
+    expect(tester.widget<TextField>(call).focusNode!.hasFocus, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the contest type decides which received characters are kept', (
+    tester,
+  ) async {
+    final harness = await _Harness.create();
+    await harness.pump(tester);
+
+    final exchange = find.byKey(const Key('received-exchange-field'));
+    await tester.enterText(exchange, 'K1.AB');
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(exchange).controller!.text,
+      'K1AB',
+      reason: 'the default exchange never accepts a dot',
+    );
+
+    harness.pushContestType(_DotFriendlyContestType());
+    await tester.pump();
+
+    await tester.enterText(exchange, 'K1.AB');
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(exchange).controller!.text,
+      'K1.AB',
+      reason: 'a contest that allows a dot must keep it',
+    );
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _DotFriendlyContestType implements ContestType {
+  @override
+  RegExp get allowExchangeRegex => RegExp('[A-Za-z0-9/.]');
+
+  @override
+  ExchangeManager get exchangeManager => throw UnimplementedError();
+
+  @override
+  ScoreCalculator get scoreCalculator => throw UnimplementedError();
+
+  @override
+  String buildMyExchange(int qsoNumber) => '59 001';
+
+  @override
+  String formatExchangeForAudio(String exchange) => exchange;
+}
+
+class _Harness {
+  new({
+    required this.manager,
+    required this.running,
+    required this.inputHandler,
+  });
+
+  static Future<_Harness> create({
+    SingleCallRunState? state,
+    TrainingDifficulty difficulty = TrainingDifficulty.beginner,
+  }) async {
+    final settings = await createTestSettings();
+    final dataManager = buildTestDataManager(settings);
+    final manager = _ConsoleManager(contestDataManager: dataManager);
+    return _Harness(
+      manager: manager,
+      running: _FakeRunningManager(state: state, difficulty: difficulty),
+      inputHandler: dataManager.inputHandler,
+    );
+  }
+
+  final _ConsoleManager manager;
+  final _FakeRunningManager running;
+  final ContestInputHandler inputHandler;
+
+  Future<void> pump(WidgetTester tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1024, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    manager.contestRunningManager = running;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        locale: const Locale('en'),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: MultiRepositoryProvider(
+          providers: [
+            RepositoryProvider<ContestManager>.value(value: manager),
+            RepositoryProvider<AppSettings>.value(value: manager.appSettings),
+            RepositoryProvider<ContestInputHandler>.value(value: inputHandler),
+          ],
+          child: BlocProvider(
+            create: (_) => QsoRecordListCubit(
+              appDatabase: neverOpenedDatabase,
+              contestManager: manager,
+            ),
+            child: const Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(width: 668, child: QsoConsole()),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    // The running session arrives through the broadcast stream.
+    manager.pushRunning(true);
+    await tester.pump();
+    await tester.pump();
+  }
+
+  void pushRunning(bool value) => manager.pushRunning(value);
+
+  void pushContestType(ContestType type) => manager.pushContestType(type);
+
+  Future<void> tearDown(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    manager.dispose();
+  }
+}
+
+class _ConsoleManager extends ContestManager {
+  new({required super.contestDataManager});
+
+  final _running = StreamController<bool>.broadcast();
+  final _contestTypes = StreamController<ContestType>.broadcast();
+  bool _isRunning = false;
+
+  @override
+  Stream<bool> get isContestRunningStream => _running.stream;
+
+  @override
+  Stream<ContestType> get contestTypeStream => _contestTypes.stream;
+
+  @override
+  bool get isContestRunning => _isRunning;
+
+  void pushRunning(bool value) {
+    _isRunning = value;
+    _running.add(value);
+  }
+
+  void pushContestType(ContestType type) => _contestTypes.add(type);
+
+  void dispose() {
+    unawaited(_running.close());
+    unawaited(_contestTypes.close());
+  }
+}
+
+class _FakeRunningManager
+    with WidgetsBindingObserver
+    implements ContestRunningManager {
+  new({
+    SingleCallRunState? state,
+    this.difficulty = TrainingDifficulty.beginner,
+  }) : _state =
+           state ??
+           WaitingCallCopy(
+             currentCallAnswer: 'A1AAA',
+             currentExchangeAnswer: '59 001',
+           );
+
+  final SingleCallRunState _state;
+
+  @override
+  final String runId = 'test-run';
+
+  @override
+  final TrainingDifficulty difficulty;
+
+  @override
+  SingleCallRunState get currentState => _state;
+
+  @override
+  Stream<SingleCallRunState> get stateStream =>
+      const Stream<SingleCallRunState>.empty();
+
+  @override
+  Stream<OperationEvent> get ignoredShortcutStream =>
+      const Stream<OperationEvent>.empty();
+
+  @override
+  ContestOperationEventHandler get contestOperationEventHandler =>
+      _operationHandler;
+
+  @override
+  ScoreManager get scoreManager => throw UnimplementedError();
+
+  @override
+  void pause() {}
+
+  @override
+  void resume() {}
+
+  @override
+  void stop() {}
+
+  final _operationHandler = _FakeOperationHandler();
+}
+
+class _FakeOperationHandler implements ContestOperationEventHandler {
+  final List<OperationEvent> events = <OperationEvent>[];
+
+  @override
+  Future<bool> handleOperationEvent(OperationEvent event) async {
+    events.add(event);
+    return true;
+  }
+
+  @override
+  Future<void> dispatch(QsoCommand command) async {}
+
+  @override
+  void pause() {}
+
+  @override
+  void resume() {}
+
+  @override
+  void dispose() {}
+}

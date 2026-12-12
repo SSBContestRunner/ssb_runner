@@ -1,0 +1,358 @@
+import 'dart:typed_data';
+
+import 'package:drift/drift.dart' hide isNotNull, isNull;
+import 'package:drift/native.dart' show NativeDatabase;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:ssb_runner/audio/accent_policy.dart';
+import 'package:ssb_runner/audio/audio_engine.dart';
+import 'package:ssb_runner/audio/audio_loader.dart';
+import 'package:ssb_runner/audio/audio_player.dart';
+import 'package:ssb_runner/callsign/callsign_loader.dart';
+import 'package:ssb_runner/contest_run/key_event_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
+import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_manager.dart';
+import 'package:ssb_runner/contest_run/new/run_plan.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
+import 'package:ssb_runner/db/app_database.dart';
+import 'package:ssb_runner/dxcc/dxcc_manager.dart';
+import 'package:ssb_runner/dxcc/prefix_row.dart';
+import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/training/training_profile.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late AppDatabase database;
+  late AppSettings settings;
+  late CallsignLoader callsignLoader;
+  late DxccManager dxccManager;
+  late ContestManager manager;
+
+  setUp(() async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final prefs = await SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(),
+    );
+    database = AppDatabase(NativeDatabase.memory());
+    settings = AppSettings(prefs: prefs)
+      ..contestId = 'CQ-WPX'
+      ..stationCallsign = 'K1ABC';
+    callsignLoader = CallsignLoader()
+      ..callSigns.addAll(const ['K1ABC', 'DL1ABC']);
+    dxccManager = DxccManager(database: database)
+      ..reload(const [
+        PrefixRow(call: 'K', dxccId: 291, continent: 'NA', cqz: 5, ituz: 8),
+        PrefixRow(call: 'DL', dxccId: 230, continent: 'EU', cqz: 14, ituz: 28),
+      ]);
+    manager = ContestManager(
+      contestDataManager: ContestDataManager(
+        audioLoader: _SilentAudioLoader(),
+        audioPlayer: AudioPlayer(engine: _SilentAudioEngine()),
+        appSettings: settings,
+        appDatabase: database,
+        callsignLoader: callsignLoader,
+        dxccManager: dxccManager,
+        inputHandler: ContestInputHandler(),
+      ),
+    );
+  });
+
+  tearDown(() async {
+    manager.stopContest();
+    await pumpEventQueue();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await database.close();
+  });
+
+  test(
+    'a full pause/resume cycle keeps the run and reports the pause',
+    () async {
+      final phases = <ContestSessionPhase>[];
+      final phaseSubscription = manager.sessionPhaseStream.listen(phases.add);
+      addTearDown(phaseSubscription.cancel);
+
+      final result = await manager.startContest();
+
+      expect(result.started, isTrue);
+      expect(result.source, RunPlanSource.settings);
+      expect(manager.isContestRunning, isTrue);
+      expect(manager.sessionPhase, ContestSessionPhase.running);
+      expect(manager.contestType, isNotNull);
+      expect(manager.database, same(database));
+      expect(manager.contestRunningManager, isNotNull);
+
+      manager.pauseContest();
+      expect(manager.sessionPhase, ContestSessionPhase.paused);
+      expect(manager.contestTimer.isPaused, isTrue);
+      expect(
+        manager.contestRunningManager!.difficulty,
+        TrainingDifficulty.fromId(settings.difficulty.id),
+      );
+
+      // A second pause press must not double count.
+      manager.pauseContest();
+      expect(manager.contestTimer.pauseCount, 1);
+
+      manager.beginResume();
+      expect(manager.sessionPhase, ContestSessionPhase.resuming);
+      // The countdown cannot be re-entered.
+      manager.beginResume();
+      expect(manager.sessionPhase, ContestSessionPhase.resuming);
+
+      manager.completeResume();
+      expect(manager.sessionPhase, ContestSessionPhase.running);
+      expect(manager.contestTimer.isPaused, isFalse);
+      manager.completeResume();
+      expect(manager.sessionPhase, ContestSessionPhase.running);
+
+      await pumpEventQueue();
+      expect(phases, [
+        ContestSessionPhase.running,
+        ContestSessionPhase.paused,
+        ContestSessionPhase.resuming,
+        ContestSessionPhase.running,
+      ]);
+    },
+  );
+
+  test('stopping saves the review with the pause accounting', () async {
+    await manager.startContest();
+    manager.pauseContest();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    manager
+      ..beginResume()
+      ..completeResume();
+
+    final reviewFuture = manager.reviewStream.first;
+    manager.stopContest();
+    final review = await reviewFuture;
+
+    expect(review.endReason, 'stopped');
+    expect(review.pauseCount, 1);
+    expect(review.pausedDuration.inMilliseconds, greaterThanOrEqualTo(50));
+    expect(review.metadata.contestId, 'CQ-WPX');
+    expect(manager.isContestRunning, isFalse);
+    expect(manager.sessionPhase, ContestSessionPhase.idle);
+    expect(settings.sessionHistory, hasLength(1));
+
+    // Stopping twice must not emit a second review.
+    var secondReview = false;
+    final subscription = manager.reviewStream.listen(
+      (_) => secondReview = true,
+    );
+    addTearDown(subscription.cancel);
+    manager.stopContest();
+    await pumpEventQueue();
+    expect(secondReview, isFalse);
+  });
+
+  test('the run ends itself when the duration is exhausted', () async {
+    await manager.startContest();
+
+    final reviewFuture = manager.reviewStream.first;
+    // A zero-length run is the only way to reach the total without waiting a
+    // real minute: elapsed >= total ends the session.
+    manager.contestTimer.start(0);
+
+    final review = await reviewFuture;
+
+    expect(review.endReason, 'duration_elapsed');
+    expect(manager.isContestRunning, isFalse);
+    expect(manager.sessionPhase, ContestSessionPhase.idle);
+  });
+
+  test(
+    'an empty callsign pool refuses to start and keeps the settings',
+    () async {
+      callsignLoader.callSigns
+        ..clear()
+        ..add('   ');
+
+      final result = await manager.startContest();
+
+      expect(result.started, isFalse);
+      expect(result.notices, ['callsign_pool_empty']);
+      expect(result.source, RunPlanSource.settings);
+      expect(manager.isContestRunning, isFalse);
+      expect(manager.sessionPhase, ContestSessionPhase.idle);
+      expect(manager.contestRunningManager, isNull);
+    },
+  );
+
+  test('an incomplete station exchange refuses to start', () async {
+    // ARRL DX needs an operator-entered state; nothing derives it, so the
+    // pre-flight has to refuse the start and name the missing field.
+    settings.contestId = 'ARRL-DX';
+
+    final result = await manager.startContest();
+
+    expect(result.started, isFalse);
+    expect(result.notices, ['exchange_stateProvince']);
+    expect(manager.isContestRunning, isFalse);
+  });
+
+  test(
+    'an unreadable replay log abandons the replay and clears the snapshot',
+    () async {
+      await database
+          .into(database.eventLogTable)
+          .insert(
+            EventLogTableCompanion.insert(
+              runId: 'broken-run',
+              elapsedMs: 0,
+              eventType: 'answer',
+              payload: 'not json',
+              createdAtUtc: 1,
+            ),
+          );
+      settings.armReplay(_pendingReplay('broken-run'));
+
+      final result = await manager.startContest();
+
+      expect(result.started, isTrue);
+      expect(result.abortedReason, ReplayAbortReason.eventsMissing);
+      expect(result.notices, ['replay_events_missing']);
+      expect(result.replayContestName, 'CQ WPX');
+      expect(settings.pendingReplay, isNull);
+    },
+  );
+
+  test('the standby preview matches what the frozen run transmits', () async {
+    final standby = manager.myExchangeFor(7);
+
+    await manager.startContest();
+
+    expect(standby, isNotEmpty);
+    expect(manager.myExchangeFor(7), standby);
+  });
+
+  test(
+    'the recent QSO times are unique and capped to the newest entries',
+    () async {
+      final runIdFuture = manager.contestRunIdStream.first;
+      await manager.startContest();
+      final runId = await runIdFuture;
+
+      for (var index = 1; index <= 8; index++) {
+        await database
+            .into(database.qsoTable)
+            .insert(
+              QsoTableCompanion.insert(
+                utcInSeconds: index,
+                runId: runId,
+                stationCallsign: 'K1ABC',
+                callsign: 'DL${index}ABC',
+                callsignCorrect: 'DL${index}ABC',
+                exchange: '$index',
+                exchangeCorrect: '$index',
+              ),
+            );
+      }
+
+      expect(await manager.recentCurrentRunQsoTimes(limit: 3), [6, 7, 8]);
+      expect(await manager.countCurrentRunQso(), 8);
+    },
+  );
+
+  test('a pinned incoming accent only warms its own clip set', () async {
+    settings.incomingAccent = IncomingAccent.japan;
+
+    expect((await manager.startContest()).started, isTrue);
+    expect(manager.contestType, isNotNull);
+
+    manager.stopContest();
+    settings.incomingAccent = IncomingAccent.us;
+    expect((await manager.startContest()).started, isTrue);
+  });
+
+  test(
+    'skipping a round through the console rolls the state stream forward',
+    () async {
+      await manager.startContest();
+      final running = manager.contestRunningManager!;
+      final states = <SingleCallRunState>[];
+      final ignored = <OperationEvent>[];
+      final stateSubscription = running.stateStream.listen(states.add);
+      final ignoredSubscription = running.ignoredShortcutStream.listen(
+        ignored.add,
+      );
+      addTearDown(stateSubscription.cancel);
+      addTearDown(ignoredSubscription.cancel);
+
+      final handled = await running.contestOperationEventHandler
+          .handleOperationEvent(OperationEvent.cq);
+      await pumpEventQueue();
+
+      expect(handled, isTrue);
+      expect(ignored, isEmpty);
+      expect(states, isNotEmpty);
+      expect(states.last, isA<WaitingCallCopy>());
+      expect(running.currentState, states.last);
+    },
+  );
+}
+
+PendingReplay _pendingReplay(String runId) =>
+    PendingReplay.fromJson(<String, dynamic>{
+      'runId': runId,
+      'contestId': 'CQ-WPX',
+      'contestName': 'CQ WPX',
+      'modeId': 'run',
+      'difficultyId': 'standard',
+      'questionSeed': 5,
+      'audioSeed': 6,
+      'armedAtUtc': DateTime.utc(2026).toIso8601String(),
+    });
+
+/// Returns no asset bytes: audio is presentation only and an empty buffer is
+/// dropped by [AudioPlayer] before it reaches any engine.
+class _SilentAudioLoader extends AudioLoader {
+  @override
+  Future<Uint8List> loadAudio(
+    String accentDir,
+    AudioPayload audioPayload,
+  ) async => Uint8List(0);
+}
+
+class _SilentAudioEngine implements AudioEngine {
+  @override
+  bool get isInitialized => false;
+
+  @override
+  AudioSegment? createSegment(Uint8List pcm) => null;
+
+  @override
+  Future<bool> preloadNoiseBed(Uint8List pcm) async => false;
+
+  @override
+  Future<void> discardPreloadedNoiseBed() async {}
+
+  @override
+  Future<bool> upgradeNoiseBed(
+    Uint8List pcm, {
+    required double volume,
+    Duration crossfade = const Duration(milliseconds: 150),
+  }) async => false;
+
+  @override
+  Future<bool> startNoiseBed(Uint8List pcm, {double volume = 0.0}) async =>
+      false;
+
+  @override
+  void setNoiseBedVolume(double volume) {}
+
+  @override
+  void setNoiseBedPaused(bool paused) {}
+
+  @override
+  void fadeNoiseBedVolume(double volume, Duration time) {}
+
+  @override
+  Future<void> stopNoiseBed() async {}
+}
