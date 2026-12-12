@@ -11,8 +11,8 @@
 # tests; Phase D added Seam #5–#8, the logging long tail and the native
 # platform adapters; Phase E swept the remaining long tail (contest_run
 # coordinator, backup error branches, l10n/callsign helpers) and locked the
-# final policy. Measured on the Phase E branch: 98.5% overall, `lib/db/` 97.9%
-# after the schema-DSL exclusion, `lib/contest_run/` 98.4%.
+# final policy. Measured with the final policy: 98.5% overall, `lib/db/` 98.3%
+# after the schema-DSL exclusion, `lib/contest_run/` 98.7%.
 mode: enforce
 
 # Files removed from both the denominator and the diff calculation. Generated
@@ -34,7 +34,7 @@ exclude:
 # Dimension 1: coverage of the executable lines this PR adds or changes.
 diff:
   min_percent: 92.0
-  # Raised to 92% in Phase D (§5).
+  # Final value locked in Phase E (§5).
   #
   # A 1-4 line change can swing between 0% and 100%, so it is reported but not
   # gated.
@@ -77,8 +77,8 @@ directories:
     min_percent: 90.0
   - path: "lib/logging/"
     min_percent: 94.5
-  # 97.6% measured after the callsign parser tests; the floor keeps the
-  # documented 1% tolerance below the lowest baseline (§7).
+  # 98.8% measured after the callsign parser and AppInfo tests; the floor keeps
+  # the documented 1% tolerance below the lowest baseline (§7).
   - path: "lib/common/"
     min_percent: 95.0
   # Added in Phase E: the domain-label, locale-resolution and delegate
