@@ -28,6 +28,12 @@
         "er": "t",
         "l": "zh-Hans",
         "th": "d"
+      },
+      "expectedReports": {
+        "zh-Hans": "[SSB Runner 成绩单] BG1XXX · CQ WW · 主叫 · 标准 · 自动\n总分 14,280 | 48 QSO | 288.0/h | 准确率 93.8% | 时长 10:00\n明细：呼号错 2 · 交换错 1 · 重复 1 · 暂停 1 次 (00:24) | 种子 #1234567890\n来挑战同一套题：https://s.ssbrunner.com/#v1=HY6xboMwFEX_5cyPyCYGzBvToV2rDGG1bEuR2pAEmwyt-u8VTEdXZ7jnlxdqhYjy9tlcLs35fEK4oSzrjJBQSg1zCktCCChhrXeEZ0Fte3RdP_jRCKGgox_6zh1bK6Qbao1QImpd643wRJ0X7l-o64SY0VbIeU9I645c0N4Y4RH3_Sho64S6vQ1jPxrvNx0LyundTtO0Zb1QzMEdDEJeUCrCN8rPtfkIc0GoV5TE3z8",
+        "zh-Hant": "[SSB Runner 成績單] BG1XXX · CQ WW · 主叫 · 標準 · 自動\n總分 14,280 | 48 QSO | 288.0/h | 準確率 93.8% | 時長 10:00\n明細：呼號錯 2 · 交換錯 1 · 重複 1 · 暫停 1 次 (00:24) | 種子 #1234567890\n來挑戰同一套題：https://s.ssbrunner.com/#v1=HY6xboMwFEX_5cyPyCYGzBvToV2rDGG1bEuR2pAEmwyt-u8VTEdXZ7jnlxdqhYjy9tlcLs35fEK4oSzrjJBQSg1zCktCCChhrXeEZ0Fte3RdP_jRCKGgox_6zh1bK6Qbao1QImpd643wRJ0X7l-o64SY0VbIeU9I645c0N4Y4RH3_Sho64S6vQ1jPxrvNx0LyundTtO0Zb1QzMEdDEJeUCrCN8rPtfkIc0GoV5TE3z8",
+        "en": "[SSB Runner result] BG1XXX · CQ WW · Run · Standard · Auto\nScore 14,280 | 48 QSO | 288.0/h | Accuracy 93.8% | 10:00\nDetails: call errors 2 · exchange errors 1 · duplicates 1 · pauses 1 (00:24) | seed #1234567890\nTake the same challenge: https://s.ssbrunner.com/#v1=HY6xboMwFEX_5cyPyCYGzBvToV2rDGG1bEuR2pAEmwyt-u8VTEdXZ7jnlxdqhYjy9tlcLs35fEK4oSzrjJBQSg1zCktCCChhrXeEZ0Fte3RdP_jRCKGgox_6zh1bK6Qbao1QImpd643wRJ0X7l-o64SY0VbIeU9I645c0N4Y4RH3_Sho64S6vQ1jPxrvNx0LyundTtO0Zb1QzMEdDEJeUCrCN8rPtfkIc0GoV5TE3z8",
+        "ja": "[SSB Runner 成績] BG1XXX · CQ WW · ランモード · 標準 · 自動\nスコア 14,280 | 48 QSO | 288.0/h | 正解率 93.8% | 時間 10:00\n詳細: コール誤り 2 · 交換誤り 1 · 重複 1 · 一時停止 1 回 (00:24) | シード #1234567890\n同じ問題に挑戦: https://s.ssbrunner.com/#v1=HY6xboMwFEX_5cyPyCYGzBvToV2rDGG1bEuR2pAEmwyt-u8VTEdXZ7jnlxdqhYjy9tlcLs35fEK4oSzrjJBQSg1zCktCCChhrXeEZ0Fte3RdP_jRCKGgox_6zh1bK6Qbao1QImpd643wRJ0X7l-o64SY0VbIeU9I645c0N4Y4RH3_Sho64S6vQ1jPxrvNx0LyundTtO0Zb1QzMEdDEJeUCrCN8rPtfkIc0GoV5TE3z8"
       }
     },
     {
@@ -62,6 +68,55 @@
           "es": 900,
           "av": "0.4.0"
         }
+      },
+      "expectedReports": {
+        "zh-Hans": "[SSB Runner 成绩单] BA4YYY · CQ WPX · 叠呼 · 进阶 · 美国\n[PK] 同题挑战 vs BG1XXX：差距 -330 分（对方 10,200 分）\n总分 9,870 | 33 QSO | 132.0/h | 准确率 97.0% | 时长 15:00\n明细：呼号错 1 · 交换错 0 · 重复 0 · 暂停 0 次 (00:00) | 种子 #42\n来挑战同一套题：https://s.ssbrunner.com/#v1=TY-7bsJAEEX_5dQTtOtHyN4uSZEWKuzSWq-UKIZAFtwg_h2tRUE1M8W958yVGXkjIj63L7tNh7FHHH-mdDlijIhhnIdDTCPGgLhkjFNGTWUMyyzbuEe-NXJE4W3tjBOqa-PvF9WVEdPCSgk5I2UUnDPOGfl1eA2hrcodM-Ljven7vgBnhFs1K4eR_hGFPiHSAeP8jZgw5oyuj-yX77rySDHxbiktKu1DpXmCP9Xfbnc",
+        "zh-Hant": "[SSB Runner 成績單] BA4YYY · CQ WPX · 疊呼 · 進階 · 美國\n[PK] 同題挑戰 vs BG1XXX：差距 -330 分（對方 10,200 分）\n總分 9,870 | 33 QSO | 132.0/h | 準確率 97.0% | 時長 15:00\n明細：呼號錯 1 · 交換錯 0 · 重複 0 · 暫停 0 次 (00:00) | 種子 #42\n來挑戰同一套題：https://s.ssbrunner.com/#v1=TY-7bsJAEEX_5dQTtOtHyN4uSZEWKuzSWq-UKIZAFtwg_h2tRUE1M8W958yVGXkjIj63L7tNh7FHHH-mdDlijIhhnIdDTCPGgLhkjFNGTWUMyyzbuEe-NXJE4W3tjBOqa-PvF9WVEdPCSgk5I2UUnDPOGfl1eA2hrcodM-Ljven7vgBnhFs1K4eR_hGFPiHSAeP8jZgw5oyuj-yX77rySDHxbiktKu1DpXmCP9Xfbnc",
+        "en": "[SSB Runner result] BA4YYY · CQ WPX · Pile-up · Advanced · US\n[PK] Same-seed challenge vs BG1XXX: Behind by 330 pts (opponent 10,200 pts)\nScore 9,870 | 33 QSO | 132.0/h | Accuracy 97.0% | 15:00\nDetails: call errors 1 · exchange errors 0 · duplicates 0 · pauses 0 (00:00) | seed #42\nTake the same challenge: https://s.ssbrunner.com/#v1=TY-7bsJAEEX_5dQTtOtHyN4uSZEWKuzSWq-UKIZAFtwg_h2tRUE1M8W958yVGXkjIj63L7tNh7FHHH-mdDlijIhhnIdDTCPGgLhkjFNGTWUMyyzbuEe-NXJE4W3tjBOqa-PvF9WVEdPCSgk5I2UUnDPOGfl1eA2hrcodM-Ljven7vgBnhFs1K4eR_hGFPiHSAeP8jZgw5oyuj-yX77rySDHxbiktKu1DpXmCP9Xfbnc",
+        "ja": "[SSB Runner 成績] BA4YYY · CQ WPX · パイルアップ · 上級 · アメリカ\n[PK] 同シードチャレンジ vs BG1XXX: ビハインド -330 点（相手 10,200 点）\nスコア 9,870 | 33 QSO | 132.0/h | 正解率 97.0% | 時間 15:00\n詳細: コール誤り 1 · 交換誤り 0 · 重複 0 · 一時停止 0 回 (00:00) | シード #42\n同じ問題に挑戦: https://s.ssbrunner.com/#v1=TY-7bsJAEEX_5dQTtOtHyN4uSZEWKuzSWq-UKIZAFtwg_h2tRUE1M8W958yVGXkjIj63L7tNh7FHHH-mdDlijIhhnIdDTCPGgLhkjFNGTWUMyyzbuEe-NXJE4W3tjBOqa-PvF9WVEdPCSgk5I2UUnDPOGfl1eA2hrcodM-Ljven7vgBnhFs1K4eR_hGFPiHSAeP8jZgw5oyuj-yX77rySDHxbiktKu1DpXmCP9Xfbnc"
+      }
+    },
+    {
+      "name": "jidx-snp-india-vs-win",
+      "token": "Vc49b8IwFIXh__LOF2Tngzh3K6pUtStL2s2yLdEWQsCQBfHfq5AsnY50pXvOc2dErRBQPt5fu9Vut0U4ouTkL2G_8n1cDadbHxJCRPFx9H1IEcGjfPcI54w2jXNtK_iMWlsUZSnEI2qNkANqi6o2whmtjHD6RUsnhPTcT3PEG1oIKaO1M8IQnudhqqyF65RN2xhnN8YIIU_sF9t9fk2aEcWsq7VBSBeUiXxA-fEI1z3KAWHM6H3-3b7ZrutYgNaZGVi2C3CzWFrzr_7x-AM",
+      "json": {
+        "v": 1,
+        "c": "JIDX-SSB",
+        "m": "search-and-pounce",
+        "d": "advanced",
+        "a": "in",
+        "qs": 778899,
+        "as": 112233,
+        "dm": 10,
+        "sc": 12450,
+        "q": 40,
+        "ok": 38,
+        "ce": 1,
+        "ee": 1,
+        "du": 2,
+        "es": 580,
+        "pc": 1,
+        "ps": 15,
+        "ts": 1797081600,
+        "cs": "JA1XYZ",
+        "av": "0.4.0",
+        "er": "e",
+        "l": "ja",
+        "th": "l",
+        "vs": {
+          "cs": "BG1XXX",
+          "sc": 11800,
+          "q": 39,
+          "ok": 36,
+          "es": 590,
+          "av": "0.4.0"
+        }
+      },
+      "expectedReports": {
+        "zh-Hans": "[SSB Runner 成绩单] JA1XYZ · JIDX · 搜索应答 · 进阶 · 印度/东南亚\n[PK] 同题挑战 vs BG1XXX：领先 +650 分（对方 11,800 分）\n总分 12,450 | 40 QSO | 248.3/h | 准确率 95.0% | 时长 09:40\n明细：呼号错 1 · 交换错 1 · 重复 2 · 暂停 1 次 (00:15) | 种子 #778899\n来挑战同一套题：https://s.ssbrunner.com/#v1=Vc49b8IwFIXh__LOF2Tngzh3K6pUtStL2s2yLdEWQsCQBfHfq5AsnY50pXvOc2dErRBQPt5fu9Vut0U4ouTkL2G_8n1cDadbHxJCRPFx9H1IEcGjfPcI54w2jXNtK_iMWlsUZSnEI2qNkANqi6o2whmtjHD6RUsnhPTcT3PEG1oIKaO1M8IQnudhqqyF65RN2xhnN8YIIU_sF9t9fk2aEcWsq7VBSBeUiXxA-fEI1z3KAWHM6H3-3b7ZrutYgNaZGVi2C3CzWFrzr_7x-AM",
+        "zh-Hant": "[SSB Runner 成績單] JA1XYZ · JIDX · 搜尋應答 · 進階 · 印度/東南亞\n[PK] 同題挑戰 vs BG1XXX：領先 +650 分（對方 11,800 分）\n總分 12,450 | 40 QSO | 248.3/h | 準確率 95.0% | 時長 09:40\n明細：呼號錯 1 · 交換錯 1 · 重複 2 · 暫停 1 次 (00:15) | 種子 #778899\n來挑戰同一套題：https://s.ssbrunner.com/#v1=Vc49b8IwFIXh__LOF2Tngzh3K6pUtStL2s2yLdEWQsCQBfHfq5AsnY50pXvOc2dErRBQPt5fu9Vut0U4ouTkL2G_8n1cDadbHxJCRPFx9H1IEcGjfPcI54w2jXNtK_iMWlsUZSnEI2qNkANqi6o2whmtjHD6RUsnhPTcT3PEG1oIKaO1M8IQnudhqqyF65RN2xhnN8YIIU_sF9t9fk2aEcWsq7VBSBeUiXxA-fEI1z3KAWHM6H3-3b7ZrutYgNaZGVi2C3CzWFrzr_7x-AM",
+        "en": "[SSB Runner result] JA1XYZ · JIDX · S&P · Advanced · India / SEA\n[PK] Same-seed challenge vs BG1XXX: Ahead by 650 pts (opponent 11,800 pts)\nScore 12,450 | 40 QSO | 248.3/h | Accuracy 95.0% | 09:40\nDetails: call errors 1 · exchange errors 1 · duplicates 2 · pauses 1 (00:15) | seed #778899\nTake the same challenge: https://s.ssbrunner.com/#v1=Vc49b8IwFIXh__LOF2Tngzh3K6pUtStL2s2yLdEWQsCQBfHfq5AsnY50pXvOc2dErRBQPt5fu9Vut0U4ouTkL2G_8n1cDadbHxJCRPFx9H1IEcGjfPcI54w2jXNtK_iMWlsUZSnEI2qNkANqi6o2whmtjHD6RUsnhPTcT3PEG1oIKaO1M8IQnudhqqyF65RN2xhnN8YIIU_sF9t9fk2aEcWsq7VBSBeUiXxA-fEI1z3KAWHM6H3-3b7ZrutYgNaZGVi2C3CzWFrzr_7x-AM",
+        "ja": "[SSB Runner 成績] JA1XYZ · JIDX · S&P · 上級 · インド・東南アジア\n[PK] 同シードチャレンジ vs BG1XXX: リード +650 点（相手 11,800 点）\nスコア 12,450 | 40 QSO | 248.3/h | 正解率 95.0% | 時間 09:40\n詳細: コール誤り 1 · 交換誤り 1 · 重複 2 · 一時停止 1 回 (00:15) | シード #778899\n同じ問題に挑戦: https://s.ssbrunner.com/#v1=Vc49b8IwFIXh__LOF2Tngzh3K6pUtStL2s2yLdEWQsCQBfHfq5AsnY50pXvOc2dErRBQPt5fu9Vut0U4ouTkL2G_8n1cDadbHxJCRPFx9H1IEcGjfPcI54w2jXNtK_iMWlsUZSnEI2qNkANqi6o2whmtjHD6RUsnhPTcT3PEG1oIKaO1M8IQnudhqqyF65RN2xhnN8YIIU_sF9t9fk2aEcWsq7VBSBeUiXxA-fEI1z3KAWHM6H3-3b7ZrutYgNaZGVi2C3CzWFrzr_7x-AM"
       }
     }
   ]

@@ -214,6 +214,8 @@ flutter:
     - family: Iosevka
       fonts:
         - asset: fonts/Iosevka-Regular-sub.ttf
+        - asset: fonts/Iosevka-Bold-sub.ttf
+          weight: 700
     # The CJK face is not declared here on purpose: the per-language subsets
     # under fonts/noto/ are loaded on demand by lib/ui/theme/app_fonts.dart.
     # Declaring them as a family would put all of them in FontManifest and make

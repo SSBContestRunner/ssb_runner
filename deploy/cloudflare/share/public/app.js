@@ -3,28 +3,30 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./inflate.js'), require('./qr.js'));
+    module.exports = factory(
+      require('./inflate.js'),
+      require('./qr.js'),
+      require('./i18n_shared.generated.js')
+    );
   } else {
-    root.SSBShareApp = factory(root.SSBInflate, root.SSBQr);
+    root.SSBShareApp = factory(
+      root.SSBInflate,
+      root.SSBQr,
+      root.SSBShareSharedI18n
+    );
     if (typeof document !== 'undefined') {
       document.addEventListener('DOMContentLoaded', function () {
         root.SSBShareApp.mount(document.getElementById('app'));
       });
     }
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (inflateMod, qrMod) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (inflateMod, qrMod, sharedI18nMod) {
   'use strict';
 
   var MAX_TOKEN_LENGTH = 1024;
   var MAX_JSON_BYTES = 2048;
 
-  var CONTEST_NAMES = {
-    'CQ-WPX': 'CQ WPX',
-    'CQ-WW-SSB': 'CQ WW',
-    'ARRL-DX': 'ARRL DX',
-    'IARU-HF': 'IARU HF',
-    'JIDX-SSB': 'JIDX SSB'
-  };
+  var CONTEST_NAMES = sharedI18nMod.CONTEST_NAMES;
   var VALID_MODES = { run: true, 'search-and-pounce': true, pileup: true };
   var VALID_DIFFICULTIES = { beginner: true, standard: true, advanced: true };
   var VALID_ACCENTS = { auto: true, us: true, uk: true, jp: true, ru: true, in: true };
@@ -32,248 +34,99 @@
   var CALLSIGN_RE = /^[A-Z0-9/-]+$/;
   var TOKEN_RE = /^[A-Za-z0-9_-]+$/;
 
-  var I18N = {
+  var PAGE_I18N = {
     'zh-Hans': {
       pageTitle: 'SSB Runner · 成绩单',
       saveBanner: '长按下方成绩单保存图片，即可发布到微信朋友圈',
-      themeLight: '晴空浅色',
-      themeDark: '夜航深色',
-      copyReport: '复制文字战报',
-      copiedReport: '已复制文字战报',
       challengeCardTitle: '接受这场同题挑战',
       challengeCardBodyDesktop: '使用完全一致的题目种子、口音、难度与时长，和好友来一场同台 PK。',
       challengeCardBodyMobile: '训练台需使用电脑物理键盘，复制口令后可在电脑端 SSB Runner 或桌面 Chrome 打开 app.ssbrunner.com 应战。',
       openWebBtn: '立即在浏览器开打',
-      openNightlyLink: '或使用 Nightly 预览版打开',
+      openNightlyLink: '或使用 Nightly 测试版打开',
       copyTokenDesktopBtn: '复制挑战口令（供桌面客户端使用）',
-      copyTokenMobileBtn: '复制挑战口令',
-      copiedToken: '挑战口令已复制',
       copyManualHint: '若未自动复制，请长按上方口令框全选复制。',
       downloadLink: '访问官网下载桌面版 · ssbrunner.com',
       invalidTitle: '成绩链接无效或已损坏',
       invalidBody: '请向好友索取完整的分享链接或挑战口令后重试。',
-      backHome: '前往 SSB Runner 官网',
-      operator: '操作员',
-      anonymousOp: '匿名',
-      anonymousTarget: '匿名挑战者',
-      score: '总分',
-      qsos: 'QSO',
-      rate: '速率',
-      accuracy: '准确率',
-      duration: '时长',
-      details: '复盘明细（完全透明）',
-      callErr: '呼号错',
-      exchErr: '交换错',
-      dup: '重复',
-      paused: '暂停',
-      seed: '种子',
-      endedT: '正常完赛',
-      endedS: '提前结束',
-      endedE: '呼号池用尽',
-      endedR: '重放完成',
-      scanPrompt: '扫码挑战同场题目',
-      scanBody: '复现完全一致的呼号与波段条件',
-      wonBy: function (p) { return '领先 +' + p + ' 分'; },
-      tie: '平局',
-      behindBy: function (p) { return '差距 -' + p + ' 分'; },
-      modes: { run: '主叫', 'search-and-pounce': '扫频', pileup: 'Pileup' },
-      diffs: { beginner: '入门', standard: '标准', advanced: '高阶' },
-      accents: { auto: '自动', us: '北美', uk: '英国', jp: '日本', ru: '俄罗斯', in: '印度' },
-      reportHeader: function (c, contest, mode, diff, acc) {
-        return '[SSB Runner 成绩单] ' + c + ' · ' + contest + ' · ' + mode + ' · ' + diff + ' · ' + acc;
-      },
-      reportVs: function (name, res, sc) {
-        return '[PK] 同题挑战 vs ' + name + '：' + res + '（对方 ' + sc + ' 分）';
-      },
-      reportMetrics: function (sc, q, rate, acc, dur) {
-        return '总分 ' + sc + ' | ' + q + ' QSO | ' + rate + '/h | 准确率 ' + acc + '% | 时长 ' + dur;
-      },
-      reportDetails: function (ce, ee, du, pc, pd, seed) {
-        return '明细：呼号错 ' + ce + ' · 交换错 ' + ee + ' · 重复 ' + du + ' · 暂停 ' + pc + ' 次 (' + pd + ') | 种子 #' + seed;
-      },
-      reportChallenge: function (url) { return '来挑战同一套题：' + url; }
+      backHome: '前往 SSB Runner 官网'
     },
     'zh-Hant': {
       pageTitle: 'SSB Runner · 成績單',
-      saveBanner: '長按下方成績單儲存圖片，即可發佈到微信朋友圈',
-      themeLight: '晴空淺色',
-      themeDark: '夜航深色',
-      copyReport: '複製文字戰報',
-      copiedReport: '已複製文字戰報',
+      saveBanner: '長按下方成績單儲存圖片，即可發布到微信朋友圈',
       challengeCardTitle: '接受這場同題挑戰',
       challengeCardBodyDesktop: '使用完全一致的題目種子、口音、難度與時長，與好友進行同場 PK。',
       challengeCardBodyMobile: '訓練台需使用電腦實體鍵盤，複製口令後可在電腦端 SSB Runner 或桌面 Chrome 開啟 app.ssbrunner.com 應戰。',
       openWebBtn: '立即在瀏覽器開打',
-      openNightlyLink: '或使用 Nightly 預覽版開啟',
+      openNightlyLink: '或使用 Nightly 測試版開啟',
       copyTokenDesktopBtn: '複製挑戰口令（供桌面用戶端使用）',
-      copyTokenMobileBtn: '複製挑戰口令',
-      copiedToken: '已複製挑戰口令',
       copyManualHint: '若未自動複製，請長按上方口令框全選複製。',
       downloadLink: '造訪官網下載桌面版 · ssbrunner.com',
       invalidTitle: '成績連結無效或已損壞',
       invalidBody: '請向好友索取完整的分享連結或挑戰口令後重試。',
-      backHome: '前往 SSB Runner 官網',
-      operator: '操作員',
-      anonymousOp: '匿名',
-      anonymousTarget: '匿名挑戰者',
-      score: '總分',
-      qsos: 'QSO',
-      rate: '速率',
-      accuracy: '準確率',
-      duration: '時長',
-      details: '復盤明細（完全透明）',
-      callErr: '呼號錯',
-      exchErr: '交換錯',
-      dup: '重複',
-      paused: '暫停',
-      seed: '種子',
-      endedT: '正常完賽',
-      endedS: '提前結束',
-      endedE: '呼號池用盡',
-      endedR: '重放完成',
-      scanPrompt: '掃碼挑戰同場題目',
-      scanBody: '重現完全一致的呼號與波段條件',
-      wonBy: function (p) { return '領先 +' + p + ' 分'; },
-      tie: '平手',
-      behindBy: function (p) { return '落後 -' + p + ' 分'; },
-      modes: { run: '主叫', 'search-and-pounce': '掃頻', pileup: 'Pileup' },
-      diffs: { beginner: '入門', standard: '標準', advanced: '高階' },
-      accents: { auto: '自動', us: '北美', uk: '英國', jp: '日本', ru: '俄羅斯', in: '印度' },
-      reportHeader: function (c, contest, mode, diff, acc) {
-        return '[SSB Runner 成績單] ' + c + ' · ' + contest + ' · ' + mode + ' · ' + diff + ' · ' + acc;
-      },
-      reportVs: function (name, res, sc) {
-        return '[PK] 同題挑戰 vs ' + name + '：' + res + '（對方 ' + sc + ' 分）';
-      },
-      reportMetrics: function (sc, q, rate, acc, dur) {
-        return '總分 ' + sc + ' | ' + q + ' QSO | ' + rate + '/h | 準確率 ' + acc + '% | 時長 ' + dur;
-      },
-      reportDetails: function (ce, ee, du, pc, pd, seed) {
-        return '明細：呼號錯 ' + ce + ' · 交換錯 ' + ee + ' · 重複 ' + du + ' · 暫停 ' + pc + ' 次 (' + pd + ') | 種子 #' + seed;
-      },
-      reportChallenge: function (url) { return '來挑戰同一套題：' + url; }
+      backHome: '前往 SSB Runner 官網'
     },
     en: {
       pageTitle: 'SSB Runner · Session Result',
       saveBanner: 'Long-press the poster below to save the image and share it',
-      themeLight: 'Clear sky',
-      themeDark: 'Night radio',
-      copyReport: 'Copy text report',
-      copiedReport: 'Text report copied',
       challengeCardTitle: 'Accept this same-seed challenge',
       challengeCardBodyDesktop: 'Play the exact same callsign sequence, accent, difficulty and duration.',
       challengeCardBodyMobile: 'Training requires a desktop keyboard. Copy the token and open SSB Runner or desktop Chrome at app.ssbrunner.com.',
       openWebBtn: 'Play now in browser',
       openNightlyLink: 'Or open in Nightly preview',
       copyTokenDesktopBtn: 'Copy challenge token (for desktop app)',
-      copyTokenMobileBtn: 'Copy challenge token',
-      copiedToken: 'Challenge token copied',
       copyManualHint: 'If clipboard access is blocked, long-press the token box above to copy.',
       downloadLink: 'Visit ssbrunner.com for desktop downloads',
       invalidTitle: 'Result link is invalid or corrupted',
       invalidBody: 'Please ask your friend for a complete share link or challenge token.',
-      backHome: 'Visit ssbrunner.com',
-      operator: 'OPERATOR',
-      anonymousOp: 'Anonymous',
-      anonymousTarget: 'Anonymous challenger',
-      score: 'SCORE',
-      qsos: 'QSOs',
-      rate: 'RATE',
-      accuracy: 'ACCURACY',
-      duration: 'DURATION',
-      details: 'Full log review',
-      callErr: 'Call errors',
-      exchErr: 'Exchange errors',
-      dup: 'Duplicates',
-      paused: 'Paused',
-      seed: 'SEED',
-      endedT: 'Completed',
-      endedS: 'Stopped early',
-      endedE: 'Pool exhausted',
-      endedR: 'Replay finished',
-      scanPrompt: 'Scan to take the same challenge',
-      scanBody: 'Same callsigns and band conditions',
-      wonBy: function (p) { return 'Ahead by ' + p + ' pts'; },
-      tie: 'Tie',
-      behindBy: function (p) { return 'Behind by ' + p + ' pts'; },
-      modes: { run: 'Run', 'search-and-pounce': 'Search & Pounce', pileup: 'Pileup' },
-      diffs: { beginner: 'Beginner', standard: 'Standard', advanced: 'Advanced' },
-      accents: { auto: 'Auto', us: 'North America', uk: 'UK', jp: 'Japan', ru: 'Russia', in: 'India' },
-      reportHeader: function (c, contest, mode, diff, acc) {
-        return '[SSB Runner result] ' + c + ' · ' + contest + ' · ' + mode + ' · ' + diff + ' · ' + acc;
-      },
-      reportVs: function (name, res, sc) {
-        return '[PK] Same-seed challenge vs ' + name + ': ' + res + ' (opponent ' + sc + ' pts)';
-      },
-      reportMetrics: function (sc, q, rate, acc, dur) {
-        return 'Score ' + sc + ' | ' + q + ' QSO | ' + rate + '/h | Accuracy ' + acc + '% | ' + dur;
-      },
-      reportDetails: function (ce, ee, du, pc, pd, seed) {
-        return 'Details: call errors ' + ce + ' · exchange errors ' + ee + ' · duplicates ' + du + ' · pauses ' + pc + ' (' + pd + ') | seed #' + seed;
-      },
-      reportChallenge: function (url) { return 'Take the same challenge: ' + url; }
+      backHome: 'Visit ssbrunner.com'
     },
     ja: {
-      pageTitle: 'SSB Runner · リザルト',
-      saveBanner: '下のスコアカードを長押しして画像を保存し、SNS で共有できます',
-      themeLight: 'クリアスカイ',
-      themeDark: 'ナイト無電室',
-      copyReport: 'テキスト戦報をコピー',
-      copiedReport: 'テキスト戦報をコピーしました',
-      challengeCardTitle: '同じシードのチャレンジに挑戦',
+      pageTitle: 'SSB Runner · 成績',
+      saveBanner: '下の成績表を長押しして画像を保存し、SNS で共有できます',
+      challengeCardTitle: '同シードチャレンジに挑戦',
       challengeCardBodyDesktop: '同じコールサイン列・アクセント・難易度・時間で対戦できます。',
       challengeCardBodyMobile: 'トレーニングには PC の物理キーボードが必要です。トークンをコピーして PC 版 SSB Runner または Chrome で app.ssbrunner.com を開いてください。',
       openWebBtn: 'ブラウザで今すぐ対戦',
-      openNightlyLink: 'または Nightly プレビュー版で開く',
+      openNightlyLink: 'または Nightly 版で開く',
       copyTokenDesktopBtn: 'チャレンジトークンをコピー（デスクトップ版用）',
-      copyTokenMobileBtn: 'チャレンジトークンをコピー',
-      copiedToken: 'チャレンジトークンをコピーしました',
       copyManualHint: '自動コピーできない場合は上のトークン欄を長押ししてコピーしてください。',
       downloadLink: '公式サイト ssbrunner.com',
       invalidTitle: 'スコアリンクが無効または破損しています',
       invalidBody: '完全な共有リンクまたはチャレンジトークンを受け取って再度お試しください。',
-      backHome: 'ssbrunner.com へ',
-      operator: 'オペレーター',
-      anonymousOp: '匿名',
-      anonymousTarget: '匿名の挑戦者',
-      score: 'スコア',
-      qsos: 'QSO',
-      rate: 'レート',
-      accuracy: '正答率',
-      duration: '時間',
-      details: '詳細ログ',
-      callErr: 'コール誤',
-      exchErr: '交換誤',
-      dup: '重複',
-      paused: '一時停止',
-      seed: 'シード',
-      endedT: '完了',
-      endedS: '途中終了',
-      endedE: 'コールサイン枯渇',
-      endedR: 'リプレイ完了',
-      scanPrompt: 'スキャンして同条件で挑戦',
-      scanBody: '同じコールサインとバンドコンディションを再現',
-      wonBy: function (p) { return '+' + p + ' 点リード'; },
-      tie: '同点',
-      behindBy: function (p) { return '-' + p + ' 点差'; },
-      modes: { run: 'Run', 'search-and-pounce': 'Search & Pounce', pileup: 'Pileup' },
-      diffs: { beginner: '初級', standard: '標準', advanced: '上級' },
-      accents: { auto: '自動', us: '北米', uk: '英国', jp: '日本', ru: 'ロシア', in: 'インド' },
-      reportHeader: function (c, contest, mode, diff, acc) {
-        return '[SSB Runner 戦績] ' + c + ' · ' + contest + ' · ' + mode + ' · ' + diff + ' · ' + acc;
-      },
-      reportVs: function (name, res, sc) {
-        return '[PK] チャレンジ vs ' + name + '：' + res + '（相手 ' + sc + ' 点）';
-      },
-      reportMetrics: function (sc, q, rate, acc, dur) {
-        return 'スコア ' + sc + ' | ' + q + ' QSO | ' + rate + '/h | 正答率 ' + acc + '% | ' + dur;
-      },
-      reportDetails: function (ce, ee, du, pc, pd, seed) {
-        return '詳細：コール誤 ' + ce + ' · 交換誤 ' + ee + ' · 重複 ' + du + ' · 一時停止 ' + pc + ' 回 (' + pd + ') | シード #' + seed;
-      },
-      reportChallenge: function (url) { return '同じ問題に挑戦：' + url; }
+      backHome: 'ssbrunner.com へ'
     }
   };
+
+  function mergeI18n(shared, page) {
+    var out = {};
+    var locales = ['zh-Hans', 'zh-Hant', 'en', 'ja'];
+    for (var i = 0; i < locales.length; i++) {
+      var loc = locales[i];
+      var merged = {};
+      var srcShared = shared[loc] || {};
+      var srcPage = page[loc] || {};
+      for (var sk in srcShared) {
+        if (Object.prototype.hasOwnProperty.call(srcShared, sk)) {
+          merged[sk] = srcShared[sk];
+        }
+      }
+      for (var pk in srcPage) {
+        if (Object.prototype.hasOwnProperty.call(srcPage, pk)) {
+          merged[pk] = srcPage[pk];
+        }
+      }
+      out[loc] = merged;
+    }
+    return out;
+  }
+
+  var I18N = mergeI18n(sharedI18nMod.I18N, PAGE_I18N);
+
+  function formatTemplate(tpl, vars) {
+    return String(tpl).replace(/\{([A-Za-z0-9_]+)\}/g, function (match, key) {
+      return Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : match;
+    });
+  }
 
   function decodeBase64Url(str) {
     var b64 = str.replace(/-/g, '+').replace(/_/g, '/');
@@ -487,28 +340,49 @@
     var rate = (payload.q * 3600 / payload.es).toFixed(1);
     var acc = (payload.ok * 100 / payload.q).toFixed(1);
     var lines = [
-      t.reportHeader(
-        call,
-        contest,
-        t.modes[payload.m] || payload.m,
-        t.diffs[payload.d] || payload.d,
-        t.accents[payload.a] || payload.a
-      )
+      formatTemplate(t.reportHeader, {
+        callsign: call,
+        contest: contest,
+        mode: t.modes[payload.m] || payload.m,
+        difficulty: t.diffs[payload.d] || payload.d,
+        accent: t.accents[payload.a] || payload.a
+      })
     ];
     if (payload.vs) {
       var delta = payload.sc - payload.vs.sc;
-      var res = delta > 0 ? t.wonBy(delta) : delta < 0 ? t.behindBy(-delta) : t.tie;
+      var res = delta > 0
+        ? formatTemplate(t.wonBy, { points: delta })
+        : delta < 0
+        ? formatTemplate(t.behindBy, { points: -delta })
+        : t.tie;
       lines.push(
-        t.reportVs(
-          payload.vs.cs || t.anonymousTarget,
-          res,
-          formatNumber(payload.vs.sc)
-        )
+        formatTemplate(t.reportVs, {
+          name: payload.vs.cs || t.anonymousTarget,
+          result: res,
+          score: formatNumber(payload.vs.sc)
+        })
       );
     }
-    lines.push(t.reportMetrics(formatNumber(payload.sc), payload.q, rate, acc, formatDuration(payload.es)));
-    lines.push(t.reportDetails(payload.ce, payload.ee, payload.du, payload.pc, formatDuration(payload.ps), payload.qs));
-    lines.push(t.reportChallenge(shareUrl));
+    lines.push(
+      formatTemplate(t.reportMetrics, {
+        score: formatNumber(payload.sc),
+        qso: payload.q,
+        rate: rate,
+        accuracy: acc,
+        duration: formatDuration(payload.es)
+      })
+    );
+    lines.push(
+      formatTemplate(t.reportDetails, {
+        callErrors: payload.ce,
+        exchangeErrors: payload.ee,
+        duplicates: payload.du,
+        pauseCount: payload.pc,
+        paused: formatDuration(payload.ps),
+        seed: payload.qs
+      })
+    );
+    lines.push(formatTemplate(t.reportChallenge, { url: shareUrl }));
     return lines.join('\n');
   }
 
@@ -534,6 +408,208 @@
     ctx.fillText(s + '…', x, y);
   }
 
+  function trackedTextWidth(ctx, chars, letterSpacing) {
+    var total = 0;
+    for (var i = 0; i < chars.length; i++) {
+      total += ctx.measureText(chars[i]).width;
+      if (i > 0) total += letterSpacing;
+    }
+    return total;
+  }
+
+  function drawTrackedText(ctx, text, x, y, letterSpacing, maxWidth, align) {
+    var chars = Array.from(String(text));
+    if (chars.length === 0) return;
+    var width = trackedTextWidth(ctx, chars, letterSpacing);
+    if (width > maxWidth) {
+      while (chars.length > 1) {
+        chars.pop();
+        var candidate = chars.concat(['…']);
+        width = trackedTextWidth(ctx, candidate, letterSpacing);
+        if (width <= maxWidth) {
+          chars = candidate;
+          break;
+        }
+      }
+      if (chars.length === 1 && chars[0] !== '…') {
+        width = trackedTextWidth(ctx, chars, letterSpacing);
+      }
+    }
+    var startX = x;
+    if (align === 'center') startX = x - width / 2;
+    else if (align === 'right') startX = x - width;
+
+    var prevAlign = ctx.textAlign;
+    ctx.textAlign = 'left';
+    var curX = startX;
+    for (var i = 0; i < chars.length; i++) {
+      ctx.fillText(chars[i], curX, y);
+      curX += ctx.measureText(chars[i]).width + letterSpacing;
+    }
+    ctx.textAlign = prevAlign;
+  }
+
+  var CJK_BREAK_RE = /[\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF\uFF00-\uFFEF]/;
+
+  function tokenizeForWrap(text) {
+    var chars = Array.from(String(text));
+    var tokens = [];
+    var buf = '';
+    var bufKind = '';
+
+    function flush() {
+      if (buf) {
+        tokens.push(buf);
+        buf = '';
+        bufKind = '';
+      }
+    }
+
+    for (var i = 0; i < chars.length; i++) {
+      var ch = chars[i];
+      if (/\s/.test(ch)) {
+        if (bufKind !== 'ws') flush();
+        buf += ch;
+        bufKind = 'ws';
+      } else if (CJK_BREAK_RE.test(ch)) {
+        flush();
+        tokens.push(ch);
+      } else {
+        if (bufKind !== 'word') flush();
+        buf += ch;
+        bufKind = 'word';
+      }
+    }
+    flush();
+    return tokens;
+  }
+
+  function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
+    var tokens = tokenizeForWrap(text);
+    var lines = [];
+    var current = '';
+    var overflowed = false;
+
+    for (var i = 0; i < tokens.length; i++) {
+      var tok = tokens[i];
+      var isWs = /^\s+$/.test(tok);
+      if (current === '' && isWs) continue;
+      var candidate = current + tok;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+        continue;
+      }
+      if (lines.length + 1 >= maxLines) {
+        current = candidate + tokens.slice(i + 1).join('');
+        overflowed = true;
+        break;
+      }
+      if (current !== '') {
+        lines.push(current.replace(/\s+$/, ''));
+        current = isWs ? '' : tok;
+      } else {
+        var chars = Array.from(tok);
+        var part = '';
+        for (var j = 0; j < chars.length; j++) {
+          if (part !== '' && ctx.measureText(part + chars[j]).width > maxWidth) {
+            if (lines.length + 1 >= maxLines) {
+              current = part + chars.slice(j).join('') + tokens.slice(i + 1).join('');
+              overflowed = true;
+              break;
+            }
+            lines.push(part);
+            part = chars[j];
+          } else {
+            part += chars[j];
+          }
+        }
+        if (overflowed) break;
+        current = part;
+      }
+    }
+
+    if (current !== '') {
+      var finalLine = current.replace(/\s+$/, '');
+      if (overflowed || ctx.measureText(finalLine).width > maxWidth) {
+        var trimmed = finalLine;
+        while (trimmed.length > 1 && ctx.measureText(trimmed + '…').width > maxWidth) {
+          trimmed = trimmed.slice(0, -1);
+        }
+        finalLine = trimmed + '…';
+      }
+      lines.push(finalLine);
+    }
+
+    for (var li = 0; li < lines.length && li < maxLines; li++) {
+      ctx.fillText(lines[li], x, y + li * lineHeight);
+    }
+  }
+
+  function posterFontStacks(lang) {
+    var mono = '"SSB Iosevka", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    if (lang === 'en') {
+      return { mono: mono, body: mono };
+    }
+    var noto = '"SSB Noto ' + lang + '"';
+    return {
+      mono: mono,
+      body: '"SSB Iosevka", ' + noto + ', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'
+    };
+  }
+
+  function collectPosterSampleChars(t) {
+    var seen = {};
+    var out = '';
+    function addStr(s) {
+      var str = String(s || '');
+      for (var i = 0; i < str.length; i++) {
+        var ch = str.charAt(i);
+        if (str.charCodeAt(i) > 0x7f && !seen[ch]) {
+          seen[ch] = true;
+          out += ch;
+        }
+      }
+    }
+    var keys = [
+      'operator', 'anonymousOp', 'anonymousTarget', 'score', 'qsos', 'rate',
+      'accuracy', 'duration', 'details', 'callErr', 'exchErr', 'dup', 'paused',
+      'seed', 'endedT', 'endedS', 'endedE', 'endedR', 'scanPrompt', 'scanBody',
+      'wonBy', 'tie', 'behindBy'
+    ];
+    for (var i = 0; i < keys.length; i++) addStr(t[keys[i]]);
+    var groups = [t.modes, t.diffs, t.accents];
+    for (var g = 0; g < groups.length; g++) {
+      var obj = groups[g] || {};
+      for (var k in obj) {
+        if (Object.prototype.hasOwnProperty.call(obj, k)) addStr(obj[k]);
+      }
+    }
+    return out;
+  }
+
+  function loadPosterFonts(lang, t) {
+    if (typeof document === 'undefined' || !document.fonts || !document.fonts.load) {
+      return Promise.resolve();
+    }
+    var tasks = [
+      document.fonts.load('400 14px "SSB Iosevka"', 'SSB RUNNER0123456789'),
+      document.fonts.load('700 44px "SSB Iosevka"', '0123456789,.-')
+    ];
+    if (lang !== 'en') {
+      var sample = collectPosterSampleChars(t) || '成绩';
+      var notoFamily = '"SSB Noto ' + lang + '"';
+      tasks.push(document.fonts.load('400 10px ' + notoFamily, sample));
+      tasks.push(document.fonts.load('700 10px ' + notoFamily, sample));
+    }
+    return Promise.all(tasks);
+  }
+
+  function baselineY(topY, fontSize) {
+    // Flutter TextPainter with height: 1.25 places the alphabetic baseline at
+    // ~1.000 * fontSize from the line box top for both Iosevka and Noto Sans SC.
+    return topY + fontSize;
+  }
+
   function renderPosterDataUrl(payload, token, opts) {
     var lang = opts.lang;
     var dark = opts.theme === 'd';
@@ -546,12 +622,15 @@
     var ctx = canvas.getContext('2d');
     ctx.scale(3, 3); // 360 x 480 logical coordinate space matching SharePosterPainter.
 
-    var mono = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    var sans = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+    var stacks = posterFontStacks(lang);
+    var mono = stacks.mono;
+    var body = stacks.body;
 
     var cBgTop = dark ? '#070F1C' : '#F4F8FE';
     var cBgBot = dark ? '#111E32' : '#E6F0FC';
     var cSurface = dark ? 'rgba(22, 37, 60, 0.92)' : '#FFFFFF';
+    var cChipSurface = dark ? 'rgba(22, 37, 60, 0.82)' : '#FFFFFF';
+    var cCardSurface = dark ? 'rgba(22, 37, 60, 0.9)' : '#FFFFFF';
     var cText = dark ? '#E4ECF9' : '#182030';
     var cSec = dark ? '#B6C7DD' : '#4D5E73';
     var cAcc = dark ? '#A7CCFF' : '#0059BA';
@@ -588,19 +667,25 @@
       ctx.fill();
     }
 
-    ctx.textBaseline = 'top';
+    ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
     ctx.fillStyle = cText;
     ctx.font = '700 11.33px ' + mono;
-    ctx.fillText('SSB RUNNER', 53.33, 17.5);
+    drawTrackedText(ctx, 'SSB RUNNER', 53.33, baselineY(17.33, 11.33), 0.4, 140, 'left');
 
     ctx.fillStyle = cSec;
-    ctx.font = '400 7.33px ' + sans;
-    drawEllipsisText(ctx, t.operator + ': ' + (payload.cs || t.anonymousOp), 53.33, 33.5, 285);
+    ctx.font = '400 7.33px ' + body;
+    drawEllipsisText(
+      ctx,
+      t.operator + ': ' + (payload.cs || t.anonymousOp),
+      53.33,
+      baselineY(33.33, 7.33),
+      285.34
+    );
 
     ctx.textAlign = 'right';
     ctx.font = '400 7.33px ' + mono;
-    ctx.fillText(formatUtc(payload.ts), 338.67, 19.5);
+    ctx.fillText(formatUtc(payload.ts), 338.67, baselineY(19.5, 7.33));
     ctx.textAlign = 'left';
 
     ctx.fillStyle = cHair;
@@ -620,10 +705,14 @@
       ctx.globalAlpha = 1;
 
       var vsText = 'VS ' + (payload.vs.cs || t.anonymousTarget) + ' · ' +
-        (delta > 0 ? t.wonBy(delta) : delta < 0 ? t.behindBy(-delta) : t.tie);
+        (delta > 0
+          ? formatTemplate(t.wonBy, { points: delta })
+          : delta < 0
+          ? formatTemplate(t.behindBy, { points: -delta })
+          : t.tie);
       ctx.fillStyle = badgeColor;
-      ctx.font = '600 8px ' + sans;
-      drawEllipsisText(ctx, vsText, 29.33, y + 6.5, 300);
+      ctx.font = '600 8px ' + body;
+      drawEllipsisText(ctx, vsText, 29.33, baselineY(y + 5.33, 8), 301.33);
       y += 29.33;
     }
 
@@ -635,19 +724,19 @@
       t.accents[payload.a] || payload.a
     ];
     var cx = 21.33;
-    ctx.font = '400 6.67px ' + sans;
+    ctx.font = '400 6.67px ' + body;
     for (var ci = 0; ci < chips.length; ci++) {
       var chipLabel = String(chips[ci]);
       var cw = Math.min(100, ctx.measureText(chipLabel).width) + 10;
       if (cx + cw > 338.67) break;
       roundRect(ctx, cx, y, cw, 14, 7);
-      ctx.fillStyle = cSurface;
+      ctx.fillStyle = cChipSurface;
       ctx.fill();
       ctx.strokeStyle = cHair;
       ctx.lineWidth = 0.33;
       ctx.stroke();
       ctx.fillStyle = cSec;
-      drawEllipsisText(ctx, chipLabel, cx + 5, y + 3.8, 90);
+      drawEllipsisText(ctx, chipLabel, cx + 5, baselineY(y + 2.8, 6.67), 93.33);
       cx += cw + 4;
     }
     y += 22.67;
@@ -655,11 +744,11 @@
     // Hero score.
     ctx.textAlign = 'center';
     ctx.fillStyle = cSec;
-    ctx.font = '600 7.33px ' + sans;
-    ctx.fillText(t.score, 180, y + 1);
+    ctx.font = '600 7.33px ' + body;
+    drawTrackedText(ctx, t.score, 180, baselineY(y, 7.33), 1.0, 317.34, 'center');
     ctx.fillStyle = cAcc;
     ctx.font = '700 44px ' + mono;
-    ctx.fillText(formatNumber(payload.sc), 180, y + 11);
+    ctx.fillText(formatNumber(payload.sc), 180, baselineY(y + 10, 44));
     ctx.textAlign = 'left';
     y += 77.33;
 
@@ -676,18 +765,18 @@
       var left = 21.33 + (gi % 2 === 0 ? 0 : cardW + gap);
       var top = y + (gi < 2 ? 0 : 49.33);
       roundRect(ctx, left, top, cardW, 40, 5.33);
-      ctx.fillStyle = cSurface;
+      ctx.fillStyle = cCardSurface;
       ctx.fill();
       ctx.strokeStyle = cHair;
       ctx.lineWidth = 0.33;
       ctx.stroke();
 
       ctx.fillStyle = cSec;
-      ctx.font = '400 6.33px ' + sans;
-      drawEllipsisText(ctx, cards[gi][0], left + 7.33, top + 6.5, cardW - 14.67);
+      ctx.font = '400 6.33px ' + body;
+      drawEllipsisText(ctx, cards[gi][0], left + 7.33, baselineY(top + 6, 6.33), cardW - 14.67);
       ctx.fillStyle = cText;
       ctx.font = '700 15.33px ' + mono;
-      drawEllipsisText(ctx, cards[gi][1], left + 7.33, top + 17.5, cardW - 14.67);
+      drawEllipsisText(ctx, cards[gi][1], left + 7.33, baselineY(top + 16, 15.33), cardW - 14.67);
     }
     y += 97.33;
 
@@ -695,16 +784,16 @@
     ctx.fillStyle = cHair;
     ctx.fillRect(21.33, y, 317.34, 0.33);
     ctx.fillStyle = cSec;
-    ctx.font = '600 6.33px ' + sans;
-    drawEllipsisText(ctx, t.details, 21.33, y + 6.5, 317.34);
+    ctx.font = '600 6.33px ' + body;
+    drawTrackedText(ctx, t.details, 21.33, baselineY(y + 6, 6.33), 0.47, 317.34, 'left');
 
     var hasErrors = payload.ce > 0 || payload.ee > 0;
     ctx.fillStyle = hasErrors ? cError : cText;
-    ctx.font = '400 7.33px ' + sans;
+    ctx.font = '400 7.33px ' + body;
     var errLine = t.callErr + ' ' + payload.ce + '   ·   ' +
       t.exchErr + ' ' + payload.ee + '   ·   ' +
       t.dup + ' ' + payload.du;
-    drawEllipsisText(ctx, errLine, 21.33, y + 16.5, 317.34);
+    drawEllipsisText(ctx, errLine, 21.33, baselineY(y + 16, 7.33), 317.34);
 
     var endLabel = payload.er === 's' ? t.endedS
       : payload.er === 'e' ? t.endedE
@@ -714,12 +803,12 @@
       (payload.ps > 0 ? ' (' + formatDuration(payload.ps) + ')' : '') +
       '   ·   ' + endLabel;
     ctx.fillStyle = cText;
-    drawEllipsisText(ctx, pauseLine, 21.33, y + 28, 317.34);
+    drawEllipsisText(ctx, pauseLine, 21.33, baselineY(y + 27.33, 7.33), 317.34);
 
     ctx.fillStyle = cSec;
-    ctx.font = '400 6.33px ' + mono;
+    ctx.font = '400 6.33px ' + body;
     var seedLine = t.seed + ' #' + payload.qs + (payload.av ? '   ·   v' + payload.av : '');
-    drawEllipsisText(ctx, seedLine, 21.33, y + 39.5, 317.34);
+    drawEllipsisText(ctx, seedLine, 21.33, baselineY(y + 38.67, 6.33), 317.34);
 
     // Footer + Challenge QR.
     var qrSize = 56;
@@ -729,14 +818,14 @@
     ctx.fillRect(21.33, qrTop - 8.67, 317.34, 0.33);
 
     ctx.fillStyle = cText;
-    ctx.font = '700 10px ' + sans;
-    drawEllipsisText(ctx, t.scanPrompt, 21.33, qrTop + 2, qrLeft - 32);
+    ctx.font = '700 10px ' + body;
+    drawEllipsisText(ctx, t.scanPrompt, 21.33, baselineY(qrTop + 1, 10), qrLeft - 32);
     ctx.fillStyle = cSec;
-    ctx.font = '400 7px ' + sans;
-    drawEllipsisText(ctx, t.scanBody, 21.33, qrTop + 17, qrLeft - 32);
+    ctx.font = '400 7px ' + body;
+    drawWrappedText(ctx, t.scanBody, 21.33, baselineY(qrTop + 16, 7), qrLeft - 32, 7 * 1.25, 2);
     ctx.fillStyle = cAcc;
     ctx.font = '600 8px ' + mono;
-    ctx.fillText('ssbrunner.com', 21.33, qrTop + 40);
+    ctx.fillText('ssbrunner.com', 21.33, baselineY(qrTop + 40, 8));
 
     var qr = qrMod.encodeQr(shareUrl);
     var quiet = 4;
@@ -827,10 +916,17 @@
       theme: (payload && (payload.th === 'l' || payload.th === 'd')) ? payload.th : 'l',
       feedback: ''
     };
+    var loadedFontLangs = {};
+    var renderGeneration = 0;
 
     function render() {
-      var t = I18N[state.lang] || I18N.en;
-      document.documentElement.lang = state.lang;
+      var gen = ++renderGeneration;
+      var renderLang = state.lang;
+      var renderTheme = state.theme;
+      var renderToken = parsed.token;
+      var renderPayload = payload;
+      var t = I18N[renderLang] || I18N.en;
+      document.documentElement.lang = renderLang;
       document.title = t.pageTitle;
       while (rootEl.firstChild) rootEl.removeChild(rootEl.firstChild);
 
@@ -883,19 +979,49 @@
         rootEl.appendChild(el('div', { class: 'save-banner' }, t.saveBanner));
       }
 
-      var dataUrl = renderPosterDataUrl(payload, parsed.token, {
-        lang: state.lang,
-        theme: state.theme,
-        shareOrigin: hosts.shareOrigin
-      });
       var posterWrap = el('div', { class: 'poster-wrap' });
       var posterImg = el('img', {
         class: 'poster-img',
-        src: dataUrl,
         alt: t.pageTitle
       });
       posterWrap.appendChild(posterImg);
       rootEl.appendChild(posterWrap);
+
+      function drawPosterNow() {
+        posterImg.src = renderPosterDataUrl(renderPayload, renderToken, {
+          lang: renderLang,
+          theme: renderTheme,
+          shareOrigin: hosts.shareOrigin
+        });
+      }
+
+      var hasFontApi = typeof document !== 'undefined' &&
+        document.fonts &&
+        typeof document.fonts.load === 'function';
+      if (loadedFontLangs[renderLang] || !hasFontApi) {
+        drawPosterNow();
+      } else {
+        var settled = false;
+        var timeoutId = setTimeout(function () {
+          if (!settled && gen === renderGeneration) {
+            drawPosterNow();
+          }
+        }, 2500);
+        loadPosterFonts(renderLang, t).then(function () {
+          settled = true;
+          clearTimeout(timeoutId);
+          loadedFontLangs[renderLang] = true;
+          if (gen === renderGeneration) {
+            drawPosterNow();
+          }
+        }, function () {
+          settled = true;
+          clearTimeout(timeoutId);
+          if (gen === renderGeneration && !posterImg.getAttribute('src')) {
+            drawPosterNow();
+          }
+        });
+      }
 
       var controls = el('div', { class: 'controls' });
       var themeGroup = el('div', { class: 'theme-group', role: 'group' });
@@ -1020,6 +1146,12 @@
   return {
     MAX_TOKEN_LENGTH: MAX_TOKEN_LENGTH,
     MAX_JSON_BYTES: MAX_JSON_BYTES,
+    CONTEST_NAMES: CONTEST_NAMES,
+    I18N: I18N,
+    formatTemplate: formatTemplate,
+    posterFontStacks: posterFontStacks,
+    drawTrackedText: drawTrackedText,
+    drawWrappedText: drawWrappedText,
     decodeShareToken: decodeShareToken,
     parseShareFragment: parseShareFragment,
     resolveHosts: resolveHosts,

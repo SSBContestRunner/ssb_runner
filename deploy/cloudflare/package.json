@@ -13,6 +13,8 @@
     "test:web-gate": "node --test test/web-support-gate.test.ts",
     "test:crash-proxy": "node --test crash-proxy/test/index.test.ts",
     "test:share": "node --test test/share-codec.test.ts",
+    "sync:share-i18n": "node scripts/sync-share-i18n.mjs",
+    "check:share-i18n": "node scripts/sync-share-i18n.mjs --check",
     "waf:dry-run": "node scripts/apply-waf-rules.mjs --dry-run",
     "waf:apply": "node scripts/apply-waf-rules.mjs --apply",
     "dev:web": "wrangler dev -c web/wrangler.jsonc",

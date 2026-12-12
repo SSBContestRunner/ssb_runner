@@ -25,6 +25,17 @@ void main() {
     );
   });
 
+  test('Iosevka Bold matches Regular ASCII and symbol coverage', () {
+    final boldFile = File(_iosevkaBold);
+    expect(boldFile.existsSync(), isTrue, reason: 'Missing $_iosevkaBold');
+    final bold = cmaps[_iosevkaBold]!;
+    expect(
+      bold,
+      equals(latin),
+      reason: 'Iosevka Bold cmap must match Iosevka Regular cmap',
+    );
+  });
+
   test('the union of the shipped subsets covers every UI character', () {
     final inventory = _uiCharacters();
     final shipped = <int>{for (final cmap in cmaps.values) ...cmap};
@@ -79,12 +90,14 @@ const _languages = [
 const _weights = ['Regular', 'Medium', 'Bold'];
 
 const _iosevka = 'fonts/Iosevka-Regular-sub.ttf';
+const _iosevkaBold = 'fonts/Iosevka-Bold-sub.ttf';
 
 String _languageFont(String language, String weight) =>
     'fonts/noto/NotoSansSC-$language-$weight-sub.otf';
 
 List<String> _fontFiles() => [
   _iosevka,
+  _iosevkaBold,
   for (final language in _languages)
     for (final weight in _weights) _languageFont(language.id, weight),
 ];

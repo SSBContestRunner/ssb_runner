@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' hide Column, isNotNull, isNull;
@@ -44,19 +46,32 @@ void main() {
   });
 
   group('SharePosterPainter', () {
-    test(
-      'renders deterministic 1080x1440 PNGs in light and dark themes',
-      () async {
-        await loadBundledTestFonts();
+    test('renders deterministic 1080x1440 PNGs in light and dark themes across all locales', () async {
+      await loadBundledTestFonts();
+      final locales = <String, Locale>{
+        'zh-Hans': const Locale.fromSubtags(
+          languageCode: 'zh',
+          scriptCode: 'Hans',
+        ),
+        'zh-Hant': const Locale.fromSubtags(
+          languageCode: 'zh',
+          scriptCode: 'Hant',
+        ),
+        'en': const Locale('en'),
+        'ja': const Locale('ja'),
+      };
+
+      for (final entry in locales.entries) {
         final payload = SharePayload.fromReview(
           _sampleReview(withTarget: true),
-          languageId: 'en',
+          languageId: entry.key,
           themeId: 'l',
           includeCallsign: true,
           includeChallengeTarget: true,
           stationCallsign: 'BG1XXX',
         );
-        final l10n = lookupAppLocalizations(const Locale('en'));
+        final l10n = lookupAppLocalizations(entry.value);
+        final fontScript = appFontScriptForLocale(entry.value);
 
         for (final theme in SharePosterTheme.values) {
           final painter = SharePosterPainter(
@@ -64,7 +79,7 @@ void main() {
             strings: SharePosterStrings.from(l10n),
             theme: theme,
             showChallenge: true,
-            fontScript: AppFontScript.latin,
+            fontScript: fontScript,
             modeLabels: shareModeLabels(l10n),
             difficultyLabels: shareDifficultyLabels(l10n),
             accentLabels: shareAccentLabels(l10n),
@@ -76,8 +91,48 @@ void main() {
           expect(header.getUint32(0), 1080);
           expect(header.getUint32(4), 1440);
         }
-      },
-    );
+      }
+    });
+
+    test('buildShareTextReport matches golden expectedReports across all 4 locales', () {
+      final fixture = jsonDecode(
+        File('test/fixtures/share_payload_vectors.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      final vectors = fixture['vectors'] as List<dynamic>;
+      expect(vectors.length, greaterThanOrEqualTo(3));
+
+      final locales = <String, Locale>{
+        'zh-Hans': const Locale.fromSubtags(
+          languageCode: 'zh',
+          scriptCode: 'Hans',
+        ),
+        'zh-Hant': const Locale.fromSubtags(
+          languageCode: 'zh',
+          scriptCode: 'Hant',
+        ),
+        'en': const Locale('en'),
+        'ja': const Locale('ja'),
+      };
+
+      for (final raw in vectors) {
+        final vec = raw as Map<String, dynamic>;
+        final payload = SharePayload.decodeToken(vec['token'] as String);
+        final expectedReports = vec['expectedReports'] as Map<String, dynamic>;
+        for (final entry in locales.entries) {
+          final l10n = lookupAppLocalizations(entry.value);
+          final actual = buildShareTextReport(
+            payload,
+            l10n,
+            baseUrl: 'https://s.ssbrunner.com',
+          );
+          expect(
+            actual,
+            expectedReports[entry.key],
+            reason: 'vector ${vec['name']} locale ${entry.key}',
+          );
+        }
+      }
+    });
 
     test(
       'text report includes PK summary only when challenge target is present',
