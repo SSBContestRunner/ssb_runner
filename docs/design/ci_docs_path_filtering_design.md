@@ -1,6 +1,6 @@
 # CI 纯文档路径过滤替代 `[skip ci]` 技术方案
 
-> 状态：待实施（单 PR 一次性交付）
+> 状态：已实施（2026-12-13）
 > 分支：`docs/ci-docs-path-filtering-design`（基于 `origin/main@a7835bd`）
 > 日期：2026-12-13
 > 关联文档：[ci_workflow_split_design.md](./ci_workflow_split_design.md)、[ci_macos_queue_reduction_design.md](./ci_macos_queue_reduction_design.md)、[ci_coverage_and_static_analysis_design.md](./ci_coverage_and_static_analysis_design.md)、[web_static_deployment_design.md](./web_static_deployment_design.md)

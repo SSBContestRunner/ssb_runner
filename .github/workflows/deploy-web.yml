@@ -17,6 +17,16 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+    # A docs-only main push no longer starts even the `resolve` job. Tag pushes
+    # ignore `paths-ignore` by GitHub semantics, so a release tag on a docs-only
+    # commit still deploys the stable web target
+    # (docs/design/ci_docs_path_filtering_design.md §3.3). Keep this list
+    # identical to ci.yml, packaging.yml and security.yml.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'img/**'
+      - 'LICENSE'
   workflow_dispatch:
     inputs:
       channel:
@@ -176,7 +186,11 @@ jobs:
                       ;;
                   esac
                   case "$file" in
-                    docs/*|README*.md|img/*|LICENSE|windows/*|macos/*|linux/*|android/*|ios/*|tool/packaging/*|deploy/cloudflare/crash-proxy/*|deploy/cloudflare/share/*|deploy/cloudflare/test/*|deploy/cloudflare/waf/*|deploy/cloudflare/scripts/*)
+                    # `*.md` rather than `README*.md`: AGENTS.md, `.agents/**` and
+                    # nested READMEs reach this loop when a mixed commit also
+                    # touches a native path that `paths-ignore` lets through
+                    # (docs/design/ci_docs_path_filtering_design.md §4.4-2).
+                    docs/*|*.md|img/*|LICENSE|windows/*|macos/*|linux/*|android/*|ios/*|tool/packaging/*|deploy/cloudflare/crash-proxy/*|deploy/cloudflare/share/*|deploy/cloudflare/test/*|deploy/cloudflare/waf/*|deploy/cloudflare/scripts/*)
                       ;;
                     *)
                       deploy_web=true
