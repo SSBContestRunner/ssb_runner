@@ -1,10 +1,10 @@
 # CI Workflow 拆分与整理技术方案
 
-> 状态：待实施（单 PR 一次性交付）
+> 状态：已实施，CI、打包与发布工作流已拆分（[#127](https://github.com/SSBContestRunner/ssb_runner/pull/127)）。
 > 分支：`docs/ci-workflow-split-design`（基于 `origin/main@806b5d2`）
 > 日期：`2026-12-13`
 > 关联文档：[ci_coverage_and_static_analysis_design.md](./ci_coverage_and_static_analysis_design.md)、[ci_code_quality_report_design.md](./ci_code_quality_report_design.md)、[ci_linux_deps_zero_apt_design.md](./ci_linux_deps_zero_apt_design.md)、[ci_macos_queue_reduction_design.md](./ci_macos_queue_reduction_design.md)、[ci_validate_package_mutual_exclusion.md](./ci_validate_package_mutual_exclusion.md)
-> 适用范围：现有文件 [ci.yml](../../.github/workflows/ci.yml)、[deploy-web.yml](../../.github/workflows/deploy-web.yml)、[packaging_contract.dart](../../tool/packaging/packaging_contract.dart)、[packaging_contract_test.dart](../../test/packaging/packaging_contract_test.dart)；新增文件（待实施时创建）`.github/workflows/{packaging.yml,release.yml,_preflight.yml}`、`.github/actions/{setup-flutter,setup-fastforge,setup-cloudflare,run-static-analysis,run-test-coverage,run-packaging-contract}/action.yml`、`.github/scripts/{package-windows.ps1,verify-macos-universal.sh}`
+> 适用范围：现有文件 [ci.yml](../../.github/workflows/ci.yml)、[deploy-web.yml](../../.github/workflows/deploy-web.yml)、[packaging_contract.dart](../../tool/packaging/packaging_contract.dart)、[packaging_contract_test.dart](../../test/packaging/packaging_contract_test.dart)；设计中新增的文件`.github/workflows/{packaging.yml,release.yml,_preflight.yml}`、`.github/actions/{setup-flutter,setup-fastforge,setup-cloudflare,run-static-analysis,run-test-coverage,run-packaging-contract}/action.yml`、`.github/scripts/{package-windows.ps1,verify-macos-universal.sh}`
 
 ---
 

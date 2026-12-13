@@ -1,6 +1,6 @@
 # 首次启动电台呼号与训练时长配置引导技术方案
 
-> 状态：已定稿（2026-12-07），待进入代码实施
+> 状态：已实施（[#91](https://github.com/SSBContestRunner/ssb_runner/pull/91)）。
 > 分支：`feat/first-launch-setup`（基于 `main@ec71a15`）
 > 日期：2026-12-07
 > 适用范围：桌面端（macOS / Windows / Linux）与 Web 端首次启动配置引导、持久化判定、主界面同步与多语言文案

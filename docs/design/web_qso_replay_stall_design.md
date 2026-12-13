@@ -1,6 +1,6 @@
 # Web 端 QSO 语音重放无声自毁与底噪卡顿：根因分析与五层架构修复方案
 
-> 状态：技术方案定稿（待代码实施）
+> 状态：已修复（[#99](https://github.com/SSBContestRunner/ssb_runner/pull/99)）。
 > 日期：2026-12-09
 > 当前分支：`fix/web-replay-playback-stall`
 > 诊断证据：[latest.log](../../debug/ssb-runner-diagnostics-20261209-024819/logs/latest.log)、[diagnostic-summary.txt](../../debug/ssb-runner-diagnostics-20261209-024819/diagnostic-summary.txt)（`0.4.0+400001`，Web nightly `161b647`，`cross_origin_isolated=true`，`backend="mt"`）

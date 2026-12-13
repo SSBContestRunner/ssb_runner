@@ -1,11 +1,11 @@
 # 分享页（`s.ssbrunner.com`）切换语言/首次加载海报 Loading 状态与闪白修复设计
 
-> 状态：技术方案定稿（待代码实施）
+> 状态：已实施（[#133](https://github.com/SSBContestRunner/ssb_runner/pull/133)）。
 > 日期：2026-12-13
 > 分支：`docs/share-poster-loading-state-design`（基于 `origin/main@01c54bc`）
 > 适用范围：独立静态分享落地页（`deploy/cloudflare/share/`，`https://s.ssbrunner.com/`，覆盖桌面浏览器与微信内置浏览器 iOS WKWebView / Android XWeb）
 > 关联文档：[赛后成绩分享与同题挑战设计](./session_share_and_challenge_design.md)、[分享页文案与字体一致性设计](./share_page_copy_and_font_parity_design.md)
-> 待实施涉及文件清单（本文档所在分支**不修改任何代码**）：
+> 设计阶段涉及文件清单：
 > - [deploy/cloudflare/share/public/app.js](../../deploy/cloudflare/share/public/app.js)
 > - [deploy/cloudflare/share/public/styles.css](../../deploy/cloudflare/share/public/styles.css)
 > - [deploy/cloudflare/test/share-codec.test.ts](../../deploy/cloudflare/test/share-codec.test.ts)
@@ -255,7 +255,7 @@ function isFontReadyForLang(lang) {
 
 ---
 
-## 4. 待实施改动范围清单
+## 4. 设计阶段改动范围清单
 
 > 本节用于指导后续代码实施 PR；**当前分支未对下列文件做任何改动**。
 

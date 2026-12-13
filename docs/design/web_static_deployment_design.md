@@ -1,6 +1,6 @@
 # Web 静态部署技术方案：传输裁剪与首屏加载
 
-> 状态：待评审（五项待决问题已给出决策，见 §10）
+> 状态：已实施，决策见 §10，实施记录见 §11（[#76](https://github.com/SSBContestRunner/ssb_runner/pull/76)、[#80](https://github.com/SSBContestRunner/ssb_runner/pull/80)）。
 > 适用范围：Flutter Web 构建产物（`flutter build web`）的静态托管形态
 > 关联文档：[启动性能优化设计方案](./startup_performance_design.md)、[首屏白屏技术方案](./first_frame_white_screen_design.md)、[Web 音频提示设计](./web_audio_alert_design.md)
 > 不在范围：桌面端打包与签名；Web 作为正式发布形态的产品决策（见 [README](../../README.md#L34-L37)，当前 Web 脚手架不是发布目标）

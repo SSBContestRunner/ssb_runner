@@ -1,6 +1,6 @@
 # QSO 控制台「我方交换」只读字段技术方案
 
-> 状态：已评审，D1–D8 决策已固化（2026-11-01），待实现
+> 状态：已实施，D1–D8 决策已固化（2026-11-01）（[#51](https://github.com/SSBContestRunner/ssb_runner/pull/51)）。
 > 需求：在【呼号】【RST】之后增加只读的【我方交换】，与【对方交换】（原「交换信息」）并排；该字段不允许修改，只能在 **设置 › 比赛与电台 › 我的电台** 修改。
 > 关联：[`contest_station_exchange.md`](./contest_station_exchange.md)（我方 exchange 的模型与来源）、[`ui_rework_a_console_design.md`](./ui_rework_a_console_design.md)（控制台布局）
 > 原型：[`sent_exchange_field_prototype.html`](./sent_exchange_field_prototype.html)

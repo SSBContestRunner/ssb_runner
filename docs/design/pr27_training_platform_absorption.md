@@ -1,6 +1,6 @@
 # SSB Runner：吸收 PR #27（可扩展比赛训练平台）实施计划
 
-> 状态：草案，待评审
+> 状态：核心训练平台已整合。下文清单保留原分阶段计划（[#29](https://github.com/SSBContestRunner/ssb_runner/pull/29)）。
 > 来源：https://github.com/SSBContestRunner/ssb_runner/pull/27
 > 上游 commit：`be026fe`（分支 `feat/contest-training-platform`，作者 BI4APF-AC3QL）
 > 调研基线：本地 `main @ 640a24b`（含 PR #28）

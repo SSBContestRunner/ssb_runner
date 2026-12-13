@@ -1,7 +1,7 @@
 # 音频输出实时检测与界面提示设计
 
-> 状态：已定稿 v5（2026-11-14 定 v4；2026-11-15 按[性能评审](audio_output_probe_performance_design.md)更新 §2.2、§4.1、§4.2.1 的设备存在性判据，D1–D8 方向不变）
-> 分支：待定
+> 状态：已实施 v5，覆盖实时检测、试音、运行中提示及开赛预检（[#72](https://github.com/SSBContestRunner/ssb_runner/pull/72)）。
+> 设计版本：v5（2026-11-14 定 v4；2026-11-15 按[性能评审](audio_output_probe_performance_design.md)更新 §2.2、§4.1、§4.2.1 的设备存在性判据，D1–D8 方向不变）
 > 范围：系统音频输出（音量/静音/设备）的实时检测、界面 badge 提示；不涉及赛制、计分、数据库与复盘数据结构
 > 关联：[`audio_player.dart`](../../lib/audio/audio_player.dart)、[`audio_engine.dart`](../../lib/audio/audio_engine.dart)、[`audio_output_probe_performance_design.md`](audio_output_probe_performance_design.md)（采样开销与判据来源）、[`desktop_exit_design.md`](desktop_exit_design.md)
 

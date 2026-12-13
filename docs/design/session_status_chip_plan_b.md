@@ -1,5 +1,7 @@
 # 会话卡片底部改造 · 方案 B（含 V2 就绪 chip）技术方案
 
+> 状态：已实施，见[会话面板](../../lib/ui/main_page/session_panel.dart)中的 `_StatusChip`（[#51](https://github.com/SSBContestRunner/ssb_runner/pull/51)）。
+
 ## 1. 背景
 
 训练会话卡片（`lib/ui/main_page/session_panel.dart`）底部当前纵向堆叠了三层：就绪横幅、开始按钮、说明文字。就绪时横幅仍占一整块绿色底，导致：

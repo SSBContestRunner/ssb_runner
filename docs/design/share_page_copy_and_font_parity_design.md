@@ -1,6 +1,6 @@
 # 分享页（`s.ssbrunner.com`）文案与海报字体一致性设计方案
 
-> 状态：已拍板待实施（2026-12-13）
+> 状态：已实施（[#126](https://github.com/SSBContestRunner/ssb_runner/pull/126)）。
 > 基线：`d746ae6`（`main`）
 > 适用范围：Flutter 桌面端与桌面 Web（`SharePosterPainter`、`pubspec.yaml`、`tool/build_fonts.py`）、独立静态分享落地页（`deploy/cloudflare/share/`，`s.ssbrunner.com`）、跨端契约测试与 CI 门禁
 > 关联文档：[赛后成绩分享与同题挑战设计](./session_share_and_challenge_design.md)、[合规版设计](./session_share_and_challenge_design_compliance.md)、[Cloudflare 部署说明](../../deploy/cloudflare/README.md)

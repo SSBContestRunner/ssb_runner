@@ -1,6 +1,6 @@
 # 赛后成绩分享与同题挑战：产品与技术设计方案
 
-> 状态：待审阅（2026-12-10，经交互式设计对齐收敛）
+> 状态：已实施，包含赛后分享、同题挑战及分享落地页（[#105](https://github.com/SSBContestRunner/ssb_runner/pull/105)）。
 > 基线：`35de06d`（`main`）
 > 适用范围：Flutter 桌面端（Windows / macOS / Linux）、桌面 Web（`app.ssbrunner.com` / `nightly.ssbrunner.com`）、独立静态分享落地页（单一规范域名 `s.ssbrunner.com`）
 > 关联文档：[分享页文案与字体一致性设计](./share_page_copy_and_font_parity_design.md)、[赛制/交换错配设计](./replay_contest_mismatch_design.md)、[Web 静态部署设计](./web_static_deployment_design.md)、[手机端 Web 拦截设计](./web_phone_unsupported_design.md)、[Cloudflare 部署说明](../../deploy/cloudflare/README.md)

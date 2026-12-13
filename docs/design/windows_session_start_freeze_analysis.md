@@ -1,6 +1,6 @@
 # Windows「启动练习后界面假死、只剩底噪」根因分析
 
-> 状态：**v4，根因定案（由 2026-12-06 三份 minidump 与 `app.so` 反汇编证实），随 0.4.0 实施 P1–P3，不执行 0.3.0 热修（P0）**。
+> 状态：v4 根因已确认，P1–P3 已实施。未对 0.3.0 执行 P0 热修（[#86](https://github.com/SSBContestRunner/ssb_runner/pull/86)）。
 > 版本：`0.3.0+300008`（`v0.3.0-alpha08`，Windows 10 Pro 19045 x64，Intel Core i5-7300U，2 核 4 逻辑核）。该缺陷同样存在于已发布的 `v0.3.0`（`0.3.0+300009`）。
 > 证据：
 > - 2026-12-06 第三次取证包：`debug/SSB-Runner-诊断-20261206-161249(1)/`（`answers.txt`、`freeze-A/B/C.txt`、`dumps/hang_*_{A,B,C}.dmp`、`dumps/threads-{A,B,C}.txt`、`logs/latest.log`、`prefs/shared_preferences.json`、`system-info.txt`）；
@@ -16,7 +16,7 @@
 | 2 | 是否与 `flutter_soloud` / 音频驱动 / 蓝牙 / Icom 虚拟声卡有关 | **无关**。关闭音频的 A 组（0 条 `flutter_soloud_plugin.dll` 线程）同样硬冻结，且三份 `.dmp` 栈中没有任何一帧在 `flutter_soloud_plugin.dll` | **已排除（推翻 v3）** |
 | 3 | 为什么旧包表现「界面假死、只剩 8 s 周期底噪」 | 音频底噪在 `startPlay()` 时先于题目录音加载启动，由独立 SoLoud 原生混音线程持续循环播放；紧随其后的 `PlayPileup` 并发加载把主 Isolate 锁死在 `worker_manager` 微任务自旋中，导致窗口不泵消息（5 s 后「未响应」）、日志 `Timer` 停摆 | **已闭合** |
 | 4 | `main` 当前状态 | `d78a398`（PR #77）已通过 `dynamicSpawning: false` 绕开 `worker_manager` 死循环，并已重构 8 s 底噪；但尚未发版至 Windows 正式包 | **部分缓解** |
-| 5 | 下一步（随 0.4.0 发布） | **P1** 自研固定 `ComputePool` 彻底替换 `worker_manager`（消除单核 0 worker 挂起与 isolate 异常退出不响应隐患）并移除 `concatUint8List`/`wavToPcm` 无意义跨 isolate 往返；**P2** 补齐并发/单核/无声开局/日志落盘回归测试；**P3** `INFO` 里程碑日志立即落盘 | **随 0.4.0 交付** |
+| 5 | 修复措施（已实施） | **P1** 自研固定 `ComputePool` 彻底替换 `worker_manager`（消除单核 0 worker 挂起与 isolate 异常退出不响应隐患）并移除 `concatUint8List`/`wavToPcm` 无意义跨 isolate 往返；**P2** 补齐并发/单核/无声开局/日志落盘回归测试；**P3** `INFO` 里程碑日志立即落盘 | **P1–P3 已实施** |
 
 ---
 

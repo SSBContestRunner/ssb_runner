@@ -1,6 +1,6 @@
 # 不同 Contest 下我方 Exchange 与 Station 配置技术方案
 
-> 状态：草案，待评审
+> 状态：已实施，按比赛规则生成我方交换信息（[#30](https://github.com/SSBContestRunner/ssb_runner/pull/30)）。
 > 背景：当前无论选择哪个比赛，操作员（我方 station）发出的 exchange 恒为 "59 + QSO 序号"，即 CQ WPX 的 "`59 #`" 形态，与所选比赛规则不符。
 > 目标：按 contest 类型让 station 配置随之变化（CQ Zone / ITU Zone / Power / Prefecture / State 等），并据此生成正确的我方 exchange。
 >

@@ -1,6 +1,6 @@
 # F1–F12 功能键全量支持与 F12 清空输入技术方案
 
-> 状态：需求决策已于 2026-10-31 确认；默认键位按 N1MM 复核后修订（2026-10-31），尚未改代码。
+> 状态：功能键体系已实施。后续 F1/F8 行为见[跳题方案](f1_f8_skip_round_and_pileup_replace_design.md)（[#49](https://github.com/SSBContestRunner/ssb_runner/pull/49)、[#87](https://github.com/SSBContestRunner/ssb_runner/pull/87)）。
 > 分支：`fix/v0.2.1-alpha01`
 > 关联文档：[`f1_abandon_round_design.md`](f1_abandon_round_design.md)（F1 放弃当前轮；F1 的“CQ + 中途放弃”双语义保持不变）。
 > 范围：所有训练模式（Run、Pile-up、S&P）共用同一套 F1–F12 键位。

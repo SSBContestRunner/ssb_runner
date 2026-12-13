@@ -1,6 +1,6 @@
 # QSO 签字立即上屏、副作用执行解耦与焦点边界修订方案
 
-> 状态：方案与决策已确认（2026-12-10），尚未修改代码。
+> 状态：已实施，签字入日志与音频推进已解耦，焦点行为见 §6（[#103](https://github.com/SSBContestRunner/ssb_runner/pull/103)）。
 > 分支：`feat/qso-state-machine-redesign`（基于 `7b2afc8`）
 > 证据来源：`debug/ssb-runner-diagnostics-20261209-210150/`（`diagnostic-summary.txt` + `logs/latest.log`）
 > 关联文档：
@@ -235,7 +235,7 @@ flowchart TD
 
 ---
 
-## 4. 涉及改动文件清单（实施阶段参考，当前尚未改代码）
+## 4. 涉及改动文件清单（设计阶段参考）
 
 | 文件 | 变更内容 |
 |---|---|

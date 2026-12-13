@@ -1,7 +1,6 @@
 # Web 端音频可用性提示设计（方案 A · 桌面冻结版）
 
-> 状态：已定稿 v2（2026-11-26；v1 采用方案 A，v2 按评审要求**冻结桌面端全部既有逻辑**，web 改为独立实现）
-> 分支：待定
+> 状态：已实施 v2，Web 独立检测，桌面端保持原有逻辑（[#76](https://github.com/SSBContestRunner/ssb_runner/pull/76)）。
 > 范围：仅 web 端的音频可用性检测、顶栏 badge、运行中 toast 与设置页一致性
 > 关联：[`audio_preflight_check_design.md`](audio_preflight_check_design.md)（桌面 P0/E1–E3 原始设计，本文不改动其结论）、[`audio_output_probe_performance_design.md`](audio_output_probe_performance_design.md)、[`../research/web-platform-technical-solution.md`](../research/web-platform-technical-solution.md) §2、§5.4、[`audio_monitor_ui_web.dart`](../../lib/platform/audio/audio_monitor_ui_web.dart)
 

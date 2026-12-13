@@ -1,6 +1,6 @@
 # 回车后再修改呼号的音频发送研究
 
-> 状态：研究完成，未实施（2026-11-02）
+> 状态：核心需求已实施。更正重发与发报中修改呼号的行为以[状态机重构方案](qso_state_machine_redesign.md)为准。本文保留 2026-11-02 的方案比较（[#103](https://github.com/SSBContestRunner/ssb_runner/pull/103)）。
 > 分支：`fix/v0.2.1`
 > 范围：Run / Pile-up 与 S&P；SSB 音频与状态流转；不涉及数据库、计分与复盘数据结构
 > 关联：[`f5_his_call_state_matrix.md`](f5_his_call_state_matrix.md)、[`../release/0.2.0-alpha-02-zh.md`](../release/0.2.0-alpha-02-zh.md)
@@ -277,7 +277,7 @@ F5 / `;` 在 `WaitingSubmitMyExchange` 下只做 `Retry`，不更新已发送呼
 
 ---
 
-## 11. 未来实施清单（当前未实施）
+## 11. 研究阶段的候选实施清单
 
 | 优先级 | 改动 | 涉及文件 |
 |---|---|---|

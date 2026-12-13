@@ -1,6 +1,6 @@
 # 音频真实性改进技术方案（Issue #75）
 
-- 状态：方案研究，未进入实现
+- 状态：核心方案已实施，后续信道模拟见下列实现记录。可选扩展与听感校准单独跟踪（[#77](https://github.com/SSBContestRunner/ssb_runner/pull/77)、[#79](https://github.com/SSBContestRunner/ssb_runner/pull/79)）。
 - 分支：`feat/audio-realism`
 - 关联：https://github.com/SSBContestRunner/ssb_runner/issues/75
 - 结论先行：四个问题都能在现有 Dart PCM 管线内解决，不需要改 voice submodule、不需要新增音频素材、不需要引入新的音频依赖。

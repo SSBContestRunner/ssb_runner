@@ -1,11 +1,11 @@
 # Web 端呼号输入自动大写与更新横幅误报：根因分析与技术方案
 
-> 状态：技术方案定稿（待代码实施）
+> 状态：已实施，涵盖输入法组合结束后的大写转换和更新横幅版本比对（[#130](https://github.com/SSBContestRunner/ssb_runner/pull/130)、[#131](https://github.com/SSBContestRunner/ssb_runner/pull/131)）。
 > 日期：2026-12-13
 > 分支：`docs/web-uppercase-and-update-banner`（基于 `origin/main@806b5d2`）
 > 适用范围：Web 目标（`https://nightly.ssbrunner.com/`、`https://app.ssbrunner.com/`，Flutter 3.50.2 / Chromium 100+）
 > 关联文档：[Web 静态部署技术方案](./web_static_deployment_design.md)、[Web Target 手机端不支持方案](./web_phone_unsupported_design.md)
-> 待实施涉及文件清单（本文档所在分支**不修改任何代码**）：
+> 设计阶段涉及文件清单：
 > - 问题一：`lib/platform/input/`（新增 Web `compositionend` 桥接 port 与 native 空实现）、[lib/ui/main_app/main_app.dart](../../lib/ui/main_app/main_app.dart)、[lib/common/upper_case_formatter.dart](../../lib/common/upper_case_formatter.dart)、[lib/ui/main_page/qso_console.dart](../../lib/ui/main_page/qso_console.dart)、[lib/ui/main_page/first_launch_setup_dialog.dart](../../lib/ui/main_page/first_launch_setup_dialog.dart)、[lib/ui/main_page/settings_sheet.dart](../../lib/ui/main_page/settings_sheet.dart)、[test/upper_case_formatter_test.dart](../../test/upper_case_formatter_test.dart)
 > - 问题二：[tool/web/builder/bin/build_web.dart](../../tool/web/builder/bin/build_web.dart)、[web/sw.js](../../web/sw.js)、[web/flutter_bootstrap.js](../../web/flutter_bootstrap.js)、[docs/design/web_static_deployment_design.md](./web_static_deployment_design.md)
 

@@ -1,6 +1,6 @@
 # Run 模式 `HeAskForExchange` 卡死分析 与 交互决策
 
-> 状态：分析完成，**决策已固化（见 §4）**，尚未改代码。
+> 状态：已修复，§4 记录原始决策。当前状态转换见[状态机重构方案](qso_state_machine_redesign.md)（[#49](https://github.com/SSBContestRunner/ssb_runner/pull/49)、[#103](https://github.com/SSBContestRunner/ssb_runner/pull/103)）。
 > 版本：`0.2.1+201001`，分支 `fix/v0.2.1-alpha01`
 > 证据来源：`debug/ssb-runner-diagnostics-20261030-231729/`（`diagnostic-summary.txt` + `logs/latest.log`）
 > 模式：Pile-up（Run），非 S&P
@@ -145,7 +145,7 @@ Enter 走的是 `SubmitCallAndHisExchange` / `SubmitMyExchange`
 
 ---
 
-## 5. 实施要点（尚未编码）
+## 5. 实施要点（原方案）
 
 1. **事件层**：新增 `AbandonQso extends SingleCallRunEvent`。
 2. **操作层**（`ContestOperationEventHandler`）：
@@ -166,7 +166,7 @@ Enter 走的是 `SubmitCallAndHisExchange` / `SubmitMyExchange`
 
 ---
 
-## 6. 测试覆盖（仅列用例，未实现）
+## 6. 测试覆盖（设计阶段用例）
 
 `test/single_call_run_state_machine_test.dart`
 
