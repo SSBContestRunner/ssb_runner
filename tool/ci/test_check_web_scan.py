@@ -292,6 +292,16 @@ class CheckWebScanTest(unittest.TestCase):
         os.chdir(self.harness.root)
         self.addCleanup(os.chdir, self.original_cwd)
 
+    def make_outside_directory(self, label: str) -> Path:
+        directory = Path(
+            tempfile.mkdtemp(
+                prefix=f"{self.harness.root.name}-{label}-",
+                dir=self.harness.root.parent,
+            )
+        )
+        self.addCleanup(shutil.rmtree, directory, True)
+        return directory
+
     def audited_results(self) -> list[dict[str, Any]]:
         return (
             [self.harness.grapheme(fingerprint=f"data-{index}") for index in range(28)]
@@ -503,14 +513,15 @@ class CheckWebScanTest(unittest.TestCase):
         self.assertEqual(harness.outputs()["blocking"], "true")
 
     def test_workspace_arguments_must_stay_inside_the_workspace(self) -> None:
-        outside = Path(str(self.harness.root) + "-outside")
-        self.addCleanup(shutil.rmtree, outside, True)
+        outside = self.make_outside_directory("workspace")
         cases = {
             "manifest_parent": {"--manifest": str(outside / "reviews.json")},
             "manifest_relative": {"--manifest": "../outside-reviews.json"},
             "lockfile_absolute": {"--lockfile": str(outside / "pubspec.lock")},
             "bundle_is_workspace_root": {"--bundle": "."},
-            "bundle_sibling_prefix": {"--bundle": f"{self.harness.root}-sibling/web"},
+            "bundle_sibling_prefix": {
+                "--bundle": str(self.make_outside_directory("sibling") / "web")
+            },
         }
         for name, overrides in cases.items():
             with self.subTest(case=name):
@@ -520,8 +531,7 @@ class CheckWebScanTest(unittest.TestCase):
                 self.assertEqual(self.harness.outputs()["failed"], "true")
 
     def test_temp_arguments_must_stay_inside_runner_temp(self) -> None:
-        outside = Path(str(self.harness.root) + "-outside")
-        self.addCleanup(shutil.rmtree, outside, True)
+        outside = self.make_outside_directory("temp")
         cases = {
             "digests_absolute": {"--pre-scan-digests": str(outside / "web.sha256")},
             "digests_relative": {"--pre-scan-digests": "../web.sha256"},
@@ -537,9 +547,7 @@ class CheckWebScanTest(unittest.TestCase):
                 self.assertEqual(self.harness.outputs()["failed"], "true")
 
     def test_symlinked_arguments_outside_the_root_are_rejected(self) -> None:
-        outside = Path(str(self.harness.root) + "-outside")
-        outside.mkdir()
-        self.addCleanup(shutil.rmtree, outside, True)
+        outside = self.make_outside_directory("symlink")
         target = outside / "web.sha256"
         target.write_text("", encoding="utf-8")
         link = self.harness.root / "web-link.sha256"
@@ -553,9 +561,7 @@ class CheckWebScanTest(unittest.TestCase):
         self.assertEqual(self.harness.outputs()["failed"], "true")
 
     def test_out_of_bounds_review_json_is_never_written(self) -> None:
-        outside = Path(str(self.harness.root) + "-outside")
-        outside.mkdir()
-        self.addCleanup(shutil.rmtree, outside, True)
+        outside = self.make_outside_directory("review")
         target = outside / "review.json"
         target.write_text("keep", encoding="utf-8")
         self.harness.write_report(self.harness.audited_results())
