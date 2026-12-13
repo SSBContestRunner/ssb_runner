@@ -6,11 +6,15 @@ import contextlib
 import hashlib
 import io
 import json
+import os
+import shutil
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import check_web_scan as cws
 
@@ -52,12 +56,14 @@ def main_lines(variant: int = 0) -> list[str]:
     value = "q" if variant == 0 else "renamed_value"
     helper_call = "s" if variant == 0 else "pattern"
     replaced = "r" if variant == 0 else "cleaned"
+    sanitizer = '"/+?"' if variant == 2 else '"/+$"'
+    replacement = '"kept"' if variant == 3 else '""'
     return [
         helper,
         f'var t={{e:"{DATA_LITERAL}"}}',
         f"aR3(a){{var s,r,q={value}.bI3()",
-        f'{helper_call}=A.b6("/+$",!0,!1,!1,!1)',
-        f'{replaced}=A.cS({value},{helper_call},"")',
+        f"{helper_call}=A.b6({sanitizer},!0,!1,!1,!1)",
+        f"{replaced}=A.cS({value},{helper_call},{replacement})",
         f'return {replaced}.length===0?"{SHARE_URL}":{replaced}}},',
         f'B.aqR=new A.qT("{CHANNEL_NAME}",B.dm,null)',
         f'new RegExp("{SHARE_URL}")',
@@ -219,40 +225,42 @@ class Harness:
         }
         self.raw.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
-    def run(self) -> int:
-        argv = [
-            "--bundle",
-            str(self.bundle),
-            "--databases",
-            json.dumps({"javascript-typescript": str(self.database)}),
-            "--results",
-            str(self.results),
-            "--manifest",
-            str(self.manifest),
-            "--lockfile",
-            str(self.lockfile),
-            "--pre-scan-digests",
-            str(self.pre_scan),
-            "--upload-sarif",
-            str(self.upload),
-            "--review-json",
-            str(self.record),
-            "--summary",
-            str(self.summary),
-            "--inputs-file",
-            str(self.inputs_file),
-            "--sha",
-            "abc123",
-            "--artifact-url",
-            "https://example.test/actions/runs/1",
-            "--github-output",
-            str(self.github_output),
-        ]
+    def arguments(self) -> dict[str, str]:
+        return {
+            "--bundle": str(self.bundle),
+            "--databases": json.dumps({"javascript-typescript": str(self.database)}),
+            "--results": str(self.results),
+            "--manifest": str(self.manifest),
+            "--lockfile": str(self.lockfile),
+            "--pre-scan-digests": str(self.pre_scan),
+            "--upload-sarif": str(self.upload),
+            "--review-json": str(self.record),
+            "--inputs-file": str(self.inputs_file),
+            "--sha": "abc123",
+            "--artifact-url": "https://example.test/actions/runs/1",
+        }
+
+    def env(self) -> dict[str, str]:
+        return {
+            "RUNNER_TEMP": str(self.root),
+            "GITHUB_STEP_SUMMARY": str(self.summary),
+            "GITHUB_OUTPUT": str(self.github_output),
+        }
+
+    def run(
+        self,
+        overrides: dict[str, str] | None = None,
+        env: dict[str, str] | None = None,
+    ) -> int:
+        values = self.arguments()
+        values.update(overrides or {})
+        argv = [item for pair in values.items() for item in pair]
+        active_env = self.env() if env is None else env
         with (
             contextlib.redirect_stdout(io.StringIO()),
             contextlib.redirect_stderr(io.StringIO()),
         ):
-            return cws.main(argv)
+            return cws.main(argv, env=active_env)
 
     def audited_results(self) -> list[dict[str, Any]]:
         return (
@@ -277,9 +285,12 @@ class Harness:
 
 class CheckWebScanTest(unittest.TestCase):
     def setUp(self) -> None:
+        self.original_cwd = os.getcwd()
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.harness = Harness(Path(self.temp.name))
+        os.chdir(self.harness.root)
+        self.addCleanup(os.chdir, self.original_cwd)
 
     def audited_results(self) -> list[dict[str, Any]]:
         return (
@@ -491,6 +502,104 @@ class CheckWebScanTest(unittest.TestCase):
         self.assertTrue(any("characters is" in reason for reason in reasons))
         self.assertEqual(harness.outputs()["blocking"], "true")
 
+    def test_workspace_arguments_must_stay_inside_the_workspace(self) -> None:
+        outside = Path(str(self.harness.root) + "-outside")
+        self.addCleanup(shutil.rmtree, outside, True)
+        cases = {
+            "manifest_parent": {"--manifest": str(outside / "reviews.json")},
+            "manifest_relative": {"--manifest": "../outside-reviews.json"},
+            "lockfile_absolute": {"--lockfile": str(outside / "pubspec.lock")},
+            "bundle_is_workspace_root": {"--bundle": "."},
+            "bundle_sibling_prefix": {"--bundle": f"{self.harness.root}-sibling/web"},
+        }
+        for name, overrides in cases.items():
+            with self.subTest(case=name):
+                self.harness.write_report(self.harness.audited_results())
+                self.assertEqual(self.harness.run(overrides=overrides), 1)
+                self.assertFalse(self.harness.upload.exists())
+                self.assertEqual(self.harness.outputs()["failed"], "true")
+
+    def test_temp_arguments_must_stay_inside_runner_temp(self) -> None:
+        outside = Path(str(self.harness.root) + "-outside")
+        self.addCleanup(shutil.rmtree, outside, True)
+        cases = {
+            "digests_absolute": {"--pre-scan-digests": str(outside / "web.sha256")},
+            "digests_relative": {"--pre-scan-digests": "../web.sha256"},
+            "inputs_absolute": {"--inputs-file": str(outside / "inputs.env")},
+            "upload_sarif_relative": {"--upload-sarif": "../reviewed.sarif"},
+            "review_json_absolute": {"--review-json": str(outside / "review.json")},
+        }
+        for name, overrides in cases.items():
+            with self.subTest(case=name):
+                self.harness.write_report(self.harness.audited_results())
+                self.assertEqual(self.harness.run(overrides=overrides), 1)
+                self.assertFalse(self.harness.upload.exists())
+                self.assertEqual(self.harness.outputs()["failed"], "true")
+
+    def test_symlinked_arguments_outside_the_root_are_rejected(self) -> None:
+        outside = Path(str(self.harness.root) + "-outside")
+        outside.mkdir()
+        self.addCleanup(shutil.rmtree, outside, True)
+        target = outside / "web.sha256"
+        target.write_text("", encoding="utf-8")
+        link = self.harness.root / "web-link.sha256"
+        link.symlink_to(target)
+        self.harness.write_report(self.harness.audited_results())
+
+        self.assertEqual(
+            self.harness.run(overrides={"--pre-scan-digests": str(link)}), 1
+        )
+        self.assertFalse(self.harness.upload.exists())
+        self.assertEqual(self.harness.outputs()["failed"], "true")
+
+    def test_out_of_bounds_review_json_is_never_written(self) -> None:
+        outside = Path(str(self.harness.root) + "-outside")
+        outside.mkdir()
+        self.addCleanup(shutil.rmtree, outside, True)
+        target = outside / "review.json"
+        target.write_text("keep", encoding="utf-8")
+        self.harness.write_report(self.harness.audited_results())
+
+        self.assertEqual(self.harness.run(overrides={"--review-json": str(target)}), 1)
+        self.assertEqual(target.read_text(encoding="utf-8"), "keep")
+        self.assertFalse(self.harness.upload.exists())
+        self.assertEqual(self.harness.outputs()["failed"], "true")
+        self.assertIn("Process failure", self.harness.summary.read_text())
+
+    def test_environment_drives_summary_and_outputs(self) -> None:
+        self.harness.write_report(self.audited_results())
+
+        with mock.patch.dict(os.environ, {"RUNNER_TEMP": "/tmp/unrelated"}):
+            self.assertEqual(self.harness.run(), 0)
+        self.assertEqual(self.harness.outputs()["failed"], "false")
+        self.assertEqual(self.harness.outputs()["blocking"], "false")
+        self.assertEqual(
+            self.harness.outputs()["upload-sarif"],
+            os.path.realpath(self.harness.upload),
+        )
+        self.assertEqual(
+            self.harness.outputs()["review-json"],
+            os.path.realpath(self.harness.record),
+        )
+        self.assertIn("Compiled Web SARIF review", self.harness.summary.read_text())
+
+    def test_missing_sanitizer_keeps_the_fallback_retained(self) -> None:
+        for variant in (2, 3):
+            with self.subTest(variant=variant):
+                harness = Harness(
+                    Path(self.temp.name) / f"sanitizer-{variant}", variant=variant
+                )
+                harness.write_report(harness.audited_results())
+
+                self.assertEqual(harness.run(), 0)
+                record = harness.review_record()
+                self.assertEqual(
+                    record["filtered_by"]["share-payload-default-base-url"], 0
+                )
+                self.assertEqual(record["filtered_count"], 29)
+                self.assertEqual(record["blocking_count"], 1)
+                self.assertEqual(harness.outputs()["blocking"], "true")
+
     def test_production_manifest_keeps_the_design_digest(self) -> None:
         manifest = json.loads(
             (Path(__file__).parent / "web_scan_reviews.json").read_text(
@@ -512,6 +621,34 @@ class CheckWebScanTest(unittest.TestCase):
         self.assertEqual(
             entries["file-selector-method-channel-name"]["literal"], CHANNEL_NAME
         )
+
+
+class TrailingSlashSanitizerTest(unittest.TestCase):
+    def test_accepts_dollar_identifiers_and_parentheses_in_literals(self) -> None:
+        lines = [
+            '$s=$A.$b6("/+$",!0,!1)',
+            '$r=$A.$cS(")",$s,"")',
+        ]
+        self.assertTrue(cws.has_trailing_slash_sanitizer(lines))
+
+    def test_requires_both_the_literal_and_the_empty_replacement(self) -> None:
+        self.assertFalse(
+            cws.has_trailing_slash_sanitizer(['s=A.b6("/+?");', 'r=A.cS(s,"")'])
+        )
+        self.assertFalse(
+            cws.has_trailing_slash_sanitizer(['s=A.b6("/+$");', 'r=A.cS(s,"kept")'])
+        )
+        self.assertFalse(cws.has_trailing_slash_sanitizer(['r=A.cS(s,"")']))
+        self.assertFalse(cws.has_trailing_slash_sanitizer(['s=A.b6("/+$")']))
+
+    def test_long_identifier_runs_stay_linear(self) -> None:
+        window = [
+            "identifier_chain_without_sanitizer=" + "a" * 200000,
+            "call=a.b.c(" * 20000,
+        ]
+        started = time.monotonic()
+        self.assertFalse(cws.has_trailing_slash_sanitizer(window))
+        self.assertLess(time.monotonic() - started, 2.0)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,8 @@ import json
 import os
 import re
 import sys
-from collections.abc import Iterable
+import tempfile
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -80,6 +81,23 @@ class ProcessFailure(Exception):
     def __init__(self, stage: str, message: str) -> None:
         super().__init__(message)
         self.stage = stage
+
+
+def resolve_confined_path(
+    raw_path: Path | str,
+    base_dir: Path | str,
+    *,
+    stage: str,
+) -> Path:
+    """Resolve raw_path and ensure it stays strictly inside base_dir."""
+    root = os.path.realpath(base_dir)
+    resolved = os.path.realpath(raw_path)
+    if not resolved.startswith(root + os.sep):
+        raise ProcessFailure(
+            stage,
+            f"Path {raw_path!s} escapes allowed directory {root}",
+        )
+    return Path(resolved)
 
 
 @dataclass(frozen=True)
@@ -239,6 +257,69 @@ def enclosing_literal(line: str, index: int) -> tuple[int, int] | None:
         if left >= 0 and right > index:
             return left, right
     return None
+
+
+def is_string_literal(token: str, value: str) -> bool:
+    """Return whether ``token`` is a quoted string holding exactly ``value``."""
+    if len(token) < 2 or token[0] not in {'"', "'"} or token[-1] != token[0]:
+        return False
+    return token[1:-1] == value
+
+
+def has_audited_call_prefix(tokens: list[str], start: int) -> bool:
+    """Match the ``ID = ID . ID (`` prefix expected before a sanitizer call."""
+    pattern = tokens[start : start + 6]
+    if len(pattern) < 6:
+        return False
+    return (
+        IDENTIFIER_RE.fullmatch(pattern[0]) is not None
+        and pattern[1] == "="
+        and IDENTIFIER_RE.fullmatch(pattern[2]) is not None
+        and pattern[3] == "."
+        and IDENTIFIER_RE.fullmatch(pattern[4]) is not None
+        and pattern[5] == "("
+    )
+
+
+def empty_replacement_openings(tokens: list[str]) -> set[int]:
+    """Index every call whose last argument is an empty string literal."""
+    openings: set[int] = set()
+    stack: list[int] = []
+    for index, token in enumerate(tokens):
+        if token == "(":
+            stack.append(index)
+        elif token == ")" and stack:
+            opening = stack.pop()
+            if (
+                index >= 2
+                and tokens[index - 2] == ","
+                and is_string_literal(tokens[index - 1], "")
+            ):
+                openings.add(opening)
+    return openings
+
+
+def has_trailing_slash_sanitizer(window_lines: list[str]) -> bool:
+    """Detect the audited trailing-slash sanitizer pair in linear time.
+
+    The previous anchor-free regexes backtracked super-linearly on long
+    identifier runs. Tokenising once per line keeps the scan at ``O(n)`` and
+    also survives ``$`` identifiers and ``)`` characters inside literals.
+    """
+    trailing_slash = False
+    replace_call = False
+    for line in window_lines:
+        tokens = tokenize(line)
+        openings = empty_replacement_openings(tokens)
+        for start in range(len(tokens) - 5):
+            if not has_audited_call_prefix(tokens, start):
+                continue
+            argument = start + 6
+            if argument < len(tokens) and is_string_literal(tokens[argument], "/+$"):
+                trailing_slash = True
+            if start + 5 in openings:
+                replace_call = True
+    return trailing_slash and replace_call
 
 
 def load_entries(path: Path) -> list[ReviewEntry]:
@@ -548,10 +629,9 @@ def match_entry(
         )
         if canonical_line(line, literal) != expected:
             return False, "string is not the empty-input fallback return value"
-        window = "\n".join(lines[max(0, line_index - 8) : line_index - 1])
-        trailing_slash = re.search(r'\w+=\w+\.\w+\("/\+\$"', window)
-        replace_call = re.search(r'\w+=\w+\.\w+\([^)]*,""\)', window)
-        if not trailing_slash or not replace_call:
+        if not has_trailing_slash_sanitizer(
+            lines[max(0, line_index - 8) : line_index - 1]
+        ):
             return False, "fallback is not used by the trailing-slash sanitizer"
         return True, "reviewed empty-input share URL fallback"
 
@@ -666,7 +746,7 @@ def markdown_cell(value: Any) -> str:
 
 
 def write_summary(
-    path: Path | None,
+    path: Path | str | None,
     *,
     sha: str,
     engine: str,
@@ -677,7 +757,7 @@ def write_summary(
     filtered_by: dict[str, int],
     artifact_url: str,
 ) -> None:
-    if path is None:
+    if not path:
         return
     retained = [item for item in decisions if not item.filtered]
     blocking = sum(1 for item in retained if item.blocking)
@@ -718,14 +798,14 @@ def write_summary(
         lines.append(f"- `{markdown_cell(pattern)}` → `{markdown_cell(entry)}`")
     if artifact_url:
         lines.extend(["", f"Artifacts: {artifact_url}"])
-    with path.open("a", encoding="utf-8") as summary:
+    with open(path, "a", encoding="utf-8") as summary:
         summary.write("\n".join(lines) + "\n")
 
 
-def write_failure_summary(path: Path | None, stage: str, message: str) -> None:
-    if path is None:
+def write_failure_summary(path: Path | str | None, stage: str, message: str) -> None:
+    if not path:
         return
-    with path.open("a", encoding="utf-8") as summary:
+    with open(path, "a", encoding="utf-8") as summary:
         summary.write(
             "\n## Compiled Web SARIF review\n\n"
             f"**Process failure ({markdown_cell(stage)}):** "
@@ -743,15 +823,19 @@ def write_record(path: Path, record: dict[str, Any]) -> None:
     )
 
 
-def write_github_outputs(path: Path | None, outputs: dict[str, str]) -> None:
-    if path is None:
+def write_github_outputs(path: Path | str | None, outputs: dict[str, str]) -> None:
+    if not path:
         return
-    with path.open("a", encoding="utf-8") as stream:
+    with open(path, "a", encoding="utf-8") as stream:
         for key, value in outputs.items():
             stream.write(f"{key}={value}\n")
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", type=Path, default=Path("build/web"))
     parser.add_argument("--databases", required=True)
@@ -763,18 +847,49 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pre-scan-digests", type=Path, required=True)
     parser.add_argument("--upload-sarif", type=Path, required=True)
     parser.add_argument("--review-json", type=Path, required=True)
-    parser.add_argument("--summary", type=Path)
     parser.add_argument("--inputs-file", type=Path)
     parser.add_argument("--sha", default=os.environ.get("GITHUB_SHA", ""))
     parser.add_argument("--artifact-url", default="")
-    parser.add_argument("--github-output", type=Path)
     args = parser.parse_args(argv)
+
+    active_env = os.environ if env is None else env
+    summary_path = active_env.get("GITHUB_STEP_SUMMARY", "").strip()
+    github_output_path = active_env.get("GITHUB_OUTPUT", "").strip()
+    workspace_root = os.getcwd()
+    temp_root = active_env.get("RUNNER_TEMP", "").strip() or tempfile.gettempdir()
 
     outputs = {"failed": "true", "blocking": "false"}
     try:
-        inputs = read_inputs(args.inputs_file)
-        entries = apply_version_pins(load_entries(args.manifest), args.lockfile)
-        verified = verify_inputs(args.bundle, args.databases, args.pre_scan_digests)
+        review_json_path = resolve_confined_path(
+            args.review_json, temp_root, stage="artifacts"
+        )
+    except ProcessFailure as exc:
+        write_failure_summary(summary_path, exc.stage, str(exc))
+        print(f"::error::[{exc.stage}] {exc}", file=sys.stderr)
+        write_github_outputs(github_output_path, outputs)
+        return 1
+
+    try:
+        inputs = read_inputs(
+            resolve_confined_path(args.inputs_file, temp_root, stage="artifacts")
+            if args.inputs_file is not None
+            else None
+        )
+        manifest = resolve_confined_path(
+            args.manifest, workspace_root, stage="manifest"
+        )
+        lockfile = resolve_confined_path(
+            args.lockfile, workspace_root, stage="manifest"
+        )
+        bundle = resolve_confined_path(args.bundle, workspace_root, stage="artifacts")
+        pre_scan = resolve_confined_path(
+            args.pre_scan_digests, temp_root, stage="artifacts"
+        )
+        upload_sarif = resolve_confined_path(
+            args.upload_sarif, temp_root, stage="reconciliation"
+        )
+        entries = apply_version_pins(load_entries(manifest), lockfile)
+        verified = verify_inputs(bundle, args.databases, pre_scan)
         report, rules = load_report(args.results)
         decisions, filtered_by = review_results(report, rules, entries, verified)
         upload = reconcile(report, decisions)
@@ -809,7 +924,7 @@ def main(argv: list[str] | None = None) -> int:
             "retained_count": len(retained),
             "blocking_count": blocking,
             "undetermined_count": undetermined,
-            "upload_sarif": str(args.upload_sarif),
+            "upload_sarif": str(upload_sarif),
             "results": [
                 {
                     "index": item.index,
@@ -824,13 +939,13 @@ def main(argv: list[str] | None = None) -> int:
                 for item in decisions
             ],
         }
-        args.upload_sarif.parent.mkdir(parents=True, exist_ok=True)
-        args.upload_sarif.write_text(
+        upload_sarif.parent.mkdir(parents=True, exist_ok=True)
+        upload_sarif.write_text(
             json.dumps(upload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
-        write_record(args.review_json, record)
+        write_record(review_json_path, record)
         write_summary(
-            args.summary,
+            summary_path,
             sha=args.sha,
             engine=record["codeql_engine"],
             inputs=inputs,
@@ -843,8 +958,8 @@ def main(argv: list[str] | None = None) -> int:
         outputs = {
             "failed": "false",
             "blocking": "true" if blocking else "false",
-            "upload-sarif": str(args.upload_sarif),
-            "review-json": str(args.review_json),
+            "upload-sarif": str(upload_sarif),
+            "review-json": str(review_json_path),
         }
         print(
             "Reviewed compiled Web SARIF: "
@@ -854,7 +969,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except ProcessFailure as exc:
         write_record(
-            args.review_json,
+            review_json_path,
             {
                 "status": "failed",
                 "stage": exc.stage,
@@ -862,11 +977,11 @@ def main(argv: list[str] | None = None) -> int:
                 "commit": args.sha,
             },
         )
-        write_failure_summary(args.summary, exc.stage, str(exc))
+        write_failure_summary(summary_path, exc.stage, str(exc))
         print(f"::error::[{exc.stage}] {exc}", file=sys.stderr)
         return 1
     finally:
-        write_github_outputs(args.github_output, outputs)
+        write_github_outputs(github_output_path, outputs)
 
 
 if __name__ == "__main__":

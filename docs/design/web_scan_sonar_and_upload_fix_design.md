@@ -1,6 +1,6 @@
 # Compiled Web SARIF 后处理工具 SonarQube 问题与上传门禁修复方案
 
-> **状态** 方案已定稿，待后续实施；本次落盘仅固化设计文档，**不修改任何代码、测试、工作流或配置**。
+> **状态** 方案已实施，待合并后按第 6 节验收。实现覆盖 SonarQube 问题修复、`scan-web` 上传与阻断门禁加固及配套回归测试。
 >
 > **适用分支 / PR** `fix/codeql-web-sarif-postprocessing`（PR [#148](https://github.com/SSBContestRunner/ssb_runner/pull/148)，基线提交 `62493642`） · **核查日期** `2026-12-13`
 >
@@ -8,7 +8,7 @@
 >
 > **关联文档** [Flutter Web 编译产物的 CodeQL SARIF 后处理设计](./codeql_web_sarif_postprocessing_design.md) · [SonarQube Cloud 扫描问题修复技术方案](./sonar_issues_remediation_design.md)
 >
-> **后续实施涉及文件（本次不改）** [tool/ci/check_web_scan.py](../../tool/ci/check_web_scan.py)、[tool/ci/test_check_web_scan.py](../../tool/ci/test_check_web_scan.py)、[.github/actions/scan-web/action.yml](../../.github/actions/scan-web/action.yml)
+> **本次实施涉及文件** [tool/ci/check_web_scan.py](../../tool/ci/check_web_scan.py)、[tool/ci/test_check_web_scan.py](../../tool/ci/test_check_web_scan.py)、[.github/actions/scan-web/action.yml](../../.github/actions/scan-web/action.yml)
 
 ---
 

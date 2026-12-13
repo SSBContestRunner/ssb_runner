@@ -75,7 +75,6 @@ runs:
           --inputs-file "$RUNNER_TEMP/web-scan-inputs.env" \
           --upload-sarif "$RUNNER_TEMP/web-scan-reviewed.sarif" \
           --review-json "$RUNNER_TEMP/web-scan-review.json" \
-          --summary "$GITHUB_STEP_SUMMARY" \
           --artifact-url "$ARTIFACT_URL"
 
     - name: Upload reviewed SARIF to GitHub Security
@@ -95,17 +94,19 @@ runs:
       if: always()
       shell: bash
       env:
-        REPORT: ${{ inputs.upload }}
+        POLICY: ${{ inputs.upload }}
         OUTCOME: ${{ steps.upload.outcome }}
         REVIEW_FAILED: ${{ steps.review.outputs.failed }}
+        BLOCKING: ${{ steps.review.outputs.blocking }}
       run: |
         set -euo pipefail
-        if [ "$REPORT" != "always" ]; then
+        echo "Code Scanning upload status: policy=$POLICY outcome=$OUTCOME review_failed=$REVIEW_FAILED blocking=$BLOCKING"
+        if [ "$POLICY" != "always" ]; then
           echo "Code Scanning upload: skipped by caller policy" >> "$GITHUB_STEP_SUMMARY"
         elif [ "$OUTCOME" = "success" ]; then
           echo "Code Scanning upload: reviewed copy processed" >> "$GITHUB_STEP_SUMMARY"
         else
-          echo "Code Scanning upload: failed (outcome=$OUTCOME, review_failed=$REVIEW_FAILED)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Code Scanning upload: failed (policy=$POLICY, outcome=$OUTCOME, review_failed=$REVIEW_FAILED)" >> "$GITHUB_STEP_SUMMARY"
           echo "::error::Reviewed SARIF upload failed: outcome=$OUTCOME"
         fi
 
@@ -123,13 +124,19 @@ runs:
 
     - name: Fail on blocking findings or process failure
       if: >-
-        steps.scan.outcome != 'success' ||
-        steps.review.outputs.failed == 'true' ||
-        steps.review.outputs.blocking == 'true'
+        always() && (
+          steps.scan.outcome != 'success' ||
+          steps.review.outputs.failed == 'true' ||
+          steps.review.outputs.blocking == 'true' ||
+          (inputs.upload == 'always' && steps.upload.outcome != 'success')
+        )
       shell: bash
       env:
+        POLICY: ${{ inputs.upload }}
+        SCAN_OUTCOME: ${{ steps.scan.outcome }}
+        UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
         BLOCKING: ${{ steps.review.outputs.blocking }}
         REVIEW_FAILED: ${{ steps.review.outputs.failed }}
       run: |
-        echo "::error::Compiled Web SARIF review blocked the job (blocking=$BLOCKING, process_failed=$REVIEW_FAILED)"
+        echo "::error::Compiled Web SARIF review blocked the job (scan=$SCAN_OUTCOME, upload_policy=$POLICY, upload=$UPLOAD_OUTCOME, blocking=$BLOCKING, process_failed=$REVIEW_FAILED)"
         exit 1
