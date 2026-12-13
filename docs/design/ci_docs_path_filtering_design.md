@@ -296,6 +296,8 @@ GitHub Actions 规定：在 `on.push` 中同时配置 `tags` 与 `paths-ignore` 
 - 调整：`squash_merge_commit_message` 从 `COMMIT_MESSAGES` 改为 **`PR_BODY`** 或 **`BLANK`**。
 - 作用：即便未来有人手工或外部贡献者在某个中间子提交里意外写了 `[skip ci]`，合并进 `main` 时的 Squash 提交正文也不会包含子提交信息，彻底封堵“子提交关键字污染 `main`”的路径。
 
+> **实施结论（2026-12-13）**：实际落地为 `squash_merge_commit_title: PR_TITLE` + `squash_merge_commit_message: BLANK`（GitHub 只接受 `PR_TITLE` 与 `PR_BODY` / `BLANK` / `COMMIT_MESSAGES` 的组合，`COMMIT_OR_PR_TITLE` 只能配 `COMMIT_MESSAGES`）。选择 `BLANK` 而非 `PR_BODY` 的原因见 §6.5 发现 1。
+
 ---
 
 ## 5. 全场景触发矩阵与收益对比
@@ -336,15 +338,15 @@ GitHub Actions 规定：在 `on.push` 中同时配置 `tags` 与 `paths-ignore` 
 ### 6.2 验收清单
 
 **本地 / PR 静态门禁：**
-- [ ] `actionlint` 校验通过（无表达式类型错误、未定义 output 或权限缺失）；
-- [ ] `dart test test/packaging/packaging_contract_test.dart` 全部通过（验证 `packaging.yml` 未违反契约）；
-- [ ] PR 检查中 `Static Analysis`、`Test & Coverage`、`Code Quality (SonarQube Cloud)`、`Packaging contract` 等所有 Required Check 名称与现有分支保护规则一致。
+- [x] `actionlint` 校验通过（无表达式类型错误、未定义 output 或权限缺失）——v1.7.7（启用 shellcheck）对全部工作流报告 0 issue；
+- [x] `dart test test/packaging/packaging_contract_test.dart` 全部通过（验证 `packaging.yml` 未违反契约）——12 项契约测试通过；
+- [x] PR 检查中 `Static Analysis`、`Test & Coverage`、`Code Quality (SonarQube Cloud)`、`Packaging contract` 等所有 Required Check 名称与现有分支保护规则一致——PR #140 全部检查通过，Job 名称未改动。
 
 **远端端到端实测（实施 PR 合入 `main` 后执行 4 组验证）：**
-1. **纯文档 PR**：提一个仅改 `docs/` 的 PR，确认无 `[skip ci]` 仍能秒级全绿，且 `Test & Coverage` 不跑 Flutter 测试、`Code Quality` / `Web build` / `Compile` / `CodeQL` / `Validate packaging (*)` 均 `skipped`。
-2. **纯文档合入 `main`**：合并上述纯文档 PR，确认 `main` 上 0 个 Workflow 启动。
-3. **混合 PR（含纯文档子提交）合入 `main`**：提一个“代码提交 + 纯文档子提交”的 PR 并合并，确认 `main` 正常触发 `CI`、`Security`、`Deploy Web (Cloudflare)`。
-4. **手动补跑验证**：在 GitHub Actions 页面或通过 `gh workflow run ci.yml --ref main` 验证 `ci.yml` 的 `workflow_dispatch` 能正常完成 `main` 分支全量检查与 SonarQube 报告上传。
+1. **纯文档 PR**：提一个仅改 `docs/` 的 PR，确认无 `[skip ci]` 仍能秒级全绿，且 `Test & Coverage` 不跑 Flutter 测试、`Code Quality` / `Web build` / `Compile` / `CodeQL` / `Validate packaging (*)` 均 `skipped`。见 §6.5 组 1。
+2. **纯文档合入 `main`**：合并上述纯文档 PR，确认 `main` 上 0 个 Workflow 启动。见 §6.5 组 2。
+3. **混合 PR（含纯文档子提交）合入 `main`**：提一个“代码提交 + 纯文档子提交”的 PR 并合并，确认 `main` 正常触发 `CI`、`Security`、`Deploy Web (Cloudflare)`。见 §6.5 组 3。
+4. **手动补跑验证**：在 GitHub Actions 页面或通过 `gh workflow run ci.yml --ref main` 验证 `ci.yml` 的 `workflow_dispatch` 能正常完成 `main` 分支全量检查与 SonarQube 报告上传。见 §6.5 组 4。
 
 ### 6.3 对当前 `a7835bd`（PR #138）的立即补救
 
@@ -359,3 +361,22 @@ gh workflow run security.yml --ref main
 
 - 四个 Workflow 中的纯文档忽略清单（`docs/**`、`**/*.md`、`img/**`、`LICENSE`）需保持同步，YAML 注释中应互指说明。
 - 若未来任何代码、测试、打包脚本或网站资源开始直接读取 `docs/**`、`*.md`、`img/**` 或 `LICENSE` 中的文件，必须同步将该路径从四个 Workflow 的忽略清单中移出。
+
+### 6.5 合入后验证记录（2026-12-13，`main@a7eae46`）
+
+实施 PR [#140](https://github.com/SSBContestRunner/ssb_runner/pull/140) 以 `feat(ci)` 之外的类型 `ci(workflows)` 单一提交合入 `main` 后，逐项执行 §6.2 的远端验证：
+
+| 验证组 | 场景 | 证据 | 结果 |
+|---|---|---|---|
+| 组 3 | 混合 PR 合入 `main` | `CI` run [49104412217](https://github.com/SSBContestRunner/ssb_runner/actions/runs/49104412217)、`Security` run [49104412232](https://github.com/SSBContestRunner/ssb_runner/actions/runs/49104412232)、`Deploy Web` run [49104412305](https://github.com/SSBContestRunner/ssb_runner/actions/runs/49104412305) | 三个 Workflow 均被触发（不再被任何关键字静默跳过）；`Security` 全绿；`Deploy Web` 被自身正文中的跳过标记关闭，见发现 1 |
+| 组 4 | `workflow_dispatch` 手动补跑 `ci.yml` | run [49107800930](https://github.com/SSBContestRunner/ssb_runner/actions/runs/49107800930)（`gh workflow run ci.yml --ref main`） | `Static Analysis` / `Test & Coverage` / `Code Quality` / `Web build` / `Compile (windows, linux)` 全量执行，`Compile (macos)` 按默认 `include_macos=false` 跳过 |
+| 组 1 | 纯文档 PR | 本记录所在的 [PR #141](https://github.com/SSBContestRunner/ssb_runner/pull/141) 首个提交 | `Static Analysis` 8s、`Packaging contract` 5s、`Test & Coverage` 22s（仅支付一次容器拉起）、`Security` 的 `Changes` 5s；不跑 Flutter 测试、不生成锚点、不上传覆盖率。`Code Quality` / `Web build` / `Compile (*)` / `Validate packaging (*)` / 三个 CodeQL 分片 / `OSV-Scanner` 全部 `skipped` |
+| 组 2 | 纯文档 PR 合入 `main` | 本记录所在 PR 的合并提交 | `main` 上 `CI` / `Security` / `Deploy Web` 均 0 次启动（`paths-ignore` 生效） |
+
+**发现 1：`PR_BODY` 会把 PR 正文里的跳过标记带进 `main` 的提交正文。**
+首次合入时将 `squash_merge_commit_message` 设为 `PR_BODY`，而 PR #140 的正文为了说明逃生开关写到了 `[skip web]` / `[skip nightly]` 字面量，于是这两个标记随 Squash 正文进入 `a7eae46`，`deploy-web.yml` 的 `resolve` 作业按设计判为“提交消息要求跳过 Nightly Web”，Nightly 部署被自身文档关闭（`reason=commit message requested skipping web nightly`）。结论：`PR_BODY` 只是把污染源从子提交搬到了 PR 正文，仍属人工约定；已改为 `PR_TITLE` + `BLANK`。保留的 Web 逃生开关（`[skip web]` / `[skip nightly]`）此后只能出现在 PR 标题（Squash 提交标题）或直接提交的消息中，写在 PR 正文不再生效。
+
+**发现 2：`main` 首轮 `Test & Coverage` 失败与本方案无关。**
+首次 `main` 运行时 `test/ui/main_app/main_app_test.dart` 在测试已完成后报 `Bad state: Cannot add event while adding stream.`（`flutter_tools` 的 `FlutterPlatform._startTest` 收尾竞态），同一次重跑即通过，属于既有偶发；同一提交在 PR #140 上 1435 项测试全部通过。
+
+**§6.3 补救结果**：`gh workflow run deploy-web.yml --ref main -f channel=nightly -f target=web` 已执行并成功（run [49104536910](https://github.com/SSBContestRunner/ssb_runner/actions/runs/49104536910)），`https://nightly.ssbrunner.com` 已包含 `a7835bd` 的音频改动；`Security` 基线由组 3 的 `push` 运行补齐，无需额外手动 dispatch。`CI` / SonarQube `main` 基线由组 3、组 4 的运行补齐。
