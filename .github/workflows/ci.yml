@@ -1,168 +1,94 @@
 name: CI
 
+# Quality gates and compile checks for pull requests and branch pushes.
+#
+# This file used to also carry tag packaging, four smoke tests and the draft
+# release (1,462 lines, 21 jobs, 37 `needs` edges). Those live in packaging.yml
+# (PR packaging dry runs) and release.yml (tags and manual dispatches) now; see
+# docs/design/ci_workflow_split_design.md.
+#
+# Required check names are unchanged: these jobs are defined here rather than
+# in a `workflow_call` target, because a called workflow would prefix every
+# check with `<caller job> / `.
 on:
   push:
     branches: [main, dev]
-    tags: ['v*']
   pull_request:
     branches: [main, dev]
   # The merge queue is not enabled today. Registering it now keeps the required
   # packaging checks from going permanently pending once it is (decision D1 in
   # docs/research/ci-run-43702798064-failure-analysis.md).
   merge_group:
-  # Manual runs on the main branch: either a single platform or every platform.
-  workflow_dispatch:
-    inputs:
-      platform:
-        description: Platform to build
-        required: true
-        default: all
-        type: choice
-        options:
-          - all
-          - linux
-          - windows
-          - macos
 
-# Least privilege by default; the release job raises contents: write.
+# Least privilege by default.
 permissions:
   contents: read
 
+# A newer run on the same ref supersedes the previous one. Packaging and release
+# runs are deliberately outside this group (packaging.yml / release.yml).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   # Split from the old single job so analyzer feedback returns in under a minute
   # on a plain runner, while the toolchain-heavy test container runs in parallel
   # (docs/design/ci_coverage_and_static_analysis_design.md §4.1-§4.2).
-  #
-  # The assets submodule is required even though the analyzer never reads a
-  # single audio file: without it `flutter analyze` reports every pubspec asset
-  # entry as `asset_directory_does_not_exist`, and `--fatal-warnings` turns
-  # those into a failure (design §4.2 risk table). A shallow checkout keeps the
-  # cost to a single commit of the audio repository.
   static-analysis:
     name: Static Analysis
     runs-on: ubuntu-latest
+    # path filters read the PR file list straight from the API.
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # A skipped step contributes an empty string, so the merge_group fallback
+      # is the operand that answers on that event.
+      macos_compile: ${{ steps.filter.outputs.macos_compile || steps.merge_group.outputs.macos_compile }}
     steps:
-      # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
-      # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
-      - name: Clone submodules over HTTPS
-        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
+      # Step 1 on purpose: the macOS path gate used to be its own job, which
+      # spent a runner cold start just to emit two booleans. dorny/paths-filter
+      # needs no checkout. The filter lives at job level rather than on the
+      # workflow trigger, because a workflow skipped by `on.pull_request.paths`
+      # would leave required checks permanently pending
+      # (docs/design/ci_macos_queue_reduction_design.md).
+      - name: Filter macOS-relevant paths
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            macos_compile:
+              - 'macos/**'
+              - 'lib/**'
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
+              - 'l10n.yaml'
+              - '.fvmrc'
+              - '.gitmodules'
+              - 'assets'
+              - 'fonts/**'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/setup-flutter/**'
+
+      # A merge_group run has no PR file list, so fail open: the merge queue must
+      # always execute the full macOS gate (no shallow-clone/diff edge cases).
+      - name: Treat merge_group as a full macOS run
+        id: merge_group
+        if: github.event_name == 'merge_group'
+        run: echo "macos_compile=true" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Check formatting
-        # page_width: 80 is pinned in analysis_options.yaml, so CI and the IDE
-        # cannot disagree about line breaks. Every independent package under
-        # tool/ is checked in the same pass.
-        run: dart format --output=none --set-exit-if-changed lib test tool
-
-      - name: Analyze
-        # Info-level lints are gating too, so analyzer debt cannot pile up again
-        # (see docs/design/analyzer_infos_cleanup.md). tool/packaging/dry_run/**,
-        # tool/web/builder/** and tool/ci/** are excluded in root
-        # analysis_options.yaml because they are independent Dart packages and
-        # are analyzed by the step below.
-        run: flutter analyze --fatal-infos --fatal-warnings
-
-      - name: Analyze the independent Dart packages
-        run: |
-          set -euo pipefail
-          for dir in tool/packaging/dry_run tool/web/builder tool/ci; do
-            echo "::group::dart analyze $dir"
-            (cd "$dir" && dart pub get && dart analyze --fatal-infos --fatal-warnings)
-            echo "::endgroup::"
-          done
-
-      - name: Lint the workflows (actionlint)
-        # Validates expressions, input/output references, permissions and the
-        # inline run: scripts (shellcheck ships with ubuntu-latest) across every
-        # workflow file (docs/design/ci_coverage_and_static_analysis_design.md
-        # §2.4).
-        run: |
-          set -euo pipefail
-          bash <(curl --silent --show-error --fail --location \
-            https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash)
-          ./actionlint -color
-
-      - name: Lint the Bloc/Cubit layer (bloc_lint)
-        # The rule set lives in the `bloc:` section of analysis_options.yaml and
-        # is enforced by the `bloc` CLI from bloc_tools, so the analyzer needs no
-        # plugin (docs/design/ci_coverage_and_static_analysis_design.md §2.3).
-        run: |
-          set -euo pipefail
-          dart pub global activate bloc_tools 0.1.0-dev.27
-          "$HOME/.pub-cache/bin/bloc" lint lib test
-
-      - name: High-level static checks
-        # Architecture layering, import cycles, complexity guard rails, dead
-        # files and `// ignore` governance. The policy lives in
-        # tool/ci/static_checks.yaml (design §2.3); `dart pub get` already ran in
-        # the step above.
-        working-directory: tool/ci
-        run: dart run bin/static_checks.dart --repo ../..
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: deploy/cloudflare/package-lock.json
-
-      - name: Type-check and lint the Cloudflare Workers package
-        # `tsc --noEmit` plus Biome (lint and format in one pass over the
-        # hand-written TypeScript). wrangler's generated
-        # worker-configuration.d.ts is excluded by deploy/cloudflare/biome.json.
-        working-directory: deploy/cloudflare
-        run: |
-          set -euo pipefail
-          npm ci
-          npm run check:share-i18n
-          npm run typecheck
-          npm run lint
-
-      - name: Lint the Python helper scripts (ruff)
-        # ruff is pinned so the rule set and the formatter cannot change under
-        # us; the configuration lives in ruff.toml (design §2.4).
-        run: |
-          set -euo pipefail
-          pipx run ruff==0.17.7 check tool
-          pipx run ruff==0.17.7 format --check tool
-
-      - name: Upload the quality report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: quality-report
-          path: quality/report/**
-          if-no-files-found: warn
-          retention-days: 7
+      - name: Run static analysis
+        uses: ./.github/actions/run-static-analysis
 
   # Runs the suite exactly once and reports real, non-inflated coverage
   # (docs/design/ci_coverage_and_static_analysis_design.md §3-§4.3).
   test-and-coverage:
     name: Test & Coverage
     runs-on: ubuntu-latest
-    # window_manager reaches nativeapi/cnativeapi, whose build hook links
-    # GTK3/X11/Xi via pkg-config during `flutter test`. The prebuilt image
-    # already contains those headers, so this job never runs apt-get and a slow
-    # Ubuntu mirror cannot stall it
-    # (docs/design/ci_linux_deps_zero_apt_design.md).
     container:
       image: ghcr.io/ssbcontestrunner/ci-linux:22.04
     permissions:
@@ -171,190 +97,14 @@ jobs:
       # read-only. Fork PRs are auto-downgraded and simply skip the comment.
       pull-requests: write
     steps:
-      # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
-      # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
-      - name: Clone submodules over HTTPS
-        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
-
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Run the coverage gate
+        uses: ./.github/actions/run-test-coverage
         with:
-          # test/dxcc_loader_test.dart reads assets/dxcc/*, and assets is a git submodule.
-          submodules: recursive
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-
-      # The job runs as root inside the container while the Flutter SDK cache
-      # mounted from the runner (/__t) and the mounted workspace belong to the
-      # host user, and git 2.34 (Ubuntu 22.04) has no wildcard support in
-      # safe.directory. Without this, `flutter pub get` aborts with "detected
-      # dubious ownership" and so does the `git fetch` / `git diff` the diff
-      # coverage needs.
-      - name: Trust the Flutter SDK cache and workspace
-        run: |
-          git config --global --add safe.directory "$FLUTTER_ROOT"
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Install coverage tool dependencies
-        working-directory: tool/ci
-        run: dart pub get
-
-      - name: Generate the full-coverage anchor
-        # Imports every VM-reachable lib/ library so `flutter test --coverage`
-        # also emits DA:<line>,0 for files no test loads. Without it the
-        # untested files disappear from the denominator and the percentage is
-        # inflated (docs/design/ci_coverage_and_static_analysis_design.md §3.1).
-        working-directory: tool/ci
-        run: dart run bin/coverage.dart anchor --repo ../..
-
-      - name: Test with coverage
-        # A random order surfaces tests that depend on leaked global state; the
-        # runner prints the seed so a failure is reproducible locally.
-        run: flutter test --coverage --test-randomize-ordering-seed random
-
-      - name: Remove the coverage anchor
-        if: always()
-        run: rm -f test/.coverage_all_files_test.dart
-
-      - name: Fetch the PR base for diff coverage
-        # A single shallow fetch is enough for `git diff <base> HEAD`; the job
-        # does not need the full history.
-        if: github.event_name == 'pull_request'
-        run: >-
-          git fetch --no-tags --depth=1 origin
-          "${{ github.event.pull_request.base.sha }}"
-
-      - name: Evaluate the coverage gates
-        # A missed threshold fails this step and therefore the job: the policy
-        # in tool/ci/coverage_thresholds.yaml runs in `enforce` mode. bash is
-        # requested explicitly because container steps default to sh, which has
-        # no arrays.
-        shell: bash
-        working-directory: tool/ci
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          args=(--repo ../..)
-          if [ -n "${BASE_SHA:-}" ]; then
-            args+=(--base-ref "$BASE_SHA")
-          fi
-          if [ -n "${GITHUB_RUN_ID:-}" ]; then
-            args+=(--run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${GITHUB_RUN_ID}")
-          fi
-          dart run bin/coverage.dart report "${args[@]}"
-
-      - name: Render the HTML coverage report
-        # Runs even after a failed gate: the HTML report is the artefact a
-        # reviewer needs in order to see which lines are missing tests. The lcov
-        # package that provides genhtml ships in the ci-linux image from the
-        # Dockerfile change in this PR on; the rolling tag is rebuilt on main and
-        # weekly. Skip loudly until the tag contains it so this PR's own CI is
-        # not blocked by the image it ships.
-        if: always()
-        run: |
-          if [ ! -f coverage/lcov.filtered.info ]; then
-            echo "::warning::coverage/lcov.filtered.info is missing; HTML report skipped"
-            exit 0
-          fi
-          if command -v genhtml >/dev/null; then
-            genhtml coverage/lcov.filtered.info \
-              --output-directory coverage/html --quiet
-          else
-            echo "::warning::genhtml is not in ci-linux:22.04 yet; HTML report skipped until the image is rebuilt"
-          fi
-
-      - name: Upload the coverage report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-report
-          path: |
-            coverage/lcov.filtered.info
-            coverage/report/**
-            coverage/html/**
-          if-no-files-found: warn
-          retention-days: 7
-
-      - name: Update the PR coverage comment
-        # One sticky comment, updated in place, and it must still be published
-        # when the gate fails so the reviewer sees why. Fork PRs get a read-only
-        # token, so they fall back to the job summary only (never
-        # pull_request_target, which would run untrusted PR code with a write
-        # token).
-        if: >-
-          always() &&
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            const marker = '<!-- ssb-runner-coverage-report -->';
-            const reportPath = 'coverage/report/pr-comment.md';
-            if (!fs.existsSync(reportPath)) {
-              core.warning(`${reportPath} is missing; no coverage comment is published`);
-              return;
-            }
-            const body = fs.readFileSync(reportPath, 'utf8');
-            if (!body.includes(marker)) {
-              core.setFailed('coverage/report/pr-comment.md is missing the sticky marker');
-              return;
-            }
-            const {owner, repo} = context.repo;
-            const issue_number = context.issue.number;
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner, repo, issue_number, per_page: 100,
-            });
-            const existing = comments.find(
-              (comment) => comment.body && comment.body.includes(marker),
-            );
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner, repo, comment_id: existing.id, body,
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner, repo, issue_number, body,
-              });
-            }
-
-      - name: Decide whether Codecov can verify its CLI
-        id: codecov
-        # codecov-action verifies the downloaded CLI with gpg, and a missing gpg
-        # aborts the whole upload. The rolling ci-linux tag predates the gnupg
-        # install added in this PR, so skip validation only until the image is
-        # rebuilt; after that the default (verified) path is used again.
-        run: |
-          if command -v gpg >/dev/null; then
-            echo "skip_validation=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::gpg is not in ci-linux:22.04 yet; Codecov CLI signature validation is skipped until the image is rebuilt"
-            echo "skip_validation=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Upload coverage to Codecov
-        # Trend visualisation only: every pass/fail decision is made by the
-        # GitHub-native report above, so an outage or a missing token in a fork
-        # PR must never turn CI red. It still runs after a failed gate so the
-        # trend keeps a data point for the red build.
-        if: always()
-        continue-on-error: true
-        uses: codecov/codecov-action@v5
-        with:
-          files: coverage/lcov.filtered.info
-          flags: dart-vm
-          fail_ci_if_error: false
-          skip_validation: ${{ steps.codecov.outputs.skip_validation }}
-          token: ${{ secrets.CODECOV_TOKEN }}
+          publish-reports: 'true'
+          codecov-token: ${{ secrets.CODECOV_TOKEN }}
 
   # Enforced SonarQube Cloud analysis powered by Secretless GitHub OIDC.
   # Reuses coverage/lcov.filtered.info from test-and-coverage without running
@@ -374,11 +124,6 @@ jobs:
       contents: read
       id-token: write
     steps:
-      # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
-      # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
-      - name: Clone submodules over HTTPS
-        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
-
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -447,177 +192,25 @@ jobs:
         if: steps.sonar-auth.outcome == 'success' && steps.sonar-scan.outcome == 'success'
         run: python3 tool/ci/check_sonar_gate.py
 
-  # Resolves which platforms the package jobs should build. Tag pushes always build
-  # everything; a manual dispatch can also request a single platform. This job runs
-  # unconditionally so needs.setup.outputs.matrix is always valid JSON, even when
-  # the package jobs themselves are skipped (e.g. on pull requests).
-  setup:
-    name: Resolve build matrix
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.matrix.outputs.matrix }}
-    steps:
-      - name: Build matrix from platform input
-        id: matrix
-        env:
-          PLATFORM: ${{ inputs.platform }}
-        run: |
-          set -euo pipefail
-          PLATFORM="${PLATFORM:-all}"
-          # Linux is pinned to ubuntu-22.04 (glibc 2.35) instead of ubuntu-latest: the
-          # bundle must run on Ubuntu 22.04 (glibc 2.35) and Debian 12 (2.36), and a
-          # newer runner would silently raise that floor (see issue #23). 22.04 is
-          # also the oldest usable runner -- the prebuilt libsqlite3.so that
-          # package:sqlite3 downloads requires GLIBC_2.34.
-          case "$PLATFORM" in
-            all)     matrix='[{"os":"ubuntu-22.04","platform":"linux","targets":"deb,appimage,zip"},{"os":"windows-latest","platform":"windows","targets":"zip,exe"},{"os":"macos-latest","platform":"macos","targets":"dmg"}]' ;;
-            linux)   matrix='[{"os":"ubuntu-22.04","platform":"linux","targets":"deb,appimage,zip"}]' ;;
-            windows) matrix='[{"os":"windows-latest","platform":"windows","targets":"zip,exe"}]' ;;
-            macos)   matrix='[{"os":"macos-latest","platform":"macos","targets":"dmg"}]' ;;
-            *)
-              echo "::error::Unknown platform '$PLATFORM' (expected: all, linux, windows, macos)"
-              exit 1
-              ;;
-          esac
-          # Windows ships both a portable zip and a single-file Inno Setup installer exe.
-          echo "matrix={\"include\":$matrix}" >> "$GITHUB_OUTPUT"
-
-  # Path gate for the two macOS jobs. Hosted macOS runners are capacity
-  # constrained: a job that cannot be acquired is cancelled after ~900s with no
-  # steps executed, and every PR used to request two of them even for docs-only
-  # changes (docs/design/ci_macos_queue_reduction_design.md). The filter lives at
-  # job level rather than on the workflow trigger, because a workflow skipped by
-  # `on.pull_request.paths` would leave required checks permanently pending
-  # (decision D1 in docs/research/ci-run-43702798064-failure-analysis.md).
-  changes:
-    name: Detect changed paths
-    runs-on: ubuntu-latest
-    # Only the events that gate compile-macos / validate-packaging-macos; branch
-    # pushes, tags and dispatches never consume this job.
-    if: >-
-      github.event_name == 'pull_request' ||
-      github.event_name == 'merge_group'
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      # A skipped step contributes an empty string, so the merge_group fallback
-      # is the operand that answers on that event.
-      macos_compile: ${{ steps.filter.outputs.macos_compile || steps.merge_group.outputs.macos_compile }}
-      macos_packaging: ${{ steps.filter.outputs.macos_packaging || steps.merge_group.outputs.macos_packaging }}
-    steps:
-      # Reads the PR file list straight from the API, so no checkout is needed.
-      # The globs mirror docs/design/ci_macos_queue_reduction_design.md §2.2.2:
-      # only paths that end up in the macOS bundle, the macOS project or the dmg
-      # configuration request a macOS runner.
-      - name: Filter macOS-relevant paths
-        id: filter
-        if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v4
-        with:
-          filters: |
-            macos_compile:
-              - 'macos/**'
-              - 'lib/**'
-              - 'pubspec.yaml'
-              - 'pubspec.lock'
-              - 'l10n.yaml'
-              - '.fvmrc'
-              - '.gitmodules'
-              - 'assets'
-              - 'fonts/**'
-              - '.github/workflows/ci.yml'
-            macos_packaging:
-              - 'macos/packaging/**'
-              - 'macos/Runner/Configs/AppInfo.xcconfig'
-              - 'macos/Runner/Info.plist'
-              - 'pubspec.yaml'
-              - 'tool/packaging/dry_run/**'
-              - '.github/workflows/ci.yml'
-
-      # A merge_group run has no PR file list, so fail open: the merge queue must
-      # always execute the full macOS gate (no shallow-clone/diff edge cases).
-      - name: Treat merge_group as a full macOS run
-        id: merge_group
-        if: github.event_name == 'merge_group'
-        run: |
-          echo "macos_compile=true" >> "$GITHUB_OUTPUT"
-          echo "macos_packaging=true" >> "$GITHUB_OUTPUT"
-
-  # L0 of the packaging verification layer (docs/research/
-  # ci-run-43702798064-failure-analysis.md): static contracts over the three
-  # platforms' packaging configuration, the CI orchestration and the pinned
-  # packager. Seconds-level, so it runs on every event including tags, where it
-  # also gates the package jobs -- a template error then fails in ~30s instead
-  # of after a full rebuild.
-  packaging-contract:
-    name: Packaging contract
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Install fastforge
-        # The contract compares this activation's resolved flutter_app_packager
-        # with the repo pin (decision D7: fail, do not skip, when the global lock
-        # cannot be read).
-        run: dart pub global activate fastforge 0.6.12
-
-      - name: Validate packaging contract
-        run: dart tool/packaging/validate_packaging.dart
-
-      - name: Analyze the dry-run tool
-        # Root analysis_options.yaml excludes tool/packaging/dry_run/** because
-        # it resolves an independent archive ^3 dependency graph, so this step
-        # is the dedicated analyzer gate for the dry-run package.
-        working-directory: tool/packaging/dry_run
-        run: |
-          dart pub get
-          dart analyze --fatal-infos
-
   # Static web bundle: build, prune, hash and validate the artifact described by
   # docs/design/web_static_deployment_design.md. It is deliberately not part of
   # the release matrix; the job exists so a broken prune/hash/SW step fails on
-  # every change instead of only when someone deploys by hand.
+  # every change instead of only when someone deploys by hand. Lint and
+  # type-checking of deploy/cloudflare already ran in Static Analysis, so only
+  # the build and the deploy dry runs remain here.
   web-build:
     name: Web build (static)
     runs-on: ubuntu-latest
     needs: [static-analysis, test-and-coverage]
-    if: >-
-      github.event_name == 'pull_request' ||
-      github.event_name == 'merge_group' ||
-      (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v'))
     steps:
       # assets/ is a submodule; the web bundle contains the voice library.
-      - name: Clone submodules over HTTPS
-        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
-
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
+        uses: ./.github/actions/setup-flutter
 
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Analyze and run the web builder
+      - name: Build the static web bundle
         # tool/web/builder is an independent pure-Dart package, so `dart run`
         # no longer loads the app's native build hooks (cnativeapi and friends)
         # and this job needs no GTK3/X11 packages. `flutter pub get` above still
@@ -627,22 +220,14 @@ jobs:
         working-directory: tool/web/builder
         run: |
           dart pub get
-          dart analyze --fatal-infos
           dart run bin/build_web.dart --output=build/web --base-href=/
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: deploy/cloudflare/package-lock.json
+      - name: Set up Cloudflare tooling
+        uses: ./.github/actions/setup-cloudflare
 
       - name: Validate Cloudflare Workers configs and dry-run deploys
         working-directory: deploy/cloudflare
         run: |
-          npm ci
-          npm run check:share-i18n
-          npm run typecheck
           # npm test includes test/web-support-gate.test.ts, which loads the
           # inline gate from web/index.html and checks the phone/browser matrix.
           npm test
@@ -660,51 +245,28 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Native runner code otherwise has no gate until a tag is pushed: package-* only run on
-  # tags and manual dispatches, and `Test & Coverage` (ubuntu) only builds the Linux Dart
-  # test host -- it never compiles windows/runner, the Linux runner's own C++ or
-  # macos/Runner. That is how run 43677974432 hit C3668 in audio_output_probe.h only at
-  # release time. Compile each runner on every PR and branch push; macOS is additionally
-  # gated by the `changes` job and no longer rebuilds on branch pushes, because the
-  # protected main only advances through squash-merged PRs and the macOS pool is scarce
-  # (docs/design/ci_macos_queue_reduction_design.md). The bundle, installer,
-  # packaging and smoke tests stay restricted to tags and dispatches.
+  # Native runner code otherwise has no gate until a tag is pushed: `Test &
+  # Coverage` (ubuntu) only builds the Linux Dart test host -- it never compiles
+  # windows/runner, the Linux runner's own C++ or macos/Runner. That is how run
+  # 43677974432 hit C3668 in audio_output_probe.h only at release time. Compile
+  # each runner on every PR and branch push; macOS is additionally gated by the
+  # static-analysis path filter because the macOS pool is scarce
+  # (docs/design/ci_macos_queue_reduction_design.md).
   #
-  # One job per platform rather than a matrix, for the same reason as the package jobs: a
-  # matrix reports a single aggregate conclusion, so one platform's compile error would
-  # not say which platform broke and could not be rerun alone.
-  #
-  # merge_group is included for the same reason the trigger is registered above: these are
-  # the checks a merge queue would require, so skipping them there would leave them
-  # permanently pending (decision D1).
+  # One job per platform rather than a matrix, for the same reason as the
+  # package jobs: a matrix reports a single aggregate conclusion, so one
+  # platform's compile error would not say which platform broke and could not be
+  # rerun alone.
   compile-windows:
     name: Compile (windows)
-    needs: [static-analysis, test-and-coverage]
-    if: >-
-      github.event_name == 'pull_request' ||
-      github.event_name == 'merge_group' ||
-      (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v'))
     runs-on: windows-latest
+    needs: [static-analysis, test-and-coverage]
     steps:
-      # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
-      # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
-      - name: Clone submodules over HTTPS
-        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
-
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
+        uses: ./.github/actions/setup-flutter
 
       - name: Build Windows runner
         # Same toolchain and build hooks as the packaged build (including the /W4 /WX
@@ -719,44 +281,23 @@ jobs:
 
   compile-linux:
     name: Compile (linux)
-    needs: [static-analysis, test-and-coverage]
-    if: >-
-      github.event_name == 'pull_request' ||
-      github.event_name == 'merge_group' ||
-      (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v'))
     # Same image as package-linux: the runner links against the container's
     # glibc/libstdc++ (Ubuntu 22.04 / glibc 2.35 / GLIBCXX_3.4.30), so the
     # documented floor cannot drift with the host runner image (issue #23).
     # The image also ships the full Linux C++/GTK3/Ninja toolchain, so no
     # apt-get runs here.
     runs-on: ubuntu-22.04
+    needs: [static-analysis, test-and-coverage]
     container:
       image: ghcr.io/ssbcontestrunner/ci-linux:22.04
     steps:
-      # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
-      # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
-      - name: Clone submodules over HTTPS
-        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
-
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+        uses: ./.github/actions/setup-flutter
         with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-
-      # Root in the container versus the host-owned SDK cache in /__t; see the
-      # Test & Coverage job for the full explanation.
-      - name: Trust the Flutter SDK cache
-        run: git config --global --add safe.directory "$FLUTTER_ROOT"
-
-      - name: Install dependencies
-        run: flutter pub get
+          trust-container: 'true'
 
       - name: Build Linux runner
         # Same CMake configuration and build hooks as the packaged build (including the
@@ -765,698 +306,23 @@ jobs:
 
   compile-macos:
     name: Compile (macos)
-    needs: [static-analysis, test-and-coverage, changes]
+    needs: [static-analysis, test-and-coverage]
     # A PR only compiles the macOS runner when it touches code that is built into
     # the bundle; merge_group always runs it so a future merge queue keeps the
-    # check (decision D1). Branch pushes are excluded deliberately: main only
-    # moves through squash-merged PRs, so the post-merge rebuild bought nothing.
+    # check (decision D1). Branch pushes never reach the path filter, so the
+    # check stays out of them: main only moves through squash-merged PRs.
     if: >-
-      (github.event_name == 'pull_request' && needs.changes.outputs.macos_compile == 'true') ||
+      (github.event_name == 'pull_request' && needs.static-analysis.outputs.macos_compile == 'true') ||
       github.event_name == 'merge_group'
     runs-on: macos-latest
     steps:
-      # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
-      # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
-      - name: Clone submodules over HTTPS
-        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
-
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
+        uses: ./.github/actions/setup-flutter
 
       - name: Build macOS runner
         # Compiles macos/Runner (Swift + Xcode project settings) that `flutter test` never
         # touches; the universal-slice and signing assertions stay with package-macos.
         run: flutter build macos --release
-
-  # L1-L3 of the packaging verification layer: hand the real make_config.yaml and
-  # templates to the same flutter_app_packager API fastforge calls, with a stub
-  # bundle instead of `flutter build`. ISCC / dpkg-deb / appdmg / appimagetool
-  # still run for real, which is what L0 cannot check (Liquid rendering, Pascal
-  # syntax, control fields, dmg layout). Artifacts go to a temporary directory
-  # and are discarded: nothing is uploaded or published (section 4.3).
-  #
-  # One job per platform so a failure names the platform and can be rerun alone.
-  # Each needs the contract job: a broken template should not reach a tool run.
-  #
-  # Trigger split: these run only on pull_request / merge_group. Package (*)
-  # runs only on tag and workflow_dispatch, so a manual dispatch packages for
-  # real instead of repeating every platform's maker chain as a dry run.
-  validate-packaging-windows:
-    name: Validate packaging (windows)
-    needs: packaging-contract
-    if: >-
-      github.event_name == 'pull_request' ||
-      github.event_name == 'merge_group'
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-
-      - name: Ensure Inno Setup 6 (language files)
-        shell: pwsh
-        run: ./.github/scripts/ensure-inno-setup.ps1
-
-      - name: Install dry-run dependencies
-        working-directory: tool/packaging/dry_run
-        run: dart pub get
-
-      - name: Dry-run the exe maker (ISCC compile)
-        working-directory: tool/packaging/dry_run
-        run: dart run bin/dry_run_packaging.dart --platform=windows
-
-      # On failure the rendered .iss and the packaging directory are left behind
-      # (fastforge only deletes them after a successful compile), which is the
-      # only copy of what ISCC actually parsed.
-      - name: Upload packaging evidence
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: packaging-dry-run-windows
-          path: build/packaging-dry-run/**
-          if-no-files-found: ignore
-
-  validate-packaging-linux:
-    name: Validate packaging (linux)
-    needs: packaging-contract
-    if: >-
-      github.event_name == 'pull_request' ||
-      github.event_name == 'merge_group'
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-
-      - name: Install appimagetool
-        run: bash .github/scripts/install-appimagetool.sh
-
-      - name: Install dry-run dependencies
-        working-directory: tool/packaging/dry_run
-        run: dart pub get
-
-      - name: Dry-run the deb maker (dpkg-deb)
-        working-directory: tool/packaging/dry_run
-        run: dart run bin/dry_run_packaging.dart --platform=linux
-
-      - name: Dry-run the AppImage maker (appimagetool)
-        # The runner has no libfuse2; extracting the AppImage before running it
-        # avoids installing it just to produce a throwaway image.
-        working-directory: tool/packaging/dry_run
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: '1'
-        run: dart run bin/dry_run_packaging.dart --platform=linux --target=appimage
-
-      - name: Upload packaging evidence
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: packaging-dry-run-linux
-          path: build/packaging-dry-run/**
-          if-no-files-found: ignore
-
-  validate-packaging-macos:
-    name: Validate packaging (macos)
-    needs: [packaging-contract, changes]
-    # Only PRs that touch the dmg configuration, the app metadata, the version in
-    # pubspec.yaml or the dry-run tool request a macOS runner; merge_group always
-    # runs it (decision D1). Tags and manual dispatches stay out of this
-    # condition, which keeps the event split of decision D10 intact.
-    if: >-
-      (github.event_name == 'pull_request' && needs.changes.outputs.macos_packaging == 'true') ||
-      github.event_name == 'merge_group'
-    runs-on: macos-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      # tool/packaging/dry_run is a pure Dart package (no `sdk: flutter` in its
-      # lockfile) and this job never invokes the flutter CLI, so the ~2.1 GB
-      # Flutter SDK the other jobs need is dead weight here: it took ~2 minutes
-      # per run and kept the runner occupied for no benefit.
-      - name: Set up Dart
-        uses: dart-lang/setup-dart@v1
-        with:
-          sdk: stable
-
-      - name: Install appdmg
-        run: npm install -g appdmg
-
-      - name: Install dry-run dependencies
-        working-directory: tool/packaging/dry_run
-        run: dart pub get
-
-      - name: Dry-run the dmg maker (appdmg + hdiutil)
-        working-directory: tool/packaging/dry_run
-        run: dart run bin/dry_run_packaging.dart --platform=macos
-
-      - name: Upload packaging evidence
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: packaging-dry-run-macos
-          path: build/packaging-dry-run/**
-          if-no-files-found: ignore
-
-  # One job per platform rather than a single matrix job: a matrix job reports a single
-  # aggregate conclusion, so one platform failing would skip every smoke test and the release
-  # even when the other platforms built fine. Separate jobs keep a failure isolated, and each
-  # smoke test then depends only on the artifact it actually exercises.
-  #
-  # `setup` still decides which platforms to build: tag pushes build all of them, a manual
-  # dispatch builds the one requested, and a push/PR builds none.
-  package-linux:
-    name: Package (linux)
-    needs: [static-analysis, test-and-coverage, setup, packaging-contract]
-    if: >-
-      startsWith(github.ref, 'refs/tags/v') ||
-      (github.event_name == 'workflow_dispatch' && contains(needs.setup.outputs.matrix, '"platform":"linux"'))
-    # Same prebuilt image as compile-linux: the toolchain is already installed,
-    # so no apt-get runs, and the .deb/.AppImage/.zip are produced against the
-    # same Ubuntu 22.04 glibc 2.35 baseline the tests and compile job use.
-    runs-on: ubuntu-22.04
-    container:
-      image: ghcr.io/ssbcontestrunner/ci-linux:22.04
-    steps:
-      # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
-      # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
-      - name: Clone submodules over HTTPS
-        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
-
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-
-      # Root in the container versus the host-owned SDK cache in /__t; see the
-      # Test & Coverage job for the full explanation.
-      - name: Trust the Flutter SDK cache
-        run: git config --global --add safe.directory "$FLUTTER_ROOT"
-
-      - name: Install appimagetool
-        # Pinned by sha256 in the script; shared with Validate packaging (linux) so
-        # the two jobs cannot drift onto different builds. The script installs
-        # without sudo when it already runs as root (as it does in the container).
-        run: bash .github/scripts/install-appimagetool.sh
-
-      - name: Link FVM path expected by distribute_options.yaml
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION=$(sed -n 's/.*"flutter"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' .fvmrc)
-          test -n "$VERSION"
-          FLUTTER_BIN=$(command -v flutter)
-          FLUTTER_ROOT_DIR=$(cd "$(dirname "$FLUTTER_BIN")/.." && pwd)
-          mkdir -p .fvm/versions
-          rm -rf ".fvm/versions/$VERSION"
-          ln -sfn "$FLUTTER_ROOT_DIR" ".fvm/versions/$VERSION"
-          echo "linked .fvm/versions/$VERSION -> $FLUTTER_ROOT_DIR"
-
-      - name: Install fastforge
-        # 0.6.11+ is required: earlier releases pass FLUTTER_BUILD_NAME / FLUTTER_BUILD_NUMBER
-        # through --dart-define, which Flutter 3.47 rejects (fastforge #354).
-        run: dart pub global activate fastforge 0.6.12
-
-      - name: Build & package
-        # Containers have no /dev/fuse, so appimagetool must run extracted; the
-        # packager inherits this for the AppImage maker.
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: '1'
-          # flutter_soloud bundles prebuilt Xiph libraries (libFLAC, libogg,
-          # libvorbis*) into the app bundle. Those libraries declare NEEDED
-          # libogg.so.0 / libvorbis.so.0 but carry no $ORIGIN RUNPATH, and the
-          # ci-linux image ships no system copies. Without this, fastforge's
-          # `ldd -d` scan reports "not found" and the AppImage maker then runs
-          # `cp not ...`. Pointing the loader at the freshly built bundle makes
-          # ldd resolve the siblings to real files.
-          LD_LIBRARY_PATH: ${{ github.workspace }}/build/linux/x64/release/bundle/lib
-        run: >-
-          dart pub global run fastforge:main package --platform=linux
-          --targets=deb,appimage,zip
-          --build-dart-define CRASH_ISSUE_TOKEN=${{ secrets.CRASH_ISSUE_TOKEN }}
-
-      - name: Trim libjvm.so copied into the AppImage
-        # The appimage maker copies the ldd dependencies of every bundled .so into
-        # usr/lib, and the Android-only libdartjni.so resolves libjvm.so from this
-        # runner's JDK -- ~24 MB that is never loaded on Linux. See
-        # .github/scripts/trim-appimage-libjvm.sh. The image ships no JDK, so the
-        # script is a no-op there; APPIMAGE_EXTRACT_AND_RUN lets it re-run
-        # appimagetool without FUSE if a libjvm.so ever appears.
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: '1'
-        run: bash .github/scripts/trim-appimage-libjvm.sh
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: ssb-runner-linux
-          path: dist/**
-          if-no-files-found: error
-
-  package-windows:
-    name: Package (windows)
-    needs: [static-analysis, test-and-coverage, setup, packaging-contract]
-    if: >-
-      startsWith(github.ref, 'refs/tags/v') ||
-      (github.event_name == 'workflow_dispatch' && contains(needs.setup.outputs.matrix, '"platform":"windows"'))
-    runs-on: windows-latest
-    steps:
-      # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
-      # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
-      - name: Clone submodules over HTTPS
-        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
-
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-
-      # distribute_options.yaml pins FLUTTER_ROOT to a relative FVM path that only exists
-      # locally. A directory junction is not enough on Windows: fastforge runs flutter through
-      # cmd, which cannot execute the mixed-separator path the pin produces
-      # (`.fvm/versions/3.47.5` + `\bin\flutter` -> "'.fvm' is not recognized"). Point the pin
-      # at the installed SDK with native separators instead. Only the runner's checkout is
-      # modified -- the committed file and local FVM builds are unaffected.
-      - name: Point FLUTTER_ROOT at the installed SDK
-        shell: pwsh
-        run: |
-          $flutterBin = (Get-Command flutter).Source
-          $flutterRoot = Split-Path (Split-Path $flutterBin -Parent) -Parent
-          if (-not (Test-Path $flutterRoot)) { throw "flutter root not found: $flutterRoot" }
-          $config = Get-Content distribute_options.yaml -Raw
-          $updated = $config -replace '(?m)^([ \t]*FLUTTER_ROOT[ \t]*:[ \t]*).*$', ('${1}' + $flutterRoot)
-          if ($updated -eq $config) { throw 'FLUTTER_ROOT not found in distribute_options.yaml' }
-          Set-Content -Path distribute_options.yaml -Value $updated -NoNewline
-          Write-Host "FLUTTER_ROOT -> $flutterRoot"
-
-      - name: Install fastforge
-        # 0.6.11+ is required: earlier releases pass FLUTTER_BUILD_NAME / FLUTTER_BUILD_NUMBER
-        # through --dart-define, which Flutter 3.47 rejects (fastforge #354).
-        run: dart pub global activate fastforge 0.6.12
-
-      - name: Ensure Inno Setup 6 (language files)
-        # One script for the tag build and the PR dry run: the compiler layout and
-        # the vendored unofficial translations must be identical in both.
-        shell: pwsh
-        run: ./.github/scripts/ensure-inno-setup.ps1
-
-      - name: Build & package
-        # Windows ships both a portable zip and a single-file Inno Setup installer exe.
-        #
-        # Fastforge shells out to `flutter build windows`, whose Dart build hooks
-        # (flutter_soloud, sqlite3) download prebuilt native libraries from GitHub
-        # releases. A transient failure there aborts the build with no diagnostics --
-        # MSBuild swallows the hook output, leaving only "Building native assets
-        # failed" -- and this step failed on run 36989183503 then passed on an
-        # immediate rerun of the identical commit and runner image. Retry the whole
-        # step so one flake does not fail the release; the hook download cache under
-        # .dart_tool survives between attempts, so a retry does not re-download.
-        #
-        # A compiler diagnostic (error C####) is deterministic, and retrying it just
-        # burned ~12 minutes per run (run 43677974432, C3668), so that case fails on
-        # the first attempt instead.
-        shell: pwsh
-        run: |
-          $attempts = 3
-          for ($attempt = 1; $attempt -le $attempts; $attempt++) {
-            Write-Host "== fastforge package attempt $attempt/$attempts =="
-            $log = Join-Path $env:RUNNER_TEMP "fastforge-package-$attempt.log"
-            $ok = $false
-            try {
-              dart pub global run fastforge:main package --platform=windows --targets=zip,exe --build-dart-define "CRASH_ISSUE_TOKEN=${{ secrets.CRASH_ISSUE_TOKEN }}" 2>&1 |
-                Tee-Object -FilePath $log
-              $ok = ($LASTEXITCODE -eq 0)
-            } catch {
-              Write-Host "attempt $attempt threw: $_"
-            }
-            if ($ok) { exit 0 }
-            # Only a deterministic diagnostic short-circuits. The generic "Build process
-            # failed." line also ends the transient native-assets failures above, so
-            # matching it would switch off the retry this loop exists for.
-            #
-            # The ISCC diagnostics are here for the same reason as the MSVC one: retrying
-            # a template error rebuilt the whole bundle twice more (~9m30s in run
-            # 43702798064) to print the identical "Invalid section tag" at the same line.
-            $diagnostics = @()
-            if (Test-Path -LiteralPath $log) {
-              $diagnostics = @(Select-String -LiteralPath $log -Pattern 'error C\d{4}:', 'Invalid section tag', 'Compile aborted')
-            }
-            if ($diagnostics.Count -gt 0) {
-              Write-Host "::error::fastforge package failed with a compile error; not retrying ($log)"
-              $diagnostics | Select-Object -First 20 | ForEach-Object { Write-Host $_.Line }
-              exit 1
-            }
-            Write-Host "::warning::fastforge package failed on attempt $attempt/$attempts"
-          }
-          Write-Host "::error::fastforge package failed after $attempts attempts"
-          exit 1
-
-      - name: Check bundled binaries stay within the Windows 10 1607 floor
-        # A clean `flutter build windows` can still ship a dependency that raises
-        # the real OS floor through a static import (window_manager -> cnativeapi
-        # imports user32!GetDpiForWindow, which only exists from 1607/build
-        # 14393). The Release directory is what gets packaged, so auditing its
-        # import tables catches the regression here instead of in a crash report
-        # from an older system -- see
-        # docs/research/windows-10-rtm-cnativeapi-load-failure.md.
-        run: dart run tool/check_windows_imports.dart build/windows/x64/runner/Release
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: ssb-runner-windows
-          path: dist/**
-          if-no-files-found: error
-
-      # fastforge deletes the rendered .iss after a successful compile but leaves it
-      # (and the packaging directory) behind on failure -- that copy plus the
-      # fastforge log is what a template failure has to be diagnosed from.
-      - name: Upload packaging failure evidence
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: windows-packaging-evidence
-          path: |
-            dist/**/*.iss
-            dist/**/*_exe/**
-            ${{ runner.temp }}/fastforge-package-*.log
-          if-no-files-found: ignore
-
-  package-macos:
-    name: Package (macos)
-    needs: [static-analysis, test-and-coverage, setup, packaging-contract]
-    if: >-
-      startsWith(github.ref, 'refs/tags/v') ||
-      (github.event_name == 'workflow_dispatch' && contains(needs.setup.outputs.matrix, '"platform":"macos"'))
-    runs-on: macos-latest
-    steps:
-      # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
-      # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
-      - name: Clone submodules over HTTPS
-        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
-
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-
-      - name: Install macOS packaging tools
-        # fastforge's dmg maker shells out to appdmg; pre-install it so fastforge
-        # does not need to fall back to `pnpm install -g appdmg` (which may not be on PATH).
-        run: npm install -g appdmg
-
-      # distribute_options.yaml pins FLUTTER_ROOT to the FVM path (.fvm/versions/<version>),
-      # which only exists locally. Recreate that path on the runner so the config stays
-      # untouched and local builds keep working.
-      - name: Link FVM path expected by distribute_options.yaml
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION=$(sed -n 's/.*"flutter"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' .fvmrc)
-          test -n "$VERSION"
-          FLUTTER_BIN=$(command -v flutter)
-          FLUTTER_ROOT_DIR=$(cd "$(dirname "$FLUTTER_BIN")/.." && pwd)
-          mkdir -p .fvm/versions
-          rm -rf ".fvm/versions/$VERSION"
-          ln -sfn "$FLUTTER_ROOT_DIR" ".fvm/versions/$VERSION"
-          echo "linked .fvm/versions/$VERSION -> $FLUTTER_ROOT_DIR"
-
-      - name: Install fastforge
-        # 0.6.11+ is required: earlier releases pass FLUTTER_BUILD_NAME / FLUTTER_BUILD_NUMBER
-        # through --dart-define, which Flutter 3.47 rejects (fastforge #354).
-        run: dart pub global activate fastforge 0.6.12
-
-      - name: Build & package
-        run: >-
-          dart pub global run fastforge:main package --platform=macos
-          --targets=dmg
-          --build-dart-define CRASH_ISSUE_TOKEN=${{ secrets.CRASH_ISSUE_TOKEN }}
-
-      # Replaces the old Intel-runner smoke test (that VM froze intermittently and was
-      # cancelled before it could report anything). The bundle is universal only because
-      # Xcode's Release configuration leaves ARCHS_STANDARD (arm64 + x86_64) in place;
-      # nothing in the repo pins it, so an ONLY_ACTIVE_ARCH/EXCLUDED_ARCHS change would
-      # silently drop the x86_64 slice while still building fine on Apple Silicon. `lipo`
-      # reads both slices without needing Intel hardware, so assert both here instead.
-      - name: Verify universal slices (arm64 + x86_64)
-        shell: bash
-        run: |
-          set -euo pipefail
-          app=$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)
-          [[ -n "$app" ]] || { echo "::error::no .app under build/macos/Build/Products/Release"; exit 1; }
-          echo "checking $app"
-          status=0
-          check_universal() {
-            local bin="$1" info
-            info=$(lipo -info "$bin" 2>&1) || true
-            if grep -q 'x86_64' <<<"$info" && grep -q 'arm64' <<<"$info"; then
-              echo "  ok   $(basename "$bin"): $info"
-            else
-              echo "::error::$(basename "$bin") is not universal: $info"
-              status=1
-            fi
-          }
-          exe="$app/Contents/MacOS/$(basename "$app" .app)"
-          [[ -x "$exe" ]] || { echo "::error::no executable at $exe"; exit 1; }
-          check_universal "$exe"
-          # Covers the engine (FlutterMacOS), the plugins, and App.framework -- the Dart AOT
-          # snapshot is compiled per architecture by two gen_snapshot runs and lipo'd
-          # together, so it is the piece most likely to drift.
-          for fw in "$app/Contents/Frameworks"/*.framework; do
-            [[ -d "$fw" ]] || continue
-            name=$(basename "$fw" .framework)
-            # Versioned bundles keep the binary under Versions/A; flat bundles do not.
-            bin="$fw/Versions/A/$name"
-            [[ -f "$bin" ]] || bin="$fw/$name"
-            if [[ -f "$bin" ]]; then
-              check_universal "$bin"
-            else
-              echo "::error::no binary inside $(basename "$fw")"
-              status=1
-            fi
-          done
-          [[ $status -eq 0 ]] || exit 1
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: ssb-runner-macos
-          path: dist/**
-          if-no-files-found: error
-
-  # Installs the built .deb on a clean Debian 12, fails if it cannot install or its libraries
-  # cannot load (issue #23), then starts the app under Xvfb and closes its window to assert
-  # the process exits. Debian 12 is the oldest target we can boot in a container; the floor
-  # we actually promise is older (Ubuntu 22.04 / glibc 2.35, GLIBCXX_3.4.30), so the script
-  # checks symbols against those fixed versions instead of the container's. It also extracts
-  # the .AppImage and applies the same check to the bundle plus the libstdc++/libgcc_s copies
-  # in its usr/lib, then launches it the same way.
-  #
-  # Depending only on package-linux means it runs exactly when the Linux artifact exists, and
-  # an unrelated platform failing no longer skips it. No `if` is needed: a skipped or failed
-  # dependency skips this job too, which is the desired behaviour in both cases.
-  smoke-test-debian:
-    name: Smoke test (Debian 12)
-    needs: package-linux
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Download Linux artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: ssb-runner-linux
-          path: artifacts
-
-      - name: Run Debian 12 smoke test
-        run: bash .github/scripts/smoke-test-debian.sh
-
-  # Closes the window with a real WM_CLOSE and asserts the process is gone afterwards. This
-  # is the regression guard for "the window disappeared but the process stayed in Task
-  # Manager" -- see docs/design/desktop_exit_design.md. Depends only on package-windows, so
-  # it runs exactly when the Windows artifact exists.
-  smoke-test-windows:
-    name: Smoke test (Windows)
-    needs: package-windows
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Download Windows artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: ssb-runner-windows
-          path: artifacts
-
-      - name: Run Windows smoke test
-        shell: pwsh
-        run: ./.github/scripts/smoke-test-windows.ps1
-
-      # A startup crash leaves no application log (the file sink is installed after
-      # the first frame), so the scripts copy the WER event, the minidump, the native
-      # startup timeline and the synchronous Dart exit trace into smoke-evidence/ for
-      # the failure report; a hang also gets its own dump before it is killed.
-      - name: Upload Windows smoke evidence
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: windows-smoke-evidence
-          path: smoke-evidence/**
-          if-no-files-found: ignore
-
-  # Round-trips the single-file installer on a clean Windows runner: silent per-user install,
-  # assert the bundle (including the app-local MSVC runtime DLLs) landed complete, start the
-  # app, then silently uninstall and assert the install directory and shortcut are gone.
-  smoke-test-windows-installer:
-    name: Smoke test (Windows installer)
-    needs: package-windows
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Download Windows artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: ssb-runner-windows
-          path: artifacts
-
-      - name: Run Windows installer smoke test
-        shell: pwsh
-        run: ./.github/scripts/smoke-test-windows-installer.ps1
-
-      - name: Upload Windows installer smoke evidence
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: windows-installer-smoke-evidence
-          path: smoke-evidence/**
-          if-no-files-found: ignore
-
-  # Same regression guard as the Windows job, for the macOS runner's own teardown path: the
-  # app closes its window at SSB_RUNNER_TEST_CLOSE_WINDOW_AFTER seconds (window_manager ->
-  # [NSWindow performClose], i.e. the red button) and the process must be gone afterwards.
-  # The close has to come from inside the app because a CI session cannot grant the
-  # Accessibility/automation permissions AppleScript would need.
-  smoke-test-macos:
-    name: Smoke test (macOS)
-    needs: package-macos
-    runs-on: macos-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Download macOS artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: ssb-runner-macos
-          path: artifacts
-
-      - name: Run macOS smoke test
-        run: bash .github/scripts/smoke-test-macos.sh
-
-  # A release only ships a complete set, so every package and all four smoke tests must
-  # have succeeded. Tag pushes are the only way in, and those build all three platforms.
-  release:
-    name: Draft GitHub Release
-    needs:
-      - package-linux
-      - package-windows
-      - package-macos
-      - smoke-test-debian
-      - smoke-test-windows
-      - smoke-test-windows-installer
-      - smoke-test-macos
-    # Only tag pushes create a draft release: on workflow_dispatch the ref is
-    # refs/heads/<branch>, so action-gh-release cannot derive tag_name and fails with
-    # 400 "Missing tag_name parameter".
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      # Checks out .github/scripts/generate-checksums.sh; no submodules or build inputs
-      # are needed here, everything else comes from the downloaded artifacts.
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Download all artifacts
-        uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-
-      # fastforge writes into dist/<version>/, and action-gh-release needs plain file
-      # globs (it calls statSync on each match), so flatten everything first.
-      - name: Flatten artifacts
-        run: |
-          mkdir -p release
-          find dist -type f -exec cp {} release/ \;
-          ls -la release
-
-      # The checksums in the release notes and the SHA256SUMS.txt asset both come from
-      # this step, so they cannot drift. It also asserts the manifest covers every file
-      # and re-verifies each hash, failing the job instead of publishing a partial list.
-      #
-      # If assets are replaced or added by hand while the draft is being edited, rerun
-      # this step: the previously published notes would still describe the old files.
-      - name: Generate SHA-256 checksums
-        run: bash .github/scripts/generate-checksums.sh release notes/checksums.md
-
-      - name: Create draft release
-        uses: softprops/action-gh-release@v3
-        with:
-          files: release/*
-          # body_path is prepended to the generated notes (not a replacement), so the
-          # fingerprints sit above the auto-generated changelog. notes/ stays outside
-          # release/ so the markdown is not uploaded as an asset.
-          body_path: notes/checksums.md
-          draft: true
-          generate_release_notes: true

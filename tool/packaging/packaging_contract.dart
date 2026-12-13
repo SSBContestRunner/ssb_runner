@@ -31,13 +31,30 @@ const String kFastforgeGlobalLockPath =
 const String kFastforgePackageConfigPath =
     '~/.pub-cache/global_packages/fastforge/.dart_tool/package_config.json';
 
-/// The fastforge version ci.yml activates. Its own constraint on
-/// `flutter_app_packager` is `^0.6.11`, so a fresh activation resolves the
-/// newest 0.6.x (0.6.13 while this was written) -- that is the version the tag
-/// build uses, which is why the dev_dependency pin has to follow it.
+/// The fastforge version the setup-fastforge action activates. Its own
+/// constraint on `flutter_app_packager` is `^0.6.11`, so a fresh activation
+/// resolves the newest 0.6.x (0.6.13 while this was written) -- that is the
+/// version the tag build uses, which is why the dev_dependency pin has to
+/// follow it.
 const String _expectedFastforgeVersion = '0.6.12';
 
-const String _ciPath = '.github/workflows/ci.yml';
+/// The release pipeline: the only place a platform is packaged for real.
+const String _releasePath = '.github/workflows/release.yml';
+
+/// The PR packaging dry runs (L0-L3).
+const String _packagingWorkflowPath = '.github/workflows/packaging.yml';
+
+/// The reusable gates release.yml calls.
+const String _preflightPath = '.github/workflows/_preflight.yml';
+
+const String _workflowsDir = '.github/workflows';
+const String _setupFastforgeActionPath =
+    '.github/actions/setup-fastforge/action.yml';
+
+/// The Windows packaging retry loop, extracted from the workflow so it can be
+/// asserted here (it used to be 34 lines of inline PowerShell).
+const String _packageWindowsScriptPath = '.github/scripts/package-windows.ps1';
+
 const String _pubspecPath = 'pubspec.yaml';
 
 const String _windowsConfigPath = 'windows/packaging/exe/make_config.yaml';
@@ -281,13 +298,20 @@ List<ContractIssue> validatePackagingContract(
 }) {
   final issues = <ContractIssue>[];
   final pubspec = _readYaml(repo, _pubspecPath, issues);
-  final ci = _readFile(repo, _ciPath, issues);
-  final matrix = ci == null ? null : _parseCiMatrix(ci, issues);
+  final release = _readFile(repo, _releasePath, issues);
+  final windowsScript = _readFile(repo, _packageWindowsScriptPath, issues);
+  final packaging = _readFile(repo, _packagingWorkflowPath, issues);
+  final preflight = _readFile(repo, _preflightPath, issues);
 
-  if (matrix != null) {
-    _checkTargetCoverage(repo, matrix, issues);
-    _checkCiOrchestration(ci!, issues);
-  }
+  final commands = _parsePackageCommands(release, windowsScript, issues);
+  _checkTargetCoverage(repo, commands, issues);
+  _checkPackagingOrchestration(packaging, issues);
+  _checkReleaseOrchestration(
+    release: release,
+    preflight: preflight,
+    windowsScript: windowsScript,
+    issues: issues,
+  );
 
   final exeConfig = _readYaml(repo, _windowsConfigPath, issues);
   if (exeConfig != null) {
@@ -308,7 +332,7 @@ List<ContractIssue> validatePackagingContract(
   }
 
   _checkNoVersionLiterals(repo, pubspec, issues);
-  _checkPackagerPin(repo, matrix, fastforge, issues);
+  _checkPackagerPin(repo, fastforge, issues);
 
   return issues;
 }
@@ -359,56 +383,92 @@ String? _stringAt(Map<String, dynamic>? map, String key) {
   return value is String ? value : null;
 }
 
-// --- CI / matrix -------------------------------------------------------------
+// --- CI / packaging commands -------------------------------------------------
 
-class _MatrixEntry {
-  const new(this.os, this.platform, this.targets);
+class _PackageCommand {
+  const new(this.file, this.platform, this.targets);
 
-  final String os;
+  /// The file the invocation lives in.
+  final String file;
   final String platform;
   final Set<String> targets;
 }
 
-/// Parses the `matrix='[...]'` assignments in ci.yml, which is where the
-/// release targets are declared.
-List<_MatrixEntry>? _parseCiMatrix(String ci, List<ContractIssue> issues) {
-  final entries = <_MatrixEntry>[];
-  final matches = RegExp(r"matrix='(\[[^']*\])'").allMatches(ci);
-  if (matches.isEmpty) {
-    issues.add(
-      const ContractIssue(
-        _ciPath,
-        "no matrix='[...]' assignment found; cannot check targets",
-      ),
-    );
-    return null;
-  }
-  for (final match in matches) {
-    final decoded = jsonDecode(match.group(1)!) as List<dynamic>;
-    for (final raw in decoded) {
-      final entry = raw as Map<String, dynamic>;
-      entries.add(
-        _MatrixEntry(
-          entry['os'] as String,
-          entry['platform'] as String,
-          (entry['targets'] as String).split(',').toSet(),
-        ),
+/// Extracts every `fastforge:main package --platform=<p> --targets=<t>`
+/// invocation from release.yml and the Windows packaging script.
+///
+/// This replaced the old `matrix='[...]'` parsing: that JSON blob was only ever
+/// used as a boolean switch (`contains(..., '"platform":"linux"')`), while the
+/// real targets were written a second time on each command line. Reading the
+/// commands makes the executed targets the single source of truth.
+List<_PackageCommand> _parsePackageCommands(
+  String? release,
+  String? windowsScript,
+  List<ContractIssue> issues,
+) {
+  final commands = <_PackageCommand>[];
+  final sources = <String, String?>{
+    _releasePath: release,
+    _packageWindowsScriptPath: windowsScript,
+  };
+
+  for (final entry in sources.entries) {
+    final content = entry.value;
+    if (content == null) continue;
+    final starts = RegExp(r'fastforge:main\s+package')
+        .allMatches(content)
+        .map((match) => match.start)
+        .toList();
+    for (var i = 0; i < starts.length; i++) {
+      final end = i + 1 < starts.length ? starts[i + 1] : content.length;
+      final invocation = content.substring(starts[i], end);
+      final platform = RegExp(r'--platform=(\w+)')
+          .firstMatch(invocation)
+          ?.group(1);
+      final targets = RegExp(r'--targets=([\w,]+)')
+          .firstMatch(invocation)
+          ?.group(1);
+      if (platform == null || targets == null) {
+        issues.add(
+          ContractIssue(
+            entry.key,
+            'cannot read the platform and targets of a fastforge package '
+            'command; the target coverage check needs them on the command line',
+            line: _lineOf(content, starts[i]),
+          ),
+        );
+        continue;
+      }
+      commands.add(
+        _PackageCommand(entry.key, platform, targets.split(',').toSet()),
       );
     }
   }
-  return entries;
+
+  if (commands.isEmpty) {
+    issues.add(
+      const ContractIssue(
+        _releasePath,
+        'no fastforge package command found; cannot check the release targets',
+      ),
+    );
+  }
+  return commands;
 }
 
 void _checkTargetCoverage(
   RepoView repo,
-  List<_MatrixEntry> matrix,
+  List<_PackageCommand> commands,
   List<ContractIssue> issues,
 ) {
   final declared = <String>{};
-  for (final entry in matrix) {
-    for (final target in entry.targets) {
-      declared.add('${entry.platform}/$target');
-      final configPath = '${entry.platform}/packaging/$target/make_config.yaml';
+  final packagedPlatforms = <String>{};
+  for (final command in commands) {
+    packagedPlatforms.add(command.platform);
+    for (final target in command.targets) {
+      declared.add('${command.platform}/$target');
+      final configPath =
+          '${command.platform}/packaging/$target/make_config.yaml';
       if (_builtInTargets.contains(target)) {
         if (repo.exists(configPath)) {
           issues.add(
@@ -426,10 +486,23 @@ void _checkTargetCoverage(
         issues.add(
           ContractIssue(
             configPath,
-            'ci.yml builds $target for ${entry.platform} but this config is missing',
+            '${command.file} packages $target for ${command.platform} but this '
+            'config is missing',
           ),
         );
       }
+    }
+  }
+
+  for (final platform in _platforms) {
+    if (!packagedPlatforms.contains(platform)) {
+      issues.add(
+        ContractIssue(
+          _releasePath,
+          'no package command builds $platform; the release would ship an '
+          'incomplete set',
+        ),
+      );
     }
   }
 
@@ -443,7 +516,8 @@ void _checkTargetCoverage(
         issues.add(
           ContractIssue(
             configPath,
-            'no ci.yml matrix entry builds $platform/$target (orphan configuration)',
+            'no release package command builds $platform/$target '
+            '(orphan configuration)',
           ),
         );
       }
@@ -451,10 +525,18 @@ void _checkTargetCoverage(
   }
 }
 
-void _checkCiOrchestration(String ci, List<ContractIssue> issues) {
+/// Checks packaging.yml: the PR-side packaging dry runs.
+void _checkPackagingOrchestration(
+  String? packaging,
+  List<ContractIssue> issues,
+) {
+  if (packaging == null) return; // _readFile already reported the missing file.
+
   void requireJob(String job, String why) {
-    if (!RegExp('^  $job:\\s*\$', multiLine: true).hasMatch(ci)) {
-      issues.add(ContractIssue(_ciPath, 'missing job "$job": $why'));
+    if (!RegExp('^  $job:\\s*\$', multiLine: true).hasMatch(packaging)) {
+      issues.add(
+        ContractIssue(_packagingWorkflowPath, 'missing job "$job": $why'),
+      );
     }
   }
 
@@ -470,45 +552,59 @@ void _checkCiOrchestration(String ci, List<ContractIssue> issues) {
   }
 
   // Validate packaging (*) and Package (*) must not share an event: a manual
-  // dispatch already packages a platform for real, so a dry run next to it
-  // would repeat the same maker chain. Keeping dispatch out of the validate
-  // jobs makes the two sets mutually exclusive by event type.
-  for (final platform in _platforms) {
-    final block = _jobBlock(ci, 'validate-packaging-$platform');
-    if (block != null && block.contains('workflow_dispatch')) {
-      final offset = ci.indexOf(block) + block.indexOf('workflow_dispatch');
+  // dispatch already packages a platform for real in release.yml, so a dry run
+  // next to it would repeat the same maker chain. Keeping dispatch out of this
+  // workflow makes the two sets mutually exclusive by event type.
+  final triggers = _topLevelBlock(packaging, 'on');
+  if (triggers == null) {
+    issues.add(const ContractIssue(_packagingWorkflowPath, 'no on: block'));
+  } else {
+    if (triggers.contains('workflow_dispatch')) {
       issues.add(
         ContractIssue(
-          _ciPath,
-          'validate-packaging-$platform runs on workflow_dispatch; '
-          'validation and packaging must not share an event',
-          line: _lineOf(ci, offset),
+          _packagingWorkflowPath,
+          'workflow_dispatch is registered here; packaging for real belongs to '
+          'release.yml, and validation must not share an event with it',
+          line: _lineOf(
+            packaging,
+            packaging.indexOf(triggers) + triggers.indexOf('workflow_dispatch'),
+          ),
+        ),
+      );
+    }
+    if (!RegExp(r'^\s*pull_request:', multiLine: true).hasMatch(triggers)) {
+      issues.add(
+        const ContractIssue(
+          _packagingWorkflowPath,
+          'pull_request is not a trigger',
+        ),
+      );
+    }
+    if (!RegExp(r'^\s*merge_group:', multiLine: true).hasMatch(triggers)) {
+      issues.add(
+        const ContractIssue(
+          _packagingWorkflowPath,
+          'merge_group is not registered; a required check would stay pending '
+          'once the merge queue is enabled',
         ),
       );
     }
   }
 
-  // A template error must short-circuit the retry loop instead of rebuilding
-  // the bundle three times (~9m30s in run 43702798064).
-  for (final marker in <String>['Invalid section tag', 'Compile aborted']) {
-    if (!ci.contains(marker)) {
+  for (final platform in _platforms) {
+    final block = _jobBlock(packaging, 'validate-packaging-$platform');
+    if (block != null && block.contains('workflow_dispatch')) {
+      final offset =
+          packaging.indexOf(block) + block.indexOf('workflow_dispatch');
       issues.add(
         ContractIssue(
-          _ciPath,
-          'the package retry loop does not treat "$marker" as deterministic; '
-          'a template error would rebuild the app three times',
+          _packagingWorkflowPath,
+          'validate-packaging-$platform runs on workflow_dispatch; '
+          'validation and packaging must not share an event',
+          line: _lineOf(packaging, offset),
         ),
       );
     }
-  }
-  // ci.yml writes the pattern itself, so compare the literal source text.
-  if (!ci.contains(r'error C\d{4}:')) {
-    issues.add(
-      const ContractIssue(
-        _ciPath,
-        'the package retry loop lost its MSVC diagnostic short-circuit',
-      ),
-    );
   }
 
   // The compiler layout and the appimagetool pin exist once, not per job.
@@ -516,59 +612,176 @@ void _checkCiOrchestration(String ci, List<ContractIssue> issues) {
     _innoSetupScriptPath,
     _appImageToolScriptPath,
   ]) {
-    if (!ci.contains(script)) {
+    if (!packaging.contains(script)) {
       issues.add(
         ContractIssue(
-          _ciPath,
-          'ci.yml does not call $script; the duplicated step would drift',
+          _packagingWorkflowPath,
+          'packaging.yml does not call $script; the duplicated step would drift',
         ),
       );
     }
-  }
-
-  for (final platform in _platforms) {
-    final block = _jobBlock(ci, 'package-$platform');
-    if (block == null) {
-      issues.add(ContractIssue(_ciPath, 'missing job "package-$platform"'));
-      continue;
-    }
-    if (!block.contains('packaging-contract')) {
-      issues.add(
-        ContractIssue(
-          _ciPath,
-          'package-$platform does not depend on the packaging contract; '
-          'a template error would be found only after the bundle is built',
-        ),
-      );
-    }
-  }
-
-  if (!RegExp(r'^  merge_group:\s*$', multiLine: true).hasMatch(ci)) {
-    issues.add(
-      const ContractIssue(
-        _ciPath,
-        'merge_group is not registered; a required check would stay pending '
-        'once the merge queue is enabled',
-      ),
-    );
-  }
-  if (!RegExp('^  pull_request:', multiLine: true).hasMatch(ci)) {
-    issues.add(const ContractIssue(_ciPath, 'pull_request is not a trigger'));
   }
 }
 
-/// The text of a job block in ci.yml (from `  name:` to the next job).
-String? _jobBlock(String ci, String job) {
-  final match = RegExp('^  $job:\\s*\$', multiLine: true).firstMatch(ci);
+/// Checks release.yml and the gates it calls in _preflight.yml.
+void _checkReleaseOrchestration({
+  required String? release,
+  required String? preflight,
+  required String? windowsScript,
+  required List<ContractIssue> issues,
+}) {
+  if (release != null) {
+    if (!release.contains('uses: ./.github/workflows/_preflight.yml')) {
+      issues.add(
+        const ContractIssue(
+          _releasePath,
+          'release.yml does not call _preflight.yml; the three gates would have '
+          'to be wired into every package job by hand',
+        ),
+      );
+    }
+
+    final triggers = _topLevelBlock(release, 'on');
+    if (triggers == null) {
+      issues.add(const ContractIssue(_releasePath, 'no on: block'));
+    } else {
+      if (!RegExp(r"tags:\s*\['v\*'\]").hasMatch(triggers)) {
+        issues.add(
+          const ContractIssue(
+            _releasePath,
+            'a v* tag push is not a trigger; the release would never run',
+          ),
+        );
+      }
+      if (!RegExp(
+        r'^\s*workflow_dispatch:',
+        multiLine: true,
+      ).hasMatch(triggers)) {
+        issues.add(
+          const ContractIssue(
+            _releasePath,
+            'workflow_dispatch is not a trigger; a release pipeline could not be '
+            'rehearsed per platform',
+          ),
+        );
+      }
+    }
+
+    for (final platform in _platforms) {
+      final block = _jobBlock(release, 'package-$platform');
+      if (block == null) {
+        issues.add(
+          ContractIssue(_releasePath, 'missing job "package-$platform"'),
+        );
+        continue;
+      }
+      if (!block.contains('needs: preflight')) {
+        issues.add(
+          ContractIssue(
+            _releasePath,
+            'package-$platform does not wait for the preflight gates; a template '
+            'error would be found only after the bundle is built',
+          ),
+        );
+      }
+      if (!block.contains('runs-on:')) {
+        issues.add(
+          ContractIssue(_releasePath, 'package-$platform has no runs-on'),
+        );
+      } else if (platform == 'linux' &&
+          !RegExp(
+            r'^\s*runs-on:\s*ubuntu-22\.04\s*$',
+            multiLine: true,
+          ).hasMatch(block)) {
+        issues.add(
+          const ContractIssue(
+            _releasePath,
+            'package-linux must pin ubuntu-22.04: a newer runner would silently '
+            'raise the glibc floor promised by the release (issue #23)',
+          ),
+        );
+      }
+    }
+
+    for (final script in <String>[
+      _innoSetupScriptPath,
+      _appImageToolScriptPath,
+      _packageWindowsScriptPath,
+    ]) {
+      if (!release.contains(script)) {
+        issues.add(
+          ContractIssue(
+            _releasePath,
+            'release.yml does not call $script; the duplicated step would drift',
+          ),
+        );
+      }
+    }
+  }
+
+  if (preflight != null) {
+    final block = _jobBlock(preflight, 'packaging-contract');
+    if (block == null) {
+      issues.add(
+        const ContractIssue(_preflightPath, 'missing job "packaging-contract"'),
+      );
+    } else if (!block.contains('./.github/actions/run-packaging-contract')) {
+      issues.add(
+        const ContractIssue(
+          _preflightPath,
+          'the packaging-contract job does not use '
+          '.github/actions/run-packaging-contract, so it can drift from the PR gate',
+        ),
+      );
+    }
+  }
+
+  if (windowsScript != null) {
+    // A template error must short-circuit the retry loop instead of rebuilding
+    // the bundle three times (~9m30s in run 43702798064). The markers are
+    // compared as single-quoted PowerShell literals, so the explanatory comment
+    // above the pattern list cannot satisfy the check.
+    for (final marker in <String>[
+      'Invalid section tag',
+      'Compile aborted',
+      r'error C\d{4}:',
+    ]) {
+      if (!windowsScript.contains("'$marker'")) {
+        issues.add(
+          ContractIssue(
+            _packageWindowsScriptPath,
+            "the package retry loop does not treat '$marker' as deterministic; "
+            'that failure would rebuild the app three times',
+          ),
+        );
+      }
+    }
+  }
+}
+
+/// The text of a job block in a workflow (from `  name:` to the next job).
+String? _jobBlock(String content, String job) {
+  final match = RegExp('^  $job:\\s*\$', multiLine: true).firstMatch(content);
   if (match == null) return null;
   final start = match.end;
   final next = RegExp(
     r'^  \S[^\n]*:\s*$',
     multiLine: true,
-  ).firstMatch(ci.substring(start));
+  ).firstMatch(content.substring(start));
   return next == null
-      ? ci.substring(start)
-      : ci.substring(start, start + next.start);
+      ? content.substring(start)
+      : content.substring(start, start + next.start);
+}
+
+/// The text of a top-level key block (from `key:` in column 0 to the next key
+/// in column 0). Used to look at the `on:` trigger list in isolation, so a job
+/// that merely mentions an event name cannot satisfy a trigger check.
+String? _topLevelBlock(String content, String key) {
+  final header = RegExp('^$key:[ \\t]*\$', multiLine: true).firstMatch(content);
+  if (header == null) return null;
+  final rest = content.substring(header.end);
+  final next = RegExp(r'^[^\s#]', multiLine: true).firstMatch(rest);
+  return next == null ? rest : rest.substring(0, next.start);
 }
 
 // --- Windows ----------------------------------------------------------------
@@ -812,8 +1025,9 @@ void _checkInnoLanguages(
   }
 
   // The vendored unofficial translations must match both the template and the
-  // copy step in ci.yml: Inno Setup ships no Chinese .isl, so a file that is
-  // not copied into the compiler's Languages\ directory fails at compile time.
+  // copy step in ensure-inno-setup.ps1: Inno Setup ships no Chinese .isl, so a
+  // file that is not copied into the compiler's Languages\ directory fails at
+  // compile time.
   final referenced = files
       .map(_languageFileName)
       .where((file) => !_innoOfficialLanguages.contains(file))
@@ -1466,7 +1680,6 @@ bool _isComment(String file, String line) {
 
 void _checkPackagerPin(
   RepoView repo,
-  List<_MatrixEntry>? matrix,
   GlobalFastforge fastforge,
   List<ContractIssue> issues,
 ) {
@@ -1552,33 +1765,59 @@ void _checkPackagerPin(
         'activate fastforge $_expectedFastforgeVersion`',
       ),
     );
-  } else if (matrix != null) {
-    final ci = repo.exists(_ciPath) ? repo.read(_ciPath) : '';
-    final activated = RegExp(r'dart pub global activate fastforge\s+(\S+)')
-        .allMatches(ci)
-        .map((m) => m.group(1)!)
-        .toSet();
-    if (activated.isEmpty) {
+  } else {
+    final activations = _fastforgeActivations(repo);
+    if (activations.isEmpty) {
       issues.add(
-        const ContractIssue(_ciPath, 'ci.yml never activates fastforge'),
-      );
-    } else if (activated.length > 1) {
-      issues.add(
-        ContractIssue(
-          _ciPath,
-          'ci.yml activates more than one fastforge version: $activated',
+        const ContractIssue(
+          _setupFastforgeActionPath,
+          'no workflow activates fastforge; every package job needs the pinned maker',
         ),
       );
-    } else if (activated.single != fastforge.version) {
+    } else if (activations.length > 1) {
       issues.add(
         ContractIssue(
-          _ciPath,
-          'ci.yml activates fastforge ${activated.single} but ${fastforge.version} is '
-          'installed locally; the dry run and the tag build must use the same maker',
+          _setupFastforgeActionPath,
+          'fastforge is activated in more than one place (${activations.keys.join(', ')}); '
+          'the activation must exist once so the dry run and the tag build cannot '
+          'drift onto different makers',
         ),
       );
+    } else {
+      final version = activations.values.single;
+      if (version != fastforge.version) {
+        issues.add(
+          ContractIssue(
+            activations.keys.single,
+            '${activations.keys.single} activates fastforge $version but '
+            '${fastforge.version} is installed locally; the dry run and the tag '
+            'build must use the same maker',
+          ),
+        );
+      }
     }
   }
+}
+
+/// Every `dart pub global activate fastforge <version>` in the repository, keyed
+/// by file. The activation has to exist exactly once (in the setup-fastforge
+/// action) so every package job installs the same maker the dry run validates.
+Map<String, String> _fastforgeActivations(RepoView repo) {
+  final files = <String>[
+    _setupFastforgeActionPath,
+    ...repo
+        .listFiles(_workflowsDir)
+        .where((name) => name.endsWith('.yml') || name.endsWith('.yaml'))
+        .map((name) => '$_workflowsDir/$name'),
+  ];
+  final activations = <String, String>{};
+  for (final file in files) {
+    if (!repo.exists(file)) continue;
+    final match = RegExp(r'dart pub global activate fastforge\s+(\S+)')
+        .firstMatch(repo.read(file));
+    if (match != null) activations[file] = match.group(1)!;
+  }
+  return activations;
 }
 
 String? _lockedVersion(Map<String, dynamic>? lock, String package) {

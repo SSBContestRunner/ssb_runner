@@ -195,11 +195,11 @@ void main() {
   });
 
   test('running validation on workflow_dispatch is rejected', () {
-    const ciPath = '.github/workflows/ci.yml';
-    final ci = base.read(ciPath);
+    const packagingPath = '.github/workflows/packaging.yml';
+    final packaging = base.read(packagingPath);
     // Reintroduce the overlap: the validate job would dry-run every platform on
-    // the same dispatch that packages one of them for real.
-    final mutated = ci.replaceFirst(
+    // the same dispatch that packages one of them for real in release.yml.
+    final mutated = packaging.replaceFirst(
       '    if: >-\n'
           "      github.event_name == 'pull_request' ||\n"
           "      github.event_name == 'merge_group'\n"
@@ -212,12 +212,12 @@ void main() {
     );
     expect(
       mutated,
-      isNot(ci),
-      reason: 'fixture did not apply; update the ci.yml excerpt',
+      isNot(packaging),
+      reason: 'fixture did not apply; update the packaging.yml excerpt',
     );
 
     final issues = validatePackagingContract(
-      _OverlayRepo(base, <String, String>{ciPath: mutated}),
+      _OverlayRepo(base, <String, String>{packagingPath: mutated}),
       fastforge: _fastforge,
     );
     final reported = issues
@@ -228,7 +228,7 @@ void main() {
         )
         .toList();
     expect(reported, hasLength(1));
-    expect(reported.single.file, ciPath);
+    expect(reported.single.file, packagingPath);
     // Derive the expected line instead of hard-coding it: take the validate
     // block up to its own `runs-on`, then find the injected line inside it.
     final start = mutated.indexOf('  validate-packaging-windows:');
@@ -241,6 +241,87 @@ void main() {
         1 +
         '\n'.allMatches(mutated.substring(0, start)).length;
     expect(reported.single.line, expectedLine);
+  });
+
+  test('a target dropped from the release command leaves an orphan config', () {
+    const releasePath = '.github/workflows/release.yml';
+    final release = base.read(releasePath);
+    // The package commands in release.yml are the single source of truth for the
+    // release targets, so dropping one must surface linux/packaging/appimage as
+    // a configuration nobody builds.
+    final mutated = release.replaceFirst(
+      '--targets=deb,appimage,zip',
+      '--targets=deb,zip',
+    );
+    expect(
+      mutated,
+      isNot(release),
+      reason: 'fixture did not apply; update the release.yml excerpt',
+    );
+
+    final issues = validatePackagingContract(
+      _OverlayRepo(base, <String, String>{releasePath: mutated}),
+      fastforge: _fastforge,
+    );
+    expect(
+      issues.where(
+        (issue) =>
+            issue.file == 'linux/packaging/appimage/make_config.yaml' &&
+            issue.message.contains('orphan configuration'),
+      ),
+      hasLength(1),
+    );
+  });
+
+  test('a release command that names an unknown target is rejected', () {
+    const releasePath = '.github/workflows/release.yml';
+    final release = base.read(releasePath);
+    final mutated = release.replaceFirst('--targets=dmg', '--targets=dmg,pkg');
+    expect(
+      mutated,
+      isNot(release),
+      reason: 'fixture did not apply; update the release.yml excerpt',
+    );
+
+    final issues = validatePackagingContract(
+      _OverlayRepo(base, <String, String>{releasePath: mutated}),
+      fastforge: _fastforge,
+    );
+    expect(
+      issues.where(
+        (issue) =>
+            issue.file == 'macos/packaging/pkg/make_config.yaml' &&
+            issue.message.contains('this config is missing'),
+      ),
+      hasLength(1),
+    );
+  });
+
+  test('dropping a deterministic diagnostic re-enables the retry loop', () {
+    const scriptPath = '.github/scripts/package-windows.ps1';
+    final script = base.read(scriptPath);
+    final mutated = script.replaceFirst(
+      r"'error C\d{4}:', 'Invalid section tag', 'Compile aborted'",
+      r"'error C\d{4}:', 'Compile aborted'",
+    );
+    expect(
+      mutated,
+      isNot(script),
+      reason: 'fixture did not apply; update the package-windows.ps1 excerpt',
+    );
+
+    final issues = validatePackagingContract(
+      _OverlayRepo(base, <String, String>{scriptPath: mutated}),
+      fastforge: _fastforge,
+    );
+    final reported = issues
+        .where(
+          (issue) =>
+              issue.file == scriptPath &&
+              issue.message.contains("'Invalid section tag'"),
+        )
+        .toList();
+    expect(reported, hasLength(1));
   });
 }
 

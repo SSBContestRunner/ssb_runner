@@ -214,16 +214,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: deploy/cloudflare/package-lock.json
-
-      - name: Install Cloudflare tooling
-        working-directory: deploy/cloudflare
-        run: npm ci
+      - name: Set up Cloudflare tooling
+        uses: ./.github/actions/setup-cloudflare
 
       - name: Typecheck and test crash-proxy
         working-directory: deploy/cloudflare
@@ -287,23 +279,11 @@ jobs:
     if: needs.resolve.outputs.deploy_web == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Clone submodules over HTTPS
-        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
-
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-
-      - name: Install Dart/Flutter dependencies
-        run: flutter pub get
+        uses: ./.github/actions/setup-flutter
 
       - name: Analyze Dart sources
         run: flutter analyze --fatal-infos
@@ -348,16 +328,8 @@ jobs:
             exit 1
           fi
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: deploy/cloudflare/package-lock.json
-
-      - name: Install Cloudflare tooling
-        working-directory: deploy/cloudflare
-        run: npm ci
+      - name: Set up Cloudflare tooling
+        uses: ./.github/actions/setup-cloudflare
 
       - name: Validate Wrangler and WAF configuration
         working-directory: deploy/cloudflare
@@ -387,16 +359,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: deploy/cloudflare/package-lock.json
-
-      - name: Install Cloudflare tooling
-        working-directory: deploy/cloudflare
-        run: npm ci
+      - name: Set up Cloudflare tooling
+        uses: ./.github/actions/setup-cloudflare
 
       - name: Validate share config and codec
         working-directory: deploy/cloudflare

@@ -1,0 +1,54 @@
+name: Preflight
+
+# The three quality gates a release must pass before anything is packaged.
+#
+# Only release.yml calls this: GitHub prefixes every check of a called workflow
+# with `<caller job> / <callee job>`, which would rename the required PR checks.
+# Tag runs are not PR required checks, so collapsing the three gates behind one
+# `preflight` node is worth the prefix here -- it removes the 3 x 3 cross-product
+# of `needs` edges from the release DAG
+# (docs/design/ci_workflow_split_design.md §2.2).
+#
+# Pure `contents: read` and no secrets: the coverage comment and the Codecov
+# upload are switched off (publish-reports: false), because a tag build has no
+# pull request to comment on.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  static-analysis:
+    name: Static Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run static analysis
+        uses: ./.github/actions/run-static-analysis
+
+  test-and-coverage:
+    name: Test & Coverage
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/ssbcontestrunner/ci-linux:22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run the coverage gate
+        uses: ./.github/actions/run-test-coverage
+        with:
+          publish-reports: 'false'
+
+  packaging-contract:
+    name: Packaging contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Validate the packaging contract
+        uses: ./.github/actions/run-packaging-contract

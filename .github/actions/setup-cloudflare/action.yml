@@ -1,0 +1,29 @@
+# Installs the Node.js toolchain the Cloudflare Workers package needs.
+#
+# The Node 24 version, the npm cache key and the `npm ci` working directory were
+# copy-pasted into five jobs across ci.yml and deploy-web.yml; keeping them in
+# one action means a lockfile rename or a Node bump cannot miss a job.
+name: Set up Cloudflare tooling
+description: Install Node.js and (optionally) the deploy/cloudflare dependencies.
+
+inputs:
+  install:
+    description: Run `npm ci` in deploy/cloudflare.
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+        cache: npm
+        cache-dependency-path: deploy/cloudflare/package-lock.json
+
+    - name: Install Cloudflare tooling
+      if: inputs.install == 'true'
+      shell: bash
+      working-directory: deploy/cloudflare
+      run: npm ci
