@@ -245,13 +245,7 @@ class ContestStateChangeHandler {
       case ClearInput():
         _inputHandler.clear();
       case UpdateRetryTimer(:final policy):
-        _retryArmed = policy == RetryTimerPolicy.arm;
-        if (_retryArmed) {
-          _armRetryTimer();
-        } else {
-          _retryTimer?.cancel();
-          _retryTimer = null;
-        }
+        _applyRetryTimer(policy);
       case CommitQso():
         await _commitQso(effect);
       case AdvanceAfterSignOff():
@@ -260,6 +254,17 @@ class ContestStateChangeHandler {
         await _abandonAndFetchNext(effect, batchGen: batchGen);
       case NotifyIgnoredShortcut():
         break;
+    }
+  }
+
+  /// Arms or cancels the listening timeout that asks the caller to repeat.
+  void _applyRetryTimer(RetryTimerPolicy policy) {
+    _retryArmed = policy == RetryTimerPolicy.arm;
+    if (_retryArmed) {
+      _armRetryTimer();
+    } else {
+      _retryTimer?.cancel();
+      _retryTimer = null;
     }
   }
 
@@ -436,6 +441,14 @@ class ContestStateChangeHandler {
 
   // region remote audio
 
+  /// Loads one callsign spoken in the active phonic type.
+  Future<Uint8List> _loadCallsign(String assetDir, String callsign) {
+    return _audioLoader.loadAudio(
+      assetDir,
+      CallsignPayload(callsign: callsign, phonicType: _appSettings.phonicType),
+    );
+  }
+
   Future<void> _playAudioByPlayType(
     AudioPlayType playType, {
     required String targetCall,
@@ -574,12 +587,9 @@ class ContestStateChangeHandler {
 
         queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
       case PlayCall():
-        final pcmData = await _audioLoader.loadAudio(
+        final pcmData = await _loadCallsign(
           resolveAssetDir(isMe: playType.isMe, speaker: playType.callToPlay),
-          CallsignPayload(
-            callsign: playType.callToPlay,
-            phonicType: _appSettings.phonicType,
-          ),
+          playType.callToPlay,
         );
         queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
       case PlayPileup():
@@ -607,13 +617,7 @@ class ContestStateChangeHandler {
             myAudioAccentDir,
             CommonPayload(fileName: 'CQ.mp3'),
           ),
-          _audioLoader.loadAudio(
-            assetDir,
-            CallsignPayload(
-              callsign: playType.call,
-              phonicType: _appSettings.phonicType,
-            ),
-          ),
+          _loadCallsign(assetDir, playType.call),
         ]);
         queue(await concatUint8List(pieces), reset: isResetAudioStream);
       case PlayNrRequest():
