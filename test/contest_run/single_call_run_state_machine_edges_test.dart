@@ -6,6 +6,7 @@ import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state_machine.dart';
+import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/state_machine/state_machine.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
@@ -740,16 +741,318 @@ void main() {
       );
     });
   });
+
+  group('diagnostic samples and acceptance matrix', () {
+    test('T selects SP2BYT for Enter, semicolon and F5', () {
+      for (final command in <QsoCommand>[
+        CmdEnter(input: _fields('T'), myExchange: '002'),
+        CmdSendCallAndMyExchange(input: _fields('T'), myExchange: '002'),
+      ]) {
+        final toState =
+            _machine(initial: _questionTwo()).transition(command)!
+                as SendingMyReport;
+        expect(toState.currentCallAnswer, 'SP2BYT');
+        expect(toState.currentExchangeAnswer, '2718');
+        expect(toState.accentDir, 'US');
+        expect(toState.submitCall, 'T');
+        expect(toState.includeCall, isTrue);
+      }
+
+      final machine = _machine(initial: _questionTwo())
+        ..transition(CmdSendHisCall(input: _fields('T')));
+      final repeated =
+          machine.transition(
+                EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'T'),
+              )!
+              as HeRepeatingCall;
+      expect(repeated.currentCallAnswer, 'SP2BYT');
+      expect(repeated.currentExchangeAnswer, '2718');
+      expect(repeated.accentDir, 'US');
+      expect(repeated.lastSentCall, 'T');
+    });
+
+    test('N selects JA1DVN for Enter and F5', () {
+      final report =
+          _machine(
+                initial: _questionFive(),
+              ).transition(CmdEnter(input: _fields('N'), myExchange: '002'))!
+              as SendingMyReport;
+      expect(report.currentCallAnswer, 'JA1DVN');
+      expect(report.currentExchangeAnswer, '1350');
+      expect(report.accentDir, 'JP');
+      expect(report.submitCall, 'N');
+
+      final machine = _machine(initial: _questionFive())
+        ..transition(CmdSendHisCall(input: _fields('N')));
+      final repeated =
+          machine.transition(
+                EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'N'),
+              )!
+              as HeRepeatingCall;
+      expect(repeated.currentCallAnswer, 'JA1DVN');
+      expect(repeated.currentExchangeAnswer, '1350');
+      expect(repeated.accentDir, 'JP');
+    });
+
+    test('K, I, V and 9 each select their caller regardless of order', () {
+      const expected = {'K': 'K9JWV', 'I': 'W6EFI', 'V': 'K9JWV', '9': '9A44FF'};
+      for (final entry in expected.entries) {
+        final report =
+            _machine(
+                  initial: _questionTwo(),
+                ).transition(CmdEnter(input: _fields(entry.key), myExchange: '1'))!
+                as SendingMyReport;
+        expect(report.currentCallAnswer, entry.value, reason: entry.key);
+      }
+
+      final reversed = WaitingCallCopy(
+        currentCallAnswer: 'SP2BYT',
+        currentExchangeAnswer: '2718',
+        pileupCallsigns: const ['SP2BYT', 'K9JWV', '9A44FF', 'W6EFI'],
+        pileupExchanges: _questionTwoExchanges,
+        pileupAccents: _questionTwoAccents,
+      );
+      final report =
+          _machine(initial: reversed).transition(
+                CmdEnter(input: _fields('I'), myExchange: '1'),
+              )!
+              as SendingMyReport;
+      expect(report.currentCallAnswer, 'W6EFI');
+    });
+
+    test('Y, Q and a long wrong copy never report or advance', () {
+      for (final input in const ['Y', 'Q', 'W9QQZZ']) {
+        final recorder = _Recorder();
+        final toState = _machine(
+          initial: _questionTwo(),
+          recorder: recorder,
+        ).transition(CmdEnter(input: _fields(input), myExchange: '1'));
+
+        expect(toState, isA<WaitingCallCopy>(), reason: input);
+        expect(recorder.lastEffects.whereType<PlayMyAudio>(), isEmpty);
+        expect(
+          recorder.lastEffects.whereType<DelayedRemoteAudio>(),
+          hasLength(1),
+          reason: input,
+        );
+      }
+    });
+
+    test('T ties three callers and YT then selects SP2BYT', () {
+      final narrowed = _machine(
+        initial: WaitingCallCopy(
+          currentCallAnswer: 'SP2BYT',
+          currentExchangeAnswer: '2718',
+          pileupCallsigns: const ['SP2BYT', 'K9JVT', 'T1ABC'],
+          pileupExchanges: const {
+            'SP2BYT': '2718',
+            'K9JVT': '104',
+            'T1ABC': '305',
+          },
+          pileupAccents: const {
+            'SP2BYT': 'US',
+            'K9JVT': 'US',
+            'T1ABC': 'US',
+          },
+        ),
+      );
+
+      final narrowedState =
+          narrowed.transition(CmdEnter(input: _fields('T'), myExchange: '1'))!
+              as WaitingCallCopy;
+      expect(narrowedState.narrowedCallsigns, ['SP2BYT', 'K9JVT', 'T1ABC']);
+
+      final report =
+          narrowed.transition(CmdEnter(input: _fields('YT'), myExchange: '1'))!
+              as SendingMyReport;
+      expect(report.currentCallAnswer, 'SP2BYT');
+    });
+
+    test('a caller whose first and last letters are both T counts once', () {
+      final result = _machine(
+        initial: WaitingCallCopy(
+          currentCallAnswer: 'AB4LD',
+          currentExchangeAnswer: '208',
+          pileupCallsigns: const ['AB4LD', 'T1T'],
+          pileupExchanges: const {'AB4LD': '208', 'T1T': '305'},
+          pileupAccents: const {'AB4LD': 'US', 'T1T': 'US'},
+        ),
+      ).transition(CmdEnter(input: _fields('T'), myExchange: '1'));
+
+      final report = result! as SendingMyReport;
+      expect(report.currentCallAnswer, 'T1T');
+    });
+
+    test('AGN restores the full group before the next single letter', () {
+      final machine = _machine(
+        initial: _waitingCallCopy().withNarrowedCallsigns(const [
+          'AB4LD',
+          '2M0NZB',
+        ]),
+      );
+
+      final restored = machine.transition(CmdAgain())! as WaitingCallCopy;
+      expect(restored.narrowedCallsigns, isNull);
+
+      final report =
+          machine.transition(CmdEnter(input: _fields('K'), myExchange: '1'))!
+              as SendingMyReport;
+      expect(report.currentCallAnswer, 'K7ZZ');
+    });
+
+    test('slash modifiers, case and whitespace follow the same rule', () {
+      final pileup = WaitingCallCopy(
+        currentCallAnswer: 'AB4LD',
+        currentExchangeAnswer: '208',
+        pileupCallsigns: const ['AB4LD', '2E0KDT/P'],
+        pileupExchanges: const {'AB4LD': '208', '2E0KDT/P': '519'},
+        pileupAccents: const {'AB4LD': 'US', '2E0KDT/P': 'UK'},
+      );
+
+      final report =
+          _machine(
+                initial: pileup,
+              ).transition(CmdEnter(input: _fields(' t '), myExchange: '1'))!
+              as SendingMyReport;
+      expect(report.currentCallAnswer, '2E0KDT/P');
+      expect(report.submitCall, ' t ');
+
+      final recorder = _Recorder();
+      final missed = _machine(
+        initial: pileup,
+        recorder: recorder,
+      ).transition(CmdEnter(input: _fields('P'), myExchange: '1'));
+      expect(missed, isA<WaitingCallCopy>());
+      expect(recorder.lastEffects.whereType<PlayMyAudio>(), isEmpty);
+    });
+
+    test('semicolon in a multi-station repeat shares the decision', () {
+      final report =
+          _machine(initial: _repeating()).transition(
+                CmdSendCallAndMyExchange(
+                  input: _fields('ZB'),
+                  myExchange: '1',
+                ),
+              )!
+              as SendingMyReport;
+      expect(report.currentCallAnswer, '2M0NZB');
+      expect(report.currentExchangeAnswer, '519');
+      expect(report.accentDir, 'UK');
+      expect(report.focusOnComplete, isNull);
+    });
+
+    test('the decision emits a structured contest.match event', () {
+      final logger = AppLogger.memoryBacked();
+      installLogger(logger);
+      addTearDown(() => installLogger(AppLogger.consoleOnly()));
+
+      _machine(
+        initial: _questionFive(),
+        questionIndex: () => 5,
+      ).transition(CmdEnter(input: _fields('N'), myExchange: '1'));
+
+      final event = logger.diagnosticLines.firstWhere(
+        (line) => line.contains('contest.match'),
+      );
+      expect(event, contains('question=5'));
+      expect(event, contains('phase="waitingCallCopy"'));
+      expect(event, contains('operation="enter"'));
+      expect(event, contains('input="N"'));
+      expect(event, contains('scope="full"'));
+      expect(event, contains('baseLastLetter'));
+      expect(event, contains('result="partial"'));
+      expect(event, contains('targetCall="JA1DVN"'));
+      expect(event, contains('exchange="1350"'));
+      expect(event, contains('accent="JP"'));
+      expect(event, contains('action="sendReport"'));
+    });
+
+    test('an ambiguous decision logs the per-caller basis', () {
+      final logger = AppLogger.memoryBacked();
+      installLogger(logger);
+      addTearDown(() => installLogger(AppLogger.consoleOnly()));
+
+      _machine(
+        initial: WaitingCallCopy(
+          currentCallAnswer: 'SP2BYT',
+          currentExchangeAnswer: '2718',
+          pileupCallsigns: const ['SP2BYT', 'K9JVT', 'T1ABC'],
+          pileupExchanges: const {
+            'SP2BYT': '2718',
+            'K9JVT': '104',
+            'T1ABC': '305',
+          },
+          pileupAccents: const {
+            'SP2BYT': 'US',
+            'K9JVT': 'US',
+            'T1ABC': 'US',
+          },
+        ),
+        questionIndex: () => 2,
+      ).transition(CmdEnter(input: _fields('T'), myExchange: '1'));
+
+      final event = logger.diagnosticLines.firstWhere(
+        (line) => line.contains('contest.match'),
+      );
+      expect(event, contains('result="ambiguous"'));
+      expect(event, contains('action="replaySubset"'));
+      expect(event, contains('SP2BYT: baseLastLetter'));
+      expect(event, contains('K9JVT: baseLastLetter'));
+      expect(event, contains('T1ABC: fullFirstLetter'));
+      expect(event, isNot(contains('targetCall=')));
+    });
+  });
 }
+
+const _questionTwoExchanges = {
+  'W6EFI': '1687',
+  '9A44FF': '1989',
+  'K9JWV': '2463',
+  'SP2BYT': '2718',
+};
+const _questionTwoAccents = {
+  'W6EFI': 'US',
+  '9A44FF': 'US',
+  'K9JWV': 'US',
+  'SP2BYT': 'US',
+};
+
+WaitingCallCopy _questionTwo() => WaitingCallCopy(
+  currentCallAnswer: 'W6EFI',
+  currentExchangeAnswer: '1687',
+  pileupCallsigns: const ['W6EFI', '9A44FF', 'K9JWV', 'SP2BYT'],
+  pileupExchanges: _questionTwoExchanges,
+  pileupAccents: _questionTwoAccents,
+);
+
+WaitingCallCopy _questionFive() => WaitingCallCopy(
+  currentCallAnswer: 'SP2BYT',
+  currentExchangeAnswer: '2718',
+  pileupCallsigns: const ['SP2BYT', 'JA1DVN', 'RZ3Z', 'BD3QA'],
+  pileupExchanges: const {
+    'SP2BYT': '2718',
+    'JA1DVN': '1350',
+    'RZ3Z': '2989',
+    'BD3QA': '323',
+  },
+  pileupAccents: const {
+    'SP2BYT': 'US',
+    'JA1DVN': 'JP',
+    'RZ3Z': 'RU',
+    'BD3QA': 'IN',
+  },
+);
 
 // region fixtures
 
 QsoStateMachine _machine({
   required SingleCallRunState initial,
   _Recorder? recorder,
+  int Function()? questionIndex,
 }) {
   return initSingleCallRunStateMachine(
     initialState: initial,
+    questionIndex: questionIndex,
     transitionListener: (transition) {
       if (transition
           is TransitionValid<SingleCallRunState, QsoCommand, List<QsoEffect>>) {

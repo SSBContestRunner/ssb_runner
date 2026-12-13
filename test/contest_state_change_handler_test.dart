@@ -1308,6 +1308,89 @@ void main() {
       expect(loader.pieces, 4);
     });
 
+    test('the replay waits the full 500 ms before playing', () async {
+      final scheduler = _ManualTimerScheduler();
+      final loader = _PileupPieceLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+        delayedReplayTimerFactory: scheduler.create,
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      expect(scheduler.activeTimers, 1);
+      scheduler.advance(const Duration(milliseconds: 499));
+      await pumpEventQueue();
+      expect(loader.pieces, 0);
+
+      scheduler.advance(const Duration(milliseconds: 1));
+      await pumpEventQueue();
+      expect(loader.pieces, 4);
+    });
+
+    test('a resubmit before the boundary replaces the pending request', () async {
+      final scheduler = _ManualTimerScheduler();
+      final loader = _PileupPieceLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+        delayedReplayTimerFactory: scheduler.create,
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      scheduler.advance(const Duration(milliseconds: 499));
+      await pumpEventQueue();
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      scheduler.advance(const Duration(milliseconds: 1));
+      await pumpEventQueue();
+      expect(
+        loader.pieces,
+        0,
+        reason: 'the replacement request has its own 500 ms window',
+      );
+
+      scheduler.advance(const Duration(milliseconds: 499));
+      await pumpEventQueue();
+      expect(loader.pieces, 4);
+
+      scheduler.advance(const Duration(milliseconds: 1000));
+      await pumpEventQueue();
+      expect(loader.pieces, 4, reason: 'the full group replays only once');
+    });
+
+    test('editing at the last millisecond cancels the replay', () async {
+      final scheduler = _ManualTimerScheduler();
+      final loader = _PileupPieceLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+        delayedReplayTimerFactory: scheduler.create,
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      scheduler.advance(const Duration(milliseconds: 499));
+      rig.input.onCallEdit('ZB');
+
+      scheduler.advance(const Duration(milliseconds: 1000));
+      await pumpEventQueue();
+      expect(loader.pieces, 0);
+    });
+
     test('editing the callsign cancels the pending replay', () async {
       final loader = _PileupPieceLoader();
       final rig = await _rig(
@@ -1555,6 +1638,8 @@ Future<_Rig> _rig({
   AccentResolver? accentResolver,
   Duration? retryTimeout,
   void Function(String reason)? onAnswersExhausted,
+  Timer Function(Duration delay, void Function() callback)?
+  delayedReplayTimerFactory,
 }) async {
   final db = database ?? AppDatabase(NativeDatabase.memory());
   final input = ContestInputHandler();
@@ -1628,6 +1713,7 @@ Future<_Rig> _rig({
     accentResolver: accentResolver,
     dispatch: (command) => operationHandler.dispatch(command),
     retryTimeout: retryTimeout ?? const Duration(seconds: 10),
+    delayedReplayTimerFactory: delayedReplayTimerFactory,
   );
 
   operationHandler = ContestOperationEventHandler(
@@ -1788,6 +1874,60 @@ class _CountingAudioLoader extends _SilentAudioLoader {
   Future<Uint8List> loadAudio(String accentDir, AudioPayload audioPayload) {
     calls++;
     return super.loadAudio(accentDir, audioPayload);
+  }
+}
+
+/// Drives the delayed replay timer by hand, so the 500 ms boundary is exact
+/// and does not depend on wall-clock scheduling.
+class _ManualTimerScheduler {
+  final List<_ManualTimer> _timers = <_ManualTimer>[];
+
+  int get activeTimers => _timers.where((timer) => timer.isActive).length;
+
+  Timer create(Duration delay, void Function() callback) {
+    final timer = _ManualTimer(delay, callback);
+    _timers.add(timer);
+    return timer;
+  }
+
+  void advance(Duration duration) {
+    for (final timer in List<_ManualTimer>.of(_timers)) {
+      if (!timer.isActive) {
+        continue;
+      }
+      if (timer.remaining > duration) {
+        timer.remaining -= duration;
+      } else {
+        timer.fire();
+      }
+    }
+  }
+}
+
+class _ManualTimer implements Timer {
+  new(this.remaining, this._callback);
+
+  Duration remaining;
+  final void Function() _callback;
+  bool _active = true;
+
+  @override
+  bool get isActive => _active;
+
+  @override
+  int get tick => 0;
+
+  @override
+  void cancel() {
+    _active = false;
+  }
+
+  void fire() {
+    if (!_active) {
+      return;
+    }
+    _active = false;
+    _callback();
   }
 }
 

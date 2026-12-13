@@ -53,6 +53,8 @@ class ContestStateChangeHandler {
     AccentResolver? accentResolver,
     void Function(String reason)? onAnswersExhausted,
     Duration retryTimeout = _defaultTimeoutDuration,
+    Timer Function(Duration delay, void Function() callback)?
+    delayedReplayTimerFactory,
   }) : _contestRunId = contestRunId,
        _contestTimer = contestTimer,
        _contestType = contestType,
@@ -67,6 +69,8 @@ class ContestStateChangeHandler {
        _answerGenerator = contestAnswerGenerator,
        _onAnswersExhausted = onAnswersExhausted,
        _retryTimeout = retryTimeout,
+       _delayedReplayTimerFactory =
+           delayedReplayTimerFactory ?? Timer.new,
        _dispatch = dispatch {
     _inputHandler.onInputChanged = _onInputChanged;
   }
@@ -79,6 +83,11 @@ class ContestStateChangeHandler {
   final AnswerSource _answerGenerator;
   final void Function(String reason)? _onAnswersExhausted;
   final Duration _retryTimeout;
+
+  /// Creates the one pending no-match replay timer. Injectable so tests can
+  /// verify the 500 ms boundary without waiting on wall-clock time.
+  final Timer Function(Duration delay, void Function() callback)
+  _delayedReplayTimerFactory;
 
   /// Feeds internal completion events back into the coordinator, which applies
   /// them in arrival order against the current state.
@@ -878,7 +887,7 @@ class ContestStateChangeHandler {
         request == _delayedReplayRequest &&
         round == _roundGeneration;
 
-    _delayedReplayTimer = Timer(effect.delay, () {
+    _delayedReplayTimer = _delayedReplayTimerFactory(effect.delay, () {
       _delayedReplayTimer = null;
       if (!isValid()) {
         return;
