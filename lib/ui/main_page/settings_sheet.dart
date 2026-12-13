@@ -13,6 +13,7 @@ import 'package:ssb_runner/common/upper_case_formatter.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/contest_type/station_exchange.dart';
+import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/db/history_backup.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
@@ -21,6 +22,7 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/database/database_status_port.dart';
 import 'package:ssb_runner/platform/export/export_port.dart';
+import 'package:ssb_runner/platform/single_instance/single_instance.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
 import 'package:ssb_runner/settings/settings_readiness.dart';
@@ -53,6 +55,18 @@ ChallengeDisplayInfo? _activeChallengeInfo(BuildContext context) {
   return ChallengeDisplayInfo.fromActiveRun(run);
 }
 
+/// The page's single-instance tracker.
+///
+/// Only the real app provides it; embedded uses and widget tests run without
+/// one, so a history restore there simply skips the busy marker.
+SingleInstanceStateTracker? _singleInstanceOf(BuildContext context) {
+  try {
+    return context.read<SingleInstanceStateTracker>();
+  } on ProviderNotFoundException {
+    return null;
+  }
+}
+
 Future<void> showSettingsSheet(
   BuildContext context, {
   SettingsTab initialTab = SettingsTab.contestStation,
@@ -65,6 +79,7 @@ Future<void> showSettingsSheet(
   final runningCubit = context.read<MainSettingsCubit>();
   final dxccManager = context.read<DxccManager>();
   final contestManager = context.read<ContestManager>();
+  final singleInstance = _singleInstanceOf(context);
   final barrierLabel = MaterialLocalizations.of(context)
       .modalBarrierDismissLabel;
 
@@ -80,6 +95,10 @@ Future<void> showSettingsSheet(
           RepositoryProvider<AppSettings>.value(value: settings),
           RepositoryProvider<DxccManager>.value(value: dxccManager),
           RepositoryProvider<ContestManager>.value(value: contestManager),
+          if (singleInstance != null)
+            RepositoryProvider<SingleInstanceStateTracker>.value(
+              value: singleInstance,
+            ),
         ],
         child: MultiBlocProvider(
           providers: [
@@ -1188,10 +1207,11 @@ class _SystemPanelState extends State<_SystemPanel> {
         return;
       }
 
-      await restoreHistoryBackup(
-        database,
-        backup,
-        replaceSessionHistory: settings.replaceSessionHistory,
+      // A takeover must not close the database while the restore writes to it.
+      await _applyHistoryRestore(
+        database: database,
+        backup: backup,
+        settings: settings,
       );
       if (!mounted) {
         return;
@@ -1242,6 +1262,29 @@ class _SystemPanelState extends State<_SystemPanel> {
         type: ToastificationType.warning,
         style: ToastificationStyle.fillColored,
       );
+    }
+  }
+
+  /// Writes [backup] into [database] while a takeover is blocked.
+  ///
+  /// The page is idle during a restore, so without this marker a second tab
+  /// could take the instance over and close the database mid-write
+  /// (docs/design/web_single_instance_design.md §2).
+  Future<void> _applyHistoryRestore({
+    required AppDatabase database,
+    required HistoryBackup backup,
+    required AppSettings settings,
+  }) async {
+    final singleInstance = _singleInstanceOf(context);
+    singleInstance?.markImporting();
+    try {
+      await restoreHistoryBackup(
+        database,
+        backup,
+        replaceSessionHistory: settings.replaceSessionHistory,
+      );
+    } finally {
+      singleInstance?.markImportFinished();
     }
   }
 

@@ -4,12 +4,16 @@ import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/ui/main_app/exit_flow.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 
 class HomePage extends StatelessWidget {
-  const new({super.key, required this._settings});
+  const new({super.key, required this._settings, this.onHandover});
 
   final AppSettings _settings;
+
+  /// Stops the page so another tab can take over the single instance.
+  final AsyncAction? onHandover;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +43,9 @@ class HomePage extends StatelessWidget {
           },
         ),
       ],
-      child: const Scaffold(body: MainPage(enableFirstLaunchPrompt: true)),
+      child: Scaffold(
+        body: MainPage(enableFirstLaunchPrompt: true, onHandover: onHandover),
+      ),
     );
   }
 }

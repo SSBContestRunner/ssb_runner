@@ -391,7 +391,7 @@ test('locale dictionary falls back to English and resolves the four locales', ()
   }
 });
 
-test('preload hints are only created when supported and the manifest exists', () => {
+test('preload hints are installed by the page that owns the instance', () => {
   const preloads = [
     { href: 'main.abcdef12.js', as: 'script', fetchPriority: 'high' },
     { href: 'canvaskit/chromium/canvaskit.wasm', as: 'fetch' },
@@ -401,6 +401,13 @@ test('preload hints are only created when supported and the manifest exists', ()
     { userAgent: UA.macChrome, screen: { width: 1440, height: 900 } },
     { preloads },
   );
+  // The gate itself must stay free of network requests: a waiting tab runs it
+  // too, and only the page that wins the Web Lock may download the app
+  // (docs/design/web_single_instance_design.md §4.1).
+  assert.equal(supported.links.length, 0, 'the gate must not create hints');
+  assert.equal(typeof supported.sandbox.__ssb.installPreloads, 'function');
+
+  supported.sandbox.__ssb.installPreloads();
   assert.equal(supported.links.length, preloads.length);
   assert.equal(supported.links[0].rel, 'preload');
   assert.equal(supported.links[0].href, 'main.abcdef12.js');
@@ -411,6 +418,7 @@ test('preload hints are only created when supported and the manifest exists', ()
     userAgent: UA.macChrome,
     screen: { width: 1440, height: 900 },
   });
+  missingManifest.sandbox.__ssb.installPreloads();
   assert.equal(missingManifest.links.length, 0);
 
   const blocked = runGate(
@@ -419,6 +427,11 @@ test('preload hints are only created when supported and the manifest exists', ()
   );
   assert.equal(blocked.links.length, 0);
   assert.equal(blocked.sandbox.__ssb.gateResult.reason, 'phone');
+  assert.equal(
+    blocked.sandbox.__ssb.installPreloads,
+    undefined,
+    'a blocked page must not be able to install the hints',
+  );
 });
 
 test('source index.html keeps the zero-waste loading contract', () => {

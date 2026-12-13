@@ -82,7 +82,6 @@
   "storageAlmostFull": "Browser storage is almost full",
   "storageBackupHint": "Back up your history or clear old sessions in Settings › System.",
   "historyBackupReminder": "First session saved",
-  "multiTabWarning": "SSB Runner is open in another tab",
   "zipArchive": "Zip archive",
   "crashTitle": "SSB Runner hit an unexpected error",
   "crashDescription": "The current run may have been interrupted. Export the logs or copy the diagnostic summary so the problem can be investigated.",

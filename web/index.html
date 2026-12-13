@@ -125,6 +125,57 @@
       cursor: pointer; flex-shrink: 0;
     }
     #ssb-update-close:hover { background: rgba(255,255,255,.12); color: #E4ECF9; }
+
+    /* Waiting screen for a tab that lost the instance race. It reuses the
+       loader layout but stops the progress animation: nothing is loading. */
+    #ssb-wait {
+      display: none; flex-direction: column; align-items: center; gap: 14px;
+      width: calc(100vw - 48px); max-width: 460px; box-sizing: border-box;
+      text-align: center;
+    }
+    #ssb-wait.ssb-visible { display: flex; }
+    .ssb-wait-title { font-size: 18px; font-weight: 600; color: #E4ECF9; }
+    #ssb-wait-body { font-size: 14px; line-height: 1.6; color: #B6C7DD; }
+    #ssb-wait-note { display: none; font-size: 13px; line-height: 1.6; color: #9FB4CE; }
+    #ssb-wait-note.ssb-visible { display: block; }
+    #ssb-wait-hint {
+      display: none; max-width: 420px; font-size: 12.5px; line-height: 1.6;
+      color: #FFD08A;
+    }
+    #ssb-wait-hint.ssb-visible { display: block; }
+    .ssb-wait-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+    .ssb-wait-actions button {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 44px; padding: 10px 20px; box-sizing: border-box;
+      border-radius: 8px; border: 0; font: inherit; font-size: 14px;
+      font-weight: 600; cursor: pointer;
+    }
+    #ssb-wait-primary { background: #0059BA; color: #fff; }
+    #ssb-wait-primary:hover:not(:disabled) { background: #1B6FD0; }
+    #ssb-wait-secondary {
+      background: transparent; border: 1px solid rgba(255,255,255,.24);
+      color: #E4ECF9;
+    }
+    #ssb-wait-secondary:hover:not(:disabled) { background: rgba(255,255,255,.08); }
+    .ssb-wait-actions button:disabled { opacity: .45; cursor: not-allowed; }
+    #ssb-wait-primary:focus-visible,
+    #ssb-wait-secondary:focus-visible,
+    #ssb-handover-reload:focus-visible { outline: 2px solid #4C9AFF; outline-offset: 2px; }
+    /* Covers the Flutter canvas after the instance was handed to another tab. */
+    #ssb-handover {
+      position: fixed; inset: 0; z-index: 10001;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; padding: 24px; box-sizing: border-box;
+      background: #0B2A4A; color: #E4ECF9; text-align: center;
+      font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+    }
+    #ssb-handover-body { font-size: 14px; line-height: 1.6; color: #B6C7DD; max-width: 460px; }
+    #ssb-handover-reload {
+      min-height: 44px; padding: 10px 20px; box-sizing: border-box;
+      border: 0; border-radius: 8px; font: inherit; font-size: 14px;
+      font-weight: 600; cursor: pointer; background: #0059BA; color: #fff;
+    }
+    #ssb-handover-reload:hover { background: #1B6FD0; }
     @media (max-width: 860px) {
       #ssb-update { top: 68px; }
     }
@@ -158,7 +209,34 @@
           phoneBody: 'SSB Runner Web requires a physical keyboard (F1–F12) and a desktop screen, and is not supported on phones. Please open this page in Chrome or Edge 100+ on a computer.',
           copyLink: 'Copy Link',
           copied: 'Copied',
-          visitWebsite: 'Visit Official Website'
+          visitWebsite: 'Visit Official Website',
+          waitTitle: 'SSB Runner is already open in another tab',
+          waitBody: 'Go back to that tab to keep using it. This page starts automatically once the original tab is closed.',
+          locate: 'Locate original tab',
+          takeover: 'Take over in this tab',
+          takeoverReady: 'Taking over stops the original tab. Training progress is not transferred.',
+          takeoverStarting: 'The original tab is still starting. Take over once it is idle.',
+          takeoverTraining: 'Finish training and save in the original tab first.',
+          takeoverPaused: 'A session is paused in the original tab. Finish or discard it there first.',
+          takeoverSaving: 'The original tab is saving results. Take over once it is done.',
+          takeoverImporting: 'The original tab is restoring a backup. Take over once it is done.',
+          takeoverFailed: 'The original tab failed to start. Reload it, or close it to start here.',
+          takeoverPending: 'Taking over…',
+          takeoverFailedRetry: 'The original tab did not hand over. Nothing changed; try again.',
+          waitFocused: 'Switched to the original tab. This page stays open as a fallback.',
+          waitNoResponse: 'The original tab is not responding. Check it, or close it after saving your progress; this page starts once it closes.',
+          waitChannelUnavailable: 'This browser cannot reach the other tab. Switch back to it manually, or close it to start here.',
+          tabSearchHint: 'Use tab search to find SSB Runner (%s).',
+          challengeLocate: 'Open the challenge in the original tab',
+          challengeSent: 'Challenge sent to the original tab.',
+          challengeRejected: 'The original tab is busy. Try again once it is idle, or take over here.',
+          legacyTitle: 'An older version is open in another tab',
+          legacyBody: 'Save your progress in that tab and close it, then reload this page.',
+          locksTitle: 'A single instance cannot be guaranteed',
+          locksBody: 'This browser does not provide Web Locks, so two tabs could write the same history. Close other tabs and reload in Chrome or Edge 100 or newer.',
+          handedOverTitle: 'Running in another tab',
+          handedOverBody: 'This page stopped so the other tab could take over. Reload to start here again.',
+          runningMark: 'Running'
         },
         zhHans: {
           loading: '正在加载…',
@@ -176,7 +254,34 @@
           phoneBody: 'SSB Runner Web 依赖 F1–F12 物理键盘与桌面控制台布局，暂不支持手机端。请复制链接并在电脑端使用 Chrome 或 Edge 100 以上版本打开。',
           copyLink: '复制链接',
           copied: '已复制',
-          visitWebsite: '访问官网'
+          visitWebsite: '访问官网',
+          waitTitle: 'SSB Runner 已在另一个标签页中打开',
+          waitBody: '请返回原标签页继续使用。原标签页关闭后，这里会自动启动。',
+          locate: '定位原标签页',
+          takeover: '在此标签页接管',
+          takeoverReady: '接管后原标签页会停止运行，训练进度不会迁移。',
+          takeoverStarting: '原标签页仍在启动，空闲后可在此接管。',
+          takeoverTraining: '请先在原标签页结束训练并完成保存。',
+          takeoverPaused: '原标签页有暂停中的训练，请先在那里结束或放弃。',
+          takeoverSaving: '原标签页正在保存成绩，保存完成后可接管。',
+          takeoverImporting: '原标签页正在恢复备份，恢复完成后可接管。',
+          takeoverFailed: '原标签页启动失败。请刷新它，或关闭后在当前页启动。',
+          takeoverPending: '正在接管…',
+          takeoverFailedRetry: '原标签页没有完成交接，数据未被更改，请重试。',
+          waitFocused: '已切换到原标签页，此页保留作为备用。',
+          waitNoResponse: '原标签页没有响应。请检查该页，或在确认进度已保存后关闭它；关闭后这里会自动启动。',
+          waitChannelUnavailable: '此浏览器无法联系原标签页。请手动切回原页面，或关闭它在当前页启动。',
+          tabSearchHint: '在标签页搜索中查找 SSB Runner（%s）。',
+          challengeLocate: '在原标签页打开挑战',
+          challengeSent: '挑战已发送到原标签页。',
+          challengeRejected: '原标签页正忙，空闲后可重试，或在此标签页接管。',
+          legacyTitle: '另一个标签页正在运行旧版本',
+          legacyBody: '请在该标签页保存进度并关闭它，然后刷新本页。',
+          locksTitle: '无法保证单实例运行',
+          locksBody: '此浏览器不支持 Web Locks，两个标签页可能同时写入同一份历史。请关闭其他标签页，并使用 Chrome 或 Edge 100 以上版本重新打开。',
+          handedOverTitle: '已在另一个标签页中运行',
+          handedOverBody: '本页已停止运行，以便另一个标签页接管。如需重新在此页启动，请刷新。',
+          runningMark: '运行中'
         },
         zhHant: {
           loading: '正在載入…',
@@ -194,7 +299,34 @@
           phoneBody: 'SSB Runner Web 依賴 F1–F12 實體鍵盤與桌面控制台版面，暫不支援手機端。請複製連結並在電腦端使用 Chrome 或 Edge 100 以上版本開啟。',
           copyLink: '複製連結',
           copied: '已複製',
-          visitWebsite: '造訪官網'
+          visitWebsite: '造訪官網',
+          waitTitle: 'SSB Runner 已在另一個分頁中開啟',
+          waitBody: '請返回原分頁繼續使用。原分頁關閉後，這裡會自動啟動。',
+          locate: '定位原分頁',
+          takeover: '在此分頁接管',
+          takeoverReady: '接管後原分頁會停止執行，訓練進度不會移轉。',
+          takeoverStarting: '原分頁仍在啟動，閒置後可在此接管。',
+          takeoverTraining: '請先在原分頁結束訓練並完成儲存。',
+          takeoverPaused: '原分頁有暫停中的訓練，請先在那裡結束或放棄。',
+          takeoverSaving: '原分頁正在儲存成績，儲存完成後可接管。',
+          takeoverImporting: '原分頁正在還原備份，還原完成後可接管。',
+          takeoverFailed: '原分頁啟動失敗。請重新整理它，或關閉後在目前分頁啟動。',
+          takeoverPending: '正在接管…',
+          takeoverFailedRetry: '原分頁沒有完成交接，資料未被變更，請重試。',
+          waitFocused: '已切換到原分頁，此頁保留作為備用。',
+          waitNoResponse: '原分頁沒有回應。請檢查該頁，或在確認進度已儲存後關閉它；關閉後這裡會自動啟動。',
+          waitChannelUnavailable: '此瀏覽器無法聯絡原分頁。請手動切回原頁面，或關閉它在目前分頁啟動。',
+          tabSearchHint: '在分頁搜尋中尋找 SSB Runner（%s）。',
+          challengeLocate: '在原分頁開啟挑戰',
+          challengeSent: '挑戰已傳送到原分頁。',
+          challengeRejected: '原分頁忙碌中，閒置後可重試，或在此分頁接管。',
+          legacyTitle: '另一個分頁正在執行舊版本',
+          legacyBody: '請在該分頁儲存進度並關閉它，然後重新整理本頁。',
+          locksTitle: '無法保證單一執行個體',
+          locksBody: '此瀏覽器不支援 Web Locks，兩個分頁可能同時寫入同一份歷史。請關閉其他分頁，並使用 Chrome 或 Edge 100 以上版本重新開啟。',
+          handedOverTitle: '已在另一個分頁中執行',
+          handedOverBody: '本頁已停止執行，以便另一個分頁接管。如需重新在此頁啟動，請重新整理。',
+          runningMark: '執行中'
         },
         ja: {
           loading: '読み込み中…',
@@ -212,7 +344,34 @@
           phoneBody: 'SSB Runner Web は F1〜F12 の物理キーボードとデスクトップ画面が必要なため、スマートフォンには対応していません。リンクをコピーして PC の Chrome または Edge 100 以降で開いてください。',
           copyLink: 'リンクをコピー',
           copied: 'コピーしました',
-          visitWebsite: '公式サイトを見る'
+          visitWebsite: '公式サイトを見る',
+          waitTitle: 'SSB Runner は別のタブで開かれています',
+          waitBody: '元のタブに戻って続けてください。元のタブを閉じると、このページが自動的に起動します。',
+          locate: '元のタブを表示',
+          takeover: 'このタブで引き継ぐ',
+          takeoverReady: '引き継ぐと元のタブは停止します。トレーニングの進行状況は移行されません。',
+          takeoverStarting: '元のタブはまだ起動中です。アイドル状態になってから引き継いでください。',
+          takeoverTraining: '先に元のタブでトレーニングを終了して保存してください。',
+          takeoverPaused: '元のタブで一時停止中のセッションがあります。先にそこで終了または破棄してください。',
+          takeoverSaving: '元のタブは成績を保存中です。保存が終わってから引き継いでください。',
+          takeoverImporting: '元のタブはバックアップを復元中です。完了してから引き継いでください。',
+          takeoverFailed: '元のタブの起動に失敗しました。再読み込みするか、閉じてからこのページで起動してください。',
+          takeoverPending: '引き継いでいます…',
+          takeoverFailedRetry: '元のタブは引き継ぎを完了しませんでした。データは変更されていません。もう一度お試しください。',
+          waitFocused: '元のタブに切り替えました。このページは予備として開いたままにします。',
+          waitNoResponse: '元のタブが応答していません。確認するか、進行状況を保存してから閉じてください。閉じるとここが起動します。',
+          waitChannelUnavailable: 'このブラウザは別のタブと通信できません。手動で元のタブに戻るか、閉じてからこのページで起動してください。',
+          tabSearchHint: 'タブ検索で SSB Runner を探してください（%s）。',
+          challengeLocate: '元のタブでチャレンジを開く',
+          challengeSent: 'チャレンジを元のタブに送信しました。',
+          challengeRejected: '元のタブは使用中です。アイドル状態になってから再試行するか、このタブで引き継いでください。',
+          legacyTitle: '別のタブで古いバージョンが開かれています',
+          legacyBody: 'そのタブで進行状況を保存して閉じ、このページを再読み込みしてください。',
+          locksTitle: '単一インスタンスを保証できません',
+          locksBody: 'このブラウザは Web Locks を提供していないため、2 つのタブが同じ履歴に書き込む可能性があります。他のタブを閉じ、Chrome または Edge 100 以降で開き直してください。',
+          handedOverTitle: '別のタブで実行中です',
+          handedOverBody: '別のタブが引き継ぐため、このページは停止しました。ここで再開するには再読み込みしてください。',
+          runningMark: '実行中'
         }
       };
 
@@ -322,28 +481,33 @@
       }
 
       // The preload manifest only exists in built artifacts. `flutter run`
-      // serves the source index.html without build_web.dart, so the gate has
+      // serves the source index.html without build_web.dart, so the caller has
       // to tolerate a missing manifest and still boot the app.
-      if (!Array.isArray(window.__ssbPreloads) || !window.__ssbPreloads.length) {
-        return;
-      }
-
-      try {
-        for (var i = 0; i < window.__ssbPreloads.length; i++) {
-          var item = window.__ssbPreloads[i] || {};
-          if (!item.href) continue;
-          var link = document.createElement('link');
-          link.rel = 'preload';
-          link.href = item.href;
-          if (item.as) link.as = item.as;
-          if (item.fetchPriority) {
-            link.setAttribute('fetchpriority', item.fetchPriority);
-          }
-          document.head.appendChild(link);
+      //
+      // This only *publishes* the hints: the single-instance guard below calls
+      // it on the page that won the lock, so a waiting tab downloads the shell
+      // and nothing else (docs/design/web_single_instance_design.md §4.1).
+      ssb.installPreloads = function () {
+        if (!Array.isArray(window.__ssbPreloads)) {
+          return;
         }
-      } catch (_) {
-        // Preload hints are an optimisation; never block start-up on them.
-      }
+        try {
+          for (var i = 0; i < window.__ssbPreloads.length; i++) {
+            var item = window.__ssbPreloads[i] || {};
+            if (!item.href) continue;
+            var link = document.createElement('link');
+            link.rel = 'preload';
+            link.href = item.href;
+            if (item.as) link.as = item.as;
+            if (item.fetchPriority) {
+              link.setAttribute('fetchpriority', item.fetchPriority);
+            }
+            document.head.appendChild(link);
+          }
+        } catch (_) {
+          // Preload hints are an optimisation; never block start-up on them.
+        }
+      };
     })();
   </script>
 </head>
@@ -377,6 +541,16 @@
       </div>
       <textarea id="ssb-copy-fallback" readonly hidden></textarea>
     </div>
+    <div id="ssb-wait" role="dialog" aria-labelledby="ssb-wait-title">
+      <div class="ssb-wait-title" id="ssb-wait-title"></div>
+      <div id="ssb-wait-body"></div>
+      <div id="ssb-wait-note" role="status" aria-live="polite"></div>
+      <div class="ssb-wait-actions">
+        <button id="ssb-wait-primary" type="button"></button>
+        <button id="ssb-wait-secondary" type="button"></button>
+      </div>
+      <div id="ssb-wait-hint"></div>
+    </div>
   </div>
   <div id="ssb-update" role="status" aria-live="polite">
     <span id="ssb-update-text"></span>
@@ -387,6 +561,1144 @@
     SSB Runner requires JavaScript and a desktop Chrome or Edge 100 or newer.
     Phones are not supported.
   </noscript>
+
+  <!--
+    Single-instance guard (docs/design/web_single_instance_design.md).
+
+    Runs synchronously before any application asset is requested. The page that
+    owns the application-level Web Lock starts the app; every other page shows a
+    waiting screen and never boots Flutter, the database, the audio device or
+    the compute workers. The lock name is independent of the database's own
+    locks and must stay stable across releases.
+
+    Protocol on the `ssb_runner_instance_v1` BroadcastChannel:
+      discover           -> status   (state of the running page)
+      focus              -> focus-result (focused after the attempt)
+      takeover-request   -> takeover-prepare | takeover-rejected
+      takeover-ready     -> (running page shuts down, then releases the lock)
+      takeover-release / takeover-cancel
+      challenge-offer    -> challenge-result (accepted)
+    The old `ssb_runner_tabs` channel is probed once for a pre-lock release; a
+    page found there is reported as a legacy instance because it can write the
+    same history without holding the lock.
+  -->
+  <script id="ssb-single-instance">
+    (function () {
+      'use strict';
+
+      var LOCK_NAME = 'ssb_runner_instance_v1';
+      var CHANNEL_NAME = 'ssb_runner_instance_v1';
+      var LEGACY_CHANNEL_NAME = 'ssb_runner_tabs';
+      var LEGACY_PROBE_MS = 700;
+      var FOCUS_CONFIRM_MS = 450;
+      var FOCUS_TIMEOUT_MS = 3000;
+      var DISCOVERY_TIMEOUT_MS = 1500;
+      var RETRY_MS = 2000;
+      var TAKEOVER_TIMEOUT_MS = 10000;
+      var TAKEOVER_QUEUE_MS = 6000;
+      var TITLE_MARK_MS = 8000;
+      // The icon index.html declares; restoring it never feeds DOM text back
+      // into an attribute.
+      var DEFAULT_ICON = 'favicon.png';
+
+      var ssb = (window.__ssb = window.__ssb || {});
+      var pageId = 'p' + Math.random().toString(36).slice(2, 10) +
+        Date.now().toString(36);
+
+      // 'idle' until start() decides, then 'running', 'waiting' or 'handed-over'.
+      var role = 'idle';
+      var state = 'starting';
+      var channel = null;
+      var releaseLock = null;
+      var acquiring = false;
+      var runningId = null;
+      var runningState = null;
+      var discoverySettled = false;
+      var automaticFocusDone = false;
+      var waitingNotice = '';
+      var waitingHint = '';
+
+      var focusRequestId = null;
+      var focusTimer = null;
+
+      var takeover = null;
+      var takeoverTimer = null;
+      var takeoverRequestId = null;
+      var takeoverQueueTimer = null;
+      var takeoverAbort = null;
+
+      var discoveryTimer = null;
+      var retryTimer = null;
+      var titleMarkTimer = null;
+      var titleBase = '';
+      var badgeIcon = null;
+      var launchQueueInstalled = false;
+
+      // `?challenge=` of this page. A waiting tab keeps it until the running
+      // page confirms it took the request (design §4.4).
+      var bootChallenge = readChallengeFromLocation();
+      var pendingChallenge = bootChallenge;
+      var challengeFromLaunch = false;
+      var pendingLaunchChallenge = null;
+      // The last launch target this page already accepted, so a repeated
+      // `focus-existing` launch cannot consume the same request twice.
+      var acceptedLaunchChallenge = bootChallenge;
+
+      var dartShutdown = null;
+      var dartOfferChallenge = null;
+
+      function string(key) {
+        var strings = (window.__ssb && window.__ssb.strings) || {};
+        return strings[key] || '';
+      }
+
+      function byId(id) {
+        return document.getElementById(id);
+      }
+
+      function showOptional(id, text) {
+        var node = byId(id);
+        if (!node) return;
+        node.textContent = text || '';
+        node.classList.toggle('ssb-visible', !!text);
+      }
+
+      function setButton(id, label, action, disabled, hint) {
+        var button = byId(id);
+        if (!button) return;
+        if (!label || !action) {
+          button.hidden = true;
+          button.onclick = null;
+          button.disabled = false;
+          button.removeAttribute('title');
+          return;
+        }
+        button.hidden = false;
+        if (button.textContent !== label) button.textContent = label;
+        button.onclick = action;
+        button.disabled = !!disabled;
+        if (hint) {
+          button.title = hint;
+        } else {
+          button.removeAttribute('title');
+        }
+      }
+
+      // Replaces the loading animation with a static explanation. The bar is
+      // hidden on purpose: a waiting tab is not loading anything.
+      function showWait(config) {
+        var wait = byId('ssb-wait');
+        if (!wait) return;
+        var stage = byId('ssb-stage');
+        if (stage) stage.textContent = '';
+        var bar = byId('ssb-bar');
+        if (bar) bar.style.display = 'none';
+        var actions = byId('ssb-actions');
+        if (actions) actions.classList.remove('ssb-visible');
+        var title = byId('ssb-wait-title');
+        if (title) title.textContent = config.title || '';
+        var body = byId('ssb-wait-body');
+        if (body) body.textContent = config.body || '';
+        showOptional('ssb-wait-note', config.note);
+        showOptional('ssb-wait-hint', config.hint);
+        setButton(
+          'ssb-wait-primary',
+          config.primary,
+          config.onPrimary,
+          config.primaryDisabled,
+          config.primaryHint
+        );
+        setButton(
+          'ssb-wait-secondary',
+          config.secondary,
+          config.onSecondary,
+          config.secondaryDisabled,
+          config.secondaryHint
+        );
+        wait.classList.add('ssb-visible');
+      }
+
+      function hideWait() {
+        var wait = byId('ssb-wait');
+        if (wait) wait.classList.remove('ssb-visible');
+      }
+
+      // A tab that started as the waiting screen boots later; put the download
+      // progress back so it is not stuck on a blank loader.
+      function restoreLoadingUi() {
+        var bar = byId('ssb-bar');
+        if (bar) bar.style.display = '';
+        if (typeof ssb.stage === 'function') {
+          ssb.stage('loading');
+        }
+      }
+
+      function hasLocks() {
+        try {
+          return !!(navigator.locks &&
+            typeof navigator.locks.request === 'function');
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function hasChannel() {
+        try {
+          return typeof BroadcastChannel === 'function';
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function readChallengeFromLocation() {
+        try {
+          return new URL(location.href).searchParams.get('challenge');
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function challengeFromUrl(url) {
+        try {
+          return new URL(url, location.href).searchParams.get('challenge');
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function writeChallengeToUrl(raw) {
+        try {
+          var url = new URL(location.href);
+          url.searchParams.set('challenge', raw);
+          history.replaceState(null, '', url.toString());
+          bootChallenge = raw;
+        } catch (_) {}
+      }
+
+      function clearChallengeFromUrl() {
+        try {
+          var url = new URL(location.href);
+          if (!url.searchParams.has('challenge')) return;
+          url.searchParams.delete('challenge');
+          history.replaceState(null, '', url.toString());
+        } catch (_) {}
+      }
+
+      function shortcutLabel() {
+        var platform = '';
+        try {
+          platform = (navigator.userAgentData &&
+            navigator.userAgentData.platform) || navigator.platform || '';
+        } catch (_) {}
+        return /mac/i.test(platform) ? '⌘ + Shift + A' : 'Ctrl + Shift + A';
+      }
+
+      function tabSearchHint() {
+        var template = string('tabSearchHint');
+        return template ? template.replace('%s', shortcutLabel()) : '';
+      }
+
+      function takeoverNote(value) {
+        switch (value) {
+          case 'idle':
+            return string('takeoverReady');
+          case 'training':
+            return string('takeoverTraining');
+          case 'paused':
+            return string('takeoverPaused');
+          case 'saving':
+            return string('takeoverSaving');
+          case 'importing':
+            return string('takeoverImporting');
+          case 'failed':
+            return string('takeoverFailed');
+          case 'starting':
+            return string('takeoverStarting');
+          default:
+            return string('waitNoResponse');
+        }
+      }
+
+      function post(message) {
+        if (!channel) return;
+        message.from = pageId;
+        try {
+          channel.postMessage(message);
+        } catch (_) {}
+      }
+
+      function ensureChannel() {
+        if (channel || !hasChannel()) return;
+        try {
+          channel = new BroadcastChannel(CHANNEL_NAME);
+          channel.onmessage = onMessage;
+        } catch (_) {
+          channel = null;
+        }
+      }
+
+      function closeChannel() {
+        if (!channel) return;
+        try {
+          channel.close();
+        } catch (_) {}
+        channel = null;
+      }
+
+      function onMessage(event) {
+        var data = event && event.data;
+        if (!data || typeof data !== 'object') return;
+        if (typeof data.type !== 'string') return;
+        if (data.from === pageId) return;
+        if (role === 'running') {
+          onRunningMessage(data);
+        } else if (role === 'waiting') {
+          onWaitingMessage(data);
+        }
+      }
+
+      // ---------------------------------------------------------------- boot
+
+      function start() {
+        titleBase = document.title;
+        if (!hasLocks()) {
+          showUnavailable(null);
+          return;
+        }
+        probeLegacy(function (legacy) {
+          if (legacy) {
+            showReloadOnly(string('legacyTitle'), string('legacyBody'));
+            return;
+          }
+          tryAcquire(
+            function () {
+              becomeRunning('lock');
+            },
+            waitForInstance,
+            showUnavailable
+          );
+        });
+      }
+
+      function tryAcquire(onGranted, onBusy, onError) {
+        if (acquiring) return;
+        acquiring = true;
+        navigator.locks
+          .request(LOCK_NAME, { ifAvailable: true }, function (lock) {
+            if (!lock) {
+              acquiring = false;
+              if (onBusy) onBusy();
+              return null;
+            }
+            return new Promise(function (resolve) {
+              releaseLock = resolve;
+              acquiring = false;
+              onGranted();
+            });
+          })
+          .catch(function (error) {
+            acquiring = false;
+            if (onError) onError(error);
+          });
+      }
+
+      // One `hello` on the old channel. A page from a release without the lock
+      // answers `here` (or announces itself with its own `hello`), which means
+      // strict mutual exclusion cannot be promised (design §4.3).
+      function probeLegacy(callback) {
+        if (!hasChannel()) {
+          callback(false);
+          return;
+        }
+        var seen = false;
+        var timer = null;
+        var probe = null;
+        var finished = false;
+
+        function finish() {
+          if (finished) return;
+          finished = true;
+          if (timer) clearTimeout(timer);
+          timer = null;
+          if (probe) {
+            try {
+              probe.close();
+            } catch (_) {}
+          }
+          probe = null;
+          callback(seen);
+        }
+
+        try {
+          probe = new BroadcastChannel(LEGACY_CHANNEL_NAME);
+          probe.onmessage = function (event) {
+            var data = event && event.data;
+            if (!data || typeof data !== 'object') return;
+            if (data.type === 'here') {
+              seen = true;
+              finish();
+              return;
+            }
+            if (data.type === 'hello' && !data.probe) {
+              seen = true;
+              finish();
+            }
+          };
+          probe.postMessage({ type: 'hello', probe: true, id: pageId });
+        } catch (_) {
+          finish();
+          return;
+        }
+        timer = setTimeout(finish, LEGACY_PROBE_MS);
+      }
+
+      function becomeRunning(origin) {
+        role = 'running';
+        state = 'starting';
+        waitingNotice = '';
+        waitingHint = '';
+        stopWaitingTimers();
+        hideWait();
+        restoreLoadingUi();
+        ensureChannel();
+        installLaunchQueue();
+        if (origin === 'waiting' && challengeFromLaunch && pendingChallenge) {
+          // The launch target is the only record of the challenge the user
+          // asked for; put it back into the URL so the normal boot path
+          // consumes and removes it exactly once.
+          writeChallengeToUrl(pendingChallenge);
+        }
+        challengeFromLaunch = false;
+        pendingChallenge = readChallengeFromLocation();
+        if (typeof ssb.bootApp === 'function') {
+          ssb.bootApp();
+        } else if (typeof ssb.fail === 'function') {
+          ssb.fail(new Error('boot entry unavailable'));
+        }
+      }
+
+      function waitForInstance() {
+        role = 'waiting';
+        discoverySettled = false;
+        runningId = null;
+        runningState = null;
+        automaticFocusDone = false;
+        ensureChannel();
+        installLaunchQueue();
+        pendingChallenge = readChallengeFromLocation();
+        renderWaiting();
+        post({ type: 'discover' });
+        scheduleDiscoveryTimeout();
+        startRetryLoop();
+        document.addEventListener('visibilitychange', onVisibilityChange);
+      }
+
+      function scheduleDiscoveryTimeout() {
+        if (discoveryTimer) clearTimeout(discoveryTimer);
+        discoveryTimer = setTimeout(function () {
+          discoveryTimer = null;
+          if (role !== 'waiting' || discoverySettled) return;
+          discoverySettled = true;
+          renderWaiting();
+        }, DISCOVERY_TIMEOUT_MS);
+      }
+
+      function stopWaitingTimers() {
+        if (retryTimer) {
+          clearInterval(retryTimer);
+          retryTimer = null;
+        }
+        if (discoveryTimer) {
+          clearTimeout(discoveryTimer);
+          discoveryTimer = null;
+        }
+        if (focusTimer) {
+          clearTimeout(focusTimer);
+          focusTimer = null;
+        }
+        if (takeoverTimer) {
+          clearTimeout(takeoverTimer);
+          takeoverTimer = null;
+        }
+        if (takeoverQueueTimer) {
+          clearTimeout(takeoverQueueTimer);
+          takeoverQueueTimer = null;
+        }
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+
+      // Retries are immediate acquisitions only: a waiting tab never queues,
+      // because a queued request would receive the lock the moment the running
+      // page refreshes, turning the refresh into a theft.
+      function startRetryLoop() {
+        if (retryTimer) return;
+        retryTimer = setInterval(function () {
+          if (role !== 'waiting') return;
+          if (takeoverRequestId || acquiring) return;
+          if (document.visibilityState !== 'visible') return;
+          tryAcquire(
+            function () {
+              becomeRunning('waiting');
+            },
+            null,
+            null
+          );
+        }, RETRY_MS);
+      }
+
+      function onVisibilityChange() {
+        if (role !== 'waiting') return;
+        if (document.visibilityState !== 'visible') return;
+        post({ type: 'discover' });
+        maybeAutoLocate();
+      }
+
+      // ------------------------------------------------------------- waiting
+
+      function onWaitingMessage(data) {
+        switch (data.type) {
+          case 'status':
+            if (data.to !== pageId) return;
+            if (takeoverRequestId) return;
+            var firstDiscovery = !discoverySettled;
+            runningId = data.from;
+            runningState = data.state;
+            discoverySettled = true;
+            if (discoveryTimer) {
+              clearTimeout(discoveryTimer);
+              discoveryTimer = null;
+            }
+            renderWaiting();
+            if (firstDiscovery) maybeAutoLocate();
+            return;
+          case 'focus-result':
+            if (data.to !== pageId) return;
+            if (!focusRequestId || data.requestId !== focusRequestId) return;
+            onFocusResult(!!data.focused);
+            return;
+          case 'takeover-prepare':
+            if (data.to !== pageId) return;
+            if (!takeoverRequestId || data.requestId !== takeoverRequestId) {
+              return;
+            }
+            queueForLock();
+            return;
+          case 'takeover-rejected':
+            if (data.to !== pageId) return;
+            if (!takeoverRequestId || data.requestId !== takeoverRequestId) {
+              return;
+            }
+            // The running page re-checked and refused; its state is the
+            // explanation, so only clear the pending notice.
+            abortTakeover('', false);
+            return;
+          case 'takeover-release':
+            if (data.to !== pageId) return;
+            if (!takeoverRequestId || data.requestId !== takeoverRequestId) {
+              return;
+            }
+            waitingNotice = string('takeoverPending');
+            renderWaiting();
+            return;
+          case 'takeover-cancel':
+            if (data.to !== pageId) return;
+            if (!takeoverRequestId || data.requestId !== takeoverRequestId) {
+              return;
+            }
+            abortTakeover(string('takeoverFailedRetry'), false);
+            return;
+          case 'challenge-result':
+            if (data.to !== pageId) return;
+            onChallengeResult(!!data.accepted);
+            return;
+          default:
+            return;
+        }
+      }
+
+      function renderWaiting() {
+        if (role !== 'waiting') return;
+        var canTalk = hasChannel();
+        var peer = canTalk && !!runningId;
+        var note = waitingNotice;
+        var hint = waitingHint;
+        var primaryLabel = '';
+        var primaryAction = null;
+        var secondaryLabel = '';
+        var secondaryDisabled = true;
+        var secondaryHint = '';
+
+        if (peer) {
+          if (pendingChallenge) {
+            primaryLabel = string('challengeLocate');
+            primaryAction = locateWithChallenge;
+          } else {
+            primaryLabel = string('locate');
+            primaryAction = locatePressed;
+          }
+          secondaryLabel = string('takeover');
+          secondaryDisabled = runningState !== 'idle' ||
+            !!takeoverRequestId;
+          secondaryHint = takeoverNote(runningState);
+          if (!note) note = takeoverNote(runningState);
+        } else if (discoverySettled) {
+          if (!canTalk) {
+            if (!note) note = string('waitChannelUnavailable');
+          } else {
+            if (!note) note = string('waitNoResponse');
+            primaryLabel = string('retry');
+            primaryAction = retryDiscovery;
+          }
+        }
+
+        showWait({
+          title: string('waitTitle'),
+          body: string('waitBody'),
+          note: note,
+          hint: hint,
+          primary: primaryLabel,
+          onPrimary: primaryAction,
+          secondary: secondaryLabel,
+          onSecondary: requestTakeover,
+          secondaryDisabled: secondaryDisabled,
+          secondaryHint: secondaryHint
+        });
+      }
+
+      function retryDiscovery() {
+        waitingNotice = '';
+        waitingHint = '';
+        discoverySettled = false;
+        renderWaiting();
+        post({ type: 'discover' });
+        scheduleDiscoveryTimeout();
+      }
+
+      function maybeAutoLocate() {
+        if (automaticFocusDone) return;
+        if (!runningId) return;
+        if (document.visibilityState !== 'visible') return;
+        automaticFocusDone = true;
+        requestFocus();
+      }
+
+      function locatePressed() {
+        requestFocus();
+      }
+
+      function locateWithChallenge() {
+        requestFocus();
+        sendChallenge();
+      }
+
+      function requestFocus() {
+        if (!runningId) {
+          post({ type: 'discover' });
+          return;
+        }
+        focusRequestId = 'f' + Date.now().toString(36) +
+          Math.random().toString(36).slice(2, 6);
+        waitingHint = '';
+        renderWaiting();
+        post({ type: 'focus', to: runningId, requestId: focusRequestId });
+        if (focusTimer) clearTimeout(focusTimer);
+        focusTimer = setTimeout(function () {
+          focusTimer = null;
+          if (!focusRequestId) return;
+          focusRequestId = null;
+          onFocusResult(false);
+        }, FOCUS_TIMEOUT_MS);
+      }
+
+      function onFocusResult(focused) {
+        if (focusTimer) {
+          clearTimeout(focusTimer);
+          focusTimer = null;
+        }
+        focusRequestId = null;
+        if (focused) {
+          waitingNotice = string('waitFocused');
+          waitingHint = '';
+        } else {
+          waitingNotice = '';
+          waitingHint = tabSearchHint();
+        }
+        renderWaiting();
+      }
+
+      function sendChallenge() {
+        if (!pendingChallenge || !runningId) return;
+        post({
+          type: 'challenge-offer',
+          to: runningId,
+          payload: pendingChallenge
+        });
+      }
+
+      function onChallengeResult(accepted) {
+        if (accepted) {
+          pendingChallenge = null;
+          challengeFromLaunch = false;
+          clearChallengeFromUrl();
+          waitingNotice = string('challengeSent');
+          waitingHint = '';
+        } else {
+          waitingNotice = string('challengeRejected');
+        }
+        renderWaiting();
+      }
+
+      function requestTakeover() {
+        if (!runningId) return;
+        if (runningState !== 'idle') return;
+        if (takeoverRequestId) return;
+        takeoverRequestId = 't' + Date.now().toString(36);
+        waitingNotice = string('takeoverPending');
+        waitingHint = '';
+        renderWaiting();
+        post({
+          type: 'takeover-request',
+          to: runningId,
+          requestId: takeoverRequestId
+        });
+        if (takeoverTimer) clearTimeout(takeoverTimer);
+        takeoverTimer = setTimeout(function () {
+          takeoverTimer = null;
+          abortTakeover(string('takeoverFailedRetry'), true);
+        }, TAKEOVER_TIMEOUT_MS);
+      }
+
+      function queueForLock() {
+        if (takeoverTimer) {
+          clearTimeout(takeoverTimer);
+          takeoverTimer = null;
+        }
+        var requestId = takeoverRequestId;
+        var controller = new AbortController();
+        takeoverAbort = controller;
+        if (takeoverQueueTimer) clearTimeout(takeoverQueueTimer);
+        takeoverQueueTimer = setTimeout(function () {
+          takeoverQueueTimer = null;
+          abortTakeover(string('takeoverFailedRetry'), true);
+        }, TAKEOVER_QUEUE_MS);
+
+        // Report readiness before queueing: the running page only starts its
+        // cleanup once this page is actually waiting for the lock.
+        post({ type: 'takeover-ready', to: runningId, requestId: requestId });
+
+        navigator.locks
+          .request(LOCK_NAME, { signal: controller.signal }, function (lock) {
+            if (takeoverQueueTimer) {
+              clearTimeout(takeoverQueueTimer);
+              takeoverQueueTimer = null;
+            }
+            takeoverAbort = null;
+            if (!lock) return null;
+            return new Promise(function (resolve) {
+              releaseLock = resolve;
+              takeoverRequestId = null;
+              becomeRunning('waiting');
+            });
+          })
+          .catch(function (error) {
+            if (takeoverQueueTimer) {
+              clearTimeout(takeoverQueueTimer);
+              takeoverQueueTimer = null;
+            }
+            takeoverAbort = null;
+            if (error && error.name === 'AbortError') return;
+            abortTakeover(string('takeoverFailedRetry'), false);
+          });
+      }
+
+      function abortTakeover(message, notify) {
+        if (takeoverTimer) {
+          clearTimeout(takeoverTimer);
+          takeoverTimer = null;
+        }
+        if (takeoverQueueTimer) {
+          clearTimeout(takeoverQueueTimer);
+          takeoverQueueTimer = null;
+        }
+        if (takeoverAbort) {
+          try {
+            takeoverAbort.abort();
+          } catch (_) {}
+        }
+        takeoverAbort = null;
+        if (notify && takeoverRequestId && runningId) {
+          post({
+            type: 'takeover-cancel',
+            to: runningId,
+            requestId: takeoverRequestId
+          });
+        }
+        takeoverRequestId = null;
+        waitingNotice = message || '';
+        renderWaiting();
+      }
+
+      function showUnavailable(error) {
+        if (error && window.console) {
+          console.warn('[ssb] Web Locks unavailable', error);
+        }
+        showReloadOnly(string('locksTitle'), string('locksBody'));
+      }
+
+      function showReloadOnly(title, body) {
+        role = 'waiting';
+        stopWaitingTimers();
+        showWait({
+          title: title,
+          body: body,
+          primary: string('reload'),
+          onPrimary: function () {
+            location.reload();
+          }
+        });
+      }
+
+      // ------------------------------------------------------------- running
+
+      function onRunningMessage(data) {
+        switch (data.type) {
+          case 'discover':
+            post({
+              type: 'status',
+              to: data.from,
+              state: state,
+              booted: !!dartOfferChallenge
+            });
+            return;
+          case 'focus':
+            if (data.to !== pageId) return;
+            confirmFocus(data);
+            return;
+          case 'takeover-request':
+            if (data.to !== pageId) return;
+            beginHandover(data);
+            return;
+          case 'takeover-ready':
+            if (!takeover) return;
+            if (data.requestId !== takeover.requestId) return;
+            finishHandover();
+            return;
+          case 'takeover-cancel':
+            if (!takeover) return;
+            if (data.requestId !== takeover.requestId) return;
+            cancelHandover();
+            return;
+          case 'challenge-offer':
+            if (data.to !== pageId) return;
+            forwardChallenge(data);
+            return;
+          default:
+            return;
+        }
+      }
+
+      // The waiting tab learns `focused` only after this page actually has the
+      // focus: a delivered message or a returned `focus()` call proves nothing
+      // (design §3).
+      function confirmFocus(data) {
+        try {
+          window.focus();
+        } catch (_) {}
+        setTimeout(function () {
+          var focused = false;
+          try {
+            focused = !document.hidden && document.hasFocus();
+          } catch (_) {}
+          if (!focused) markRunningTitle();
+          post({
+            type: 'focus-result',
+            to: data.from,
+            requestId: data.requestId,
+            focused: focused
+          });
+        }, FOCUS_CONFIRM_MS);
+      }
+
+      function markRunningTitle() {
+        var mark = string('runningMark');
+        if (mark) document.title = (titleBase || document.title) + ' · ' + mark;
+        flashIcon(true);
+        if (titleMarkTimer) clearTimeout(titleMarkTimer);
+        titleMarkTimer = setTimeout(clearRunningTitle, TITLE_MARK_MS);
+        window.addEventListener('focus', clearRunningTitle);
+      }
+
+      function clearRunningTitle() {
+        window.removeEventListener('focus', clearRunningTitle);
+        if (!titleMarkTimer) return;
+        clearTimeout(titleMarkTimer);
+        titleMarkTimer = null;
+        if (titleBase) document.title = titleBase;
+        flashIcon(false);
+      }
+
+      function flashIcon(active) {
+        try {
+          var link = document.querySelector('link[rel="icon"]');
+          if (!link) return;
+          if (!active) {
+            link.setAttribute('href', DEFAULT_ICON);
+            return;
+          }
+          if (!badgeIcon) badgeIcon = drawBadgeIcon();
+          if (badgeIcon) link.setAttribute('href', badgeIcon);
+        } catch (_) {}
+      }
+
+      // A browser tab is easier to spot by its icon than by its title.
+      function drawBadgeIcon() {
+        try {
+          var canvas = document.createElement('canvas');
+          canvas.width = 64;
+          canvas.height = 64;
+          var context = canvas.getContext('2d');
+          if (!context) return null;
+          context.fillStyle = '#0059BA';
+          context.fillRect(0, 0, 64, 64);
+          context.strokeStyle = '#ffffff';
+          context.lineWidth = 4;
+          context.beginPath();
+          context.arc(32, 30, 16, Math.PI, 0, true);
+          context.stroke();
+          context.fillStyle = '#FFB020';
+          context.beginPath();
+          context.arc(50, 14, 10, 0, Math.PI * 2);
+          context.fill();
+          return canvas.toDataURL('image/png');
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function beginHandover(data) {
+        if (takeover) {
+          post({
+            type: 'takeover-rejected',
+            to: data.from,
+            requestId: data.requestId,
+            reason: 'busy'
+          });
+          return;
+        }
+        // The state is read again here, not from the last discovery reply:
+        // the user may have started a run since (design §4.2).
+        if (state !== 'idle') {
+          post({
+            type: 'takeover-rejected',
+            to: data.from,
+            requestId: data.requestId,
+            reason: state
+          });
+          return;
+        }
+        takeover = { requestId: data.requestId, target: data.from };
+        if (takeoverTimer) clearTimeout(takeoverTimer);
+        takeoverTimer = setTimeout(function () {
+          takeoverTimer = null;
+          if (!takeover) return;
+          post({
+            type: 'takeover-cancel',
+            to: takeover.target,
+            requestId: takeover.requestId,
+            reason: 'timeout'
+          });
+          takeover = null;
+        }, TAKEOVER_TIMEOUT_MS);
+        post({
+          type: 'takeover-prepare',
+          to: data.from,
+          requestId: data.requestId
+        });
+      }
+
+      function finishHandover() {
+        var request = takeover;
+        takeover = null;
+        if (takeoverTimer) {
+          clearTimeout(takeoverTimer);
+          takeoverTimer = null;
+        }
+
+        function release() {
+          post({
+            type: 'takeover-release',
+            to: request.target,
+            requestId: request.requestId
+          });
+          role = 'handed-over';
+          closeChannel();
+          showHandedOver();
+          var resolve = releaseLock;
+          releaseLock = null;
+          if (resolve) resolve();
+        }
+
+        function cancel() {
+          post({
+            type: 'takeover-cancel',
+            to: request.target,
+            requestId: request.requestId,
+            reason: 'cleanup-failed'
+          });
+        }
+
+        if (!dartShutdown) {
+          release();
+          return;
+        }
+        var pending;
+        try {
+          pending = dartShutdown();
+        } catch (_) {
+          cancel();
+          return;
+        }
+        Promise.resolve(pending).then(release, cancel);
+      }
+
+      function cancelHandover() {
+        if (takeoverTimer) {
+          clearTimeout(takeoverTimer);
+          takeoverTimer = null;
+        }
+        takeover = null;
+      }
+
+      function forwardChallenge(data) {
+        var raw = String(data.payload || '');
+        var reply = function (accepted) {
+          post({
+            type: 'challenge-result',
+            to: data.from,
+            requestId: data.requestId,
+            accepted: !!accepted
+          });
+        };
+        if (!raw || typeof dartOfferChallenge !== 'function') {
+          reply(false);
+          return;
+        }
+        var pending;
+        try {
+          pending = dartOfferChallenge(raw);
+        } catch (_) {
+          reply(false);
+          return;
+        }
+        Promise.resolve(pending).then(reply, function () {
+          reply(false);
+        });
+      }
+
+      function showHandedOver() {
+        if (byId('ssb-handover')) return;
+        try {
+          var overlay = document.createElement('div');
+          overlay.id = 'ssb-handover';
+          var title = document.createElement('div');
+          title.className = 'ssb-wait-title';
+          title.textContent = string('handedOverTitle');
+          var body = document.createElement('div');
+          body.id = 'ssb-handover-body';
+          body.textContent = string('handedOverBody');
+          var button = document.createElement('button');
+          button.id = 'ssb-handover-reload';
+          button.type = 'button';
+          button.textContent = string('reload');
+          button.onclick = function () {
+            location.reload();
+          };
+          overlay.appendChild(title);
+          overlay.appendChild(body);
+          overlay.appendChild(button);
+          document.body.appendChild(overlay);
+        } catch (_) {}
+      }
+
+      // -------------------------------------------------------------- launch
+
+      // `focus-existing` replays a launch into the window the browser kept, so
+      // the challenge arrives as a launch target instead of a navigation.
+      function installLaunchQueue() {
+        if (launchQueueInstalled) return;
+        try {
+          if (!('launchQueue' in window)) return;
+          if (!window.launchQueue ||
+            typeof window.launchQueue.setConsumer !== 'function') {
+            return;
+          }
+          launchQueueInstalled = true;
+          window.launchQueue.setConsumer(function (params) {
+            var target = params && params.targetURL
+              ? String(params.targetURL)
+              : '';
+            var raw = challengeFromUrl(target);
+            if (!raw) return;
+            // The navigation that created this page already owns its own link.
+            if (raw === bootChallenge || raw === acceptedLaunchChallenge) {
+              return;
+            }
+            if (role === 'running') {
+              offerChallengeToDart(raw);
+            } else if (role === 'waiting') {
+              pendingChallenge = raw;
+              challengeFromLaunch = true;
+              waitingNotice = '';
+              renderWaiting();
+            }
+          });
+        } catch (_) {}
+      }
+
+      function offerChallengeToDart(raw) {
+        if (typeof dartOfferChallenge !== 'function') {
+          pendingLaunchChallenge = raw;
+          return;
+        }
+        var pending;
+        try {
+          pending = dartOfferChallenge(raw);
+        } catch (_) {
+          return;
+        }
+        Promise.resolve(pending).then(function (accepted) {
+          if (!accepted) return;
+          acceptedLaunchChallenge = raw;
+          if (readChallengeFromLocation() === raw) {
+            clearChallengeFromUrl();
+          }
+        }, function () {});
+      }
+
+      // ---------------------------------------------------------- dart bridge
+
+      function attach(shutdown, offerChallenge) {
+        if (typeof shutdown === 'function') dartShutdown = shutdown;
+        if (typeof offerChallenge === 'function') {
+          dartOfferChallenge = offerChallenge;
+        }
+        var raw = pendingLaunchChallenge;
+        pendingLaunchChallenge = null;
+        if (raw) offerChallengeToDart(raw);
+      }
+
+      function setState(next) {
+        if (typeof next !== 'string') return;
+        state = next;
+      }
+
+      window.__ssb.singleInstance = {
+        start: start,
+        attach: attach,
+        setState: setState
+      };
+    })();
+  </script>
 
   <script>
     (function () {
@@ -409,7 +1721,34 @@
         phoneBody: 'SSB Runner Web requires a physical keyboard (F1–F12) and a desktop screen, and is not supported on phones. Please open this page in Chrome or Edge 100+ on a computer.',
         copyLink: 'Copy Link',
         copied: 'Copied',
-        visitWebsite: 'Visit Official Website'
+        visitWebsite: 'Visit Official Website',
+        waitTitle: 'SSB Runner is already open in another tab',
+        waitBody: 'Go back to that tab to keep using it. This page starts automatically once the original tab is closed.',
+        locate: 'Locate original tab',
+        takeover: 'Take over in this tab',
+        takeoverReady: 'Taking over stops the original tab. Training progress is not transferred.',
+        takeoverStarting: 'The original tab is still starting. Take over once it is idle.',
+        takeoverTraining: 'Finish training and save in the original tab first.',
+        takeoverPaused: 'A session is paused in the original tab. Finish or discard it there first.',
+        takeoverSaving: 'The original tab is saving results. Take over once it is done.',
+        takeoverImporting: 'The original tab is restoring a backup. Take over once it is done.',
+        takeoverFailed: 'The original tab failed to start. Reload it, or close it to start here.',
+        takeoverPending: 'Taking over…',
+        takeoverFailedRetry: 'The original tab did not hand over. Nothing changed; try again.',
+        waitFocused: 'Switched to the original tab. This page stays open as a fallback.',
+        waitNoResponse: 'The original tab is not responding. Check it, or close it after saving your progress; this page starts once it closes.',
+        waitChannelUnavailable: 'This browser cannot reach the other tab. Switch back to it manually, or close it to start here.',
+        tabSearchHint: 'Use tab search to find SSB Runner (%s).',
+        challengeLocate: 'Open the challenge in the original tab',
+        challengeSent: 'Challenge sent to the original tab.',
+        challengeRejected: 'The original tab is busy. Try again once it is idle, or take over here.',
+        legacyTitle: 'An older version is open in another tab',
+        legacyBody: 'Save your progress in that tab and close it, then reload this page.',
+        locksTitle: 'A single instance cannot be guaranteed',
+        locksBody: 'This browser does not provide Web Locks, so two tabs could write the same history. Close other tabs and reload in Chrome or Edge 100 or newer.',
+        handedOverTitle: 'Running in another tab',
+        handedOverBody: 'This page stopped so the other tab could take over. Reload to start here again.',
+        runningMark: 'Running'
       };
       var strings = ssb.strings || fallback;
       ssb.strings = strings;
@@ -586,8 +1925,17 @@
         document.body.appendChild(script);
       }
 
-      appendScript('assets/packages/flutter_soloud/web/init_soloud.js', false);
-      appendScript('flutter_bootstrap.js', true);
+      // Called by the single-instance guard below only on the page that owns
+      // the Web Lock, so a waiting tab never starts the engine, the database,
+      // the audio device or the compute workers
+      // (docs/design/web_single_instance_design.md §4.1).
+      ssb.bootApp = function () {
+        if (typeof ssb.installPreloads === 'function') {
+          ssb.installPreloads();
+        }
+        appendScript('assets/packages/flutter_soloud/web/init_soloud.js', false);
+        appendScript('flutter_bootstrap.js', true);
+      };
 
       function cleanupLegacyServiceWorker() {
         // Best effort: a phone that visited an older deployment may still have
@@ -618,6 +1966,10 @@
           }
         } catch (_) {}
       }
+
+      // The guard decides whether this page becomes the running instance or
+      // the waiting screen; only it may call `ssb.bootApp`.
+      ssb.singleInstance.start();
     })();
   </script>
 </body>

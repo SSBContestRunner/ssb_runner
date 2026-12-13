@@ -19,7 +19,6 @@ import 'package:ssb_runner/platform/audio/voice_pack.dart';
 import 'package:ssb_runner/platform/compute/compute_pool.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
 import 'package:ssb_runner/platform/exit/exit_port.dart';
-import 'package:ssb_runner/platform/multi_tab/multi_tab_monitor.dart';
 import 'package:ssb_runner/platform/restart/restart_app.dart';
 import 'package:ssb_runner/platform/share/web_challenge_query.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
@@ -56,7 +55,6 @@ class MainAppBootstrap {
     this.revealWindow = _revealWindow,
     this.installExitHooks = installPlatformExitHooks,
     this.requestAppExit = requestAppExitWithBootstrap,
-    this.startMultiTabMonitor = _startMultiTabMonitor,
     this.scheduleTestWindowClose = _scheduleTestWindowClose,
     this.startAudioMonitor = _startAudioMonitor,
     this.stopAudioMonitor = _stopAudioMonitor,
@@ -109,8 +107,6 @@ class MainAppBootstrap {
     AudioInitTracker audio,
   )
   requestAppExit;
-
-  final void Function() startMultiTabMonitor;
 
   final void Function() scheduleTestWindowClose;
 
@@ -275,8 +271,6 @@ Future<void> _deinitAudio() => deinitializeAudioForExit();
 bool _startsAudioDuringBoot() => initializesAudioAtStartup;
 
 Future<void> _revealWindow() => revealWindow();
-
-void _startMultiTabMonitor() => startMultiTabMonitor();
 
 void _scheduleTestWindowClose() => scheduleTestWindowClose();
 
