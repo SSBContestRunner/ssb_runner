@@ -748,17 +748,33 @@ void main() {
         CmdEnter(input: _fields('T'), myExchange: '002'),
         CmdSendCallAndMyExchange(input: _fields('T'), myExchange: '002'),
       ]) {
-        final toState =
-            _machine(initial: _questionTwo()).transition(command)!
-                as SendingMyReport;
+        final recorder = _Recorder();
+        final machine = _machine(
+          initial: _questionTwo(),
+          recorder: recorder,
+        );
+        final toState = machine.transition(command)! as SendingMyReport;
         expect(toState.currentCallAnswer, 'SP2BYT');
         expect(toState.currentExchangeAnswer, '2718');
         expect(toState.accentDir, 'US');
         expect(toState.submitCall, 'T');
         expect(toState.includeCall, isTrue);
+
+        machine.transition(
+          EvtTxCompleted(kind: TxKind.report, sentCall: 'T'),
+        );
+        final reply = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
+        expect(reply.playType, isA<PlayCallExchange>());
+        expect((reply.playType as PlayCallExchange).call, 'SP2BYT');
+        expect(
+          (reply.playType as PlayCallExchange).exchangeToPlay,
+          '2718',
+        );
+        expect(reply.accentDir, 'US');
       }
 
-      final machine = _machine(initial: _questionTwo())
+      final recorder = _Recorder();
+      final machine = _machine(initial: _questionTwo(), recorder: recorder)
         ..transition(CmdSendHisCall(input: _fields('T')));
       final repeated =
           machine.transition(
@@ -769,6 +785,9 @@ void main() {
       expect(repeated.currentExchangeAnswer, '2718');
       expect(repeated.accentDir, 'US');
       expect(repeated.lastSentCall, 'T');
+      final play = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
+      expect(play.playType, isA<PlayCall>());
+      expect((play.playType as PlayCall).callToPlay, 'SP2BYT');
     });
 
     test('N selects JA1DVN for Enter and F5', () {
