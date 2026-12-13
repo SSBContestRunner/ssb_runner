@@ -23,7 +23,7 @@ description: Repository workflow guardrails for ssb_contest_runner.
 
 - Follow the existing Conventional Commits style, e.g., `fix(windows): reword same-version prompt to emphasize file overwrite`.
 - Stage files using explicit file paths with `git add`; never use `git add -A`, to avoid staging unrelated files.
-- **Skip CI for docs-only commits**: When a commit modifies documentation files only (e.g., `docs/**`, `README*.md`, `AGENTS.md`, or other Markdown documentation with no impact on code, config, workflows, or assets), include `[skip ci]` in the commit message (e.g., `docs(agents): require [skip ci] for docs-only commits [skip ci]`) so GitHub Actions skips all CI checks. For docs-only Pull Requests, keep `[skip ci]` in the PR title as well so squash-merging into `main` also skips CI. If a commit touches any non-documentation file, do **not** include `[skip ci]`.
+- **Never write CI-skip markers**: do not put `[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]` or `[actions skip]` in a commit message, PR title or PR body. GitHub Actions reads the whole commit message, so a marker on one documentation-only commit survives a squash merge and silently skips the CI, Security and Deploy Web runs of a real code merge. Documentation-only changes are already skipped by the `paths-ignore` lists and path filters in `.github/workflows/`, so no marker is ever needed.
 
 ## Task Completion (Mandatory)
 

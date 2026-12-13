@@ -42,16 +42,32 @@ jobs:
       # A skipped step contributes an empty string, so the merge_group fallback
       # is the operand that answers on that event.
       macos_packaging: ${{ steps.filter.outputs.macos_packaging || steps.merge_group.outputs.macos_packaging }}
+      # Answers "does this PR touch anything but pure documentation?" for the
+      # platform dry runs that must stay green without running.
+      code: ${{ steps.filter.outputs.code || steps.merge_group.outputs.code }}
     steps:
       # Step 1 on purpose: this gate used to be its own job, which spent a
       # runner cold start just to emit one boolean. dorny/paths-filter reads the
       # PR file list from the API, so it needs no checkout.
-      - name: Filter macOS packaging paths
+      #
+      # `some-with-excludes` is mandatory for the `code` group: the default
+      # `some` evaluates every entry as an independent OR, so `!docs/**` would
+      # match on its own and the exclusions would never apply
+      # (docs/design/ci_docs_path_filtering_design.md §3.2). The positive-only
+      # `macos_packaging` group evaluates identically under both quantifiers.
+      - name: Filter changed paths
         id: filter
         if: github.event_name == 'pull_request'
         uses: dorny/paths-filter@v4
         with:
+          predicate-quantifier: 'some-with-excludes'
           filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!**/*.md'
+              - '!img/**'
+              - '!LICENSE'
             macos_packaging:
               - 'macos/packaging/**'
               - 'macos/Runner/Configs/AppInfo.xcconfig'
@@ -63,22 +79,31 @@ jobs:
 
       # A merge_group run has no PR file list, so fail open: the merge queue must
       # always execute the full macOS gate (no shallow-clone/diff edge cases).
-      - name: Treat merge_group as a full macOS run
+      - name: Treat merge_group as a full run
         id: merge_group
         if: github.event_name == 'merge_group'
-        run: echo "macos_packaging=true" >> "$GITHUB_OUTPUT"
+        run: |
+          {
+            echo "code=true"
+            echo "macos_packaging=true"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Checkout
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         uses: actions/checkout@v7
 
       - name: Validate the packaging contract
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         uses: ./.github/actions/run-packaging-contract
 
   validate-packaging-windows:
     name: Validate packaging (windows)
     needs: packaging-contract
+    # Pure documentation cannot change a maker template, so a docs-only PR keeps
+    # this check green without running it (docs/design/
+    # ci_docs_path_filtering_design.md §4.2-3).
     if: >-
-      github.event_name == 'pull_request' ||
+      (github.event_name == 'pull_request' && needs.packaging-contract.outputs.code == 'true') ||
       github.event_name == 'merge_group'
     runs-on: windows-latest
     steps:
@@ -120,7 +145,7 @@ jobs:
     name: Validate packaging (linux)
     needs: packaging-contract
     if: >-
-      github.event_name == 'pull_request' ||
+      (github.event_name == 'pull_request' && needs.packaging-contract.outputs.code == 'true') ||
       github.event_name == 'merge_group'
     # Pinned to the release baseline: appimagetool and dpkg-deb run for real, so
     # the image must match the one package-linux builds in (glibc 2.35).

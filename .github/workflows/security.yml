@@ -3,6 +3,15 @@ name: Security
 on:
   push:
     branches: [main]
+    # Docs-only pushes are skipped by path, never by a `[skip ci]` commit message
+    # keyword: a stale keyword in a squash-merge body once suppressed a real code
+    # merge (docs/design/ci_docs_path_filtering_design.md §1). Keep this list
+    # identical to ci.yml, packaging.yml and deploy-web.yml.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'img/**'
+      - 'LICENSE'
   pull_request:
     branches: [main]
   schedule:
@@ -18,8 +27,47 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # ~5s gate in front of five runners (three CodeQL shards, the compiled Web
+  # bundle, OSV-Scanner). A docs-only PR cannot change any scanned artifact, so
+  # the scanners stay skipped instead of burning a runner each
+  # (docs/design/ci_docs_path_filtering_design.md §4.3). Scheduled and manual
+  # runs fail open and keep the full matrix.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code || steps.fail_open.outputs.code }}
+    steps:
+      # `some-with-excludes` is mandatory: the default `some` evaluates every
+      # entry as an independent OR, so `!docs/**` would match on its own and the
+      # exclusions would never apply (design §3.2).
+      - name: Filter changed paths
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: 'some-with-excludes'
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!**/*.md'
+              - '!img/**'
+              - '!LICENSE'
+
+      # push, schedule and workflow_dispatch have no PR file list, so always scan.
+      - name: Treat other events as a full run
+        id: fail_open
+        if: github.event_name != 'pull_request'
+        run: echo "code=true" >> "$GITHUB_OUTPUT"
+
   codeql:
     name: CodeQL (${{ matrix.language }})
+    needs: [changes]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -48,6 +96,8 @@ jobs:
 
   web-artifacts:
     name: CodeQL (compiled Web assets)
+    needs: [changes]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -68,6 +118,8 @@ jobs:
 
   osv-scanner:
     name: OSV-Scanner
+    needs: [changes]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

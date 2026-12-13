@@ -201,11 +201,11 @@ void main() {
     // the same dispatch that packages one of them for real in release.yml.
     final mutated = packaging.replaceFirst(
       '    if: >-\n'
-          "      github.event_name == 'pull_request' ||\n"
+          "      (github.event_name == 'pull_request' && needs.packaging-contract.outputs.code == 'true') ||\n"
           "      github.event_name == 'merge_group'\n"
           '    runs-on: windows-latest',
       '    if: >-\n'
-          "      github.event_name == 'pull_request' ||\n"
+          "      (github.event_name == 'pull_request' && needs.packaging-contract.outputs.code == 'true') ||\n"
           "      github.event_name == 'merge_group' ||\n"
           "      github.event_name == 'workflow_dispatch'\n"
           '    runs-on: windows-latest',

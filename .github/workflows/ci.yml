@@ -13,12 +13,31 @@ name: CI
 on:
   push:
     branches: [main, dev]
+    # Docs-only pushes are skipped without any human `[skip ci]` marker: a commit
+    # message keyword is easy to forget and, once squash-merged, poisoned a real
+    # code merge (docs/design/ci_docs_path_filtering_design.md §1). Keep this
+    # list identical to packaging.yml, security.yml and deploy-web.yml.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'img/**'
+      - 'LICENSE'
   pull_request:
     branches: [main, dev]
   # The merge queue is not enabled today. Registering it now keeps the required
   # packaging checks from going permanently pending once it is (decision D1 in
   # docs/research/ci-run-43702798064-failure-analysis.md).
   merge_group:
+  # `paths-ignore` above never fires for pull_request (a skipped workflow would
+  # leave required checks pending), so a docs-only PR short-circuits inside the
+  # jobs instead. A manual dispatch is the recovery path for a skipped main run
+  # (SonarQube baseline included) and runs the full gate.
+  workflow_dispatch:
+    inputs:
+      include_macos:
+        description: Also run macOS compile check
+        type: boolean
+        default: false
 
 # Least privilege by default.
 permissions:
@@ -28,7 +47,9 @@ permissions:
 # runs are deliberately outside this group (packaging.yml / release.yml).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Cancelling a branch run would drop the SonarQube main baseline right after a
+  # manual recovery dispatch or a fast sequence of merges, so only PRs supersede.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Split from the old single job so analyzer feedback returns in under a minute
@@ -45,6 +66,9 @@ jobs:
       # A skipped step contributes an empty string, so the merge_group fallback
       # is the operand that answers on that event.
       macos_compile: ${{ steps.filter.outputs.macos_compile || steps.merge_group.outputs.macos_compile }}
+      # Answers "does this PR touch anything but pure documentation?" for the
+      # downstream jobs that must stay green without running.
+      code: ${{ steps.filter.outputs.code || steps.merge_group.outputs.code }}
     steps:
       # Step 1 on purpose: the macOS path gate used to be its own job, which
       # spent a runner cold start just to emit two booleans. dorny/paths-filter
@@ -52,12 +76,25 @@ jobs:
       # workflow trigger, because a workflow skipped by `on.pull_request.paths`
       # would leave required checks permanently pending
       # (docs/design/ci_macos_queue_reduction_design.md).
-      - name: Filter macOS-relevant paths
+      #
+      # `some-with-excludes` is mandatory for the `code` group: the default
+      # `some` evaluates every entry as an independent OR, so `!docs/**` would
+      # match on its own and the exclusions would never apply
+      # (docs/design/ci_docs_path_filtering_design.md §3.2). The positive-only
+      # `macos_compile` group evaluates identically under both quantifiers.
+      - name: Filter changed paths
         id: filter
         if: github.event_name == 'pull_request'
         uses: dorny/paths-filter@v4
         with:
+          predicate-quantifier: 'some-with-excludes'
           filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!**/*.md'
+              - '!img/**'
+              - '!LICENSE'
             macos_compile:
               - 'macos/**'
               - 'lib/**'
@@ -73,15 +110,21 @@ jobs:
 
       # A merge_group run has no PR file list, so fail open: the merge queue must
       # always execute the full macOS gate (no shallow-clone/diff edge cases).
-      - name: Treat merge_group as a full macOS run
+      - name: Treat merge_group as a full run
         id: merge_group
         if: github.event_name == 'merge_group'
-        run: echo "macos_compile=true" >> "$GITHUB_OUTPUT"
+        run: |
+          {
+            echo "code=true"
+            echo "macos_compile=true"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Checkout
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         uses: actions/checkout@v7
 
       - name: Run static analysis
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         uses: ./.github/actions/run-static-analysis
 
   # Runs the suite exactly once and reports real, non-inflated coverage
@@ -97,10 +140,31 @@ jobs:
       # read-only. Fork PRs are auto-downgraded and simply skip the comment.
       pull-requests: write
     steps:
+      # A docs-only PR must stay green without paying for `flutter test`, the
+      # anchor generation and the coverage upload. Filtering here rather than in
+      # a new fan-out job keeps this job fully parallel with static-analysis;
+      # the only extra cost is pulling the container image
+      # (docs/design/ci_docs_path_filtering_design.md §4.1-4).
+      - name: Filter changed paths
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: 'some-with-excludes'
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!**/*.md'
+              - '!img/**'
+              - '!LICENSE'
+
       - name: Checkout
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         uses: actions/checkout@v7
 
       - name: Run the coverage gate
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         uses: ./.github/actions/run-test-coverage
         with:
           publish-reports: 'true'
@@ -113,11 +177,16 @@ jobs:
   # tool/ci/check_sonar_gate.py (docs/design/sonar_issues_remediation_design.md §4).
   code-quality:
     name: Code Quality (SonarQube Cloud)
-    needs: [test-and-coverage]
+    needs: [static-analysis, test-and-coverage]
+    # A docs-only PR has no coverage artifact to analyse, so it must stay skipped
+    # instead of publishing an empty report (docs/design/
+    # ci_docs_path_filtering_design.md §4.1-5).
     if: >-
-      always() &&
-      ((github.event_name == 'push' && github.ref_type == 'branch') ||
+      always() && !cancelled() &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'push' && github.ref_type == 'branch') ||
         (github.event_name == 'pull_request' &&
+          needs.static-analysis.outputs.code == 'true' &&
           github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     permissions:
@@ -193,6 +262,8 @@ jobs:
     name: Web build (static)
     runs-on: ubuntu-latest
     needs: [static-analysis, test-and-coverage]
+    # Pure documentation cannot change the bundle, so a docs-only PR skips it.
+    if: github.event_name != 'pull_request' || needs.static-analysis.outputs.code == 'true'
     steps:
       # assets/ is a submodule; the web bundle contains the voice library.
       - name: Checkout
@@ -271,6 +342,7 @@ jobs:
     name: Compile (windows)
     runs-on: windows-latest
     needs: [static-analysis, test-and-coverage]
+    if: github.event_name != 'pull_request' || needs.static-analysis.outputs.code == 'true'
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -298,6 +370,7 @@ jobs:
     # apt-get runs here.
     runs-on: ubuntu-22.04
     needs: [static-analysis, test-and-coverage]
+    if: github.event_name != 'pull_request' || needs.static-analysis.outputs.code == 'true'
     container:
       image: ghcr.io/ssbcontestrunner/ci-linux:22.04
     steps:
@@ -320,10 +393,13 @@ jobs:
     # A PR only compiles the macOS runner when it touches code that is built into
     # the bundle; merge_group always runs it so a future merge queue keeps the
     # check (decision D1). Branch pushes never reach the path filter, so the
-    # check stays out of them: main only moves through squash-merged PRs.
+    # check stays out of them: main only moves through squash-merged PRs. A
+    # manual dispatch opts in with `include_macos`, which is how a skipped main
+    # run is repaired without waiting for the next PR.
     if: >-
       (github.event_name == 'pull_request' && needs.static-analysis.outputs.macos_compile == 'true') ||
-      github.event_name == 'merge_group'
+      github.event_name == 'merge_group' ||
+      (github.event_name == 'workflow_dispatch' && inputs.include_macos)
     runs-on: macos-latest
     steps:
       - name: Checkout
