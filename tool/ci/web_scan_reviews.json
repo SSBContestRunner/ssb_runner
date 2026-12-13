@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "characters-grapheme-cluster-table",
+      "rule": "js/useless-regexp-character-escape",
+      "matcher": "grapheme_cluster_table",
+      "source": {
+        "path": "lib/src/grapheme_clusters/table.dart",
+        "symbol": "_data"
+      },
+      "package": "characters",
+      "version": "1.4.1",
+      "content_sha256": "371bbd525fb342f5811938f561db124eff7c855aab6f9d3275b131d6c37cdf91",
+      "reason": "The \\b escape is the byte value 8 inside characters 1.4.1's grapheme-cluster _data table, not a regular expression word boundary.",
+      "evidence": "Reviewed lib/src/grapheme_clusters/table.dart from characters 1.4.1 against the dart2js-generated main program: the escape is one value in an object-literal string whose full content hashes to the pinned digest, and the related location is the shared RegExp helper.",
+      "revalidation": "Re-review when the characters version, the table literal digest, the dart2js object-literal shape, or the CodeQL related-location path changes."
+    },
+    {
+      "id": "share-payload-default-base-url",
+      "rule": "js/incomplete-hostname-regexp",
+      "matcher": "share_payload_fallback",
+      "source": {
+        "path": "lib/training/share_payload.dart",
+        "symbol": "_baseUrl"
+      },
+      "literal": "https://s.ssbrunner.com",
+      "reason": "The URL is the fallback returned when the trimmed, slash-stripped override is empty; it is not a hostname pattern.",
+      "evidence": "Reviewed lib/training/share_payload.dart::_baseUrl: RegExp(r'/+$') removes trailing slashes from the input, and the generated function returns the pinned URL only from the length===0 branch of that sanitized value.",
+      "revalidation": "Re-review when _baseUrl changes, the fallback literal changes, the trailing-slash sanitizer is moved, or the CodeQL related-location path changes."
+    },
+    {
+      "id": "file-selector-method-channel-name",
+      "rule": "js/incomplete-hostname-regexp",
+      "matcher": "method_channel_name",
+      "source": {
+        "path": "lib/src/method_channel/method_channel_file_selector.dart",
+        "symbol": "MethodChannel"
+      },
+      "package": "file_selector_platform_interface",
+      "version": "2.7.0",
+      "literal": "plugins.flutter.io/file_selector",
+      "reason": "The string is a MethodChannel identifier, not a hostname pattern.",
+      "evidence": "Reviewed file_selector_platform_interface 2.7.0's method_channel_file_selector.dart: the literal is the first argument of a MethodChannel constructor alongside the binary messenger and a null codec in the generated main program.",
+      "revalidation": "Re-review when the file_selector_platform_interface version, the channel identifier, the constructor argument shape, or the CodeQL related-location path changes."
+    }
+  ]
+}

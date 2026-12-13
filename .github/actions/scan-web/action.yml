@@ -1,18 +1,43 @@
 name: Scan compiled Web assets
-description: Check the exact JavaScript bundle and require CodeQL extraction of its entrypoints.
+description: Audit the exact compiled JavaScript SARIF, upload only the reviewed copy, and block retained findings.
 inputs:
   upload:
-    description: Upload results from trusted Security jobs only
+    description: >-
+      Set to always in trusted Security runs to upload the reviewed copy;
+      never keeps the scan local (fork PRs and deploy jobs)
     default: never
+  build-params:
+    description: Non-sensitive build parameters recorded with the review
+    default: ''
+outputs:
+  upload-sarif:
+    description: Path to the reviewed SARIF copy
+    value: ${{ steps.review.outputs.upload-sarif }}
+  review-json:
+    description: Path to the itemized review record
+    value: ${{ steps.review.outputs.review-json }}
+  blocking:
+    description: Whether retained findings must block the job
+    value: ${{ steps.review.outputs.blocking }}
 runs:
   using: composite
   steps:
-    - name: Verify release assets
+    - name: Verify release assets and lock scan inputs
       shell: bash
+      env:
+        BUILD_PARAMS: ${{ inputs.build-params }}
       run: |
+        set -euo pipefail
         git rev-parse HEAD
         python3 tool/web/worker/worker.py verify build/web
         sha256sum build/web/*.js build/web/*.wasm > "$RUNNER_TEMP/web.sha256"
+        {
+          printf 'commit=%s\n' "$(git rev-parse HEAD)"
+          printf 'dart=%s\n' "$(dart --version 2>&1 | head -n 1)"
+          printf 'flutter=%s\n' "$(FLUTTER_SUPPRESS_ANALYTICS=true flutter --version 2>&1 | head -n 1)"
+          printf 'build_params=%s\n' "$BUILD_PARAMS"
+        } > "$RUNNER_TEMP/web-scan-inputs.env"
+
     - uses: github/codeql-action/init@v4
       with:
         languages: javascript-typescript
@@ -22,25 +47,96 @@ runs:
         config: |
           paths:
             - build/web
+
     - uses: github/codeql-action/analyze@v4
       id: scan
       with:
         category: /web-artifacts/javascript-typescript
-        upload: ${{ inputs.upload }}
+        # Trusted runs keep failure diagnostics without auto-uploading the raw
+        # report; every other caller stays at never.
+        upload: ${{ inputs.upload == 'always' && 'failure-only' || 'never' }}
         # Avoid 403 database-upload retries in deploy-web and keep web-artifacts from overwriting the source javascript database.
         upload-database: false
-    - name: Require analyzed sources and passing results
+
+    - name: Review and classify raw SARIF
+      id: review
+      if: steps.scan.outcome == 'success'
       shell: bash
       env:
         DATABASES: ${{ steps.scan.outputs.db-locations }}
         RESULTS: ${{ steps.scan.outputs.sarif-output }}
+        ARTIFACT_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
-        sha256sum --check "$RUNNER_TEMP/web.sha256"
-        python3 tool/ci/check_web_scan.py
-    - name: Preserve raw results for generated files outside the Git diff
-      if: always() && steps.scan.outputs.sarif-output != ''
+        set -euo pipefail
+        python3 tool/ci/check_web_scan.py \
+          --databases "$DATABASES" \
+          --results "$RESULTS" \
+          --pre-scan-digests "$RUNNER_TEMP/web.sha256" \
+          --inputs-file "$RUNNER_TEMP/web-scan-inputs.env" \
+          --upload-sarif "$RUNNER_TEMP/web-scan-reviewed.sarif" \
+          --review-json "$RUNNER_TEMP/web-scan-review.json" \
+          --artifact-url "$ARTIFACT_URL"
+
+    - name: Upload reviewed SARIF to GitHub Security
+      id: upload
+      if: >-
+        always() &&
+        inputs.upload == 'always' &&
+        steps.review.outputs.upload-sarif != '' &&
+        steps.review.outputs.failed != 'true'
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.review.outputs.upload-sarif }}
+        category: /web-artifacts/javascript-typescript
+        wait-for-processing: true
+
+    - name: Record upload status
+      if: always()
+      shell: bash
+      env:
+        POLICY: ${{ inputs.upload }}
+        OUTCOME: ${{ steps.upload.outcome }}
+        REVIEW_FAILED: ${{ steps.review.outputs.failed }}
+        BLOCKING: ${{ steps.review.outputs.blocking }}
+      run: |
+        set -euo pipefail
+        echo "Code Scanning upload status: policy=$POLICY outcome=$OUTCOME review_failed=$REVIEW_FAILED blocking=$BLOCKING"
+        if [ "$POLICY" != "always" ]; then
+          echo "Code Scanning upload: skipped by caller policy" >> "$GITHUB_STEP_SUMMARY"
+        elif [ "$OUTCOME" = "success" ]; then
+          echo "Code Scanning upload: reviewed copy processed" >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "Code Scanning upload: failed (policy=$POLICY, outcome=$OUTCOME, review_failed=$REVIEW_FAILED)" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Reviewed SARIF upload failed: outcome=$OUTCOME"
+        fi
+
+    - name: Preserve raw and reviewed evidence
+      if: always()
       uses: actions/upload-artifact@v7
       with:
         name: web-codeql-${{ github.run_id }}-${{ github.run_attempt }}
-        path: ${{ steps.scan.outputs.sarif-output }}/*.sarif
+        path: |
+          ${{ steps.scan.outputs.sarif-output }}/*.sarif
+          ${{ steps.review.outputs.upload-sarif }}
+          ${{ steps.review.outputs.review-json }}
+        if-no-files-found: ignore
         retention-days: 7
+
+    - name: Fail on blocking findings or process failure
+      if: >-
+        always() && (
+          steps.scan.outcome != 'success' ||
+          steps.review.outputs.failed == 'true' ||
+          steps.review.outputs.blocking == 'true' ||
+          (inputs.upload == 'always' && steps.upload.outcome != 'success')
+        )
+      shell: bash
+      env:
+        POLICY: ${{ inputs.upload }}
+        SCAN_OUTCOME: ${{ steps.scan.outcome }}
+        UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+        BLOCKING: ${{ steps.review.outputs.blocking }}
+        REVIEW_FAILED: ${{ steps.review.outputs.failed }}
+      run: |
+        echo "::error::Compiled Web SARIF review blocked the job (scan=$SCAN_OUTCOME, upload_policy=$POLICY, upload=$UPLOAD_OUTCOME, blocking=$BLOCKING, process_failed=$REVIEW_FAILED)"
+        exit 1

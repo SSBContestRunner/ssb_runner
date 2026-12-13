@@ -97,6 +97,12 @@ runs:
         pipx run ruff==0.17.7 check tool
         pipx run ruff==0.17.7 format --check tool
 
+    - name: Test the Python helpers
+      # Pure-stdlib unittest suites live next to their scripts in tool/ci.
+      shell: bash
+      working-directory: tool/ci
+      run: python3 -m unittest discover -s . -p 'test_*.py'
+
     - name: Upload the quality report
       if: always()
       uses: actions/upload-artifact@v7

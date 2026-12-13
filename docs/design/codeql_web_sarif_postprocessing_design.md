@@ -1,6 +1,6 @@
 # Flutter Web 编译产物的 CodeQL SARIF 后处理设计
 
-> **状态** 方案已采纳，待实施。本次仅记录设计，未修改扫描配置、部署流程或 GitHub 告警状态。
+> **状态** 方案已实施，待合并后按第 6 节验收。实现覆盖扫描工作流、共用 Action、审核清单与回归测试；未直接改动 GitHub 告警状态。
 >
 > **核查日期** 2026-12-13 · **仓库基线** [main@446fe3f](https://github.com/SSBContestRunner/ssb_runner/commit/446fe3f0b58f88abfdd3527a39837d571c1d9a11) · **最近一次完整扫描** [a7eae46](https://github.com/SSBContestRunner/ssb_runner/actions/runs/49104412232)。两次提交之间仅更新了文档。
 >
