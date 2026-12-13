@@ -1,27 +1,20 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:drift/drift.dart' hide Column, isNotNull, isNull;
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
-import 'package:ssb_runner/audio/audio_loader.dart';
-import 'package:ssb_runner/audio/audio_player.dart';
-import 'package:ssb_runner/callsign/callsign_loader.dart';
-import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
-import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
-import 'package:ssb_runner/db/app_database.dart';
-import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/share/share_result.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
@@ -35,6 +28,7 @@ import 'package:ssb_runner/ui/theme/app_fonts.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
+import 'ui/qso_voice_replay_fakes.dart';
 import 'ui/test_fonts.dart';
 
 void main() {
@@ -281,34 +275,28 @@ void main() {
         cacheOptions: const SharedPreferencesWithCacheOptions(),
       );
       final settings = AppSettings(prefs: prefs);
-      final db = AppDatabase(
-        LazyDatabase(() async => throw StateError('no db')),
-      );
-      final dataManager = ContestDataManager(
-        audioLoader: AudioLoader(),
-        audioPlayer: AudioPlayer(),
-        appSettings: settings,
-        appDatabase: db,
-        callsignLoader: CallsignLoader(),
-        dxccManager: DxccManager(database: db),
-        inputHandler: ContestInputHandler(),
-      );
-      final manager = _ReviewControllerManager(contestDataManager: dataManager);
+      late _ReviewNotifier notifier;
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          locale: const Locale('en'),
-          localizationsDelegates: appLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: RepositoryProvider<ContestManager>.value(
-            value: manager,
-            child: const Scaffold(body: TrainingReviewOverlay()),
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            appSettingsProvider.overrideWithValue(settings),
+            sessionReviewProvider.overrideWith(() {
+              return notifier = _ReviewNotifier();
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            locale: const Locale('en'),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: TrainingReviewOverlay()),
           ),
         ),
       );
 
-      manager.emit(_sampleReview(withTarget: true));
+      notifier.push(_sampleReview(withTarget: true));
       await tester.pump();
       await tester.pump();
       expect(find.byKey(const Key('reviewVsCard')), findsOneWidget);
@@ -318,7 +306,7 @@ void main() {
       );
       expect(shareBtn.onPressed, isNotNull);
 
-      manager.emit(_sampleReview(withTarget: false, qsoCount: 0, score: 0));
+      notifier.push(_sampleReview(withTarget: false, qsoCount: 0, score: 0));
       await tester.pump();
       await tester.pump();
       expect(find.byKey(const Key('reviewVsCard')), findsNothing);
@@ -329,7 +317,6 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
-      manager.dispose();
     });
   });
 
@@ -342,19 +329,10 @@ void main() {
         cacheOptions: const SharedPreferencesWithCacheOptions(),
       );
       final settings = AppSettings(prefs: prefs);
-      final db = AppDatabase(
-        LazyDatabase(() async => throw StateError('no db')),
+      final manager = _ChallengeTestManager(
+        contestDataManager: buildTestDataManager(settings),
       );
-      final dataManager = ContestDataManager(
-        audioLoader: AudioLoader(),
-        audioPlayer: AudioPlayer(),
-        appSettings: settings,
-        appDatabase: db,
-        callsignLoader: CallsignLoader(),
-        dxccManager: DxccManager(database: db),
-        inputHandler: ContestInputHandler(),
-      );
-      final manager = _ReviewControllerManager(contestDataManager: dataManager);
+      addTearDown(manager.dispose);
 
       final payload = SharePayload.fromReview(
         _sampleReview(withTarget: false),
@@ -368,18 +346,19 @@ void main() {
           'Result summary\nCome challenge: ${payload.shareUrl()}';
 
       await tester.pumpWidget(
-        ToastificationWrapper(
-          child: MaterialApp(
-            theme: AppTheme.light,
-            locale: const Locale('en'),
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: MultiRepositoryProvider(
-              providers: [
-                RepositoryProvider<AppSettings>.value(value: settings),
-                RepositoryProvider<ContestManager>.value(value: manager),
-              ],
-              child: Scaffold(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            appSettingsProvider.overrideWithValue(settings),
+            contestManagerProvider.overrideWithValue(manager),
+          ],
+          child: ToastificationWrapper(
+            child: MaterialApp(
+              theme: AppTheme.light,
+              locale: const Locale('en'),
+              localizationsDelegates: appLocalizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
                 body: Builder(
                   builder: (ctx) => Column(
                     children: [
@@ -434,7 +413,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
-      manager.dispose();
     });
 
     testWidgets(
@@ -528,15 +506,16 @@ void main() {
       settings.armChallenge(PendingChallenge.fromPayload(payload));
 
       await tester.pumpWidget(
-        ToastificationWrapper(
-          child: MaterialApp(
-            theme: AppTheme.light,
-            locale: const Locale('en'),
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: RepositoryProvider<AppSettings>.value(
-              value: settings,
-              child: Scaffold(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [appSettingsProvider.overrideWithValue(settings)],
+          child: ToastificationWrapper(
+            child: MaterialApp(
+              theme: AppTheme.light,
+              locale: const Locale('en'),
+              localizationsDelegates: appLocalizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
                 body: Center(
                   child: ChallengeStatusCapsule(
                     pending: settings.pendingChallenge,
@@ -700,17 +679,16 @@ TrainingRunReview _sampleReview({
   pausedDuration: const Duration(seconds: 24),
 );
 
-class _ReviewControllerManager extends ContestManager {
+/// Idle manager: the challenge dialog only asks whether a run is live.
+class _ChallengeTestManager extends ContestManager {
   new({required super.contestDataManager});
+}
 
-  final _reviews = StreamController<TrainingRunReview>.broadcast();
-
+/// Replaces the session review so the overlay can be driven without a run.
+class _ReviewNotifier extends SessionReviewNotifier {
   @override
-  Stream<TrainingRunReview> get reviewStream => _reviews.stream;
+  TrainingRunReview? build() => null;
 
-  void emit(TrainingRunReview review) => _reviews.add(review);
-
-  void dispose() {
-    unawaited(_reviews.close());
-  }
+  /// Publishes [review] exactly like the manager's review stream does.
+  TrainingRunReview push(TrainingRunReview review) => state = review;
 }
