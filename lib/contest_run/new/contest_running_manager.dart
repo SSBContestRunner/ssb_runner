@@ -60,6 +60,13 @@ class ContestRunningManager with WidgetsBindingObserver {
   late final SessionRandom _sessionRandom = SessionRandom(_seed);
   final int _seed;
 
+  /// Shared with [ContestStateChangeHandler] so the first question's accents
+  /// are cached for playback, pre-synthesis and the QSO commit.
+  late final AccentResolver _accentResolver = AccentResolver(
+    policy: _accentPolicy,
+    lookupDxccId: _contestDataManager.dxccManager.findCallsignDxccId,
+  );
+
   late final ContestInputHandler _inputHandler =
       _contestDataManager.inputHandler;
 
@@ -129,6 +136,7 @@ class ContestRunningManager with WidgetsBindingObserver {
         contestAnswerGenerator: _answerGenerator,
         onAnswersExhausted: _onAnswersExhausted,
         accentPolicy: _accentPolicy,
+        accentResolver: _accentResolver,
         dispatch: (command) => contestOperationEventHandler.dispatch(command),
       );
 
@@ -153,9 +161,12 @@ class ContestRunningManager with WidgetsBindingObserver {
   bool _onKeyEvent(KeyEvent event) => _keyEventManager.onKeyEvent(event);
 
   void _setupStateMachine() {
-    // First question starts a fresh phonic-lock round.
+    // First question starts a fresh phonic-lock and accent round.
     _contestDataManager.audioLoader.beginRound();
     final contestAnswer = _answerGenerator.generateAnswer();
+    final answerAccents = _accentResolver.resolveAll(
+      contestAnswer.pileupCallsigns,
+    );
 
     void transitionListener(
       Transition<SingleCallRunState, QsoCommand, List<QsoEffect>> transition,
@@ -181,6 +192,7 @@ class ContestRunningManager with WidgetsBindingObserver {
       final initialState = SpListeningCq(
         currentCallAnswer: contestAnswer.callSign,
         currentExchangeAnswer: contestAnswer.exchange,
+        accentDir: answerAccents[contestAnswer.callSign],
       );
       _stateMachine = initSearchAndPounceRunStateMachine(
         initialState: initialState,
@@ -198,11 +210,7 @@ class ContestRunningManager with WidgetsBindingObserver {
       currentExchangeAnswer: contestAnswer.exchange,
       pileupCallsigns: contestAnswer.pileupCallsigns,
       pileupExchanges: contestAnswer.pileupExchanges,
-      pileupAccents: resolvePileupAccentMap(
-        contestAnswer.pileupCallsigns,
-        accentPolicy: _accentPolicy,
-        dxccManager: _contestDataManager.dxccManager,
-      ),
+      pileupAccents: answerAccents,
     );
 
     _stateMachine = initSingleCallRunStateMachine(

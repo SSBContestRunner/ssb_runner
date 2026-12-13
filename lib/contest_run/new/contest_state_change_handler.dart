@@ -28,7 +28,6 @@ import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/db/app_database.dart';
-import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/training_profile.dart';
@@ -51,6 +50,7 @@ class ContestStateChangeHandler {
     required AnswerSource contestAnswerGenerator,
     required AccentPolicy accentPolicy,
     required Future<void> Function(QsoCommand command) dispatch,
+    AccentResolver? accentResolver,
     void Function(String reason)? onAnswersExhausted,
     Duration retryTimeout = _defaultTimeoutDuration,
   }) : _contestRunId = contestRunId,
@@ -58,7 +58,12 @@ class ContestStateChangeHandler {
        _contestType = contestType,
        _contestDataManager = contestDataManager,
        _scoreManager = scoreManager,
-       _accentPolicy = accentPolicy,
+       _accentResolver =
+           accentResolver ??
+           AccentResolver(
+             policy: accentPolicy,
+             lookupDxccId: contestDataManager.dxccManager.findCallsignDxccId,
+           ),
        _answerGenerator = contestAnswerGenerator,
        _onAnswersExhausted = onAnswersExhausted,
        _retryTimeout = retryTimeout,
@@ -88,11 +93,11 @@ class ContestStateChangeHandler {
   late final ContestInputHandler _inputHandler =
       _contestDataManager.inputHandler;
 
-  late final DxccManager _dxccManager = _contestDataManager.dxccManager;
   late final AppSettings _appSettings = _contestDataManager.appSettings;
 
-  /// Fixed for the whole run: built by `ContestManager.startContest`.
-  final AccentPolicy _accentPolicy;
+  /// Per-round accent decisions shared by playback, pre-synthesis, cache keys
+  /// and the QSO commit.
+  final AccentResolver _accentResolver;
 
   Timer? _retryTimer;
   bool _retryArmed = false;
@@ -324,7 +329,7 @@ class ContestStateChangeHandler {
     try {
       await _playAudioByPlayType(
         effect.playType,
-        _dxccManager.findCallsignDxccId(effect.targetCall),
+        targetCall: effect.targetCall,
         isResetAudioStream: effect.resetStream,
         accentDirOverride: effect.accentDir,
         pileupAccents: effect.pileupAccents,
@@ -408,42 +413,43 @@ class ContestStateChangeHandler {
   // region remote audio
 
   Future<void> _playAudioByPlayType(
-    AudioPlayType playType,
-    int dxccId, {
+    AudioPlayType playType, {
+    required String targetCall,
     bool isResetAudioStream = false,
     String? accentDirOverride,
     Map<String, String> pileupAccents = const {},
     int? batchGen,
   }) async {
-    String resolveAssetDir({required bool isMe}) {
-      if (!isMe && accentDirOverride != null) {
-        return accentDirOverride;
-      }
-      return _accentPolicy.resolve(isMe: isMe, dxccId: dxccId);
+    // Own audio never consults the DXCC table; a pinned accent and an already
+    // locked caller both resolve without a lookup. Only an unresolved incoming
+    // caller reaches the per-round resolver.
+    String resolveAssetDir({required bool isMe, required String speaker}) {
+      if (isMe) return myAudioAccentDir;
+      return accentDirOverride ?? _accentResolver.resolveIncoming(speaker);
     }
 
     // The next question may already be fully synthesised from the previous
-    // sign-off window. A matching key consumes it; otherwise fall through to
-    // the normal load/mix path.
-    final preparedKey = _preparedKeyForPlayType(
-      playType,
-      pileupAccents,
-      accentDirOverride,
-    );
-    if (preparedKey != null) {
-      final task = _preparedAudioTask;
-      if (task != null && task.key == preparedKey) {
+    // sign-off window. Only a registered task can reuse it, so a run without
+    // pre-synthesis never builds a key (and never resolves accents here).
+    final task = _preparedAudioTask;
+    if (task != null) {
+      final preparedKey = _preparedKeyForPlayType(
+        playType,
+        pileupAccents,
+        accentDirOverride,
+      );
+      if (preparedKey == task.key) {
         _preparedAudioTask = null;
         final ready = await task.ready;
         if (_disposed || (batchGen != null && batchGen != _txGeneration)) {
           return;
         }
-        if (ready && _audioPlayer.addPreparedAudio(preparedKey)) {
+        if (ready && _audioPlayer.addPreparedAudio(task.key)) {
           return;
         }
         // A failed preparation falls back to the normal path; make sure the
         // half-filled slot cannot be consumed later.
-        _audioPlayer.clearPreparedAudio(preparedKey);
+        _audioPlayer.clearPreparedAudio(task.key);
       }
     }
 
@@ -477,7 +483,10 @@ class ContestStateChangeHandler {
         // play nothing
         break;
       case PlayExchange():
-        final assetDir = resolveAssetDir(isMe: playType.isMe);
+        final assetDir = resolveAssetDir(
+          isMe: playType.isMe,
+          speaker: targetCall,
+        );
         final rstAudioFileName = obtainRstAudioFileName(playType.isMe);
 
         final pieces = await Future.wait(<Future<Uint8List>>[
@@ -500,7 +509,10 @@ class ContestStateChangeHandler {
 
         queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
       case PlayCallExchange():
-        final assetDir = resolveAssetDir(isMe: playType.isMe);
+        final assetDir = resolveAssetDir(
+          isMe: playType.isMe,
+          speaker: targetCall,
+        );
         final pieces = await Future.wait(<Future<Uint8List>>[
           _audioLoader.loadAudio(
             assetDir,
@@ -534,7 +546,7 @@ class ContestStateChangeHandler {
         queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
       case PlayCall():
         final pcmData = await _audioLoader.loadAudio(
-          resolveAssetDir(isMe: playType.isMe),
+          resolveAssetDir(isMe: playType.isMe, speaker: playType.callToPlay),
           CallsignPayload(
             callsign: playType.callToPlay,
             phonicType: _appSettings.phonicType,
@@ -542,16 +554,10 @@ class ContestStateChangeHandler {
         );
         queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
       case PlayPileup():
-        // Every caller resolves its own DXCC and accent. In `auto` accent mode a
-        // deterministic rotation avoids two stations sharing a voice, which
-        // would otherwise collapse the pile-up into one timbre. When a subset
-        // is replayed after an ambiguous partial, reuse the round's locked
-        // accents so no caller suddenly changes voice.
-        final fallbackAccents = _resolvePileupAccents(playType.calls);
-        final accentDirs = [
-          for (var index = 0; index < playType.calls.length; index++)
-            pileupAccents[playType.calls[index]] ?? fallbackAccents[index],
-        ];
+        // Each caller resolves once per round through the shared resolver. A
+        // caller locked by the state is reused verbatim, including its US
+        // fallback, so a partial re-send never changes a voice.
+        final accentDirs = _pileupAccentDirs(playType.calls, pileupAccents);
         final pcm = await _composePileupPcm(playType.calls, accentDirs);
         if (pcm == null) {
           break;
@@ -566,7 +572,7 @@ class ContestStateChangeHandler {
           qsbApplied: true,
         );
       case PlaySearchAndPounce():
-        final assetDir = _accentPolicy.resolve(isMe: false, dxccId: dxccId);
+        final assetDir = resolveAssetDir(isMe: false, speaker: playType.call);
         final pieces = await Future.wait(<Future<Uint8List>>[
           _audioLoader.loadAudio(
             myAudioAccentDir,
@@ -582,7 +588,7 @@ class ContestStateChangeHandler {
         ]);
         queue(await concatUint8List(pieces), reset: isResetAudioStream);
       case PlayNrRequest():
-        final assetDir = resolveAssetDir(isMe: false);
+        final assetDir = resolveAssetDir(isMe: false, speaker: targetCall);
         final pieces = await Future.wait(<Future<Uint8List>>[
           if (playType.includeMyCall)
             _audioLoader.loadAudio(
@@ -596,7 +602,7 @@ class ContestStateChangeHandler {
         ]);
         queue(await concatUint8List(pieces), reset: isResetAudioStream);
       case PlayReplyToMyCall():
-        final assetDir = resolveAssetDir(isMe: false);
+        final assetDir = resolveAssetDir(isMe: false, speaker: targetCall);
         final pieces = await Future.wait(<Future<Uint8List>>[
           _audioLoader.loadAudio(
             assetDir,
@@ -655,10 +661,7 @@ class ContestStateChangeHandler {
       try {
         final accentDir =
             effect.accentDir ??
-            _accentPolicy.resolve(
-              isMe: false,
-              dxccId: _dxccManager.findCallsignDxccId(effect.correctCall),
-            );
+            _accentResolver.resolveIncoming(effect.correctCall);
         final phonicType = _appSettings.phonicType;
         final callPhonicDirs = _audioLoader.resolvePhonicDirs(
           accentDir,
@@ -740,10 +743,8 @@ class ContestStateChangeHandler {
     );
     if (contestAnswer == null || _disposed) return;
 
-    final nextPileupAccents = resolvePileupAccentMap(
+    final nextPileupAccents = _accentResolver.resolveAll(
       contestAnswer.pileupCallsigns,
-      accentPolicy: _accentPolicy,
-      dxccManager: _dxccManager,
     );
     // Use the sign-off window to fetch and decode the next question's clips, so
     // the transition starts from the shared cache instead of the network.
@@ -806,10 +807,8 @@ class ContestStateChangeHandler {
       return;
     }
 
-    final pileupAccents = resolvePileupAccentMap(
+    final pileupAccents = _accentResolver.resolveAll(
       contestAnswer.pileupCallsigns,
-      accentPolicy: _accentPolicy,
-      dxccManager: _dxccManager,
     );
     await _dispatch(
       EvtRoundReplaced(
@@ -1013,21 +1012,16 @@ class ContestStateChangeHandler {
     return mixPileup(targetPcm, interferers);
   }
 
-  String _accentForCall(String callsign) => _accentPolicy.resolve(
-    isMe: false,
-    dxccId: _dxccManager.findCallsignDxccId(callsign),
-  );
+  String _accentForCall(String callsign) =>
+      _accentResolver.resolveIncoming(callsign);
 
   List<String> _pileupAccentDirs(
     List<String> calls,
     Map<String, String> accents,
-  ) {
-    final fallback = _resolvePileupAccents(calls);
-    return <String>[
-      for (var index = 0; index < calls.length; index++)
-        accents[calls[index]] ?? fallback[index],
-    ];
-  }
+  ) => <String>[
+    for (final call in calls)
+      accents[call] ?? _accentResolver.resolveIncoming(call),
+  ];
 
   String _pileupKey(List<String> calls, List<String> accentDirs) =>
       '$_roundGeneration|pileup|${[for (var index = 0; index < calls.length; index++) '${calls[index]}@${accentDirs[index]}'].join(',')}';
@@ -1092,15 +1086,6 @@ class ContestStateChangeHandler {
     _audioPlayer.clearPreparedAudio();
   }
 
-  List<String> _resolvePileupAccents(List<String> callsigns) {
-    final map = resolvePileupAccentMap(
-      callsigns,
-      accentPolicy: _accentPolicy,
-      dxccManager: _dxccManager,
-    );
-    return [for (final callsign in callsigns) map[callsign]!];
-  }
-
   /// Best-effort pre-synthesis of the audio the next state will immediately
   /// play.
   ///
@@ -1121,7 +1106,9 @@ class ContestStateChangeHandler {
       final phonicType = _appSettings.phonicType;
       var prepared = false;
       if (answer.isSearchAndPounce) {
-        final accent = _accentForCall(answer.callSign);
+        final accent =
+            pileupAccents[answer.callSign] ??
+            _accentResolver.resolveIncoming(answer.callSign);
         final pieces = await Future.wait(<Future<Uint8List>>[
           _audioLoader.loadAudio(
             myAudioAccentDir,
@@ -1151,7 +1138,9 @@ class ContestStateChangeHandler {
               isQsbApplied: true,
             );
       } else {
-        final accent = _accentForCall(answer.callSign);
+        final accent =
+            pileupAccents[answer.callSign] ??
+            _accentResolver.resolveIncoming(answer.callSign);
         final pcm = await _audioLoader.loadAudio(
           accent,
           CallsignPayload(callsign: answer.callSign, phonicType: phonicType),
@@ -1182,10 +1171,12 @@ class ContestStateChangeHandler {
     bool replacePileup = false,
   }) async {
     try {
-      // A new question gets a fresh phonic-lock round; the audio prefetch below
-      // resolves and locks its letters while the previous sign-off finishes.
+      // A new question gets a fresh phonic-lock round and a fresh accent memo;
+      // the prefetch below resolves and locks its callers while the previous
+      // sign-off finishes.
       _roundGeneration++;
       _audioLoader.beginRound();
+      _accentResolver.beginRound();
       return _answerGenerator.generateAnswer(
         requeueCallsign: requeueCallsign,
         workedCallsign: workedCallsign,
@@ -1226,41 +1217,6 @@ class _PreparedAudioTask {
       _ready.complete(prepared);
     }
   }
-}
-
-/// Resolves one accent directory per pile-up member.
-///
-/// In `auto` accent mode two callers are never allowed to share a voice: a
-/// deterministic rotation keeps every station timbrally distinct. A pinned
-/// accent is the operator's explicit choice and is left untouched.
-Map<String, String> resolvePileupAccentMap(
-  List<String> callsigns, {
-  required AccentPolicy accentPolicy,
-  required DxccManager dxccManager,
-}) {
-  final resolved = <String, String>{};
-  final used = <String>{};
-  final pinned = accentPolicy.accent.assetDir;
-  for (final callsign in callsigns) {
-    final dxccId = dxccManager.findCallsignDxccId(callsign);
-    var accent = accentPolicy.resolve(isMe: false, dxccId: dxccId);
-    if (pinned == null && used.contains(accent)) {
-      accent = _nextUnusedPileupAccent(accent, used);
-    }
-    used.add(accent);
-    resolved[callsign] = accent;
-  }
-  return resolved;
-}
-
-String _nextUnusedPileupAccent(String current, Set<String> used) {
-  const rotation = <String>['US', 'UK', 'JP', 'RU', 'IN'];
-  final start = max(0, rotation.indexOf(current));
-  for (var step = 1; step <= rotation.length; step++) {
-    final candidate = rotation[(start + step) % rotation.length];
-    if (!used.contains(candidate)) return candidate;
-  }
-  return current;
 }
 
 /// Joins per-character PCM clips with a deterministic silence gap.

@@ -28,7 +28,7 @@ Difficulty levels and their exact noise, QRN and QSB values are listed in
 
 The incoming station can use:
 
-- **Auto** — follow the station's DXCC entity.
+- **Auto** — follow the station's DXCC entity. Entities outside the voice-pack coverage use the US accent, and several stations of the same entity may share one accent.
 - **US**
 - **UK**
 - **Japan**

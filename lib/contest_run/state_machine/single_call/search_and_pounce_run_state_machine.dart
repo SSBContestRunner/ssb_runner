@@ -75,10 +75,7 @@ QsoStateMachine initSearchAndPounceRunStateMachine({
           final stateVal = state as SpListeningCq;
           return definition.transitionTo(stateVal, [
             PlayMyAudio(spec: MyAgn()),
-            PlayRemoteAudio(
-              playType: PlaySearchAndPounce(call: stateVal.currentCallAnswer),
-              targetCall: stateVal.currentCallAnswer,
-            ),
+            _replaySpCq(stateVal),
             UpdateRetryTimer(RetryTimerPolicy.arm),
           ]);
         });
@@ -87,10 +84,7 @@ QsoStateMachine initSearchAndPounceRunStateMachine({
           final stateVal = state as SpListeningCq;
           return definition.transitionTo(stateVal, [
             PlayMyAudio(spec: MyCq()),
-            PlayRemoteAudio(
-              playType: PlaySearchAndPounce(call: stateVal.currentCallAnswer),
-              targetCall: stateVal.currentCallAnswer,
-            ),
+            _replaySpCq(stateVal),
             UpdateRetryTimer(RetryTimerPolicy.arm),
           ]);
         });
@@ -352,6 +346,7 @@ QsoTransitionDefinition _replaceSpRound(
   final next = SpListeningCq(
     currentCallAnswer: event.nextAnswer.callSign,
     currentExchangeAnswer: event.nextAnswer.exchange,
+    accentDir: event.pileupAccents[event.nextAnswer.callSign],
   );
   return definition.transitionTo(next, [
     _replaySpCq(next, resetStream: true),
@@ -363,6 +358,7 @@ PlayRemoteAudio _replaySpCq(SpListeningCq state, {bool resetStream = false}) {
   return PlayRemoteAudio(
     playType: PlaySearchAndPounce(call: state.currentCallAnswer),
     targetCall: state.currentCallAnswer,
+    accentDir: state.accentDir,
     resetStream: resetStream,
   );
 }
@@ -374,6 +370,7 @@ PlayRemoteAudio _spReply(
   return PlayRemoteAudio(
     playType: PlayReplyToMyCall(exchange: state.currentExchangeAnswer),
     targetCall: state.currentCallAnswer,
+    accentDir: state.accentDir,
     resetStream: resetStream,
   );
 }
@@ -386,6 +383,7 @@ QsoTransitionDefinition _pounce(
   final waiting = SpWaitingHisExchange(
     currentCallAnswer: state.currentCallAnswer,
     currentExchangeAnswer: state.currentExchangeAnswer,
+    accentDir: state.accentDir,
   );
   return definition.transitionTo(waiting, [
     PlayMyAudio(spec: MyCall()),
@@ -415,6 +413,7 @@ QsoTransitionDefinition _submitOrRetrySp(
     submitCall: input.call,
     submitExchange: input.exchange,
     myExchange: myExchange,
+    accentDir: state.accentDir,
   );
   // Signing off is immediate: enqueue our exchange and his `TU` back to back
   // (~1 ms each), clear both fields, write the QSO and start the next CQ. Only
@@ -432,6 +431,7 @@ QsoTransitionDefinition _submitOrRetrySp(
       correctExchange: state.currentExchangeAnswer,
       submitCall: input.call,
       submitExchange: input.exchange,
+      accentDir: state.accentDir,
     ),
     AdvanceAfterSignOff(workedCallsign: state.currentCallAnswer),
   ]);

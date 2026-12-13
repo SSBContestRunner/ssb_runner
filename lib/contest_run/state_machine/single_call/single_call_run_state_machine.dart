@@ -91,11 +91,7 @@ QsoStateMachine initSingleCallRunStateMachine({
           final stateVal = state as WaitingCallCopy;
           return definition.transitionTo(stateVal, [
             PlayMyAudio(spec: MyAgn()),
-            PlayRemoteAudio(
-              playType: _waitingPlayType(stateVal),
-              targetCall: stateVal.currentCallAnswer,
-              pileupAccents: stateVal.pileupAccents,
-            ),
+            _replayWaitingCallCopy(stateVal, resetStream: false),
           ]);
         });
 
@@ -707,6 +703,7 @@ List<QsoEffect> initialEffectsFor(SingleCallRunState state) {
       PlayRemoteAudio(
         playType: PlaySearchAndPounce(call: s.currentCallAnswer),
         targetCall: s.currentCallAnswer,
+        accentDir: s.accentDir,
         resetStream: true,
       ),
       UpdateRetryTimer(RetryTimerPolicy.arm),
@@ -786,12 +783,18 @@ AudioPlayType _waitingPlayType(WaitingCallCopy state) {
       : PlayCall(callToPlay: state.currentCallAnswer);
 }
 
-PlayRemoteAudio _replayWaitingCallCopy(WaitingCallCopy state) {
+PlayRemoteAudio _replayWaitingCallCopy(
+  WaitingCallCopy state, {
+  bool resetStream = true,
+}) {
   return PlayRemoteAudio(
     playType: _waitingPlayType(state),
     targetCall: state.currentCallAnswer,
+    // Single-caller rounds carry their locked accent directly; pile-up rounds
+    // read it from `pileupAccents` and ignore this field.
+    accentDir: state.pileupAccents[state.currentCallAnswer],
     pileupAccents: state.pileupAccents,
-    resetStream: true,
+    resetStream: resetStream,
   );
 }
 

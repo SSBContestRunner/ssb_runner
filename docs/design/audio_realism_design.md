@@ -203,7 +203,7 @@ voice MP3(32 kHz) ─► mp3ToPcm ─► 24 kHz/16-bit/mono PCM
 
 Pile-up 的目标不是"把几段语音混在一起"，而是"几台各自占用不同音频频率槽，然后在接收机通带内线性相加"。
 
-1. **逐台解析口音**：`PlayPileup` 对每个呼号单独查 DXCC → accent；`auto` 模式下再按确定性轮换保证各台口音不同，固定口音时保留用户选择。详见 [pileup_ambient_separation_design.md](./pileup_ambient_separation_design.md) §5.3。
+1. **逐台解析口音**：`PlayPileup` 对每个呼号单独查 DXCC → accent；`auto` 模式按实体查表、未命中取 US，同实体允许共用同一口音，不再按确定性规则轮换；固定口音时保留用户选择。详见 [DXCC 来台口音设计](./dxcc_accent_resolution_design.md) 与 [pileup_ambient_separation_design.md](./pileup_ambient_separation_design.md) §5.3。
 2. **逐台频率搬移**：
    - 每个干扰台约 ±300–1100 Hz 的载波偏移，台间至少间隔 300–400 Hz，正负交替分配；
    - 用 Hilbert 解析信号 + 复调制实现真正的频率搬移（时长不变、音色不变），而不是重采样（会同时改变时长与音高）；

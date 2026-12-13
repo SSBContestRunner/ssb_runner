@@ -8,68 +8,6 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/training/session_random.dart';
 
-// 日本区域实体代码
-const List<int> _japan = [339, 177, 192];
-
-// 俄语区实体代码
-const List<int> _russianSpeaking = [54, 126, 15, 288, 27, 130, 292];
-
-// 中东区域实体代码
-const List<int> middleEast = [
-  336,
-  378,
-  330,
-  333,
-  348,
-  370,
-  376,
-  391,
-  304,
-  342,
-  384,
-  354,
-  510,
-];
-
-// 南亚区域实体代码
-const List<int> _southAsia = [324, 11, 142, 372, 305, 315, 159, 3, 369, 306];
-
-// 东南亚区域实体代码
-const List<int> _southeastAsia = [
-  387,
-  293,
-  299,
-  46,
-  381,
-  327,
-  375,
-  345,
-  511,
-  312,
-  143,
-  309,
-];
-
-// 英式英语区实体代码
-const List<int> _britishEnglish = [
-  223,
-  279,
-  294,
-  265,
-  114,
-  122,
-  106,
-  150,
-  35,
-  38,
-  147,
-  189,
-  170,
-  34,
-  133,
-  1,
-];
-
 const List<String> _alphabetPhonicLetters = [
   'D',
   'E',
@@ -107,20 +45,6 @@ const List<String> _commonClipNames = <String>[
   'ROGER_YOU_ARE_59',
   'slash',
 ];
-
-String obtainAccentByDxccId(int dxccId) {
-  if (_japan.contains(dxccId)) {
-    return 'JP';
-  } else if (_russianSpeaking.contains(dxccId)) {
-    return 'RU';
-  } else if (_britishEnglish.contains(dxccId)) {
-    return 'UK';
-  } else if (_southAsia.contains(dxccId) || _southeastAsia.contains(dxccId)) {
-    return 'IN';
-  } else {
-    return 'US';
-  }
-}
 
 const myAudioAccentDir = 'Global';
 

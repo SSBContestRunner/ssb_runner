@@ -207,8 +207,8 @@ Pile-up 单台目标 SNR：S_pileup = S_difficulty + 6 dB
 
 ### 5.3 音色与语速
 
-- `auto` 口音模式下，Pile-up 内各台应尽量使用不同口音（US / UK / JP / RU / IN）。
-- 若 DXCC 解析撞到同一口音，按确定性规则轮换到另一个口音。
+- `auto` 口音模式下，每台按自己的 DXCC 实体查表，同实体的台允许共用同一口音，不再轮换。
+- 口音映射与默认 US 规则见 [DXCC 来台口音设计](./dxcc_accent_resolution_design.md#3-自动口音映射)。
 - 每个台加 ±2–3% 播放速率抖动，拉开音高/节奏。
 - 语速抖动必须在混音前逐台施加，避免与现有全局 `playbackRate` 重复作用。
 - 用户显式固定口音时，保留用户选择，仅依赖语速抖动、时间错开和频率槽分离。
@@ -282,7 +282,7 @@ Pile-up 单台目标 SNR：S_pileup = S_difficulty + 6 dB
 | `lib/training/training_profile.dart` | 新增 Pile-up 专用 SNR/起始错开/最小间隔/竞争台电平/语速抖动/临频 babble 电平；`noiseBedGain` 支持按模式计算 |
 | `lib/audio/mix_pileup.dart` | 逐台时间包络、淡入淡出、峰值限制器、目标 RMS 保持；竞争台不再被视为“干扰音” |
 | `lib/contest_run/new/contest_state_change_handler.dart` | 逐台口音/语速、更大的起始错开与频偏、避免全局 resample 重复作用 |
-| `lib/contest_run/new/contest_answer_generator.dart` | 可选：抽取 Pile-up 成员时优先保证口音多样性；若放在播放层处理则不改此处 |
+| `lib/contest_run/new/contest_answer_generator.dart` | 不改：口音按实体决定，同实体允许共用，不再为多样性调整抽取顺序 |
 | `lib/audio/noise_bed.dart` | 新增临频 babble 合成层与难度参数；控制总噪底 RMS 增幅 |
 | `test/audio/pileup_mix_test.dart` | 增加电平、独立发声窗口、目标 RMS 保持、峰值限制测试 |
 | `test/audio/noise_bed_test.dart` | 增加临频层电平、确定性、接缝与总 RMS 预算测试 |
@@ -343,7 +343,7 @@ Pile-up 单台目标 SNR：S_pileup = S_difficulty + 6 dB
 
 ## 11. 实施顺序
 
-1. **P0**：Pile-up 电平、时间错开、口音多样化、混音电平保持 + 客观测试。
+1. **P0**：Pile-up 电平、时间错开、逐台口音（按实体，不轮换）、混音电平保持 + 客观测试。
    - 直接解决“只听到一个主音”。
 2. **P1**：临频 babble 加入噪底通用干扰层，按难度启用。
 3. **P2**：参数听感校准（各难度、各口音、三平台）与 Web 性能验证。
