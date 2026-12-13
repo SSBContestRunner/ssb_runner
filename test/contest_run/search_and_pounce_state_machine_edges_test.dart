@@ -33,6 +33,32 @@ void main() {
     );
   });
 
+  test('a locked accent flows from listening through reply and commit', () {
+    final recorder = _Recorder();
+    final machine = initSearchAndPounceRunStateMachine(
+      initialState: SpListeningCq(
+        currentCallAnswer: 'JA1AAA',
+        currentExchangeAnswer: '007',
+        accentDir: 'JP',
+      ),
+      transitionListener: _listener(recorder),
+    );
+
+    final waiting =
+        machine.transition(CmdEnter(input: _fields('JA1AAA'), myExchange: '1'))!
+            as SpWaitingHisExchange;
+    expect(waiting.accentDir, 'JP');
+    final reply = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
+    expect(reply.accentDir, 'JP');
+
+    final signing = machine.transition(
+      CmdEnter(input: _fields('JA1AAA', '007'), myExchange: '1'),
+    );
+    expect(signing, isA<SpSigningOff>());
+    expect((signing! as SpSigningOff).accentDir, 'JP');
+    expect(recorder.lastEffects.whereType<CommitQso>().single.accentDir, 'JP');
+  });
+
   test('Enter without a callsign replays the CQ instead of pouncing', () {
     final recorder = _Recorder();
     final machine = _machine(recorder: recorder);

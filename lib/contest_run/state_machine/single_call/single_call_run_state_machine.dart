@@ -707,6 +707,7 @@ List<QsoEffect> initialEffectsFor(SingleCallRunState state) {
       PlayRemoteAudio(
         playType: PlaySearchAndPounce(call: s.currentCallAnswer),
         targetCall: s.currentCallAnswer,
+        accentDir: s.accentDir,
         resetStream: true,
       ),
       UpdateRetryTimer(RetryTimerPolicy.arm),

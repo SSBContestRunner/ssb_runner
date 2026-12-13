@@ -206,19 +206,34 @@ class SigningOff extends SingleCallRunState {
 /// Listening to a station calling CQ. The operator copies his callsign, then
 /// Enter pounces with our callsign.
 class SpListeningCq extends SingleCallRunState {
-  new({required this.currentCallAnswer, required this.currentExchangeAnswer});
+  new({
+    required this.currentCallAnswer,
+    required this.currentExchangeAnswer,
+    this.accentDir,
+  });
 
   final String currentCallAnswer;
   final String currentExchangeAnswer;
+
+  /// Accent directory for this station, resolved once when the round starts so
+  /// the CQ, the answer and the QSO commit all share one voice.
+  final String? accentDir;
 }
 
 /// We pounced with our callsign; he answers with our call and his serial. The
 /// operator copies the serial, then Enter sends our exchange and commits.
 class SpWaitingHisExchange extends SingleCallRunState {
-  new({required this.currentCallAnswer, required this.currentExchangeAnswer});
+  new({
+    required this.currentCallAnswer,
+    required this.currentExchangeAnswer,
+    this.accentDir,
+  });
 
   final String currentCallAnswer;
   final String currentExchangeAnswer;
+
+  /// Carried from [SpListeningCq], so his reply keeps the same voice.
+  final String? accentDir;
 }
 
 /// Signing off: we transmit our exchange, he answers TU, then the next CQ
@@ -230,6 +245,7 @@ class SpSigningOff extends SingleCallRunState {
     required this.submitCall,
     required this.submitExchange,
     required this.myExchange,
+    this.accentDir,
   });
 
   final String currentCallAnswer;
@@ -244,5 +260,8 @@ class SpSigningOff extends SingleCallRunState {
 
   /// The exchange we transmit, used for the "send our exchange" playback.
   final String myExchange;
+
+  /// Accent spoken by the station, saved with the QSO for voice replay.
+  final String? accentDir;
 }
 // endregion

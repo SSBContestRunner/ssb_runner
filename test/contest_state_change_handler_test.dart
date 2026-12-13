@@ -518,6 +518,99 @@ void main() {
     });
   });
 
+  group('自动口音解析', () {
+    test('按实体解析且同实体的台不再轮换口音', () async {
+      final lookup = _CountingDxccLookup({
+        'AB4LD': 291,
+        'K7ZZ': 291,
+        'WW7XX': 291,
+        'JA1AAA': 339,
+      });
+      final resolver = AccentResolver(
+        policy: const AccentPolicy(IncomingAccent.auto),
+        lookupDxccId: lookup.resolve,
+      );
+      final loader = _RecordingAccentLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopyNoAccents(),
+        audioLoader: loader,
+        accentResolver: resolver,
+      );
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+      await pumpEventQueue();
+
+      expect(_incomingAccents(loader), ['US', 'US', 'US', 'JP']);
+      expect(lookup.calls, 4);
+      expect(lookup.queried, ['AB4LD', 'K7ZZ', 'WW7XX', 'JA1AAA']);
+    });
+
+    test('固定口音整组复用同一目录且不查询 DXCC', () async {
+      final lookup = _CountingDxccLookup({
+        'AB4LD': 291,
+        'K7ZZ': 291,
+        'WW7XX': 291,
+        'JA1AAA': 339,
+      });
+      final resolver = AccentResolver(
+        policy: const AccentPolicy(IncomingAccent.russia),
+        lookupDxccId: lookup.resolve,
+      );
+      final loader = _RecordingAccentLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopyNoAccents(),
+        audioLoader: loader,
+        accentResolver: resolver,
+      );
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+      await pumpEventQueue();
+
+      expect(_incomingAccents(loader), ['RU', 'RU', 'RU', 'RU']);
+      expect(lookup.calls, 0);
+    });
+
+    test('重发复用已锁定的口音不再查询', () async {
+      final lookup = _CountingDxccLookup({
+        'AB4LD': 291,
+        'K7ZZ': 291,
+        'WW7XX': 291,
+        'JA1AAA': 339,
+      });
+      final resolver = AccentResolver(
+        policy: const AccentPolicy(IncomingAccent.auto),
+        lookupDxccId: lookup.resolve,
+      );
+      final loader = _RecordingAccentLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopyNoAccents(),
+        audioLoader: loader,
+        accentResolver: resolver,
+      );
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+      await pumpEventQueue();
+      expect(lookup.calls, 4);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+      await pumpEventQueue();
+      expect(_incomingAccents(loader), [
+        'US',
+        'US',
+        'US',
+        'JP',
+        'US',
+        'US',
+        'US',
+        'JP',
+      ]);
+      expect(lookup.calls, 4);
+    });
+  });
+
   group('Search & Pounce', () {
     test('第二次 Enter 落库并推进到下一台 CQ', () async {
       final rig = await _rig(
@@ -593,6 +686,43 @@ void main() {
 
       expect(rig.machine.currentState, isA<SpWaitingHisExchange>());
       await rig.dispose();
+    });
+
+    test('已锁定的来台口音贯穿应答与提交且不查询', () async {
+      final lookup = _CountingDxccLookup({'JA1AAA': 339});
+      final resolver = AccentResolver(
+        policy: const AccentPolicy(IncomingAccent.auto),
+        lookupDxccId: lookup.resolve,
+      );
+      final rig = await _rig(
+        searchAndPounce: true,
+        initialState: SpListeningCq(
+          currentCallAnswer: 'JA1AAA',
+          currentExchangeAnswer: '007',
+          accentDir: 'JP',
+        ),
+        accentResolver: resolver,
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('JA1AAA');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      expect(rig.machine.currentState, isA<SpWaitingHisExchange>());
+      expect(
+        (rig.machine.currentState as SpWaitingHisExchange).accentDir,
+        'JP',
+      );
+
+      rig.input.onExchangeEdit('007');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await _settle();
+
+      final qsos = await rig.database.select(rig.database.qsoTable).get();
+      expect(qsos.single.accentDir, 'JP');
+      // The locked station is never re-queried; the only lookup comes from
+      // resolving the next question's caller.
+      expect(lookup.queried, isNot(contains('JA1AAA')));
     });
   });
 
@@ -1165,6 +1295,7 @@ Future<_Rig> _rig({
   AppDatabase? database,
   AnswerSource? answerSource,
   CallsignLoader? callsignLoader,
+  AccentResolver? accentResolver,
   Duration? retryTimeout,
   void Function(String reason)? onAnswersExhausted,
 }) async {
@@ -1213,6 +1344,9 @@ Future<_Rig> _rig({
             currentExchangeAnswer: initialState is SpListeningCq
                 ? initialState.currentExchangeAnswer
                 : '007',
+            accentDir: initialState is SpListeningCq
+                ? initialState.accentDir
+                : null,
           ),
           transitionListener: listener,
         )
@@ -1234,6 +1368,7 @@ Future<_Rig> _rig({
     contestAnswerGenerator: answerSource ?? answers,
     onAnswersExhausted: onAnswersExhausted,
     accentPolicy: const AccentPolicy(IncomingAccent.auto),
+    accentResolver: accentResolver,
     dispatch: (command) => operationHandler.dispatch(command),
     retryTimeout: retryTimeout ?? const Duration(seconds: 10),
   );
@@ -1293,6 +1428,22 @@ WaitingCallCopy _waitingCallCopySingle() {
   return WaitingCallCopy(
     currentCallAnswer: 'YH7BAR',
     currentExchangeAnswer: '59 001',
+  );
+}
+
+/// A pile-up whose accents have not been resolved yet, so the handler must ask
+/// the injected resolver for each caller.
+WaitingCallCopy _waitingCallCopyNoAccents() {
+  return WaitingCallCopy(
+    currentCallAnswer: 'AB4LD',
+    currentExchangeAnswer: '208',
+    pileupCallsigns: const ['AB4LD', 'K7ZZ', 'WW7XX', 'JA1AAA'],
+    pileupExchanges: const {
+      'AB4LD': '208',
+      'K7ZZ': '104',
+      'WW7XX': '882',
+      'JA1AAA': '519',
+    },
   );
 }
 
@@ -1380,6 +1531,50 @@ class _CountingAudioLoader extends _SilentAudioLoader {
   Future<Uint8List> loadAudio(String accentDir, AudioPayload audioPayload) {
     calls++;
     return super.loadAudio(accentDir, audioPayload);
+  }
+}
+
+/// Captures the accent directory of every clip load without reading any asset.
+class _RecordingAccentLoader extends _SilentAudioLoader {
+  final List<String> loadedAccents = <String>[];
+
+  @override
+  Future<Uint8List> loadAudio(String accentDir, AudioPayload audioPayload) {
+    loadedAccents.add(accentDir);
+    return super.loadAudio(accentDir, audioPayload);
+  }
+
+  @override
+  Future<List<Uint8List>> loadCallsignPieces(
+    String accentDir,
+    CallsignPayload callsignPayload,
+  ) async {
+    loadedAccents.add(accentDir);
+    return List<Uint8List>.generate(
+      callsignPayload.callsign.length,
+      (_) => Uint8List(0),
+    );
+  }
+}
+
+/// Incoming accent directories only, dropping the operator's Global clips.
+List<String> _incomingAccents(_RecordingAccentLoader loader) => [
+  for (final accent in loader.loadedAccents)
+    if (accent != myAudioAccentDir) accent,
+];
+
+/// Counts and records the DXCC lookups the resolver performs.
+class _CountingDxccLookup {
+  new(this._dxccByCall);
+
+  final Map<String, int> _dxccByCall;
+  final List<String> queried = <String>[];
+
+  int get calls => queried.length;
+
+  int resolve(String callsign) {
+    queried.add(callsign);
+    return _dxccByCall[callsign] ?? -1;
   }
 }
 
