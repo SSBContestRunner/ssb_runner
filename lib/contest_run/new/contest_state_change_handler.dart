@@ -69,8 +69,7 @@ class ContestStateChangeHandler {
        _answerGenerator = contestAnswerGenerator,
        _onAnswersExhausted = onAnswersExhausted,
        _retryTimeout = retryTimeout,
-       _delayedReplayTimerFactory =
-           delayedReplayTimerFactory ?? Timer.new,
+       _delayedReplayTimerFactory = delayedReplayTimerFactory ?? Timer.new,
        _dispatch = dispatch {
     _inputHandler.onInputChanged = _onInputChanged;
   }

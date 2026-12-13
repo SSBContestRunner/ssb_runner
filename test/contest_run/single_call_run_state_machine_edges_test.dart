@@ -441,10 +441,7 @@ void main() {
     test('a submission that matches nobody never reports to the primary '
         'caller', () {
       final recorder = _Recorder();
-      final machine = _machine(
-        initial: _waitingCallCopy(),
-        recorder: recorder,
-      );
+      final machine = _machine(initial: _waitingCallCopy(), recorder: recorder);
 
       final toState = machine.transition(
         CmdEnter(input: _fields('W9QQ'), myExchange: '061'),
@@ -705,10 +702,7 @@ void main() {
 
       final toState =
           machine.transition(
-                CmdSendMyExchange(
-                  input: _fields('ZB'),
-                  myExchange: '061',
-                ),
+                CmdSendMyExchange(input: _fields('ZB'), myExchange: '061'),
               )!
               as SendingMyReport;
 
@@ -716,10 +710,7 @@ void main() {
       expect(toState.currentExchangeAnswer, '519');
       expect(toState.submitCall, 'ZB');
       expect(toState.focusOnComplete, isNull);
-      expect(
-        recorder.lastEffects.whereType<MoveFocus>(),
-        isEmpty,
-      );
+      expect(recorder.lastEffects.whereType<MoveFocus>(), isEmpty);
     });
 
     test('F2 with a copy that matches nobody exits to the full group', () {
@@ -731,10 +722,7 @@ void main() {
       );
 
       expect(toState, isA<WaitingCallCopy>());
-      expect(
-        (toState! as WaitingCallCopy).currentCallAnswer,
-        'AB4LD',
-      );
+      expect((toState! as WaitingCallCopy).currentCallAnswer, 'AB4LD');
       expect(
         recorder.lastEffects.whereType<DelayedRemoteAudio>(),
         hasLength(1),
@@ -749,10 +737,7 @@ void main() {
         CmdSendCallAndMyExchange(input: _fields('T'), myExchange: '002'),
       ]) {
         final recorder = _Recorder();
-        final machine = _machine(
-          initial: _questionTwo(),
-          recorder: recorder,
-        );
+        final machine = _machine(initial: _questionTwo(), recorder: recorder);
         final toState = machine.transition(command)! as SendingMyReport;
         expect(toState.currentCallAnswer, 'SP2BYT');
         expect(toState.currentExchangeAnswer, '2718');
@@ -760,16 +745,11 @@ void main() {
         expect(toState.submitCall, 'T');
         expect(toState.includeCall, isTrue);
 
-        machine.transition(
-          EvtTxCompleted(kind: TxKind.report, sentCall: 'T'),
-        );
+        machine.transition(EvtTxCompleted(kind: TxKind.report, sentCall: 'T'));
         final reply = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
         expect(reply.playType, isA<PlayCallExchange>());
         expect((reply.playType as PlayCallExchange).call, 'SP2BYT');
-        expect(
-          (reply.playType as PlayCallExchange).exchangeToPlay,
-          '2718',
-        );
+        expect((reply.playType as PlayCallExchange).exchangeToPlay, '2718');
         expect(reply.accentDir, 'US');
       }
 
@@ -792,9 +772,8 @@ void main() {
 
     test('N selects JA1DVN for Enter and F5', () {
       final report =
-          _machine(
-                initial: _questionFive(),
-              ).transition(CmdEnter(input: _fields('N'), myExchange: '002'))!
+          _machine(initial: _questionFive())
+                  .transition(CmdEnter(input: _fields('N'), myExchange: '002'))!
               as SendingMyReport;
       expect(report.currentCallAnswer, 'JA1DVN');
       expect(report.currentExchangeAnswer, '1350');
@@ -814,12 +793,17 @@ void main() {
     });
 
     test('K, I, V and 9 each select their caller regardless of order', () {
-      const expected = {'K': 'K9JWV', 'I': 'W6EFI', 'V': 'K9JWV', '9': '9A44FF'};
+      const expected = {
+        'K': 'K9JWV',
+        'I': 'W6EFI',
+        'V': 'K9JWV',
+        '9': '9A44FF',
+      };
       for (final entry in expected.entries) {
         final report =
-            _machine(
-                  initial: _questionTwo(),
-                ).transition(CmdEnter(input: _fields(entry.key), myExchange: '1'))!
+            _machine(initial: _questionTwo()).transition(
+                  CmdEnter(input: _fields(entry.key), myExchange: '1'),
+                )!
                 as SendingMyReport;
         expect(report.currentCallAnswer, entry.value, reason: entry.key);
       }
@@ -832,9 +816,8 @@ void main() {
         pileupAccents: _questionTwoAccents,
       );
       final report =
-          _machine(initial: reversed).transition(
-                CmdEnter(input: _fields('I'), myExchange: '1'),
-              )!
+          _machine(initial: reversed)
+                  .transition(CmdEnter(input: _fields('I'), myExchange: '1'))!
               as SendingMyReport;
       expect(report.currentCallAnswer, 'W6EFI');
     });
@@ -868,11 +851,7 @@ void main() {
             'K9JVT': '104',
             'T1ABC': '305',
           },
-          pileupAccents: const {
-            'SP2BYT': 'US',
-            'K9JVT': 'US',
-            'T1ABC': 'US',
-          },
+          pileupAccents: const {'SP2BYT': 'US', 'K9JVT': 'US', 'T1ABC': 'US'},
         ),
       );
 
@@ -929,9 +908,8 @@ void main() {
       );
 
       final report =
-          _machine(
-                initial: pileup,
-              ).transition(CmdEnter(input: _fields(' t '), myExchange: '1'))!
+          _machine(initial: pileup)
+                  .transition(CmdEnter(input: _fields(' t '), myExchange: '1'))!
               as SendingMyReport;
       expect(report.currentCallAnswer, '2E0KDT/P');
       expect(report.submitCall, ' t ');
@@ -948,10 +926,7 @@ void main() {
     test('semicolon in a multi-station repeat shares the decision', () {
       final report =
           _machine(initial: _repeating()).transition(
-                CmdSendCallAndMyExchange(
-                  input: _fields('ZB'),
-                  myExchange: '1',
-                ),
+                CmdSendCallAndMyExchange(input: _fields('ZB'), myExchange: '1'),
               )!
               as SendingMyReport;
       expect(report.currentCallAnswer, '2M0NZB');
@@ -1001,11 +976,7 @@ void main() {
             'K9JVT': '104',
             'T1ABC': '305',
           },
-          pileupAccents: const {
-            'SP2BYT': 'US',
-            'K9JVT': 'US',
-            'T1ABC': 'US',
-          },
+          pileupAccents: const {'SP2BYT': 'US', 'K9JVT': 'US', 'T1ABC': 'US'},
         ),
         questionIndex: () => 2,
       ).transition(CmdEnter(input: _fields('T'), myExchange: '1'));
@@ -1068,10 +1039,8 @@ void main() {
       installLogger(logger);
       addTearDown(() => installLogger(AppLogger.consoleOnly()));
 
-      final machine = _machine(
-        initial: _questionTwo(),
-        questionIndex: () => 2,
-      )..transition(CmdSendHisCall(input: _fields('T')));
+      final machine = _machine(initial: _questionTwo(), questionIndex: () => 2)
+        ..transition(CmdSendHisCall(input: _fields('T')));
       expect(
         logger.diagnosticLines.where((line) => line.contains('contest.match')),
         isEmpty,

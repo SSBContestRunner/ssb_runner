@@ -950,7 +950,9 @@ QsoTransitionDefinition _submitFromWaitingCallCopy(
   if (!input.hasCall) {
     // An empty submit restores the whole group before replaying it.
     final restored = state.withNarrowedCallsigns(null);
-    return definition.transitionTo(restored, [_replayWaitingCallCopy(restored)]);
+    return definition.transitionTo(restored, [
+      _replayWaitingCallCopy(restored),
+    ]);
   }
 
   final multi = _isMultiCallerScene(state);
@@ -1376,9 +1378,8 @@ QsoTransitionDefinition _narrowedFromRepeating(
   HeRepeatingCall state,
   List<String> candidates,
 ) {
-  final narrowed = _waitingFromRepeating(state).withNarrowedCallsigns(
-    candidates,
-  );
+  final narrowed = _waitingFromRepeating(state)
+      .withNarrowedCallsigns(candidates);
   return definition.transitionTo(narrowed, [
     PlayRemoteAudio(
       playType: PlayPileup(calls: candidates),
@@ -1618,25 +1619,24 @@ void _logMatchDecision({
   required String action,
 }) {
   final match = selection.match;
-  final (String result, List<String> hits, Map<String, String> hitBases) =
-      switch (match) {
-        PileupMatchExact() => (
-          'exact',
-          [match.callsign],
-          {match.callsign: match.basis},
-        ),
-        PileupMatchPartial() => (
-          'partial',
-          [match.callsign],
-          {match.callsign: match.basis},
-        ),
-        PileupMatchAmbiguous() => ('ambiguous', match.candidates, match.bases),
-        PileupMatchNone() => (
-          'none',
-          const <String>[],
-          const <String, String>{},
-        ),
-      };
+  final (
+    String result,
+    List<String> hits,
+    Map<String, String> hitBases,
+  ) = switch (match) {
+    PileupMatchExact() => (
+      'exact',
+      [match.callsign],
+      {match.callsign: match.basis},
+    ),
+    PileupMatchPartial() => (
+      'partial',
+      [match.callsign],
+      {match.callsign: match.basis},
+    ),
+    PileupMatchAmbiguous() => ('ambiguous', match.candidates, match.bases),
+    PileupMatchNone() => ('none', const <String>[], const <String, String>{}),
+  };
 
   log.debug(
     'caller selection',
@@ -1651,7 +1651,8 @@ void _logMatchDecision({
       'basis': hitBases,
       'result': result,
       'hits': hits,
-      if (selection.searchOrder.length > 1) 'searchOrder': selection.searchOrder,
+      if (selection.searchOrder.length > 1)
+        'searchOrder': selection.searchOrder,
       'targetCall': targetCall,
       'exchange': targetExchange,
       'accent': accentDir,

@@ -1296,10 +1296,7 @@ void main() {
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
       await pumpEventQueue();
       expect(rig.machine.currentState, isA<SendingMyReport>());
-      expect(
-        (rig.machine.currentState as SendingMyReport).submitCall,
-        'N',
-      );
+      expect((rig.machine.currentState as SendingMyReport).submitCall, 'N');
 
       await _settle();
       final waiting = rig.machine.currentState;
@@ -1367,42 +1364,45 @@ void main() {
       expect(loader.pieces, 4);
     });
 
-    test('a resubmit before the boundary replaces the pending request', () async {
-      final scheduler = _ManualTimerScheduler();
-      final loader = _PileupPieceLoader();
-      final rig = await _rig(
-        initialState: _waitingCallCopy(),
-        audioLoader: loader,
-        delayedReplayTimerFactory: scheduler.create,
-      );
-      addTearDown(rig.dispose);
+    test(
+      'a resubmit before the boundary replaces the pending request',
+      () async {
+        final scheduler = _ManualTimerScheduler();
+        final loader = _PileupPieceLoader();
+        final rig = await _rig(
+          initialState: _waitingCallCopy(),
+          audioLoader: loader,
+          delayedReplayTimerFactory: scheduler.create,
+        );
+        addTearDown(rig.dispose);
 
-      rig.input.onCallEdit('W9QQ');
-      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await pumpEventQueue();
+        rig.input.onCallEdit('W9QQ');
+        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+        await pumpEventQueue();
 
-      scheduler.advance(const Duration(milliseconds: 499));
-      await pumpEventQueue();
+        scheduler.advance(const Duration(milliseconds: 499));
+        await pumpEventQueue();
 
-      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await pumpEventQueue();
+        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+        await pumpEventQueue();
 
-      scheduler.advance(const Duration(milliseconds: 1));
-      await pumpEventQueue();
-      expect(
-        loader.pieces,
-        0,
-        reason: 'the replacement request has its own 500 ms window',
-      );
+        scheduler.advance(const Duration(milliseconds: 1));
+        await pumpEventQueue();
+        expect(
+          loader.pieces,
+          0,
+          reason: 'the replacement request has its own 500 ms window',
+        );
 
-      scheduler.advance(const Duration(milliseconds: 499));
-      await pumpEventQueue();
-      expect(loader.pieces, 4);
+        scheduler.advance(const Duration(milliseconds: 499));
+        await pumpEventQueue();
+        expect(loader.pieces, 4);
 
-      scheduler.advance(const Duration(milliseconds: 1000));
-      await pumpEventQueue();
-      expect(loader.pieces, 4, reason: 'the full group replays only once');
-    });
+        scheduler.advance(const Duration(milliseconds: 1000));
+        await pumpEventQueue();
+        expect(loader.pieces, 4, reason: 'the full group replays only once');
+      },
+    );
 
     test('editing at the last millisecond cancels the replay', () async {
       final scheduler = _ManualTimerScheduler();
@@ -1583,9 +1583,7 @@ void main() {
       addTearDown(rig.dispose);
 
       rig.input.onCallEdit('ZB');
-      await rig.operationHandler.handleOperationEvent(
-        OperationEvent.hisCall,
-      );
+      await rig.operationHandler.handleOperationEvent(OperationEvent.hisCall);
       await pumpEventQueue();
 
       rig.input.onCallEdit('AB4LD');

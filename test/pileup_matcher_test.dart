@@ -159,51 +159,58 @@ void main() {
       );
     });
 
-    test('single character matches the first or last letter, not the middle', () {
-      expect(
-        matchPileupCallsign(
-          submit: 'Y',
-          pileupCallsigns: const ['YB1JYL', 'DH8GHH', 'JE2OVG', 'KC3WX'],
-          primaryCallsign: 'YB1JYL',
-        ),
-        isA<PileupMatchPartial>().having((m) => m.callsign, 'callsign', 'YB1JYL'),
-      );
-      // P is the first letter of PY2PIC, so it selects that caller.
-      expect(
-        matchPileupCallsign(
-          submit: 'P',
-          pileupCallsigns: const ['UR3RAA', 'PY2PIC', 'K7ZZ', 'KA2LIM'],
-          primaryCallsign: 'UR3RAA',
-        ),
-        isA<PileupMatchPartial>().having(
-          (m) => m.callsign,
-          'callsign',
-          'PY2PIC',
-        ),
-      );
-      // B is the last letter of 2M0NZB, so it selects that caller.
-      expect(
-        matchPileupCallsign(
-          submit: 'B',
-          pileupCallsigns: diagnosticPileup,
-          primaryCallsign: 'AB4LD',
-        ),
-        isA<PileupMatchPartial>().having(
-          (m) => m.callsign,
-          'callsign',
-          '2M0NZB',
-        ),
-      );
-      // A middle letter never matches on its own (N is interior to 2M0NZB).
-      expect(
-        matchPileupCallsign(
-          submit: 'N',
-          pileupCallsigns: diagnosticPileup,
-          primaryCallsign: 'AB4LD',
-        ),
-        isA<PileupMatchNone>(),
-      );
-    });
+    test(
+      'single character matches the first or last letter, not the middle',
+      () {
+        expect(
+          matchPileupCallsign(
+            submit: 'Y',
+            pileupCallsigns: const ['YB1JYL', 'DH8GHH', 'JE2OVG', 'KC3WX'],
+            primaryCallsign: 'YB1JYL',
+          ),
+          isA<PileupMatchPartial>().having(
+            (m) => m.callsign,
+            'callsign',
+            'YB1JYL',
+          ),
+        );
+        // P is the first letter of PY2PIC, so it selects that caller.
+        expect(
+          matchPileupCallsign(
+            submit: 'P',
+            pileupCallsigns: const ['UR3RAA', 'PY2PIC', 'K7ZZ', 'KA2LIM'],
+            primaryCallsign: 'UR3RAA',
+          ),
+          isA<PileupMatchPartial>().having(
+            (m) => m.callsign,
+            'callsign',
+            'PY2PIC',
+          ),
+        );
+        // B is the last letter of 2M0NZB, so it selects that caller.
+        expect(
+          matchPileupCallsign(
+            submit: 'B',
+            pileupCallsigns: diagnosticPileup,
+            primaryCallsign: 'AB4LD',
+          ),
+          isA<PileupMatchPartial>().having(
+            (m) => m.callsign,
+            'callsign',
+            '2M0NZB',
+          ),
+        );
+        // A middle letter never matches on its own (N is interior to 2M0NZB).
+        expect(
+          matchPileupCallsign(
+            submit: 'N',
+            pileupCallsigns: diagnosticPileup,
+            primaryCallsign: 'AB4LD',
+          ),
+          isA<PileupMatchNone>(),
+        );
+      },
+    );
 
     test('single character uses the core callsign, not the /P modifier', () {
       expect(
@@ -257,20 +264,23 @@ void main() {
       );
     });
 
-    test('single-character hits are equally weighted across suffix lengths', () {
-      expect(
-        matchPileupCallsign(
-          submit: 'P',
-          pileupCallsigns: const ['S50P', 'N8NCP', 'PY2PIC'],
-          primaryCallsign: 'S50P',
-        ),
-        isA<PileupMatchAmbiguous>().having((m) => m.candidates, 'candidates', [
-          'S50P',
-          'N8NCP',
-          'PY2PIC',
-        ]),
-      );
-    });
+    test(
+      'single-character hits are equally weighted across suffix lengths',
+      () {
+        expect(
+          matchPileupCallsign(
+            submit: 'P',
+            pileupCallsigns: const ['S50P', 'N8NCP', 'PY2PIC'],
+            primaryCallsign: 'S50P',
+          ),
+          isA<PileupMatchAmbiguous>().having(
+            (m) => m.candidates,
+            'candidates',
+            ['S50P', 'N8NCP', 'PY2PIC'],
+          ),
+        );
+      },
+    );
 
     test('exact 1-letter callsign suffix matches non-primary caller', () {
       // PY2PIC (first letter) and S50P (last letter) tie at the same tier.
