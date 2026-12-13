@@ -72,6 +72,11 @@ void main() {
     await _pumpMainPage(tester);
     final field = find.byKey(const Key('firstLaunchCallsignField'));
 
+    expect(
+      tester.widget<TextField>(field).textCapitalization,
+      TextCapitalization.characters,
+    );
+
     await tester.enterText(field, 'bi1qjq!');
     await tester.pump();
     expect(_fieldText(tester, 'firstLaunchCallsignField'), 'BI1QJQ');

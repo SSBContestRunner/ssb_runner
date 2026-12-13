@@ -475,6 +475,8 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     final node = _nodeFor(slot);
     if (node.hasFocus) {
       _activeField = slot;
+    } else {
+      _uppercaseOnBlur(slot);
     }
     log.debug(
       'focus changed',
@@ -486,6 +488,28 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
         'domTextInputFocused': isTextInputDomFocused,
       },
     );
+  }
+
+  /// Commits a value the IME left lowercase or still composing when the field
+  /// lost focus. A paused session keeps its drafts untouched.
+  void _uppercaseOnBlur(_QsoFieldSlot slot) {
+    if (_inputLocked) {
+      return;
+    }
+
+    final isCallSign = slot == _QsoFieldSlot.callSign;
+    final normalized = uppercaseFieldOnBlur(
+      isCallSign ? _callSignEditorController : _exchangeEditorController,
+    );
+    if (normalized == null) {
+      return;
+    }
+
+    if (isCallSign) {
+      _onCallChanged(normalized);
+    } else {
+      _onExchangeChanged(normalized);
+    }
   }
 
   void _onCallChanged(String value) {
@@ -609,6 +633,7 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
               locked: _inputLocked,
               label: l10n.callLabel,
               suffix: l10n.autoUppercase,
+              textCapitalization: TextCapitalization.characters,
               inputFormatters: [
                 UpperCaseTextFormatter(),
                 LengthLimitingTextInputFormatter(maxCallsignLength),
@@ -648,6 +673,7 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
                   focusNode: _exchangeFocusNode,
                   locked: _inputLocked,
                   label: l10n.exchangeFieldLabel,
+                  textCapitalization: TextCapitalization.characters,
                   inputFormatters: [
                     UpperCaseTextFormatter(),
                     FilteringTextInputFormatter.allow(allowRegexVal),
@@ -692,6 +718,7 @@ class _QsoField extends StatelessWidget {
     this.fillColor,
     this.suffix,
     this.suffixIcon,
+    this.textCapitalization = TextCapitalization.none,
     this.inputFormatters,
     this.onChanged,
     this.horizontalPadding = 13,
@@ -718,6 +745,10 @@ class _QsoField extends StatelessWidget {
   final Color? fillColor;
   final String? suffix;
   final Widget? suffixIcon;
+
+  /// Web text inputs announce this as `autocapitalize`, so a touch keyboard
+  /// starts in the uppercase layout instead of the lowercase one.
+  final TextCapitalization textCapitalization;
   final List<TextInputFormatter>? inputFormatters;
   final ValueChanged<String>? onChanged;
 
@@ -760,6 +791,7 @@ class _QsoField extends StatelessWidget {
             focusNode: focusNode,
             readOnly: readOnly || locked,
             canRequestFocus: focusable,
+            textCapitalization: textCapitalization,
             inputFormatters: inputFormatters,
             onChanged: onChanged,
             style: AppDataText.style(

@@ -227,6 +227,32 @@ void main() {
     harness.dispose();
   });
 
+  testWidgets(
+    'the callsign requests an uppercase keyboard, numeric fields do not',
+    (tester) async {
+      final harness = await _pumpSheet(
+        tester,
+        configure: (settings) => settings.contestId = 'CQ-WW-SSB',
+      );
+
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('station-callsign')))
+            .textCapitalization,
+        TextCapitalization.characters,
+      );
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'CQ Zone'))
+            .textCapitalization,
+        TextCapitalization.none,
+      );
+
+      expect(tester.takeException(), isNull);
+      harness.dispose();
+    },
+  );
+
   testWidgets('the preview follows the field while typing', (tester) async {
     final harness = await _pumpSheet(
       tester,

@@ -274,6 +274,57 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the editable fields request an uppercase keyboard', (
+    tester,
+  ) async {
+    final harness = await _createHarness();
+    await _pumpConsole(tester, harness, width: 1024, consoleWidth: 668);
+
+    for (final key in const ['call-field', 'received-exchange-field']) {
+      expect(
+        tester.widget<TextField>(find.byKey(Key(key))).textCapitalization,
+        TextCapitalization.characters,
+        reason: '$key must announce autocapitalize=characters',
+      );
+    }
+
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('blur commits text an open composition left lowercase', (
+    tester,
+  ) async {
+    final harness = await _createHarness();
+    await _pumpConsole(tester, harness, width: 1024, consoleWidth: 668);
+
+    final field = tester.widget<TextField>(find.byKey(const Key('call-field')));
+    field.focusNode!.requestFocus();
+    await tester.pump();
+
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'bg5xyz',
+        selection: TextSelection.collapsed(offset: 6),
+        composing: TextRange(start: 0, end: 6),
+      ),
+    );
+    await tester.pump();
+    expect(
+      field.controller!.text,
+      'bg5xyz',
+      reason: 'the formatter must not rewrite text under composition',
+    );
+
+    field.focusNode!.unfocus();
+    await tester.pump();
+
+    expect(field.controller!.text, 'BG5XYZ');
+    expect(harness.inputHandler.hisCall, 'BG5XYZ');
+    expect(field.controller!.value.composing, TextRange.empty);
+
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a configured CQ zone is shown in its spoken form', (
     tester,
   ) async {

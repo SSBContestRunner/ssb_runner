@@ -52,12 +52,26 @@ class _FirstLaunchSetupDialogState extends State<_FirstLaunchSetupDialog> {
     super.initState();
     final settings = widget.settings;
     _callsignController = TextEditingController(text: settings.stationCallsign);
+    _callsignFocus.addListener(_uppercaseCallsignOnBlur);
     // D3: never prefill a default duration; a fresh install starts empty.
     _durationController = TextEditingController(
       text: settings.contestDuration > 0
           ? settings.contestDuration.toString()
           : '',
     );
+  }
+
+  /// A composition that was still open when the field lost focus never reaches
+  /// the formatter, so the committed text is normalized here.
+  void _uppercaseCallsignOnBlur() {
+    if (_callsignFocus.hasFocus) {
+      return;
+    }
+    final normalized = uppercaseFieldOnBlur(_callsignController);
+    if (normalized == null || _callsignError == null) {
+      return;
+    }
+    setState(() => _callsignError = null);
   }
 
   @override
@@ -141,6 +155,7 @@ class _FirstLaunchSetupDialogState extends State<_FirstLaunchSetupDialog> {
                   focusNode: _callsignFocus,
                   autofocus: _callsignNeedsFocus,
                   textInputAction: TextInputAction.next,
+                  textCapitalization: TextCapitalization.characters,
                   inputFormatters: [
                     UpperCaseTextFormatter(),
                     LengthLimitingTextInputFormatter(maxCallsignLength),
