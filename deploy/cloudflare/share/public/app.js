@@ -37,6 +37,7 @@
   var PAGE_I18N = {
     'zh-Hans': {
       pageTitle: 'SSB Runner · 成绩单',
+      posterLoading: '正在生成成绩单…',
       saveBanner: '长按下方成绩单保存图片，即可发布到微信朋友圈',
       challengeCardTitle: '接受这场同题挑战',
       challengeCardBodyDesktop: '使用完全一致的题目种子、口音、难度与时长，和好友来一场同台 PK。',
@@ -52,6 +53,7 @@
     },
     'zh-Hant': {
       pageTitle: 'SSB Runner · 成績單',
+      posterLoading: '正在產生成績單…',
       saveBanner: '長按下方成績單儲存圖片，即可發布到微信朋友圈',
       challengeCardTitle: '接受這場同題挑戰',
       challengeCardBodyDesktop: '使用完全一致的題目種子、口音、難度與時長，與好友進行同場 PK。',
@@ -67,6 +69,7 @@
     },
     en: {
       pageTitle: 'SSB Runner · Session Result',
+      posterLoading: 'Generating poster…',
       saveBanner: 'Long-press the poster below to save the image and share it',
       challengeCardTitle: 'Accept this same-seed challenge',
       challengeCardBodyDesktop: 'Play the exact same callsign sequence, accent, difficulty and duration.',
@@ -82,6 +85,7 @@
     },
     ja: {
       pageTitle: 'SSB Runner · 成績',
+      posterLoading: '成績表を生成中…',
       saveBanner: '下の成績表を長押しして画像を保存し、SNS で共有できます',
       challengeCardTitle: '同シードチャレンジに挑戦',
       challengeCardBodyDesktop: '同じコールサイン列・アクセント・難易度・時間で対戦できます。',
@@ -587,11 +591,11 @@
     return out;
   }
 
-  function loadPosterFonts(lang, t) {
+  function loadPosterFonts(lang, t, monoReady) {
     if (typeof document === 'undefined' || !document.fonts || !document.fonts.load) {
       return Promise.resolve();
     }
-    var tasks = [
+    var tasks = monoReady ? [] : [
       document.fonts.load('400 14px "SSB Iosevka"', 'SSB RUNNER0123456789'),
       document.fonts.load('700 44px "SSB Iosevka"', '0123456789,.-')
     ];
@@ -899,232 +903,263 @@
   function mount(rootEl) {
     if (!rootEl) return;
     var hosts = resolveHosts();
-    var parsed = parseShareFragment(window.location.hash);
-    var browserLang = normalizeLang(navigator.language || (navigator.languages && navigator.languages[0])) || 'zh-Hans';
-
-    var payload = null;
-    if (parsed.token) {
-      try {
-        payload = decodeShareToken(parsed.token);
-      } catch (_) {
-        payload = null;
-      }
-    }
-
+    var parsed;
+    var payload;
     var state = {
-      lang: (payload && normalizeLang(payload.l)) || browserLang,
-      theme: (payload && (payload.th === 'l' || payload.th === 'd')) ? payload.th : 'l',
+      lang: normalizeLang(navigator.language || (navigator.languages && navigator.languages[0])) || 'zh-Hans',
+      theme: 'l',
       feedback: ''
     };
-    var loadedFontLangs = {};
+    var hasFontApi = document.fonts && typeof document.fonts.load === 'function';
+    var fontState = { iosevka: false, cjk: {} };
+    var posterCache = {};
     var renderGeneration = 0;
+    var view;
 
-    function render() {
+    function isFontReadyForLang(lang) {
+      return !hasFontApi || (fontState.iosevka && (lang === 'en' || fontState.cjk[lang]));
+    }
+
+    function updatePoster() {
       var gen = ++renderGeneration;
-      var renderLang = state.lang;
-      var renderTheme = state.theme;
-      var renderToken = parsed.token;
-      var renderPayload = payload;
-      var t = I18N[renderLang] || I18N.en;
-      document.documentElement.lang = renderLang;
-      document.title = t.pageTitle;
+      var lang = state.lang;
+      var theme = state.theme;
+      var key = lang + ':' + theme;
+      var t = I18N[lang];
+      var img = view.img;
+      var loading = view.loading;
+      var stage = view.stage;
+      stage.setAttribute('data-poster-theme', theme);
+
+      function show(url) {
+        img.src = url;
+        img.alt = t.pageTitle;
+        img.hidden = false;
+        loading.hidden = true;
+        stage.setAttribute('aria-busy', 'false');
+      }
+
+      if (posterCache[key]) {
+        show(posterCache[key]);
+        return;
+      }
+      loading.className = 'poster-loading ' + (img.hidden ? 'is-initial' : 'is-overlay');
+      view.loadingText.textContent = t.posterLoading;
+      stage.setAttribute('aria-busy', 'true');
+      loading.hidden = false;
+
+      // A late fallback decode must never overwrite the final image.
+      var finalShown = false;
+      function draw(ready) {
+        if (gen !== renderGeneration) return;
+        var url = renderPosterDataUrl(payload, parsed.token, {
+          lang: lang,
+          theme: theme,
+          shareOrigin: hosts.shareOrigin
+        });
+        var probe = new Image();
+        function commit() {
+          if (gen !== renderGeneration || finalShown) return;
+          if (ready) {
+            posterCache[key] = url;
+            finalShown = true;
+          }
+          show(url);
+        }
+        function failed() {
+          if (gen !== renderGeneration || finalShown) return;
+          loading.hidden = true;
+          stage.setAttribute('aria-busy', 'false');
+        }
+        if (probe.decode) {
+          probe.src = url;
+          probe.decode().then(commit, function () {
+            if (gen !== renderGeneration || finalShown) return;
+            // Some WebViews reject decode() while the image is still loading.
+            if (probe.naturalWidth) commit();
+            else if (probe.complete) failed();
+            else {
+              probe.onload = commit;
+              probe.onerror = failed;
+            }
+          });
+        } else {
+          probe.onload = commit;
+          probe.onerror = failed;
+          probe.src = url;
+        }
+      }
+
+      if (isFontReadyForLang(lang)) {
+        // Allow the overlay to paint before synchronous PNG encoding.
+        if (window.requestAnimationFrame) {
+          window.requestAnimationFrame(function () {
+            if (gen === renderGeneration) window.requestAnimationFrame(function () { draw(true); });
+          });
+        } else {
+          setTimeout(function () { draw(true); }, 0);
+        }
+        return;
+      }
+
+      var timedOut = false;
+      var timer = setTimeout(function () {
+        if (gen !== renderGeneration) return;
+        timedOut = true;
+        draw(false);
+      }, 2500);
+      loadPosterFonts(lang, t, fontState.iosevka).then(function () {
+        clearTimeout(timer);
+        fontState.iosevka = true;
+        if (lang !== 'en') fontState.cjk[lang] = true;
+        draw(true);
+      }, function () {
+        clearTimeout(timer);
+        if (!timedOut) draw(false);
+      });
+    }
+
+    function buildView() {
       while (rootEl.firstChild) rootEl.removeChild(rootEl.firstChild);
+      var nodes = { labels: [], languages: {} };
+      function label(tag, attrs, key) {
+        var node = el(tag, attrs);
+        nodes.labels.push({ node: node, key: key });
+        return node;
+      }
 
       var topbar = el('header', { class: 'topbar' });
       var brand = el('a', { class: 'brand', href: 'https://ssbrunner.com', rel: 'noopener noreferrer' });
       brand.appendChild(el('img', { src: '/logo_mark.png', alt: 'SSB Runner' }));
       brand.appendChild(el('span', null, 'SSB Runner'));
       topbar.appendChild(brand);
-
-      var langRow = el('div', { class: 'lang-row', role: 'group', 'aria-label': 'Language' });
-      var langs = [
-        ['zh-Hans', '简中'],
-        ['zh-Hant', '繁中'],
-        ['en', 'EN'],
-        ['ja', '日本語']
-      ];
-      for (var li = 0; li < langs.length; li++) {
-        (function (code, label) {
-          var btn = el('button', {
-            type: 'button',
-            class: 'lang-btn',
-            'aria-pressed': String(state.lang === code)
-          }, label);
-          btn.addEventListener('click', function () {
-            state.lang = code;
-            state.feedback = '';
-            render();
-          });
-          langRow.appendChild(btn);
-        })(langs[li][0], langs[li][1]);
-      }
-      topbar.appendChild(langRow);
+      var row = el('div', { class: 'lang-row', role: 'group', 'aria-label': 'Language' });
+      var names = { 'zh-Hans': '简中', 'zh-Hant': '繁中', en: 'EN', ja: '日本語' };
+      Object.keys(names).forEach(function (code) {
+        var btn = el('button', { type: 'button', class: 'lang-btn' }, names[code]);
+        btn.addEventListener('click', function () {
+          if (state.lang === code) return;
+          state.lang = code;
+          state.feedback = '';
+          refresh();
+        });
+        nodes.languages[code] = btn;
+        row.appendChild(btn);
+      });
+      topbar.appendChild(row);
       rootEl.appendChild(topbar);
 
       if (!payload) {
-        var errCard = el('section', { class: 'card error-card' });
-        errCard.appendChild(el('h2', null, t.invalidTitle));
-        errCard.appendChild(el('p', null, t.invalidBody));
-        var homeLink = el('a', {
-          class: 'btn btn-primary',
-          href: 'https://ssbrunner.com',
-          rel: 'noopener noreferrer'
-        }, t.backHome);
-        errCard.appendChild(homeLink);
-        rootEl.appendChild(errCard);
-        return;
+        var error = el('section', { class: 'card error-card' });
+        error.appendChild(label('h2', null, 'invalidTitle'));
+        error.appendChild(label('p', null, 'invalidBody'));
+        error.appendChild(label('a', {
+          class: 'btn btn-primary', href: 'https://ssbrunner.com', rel: 'noopener noreferrer'
+        }, 'backHome'));
+        rootEl.appendChild(error);
+        return nodes;
       }
 
-      if (parsed.mode === 'save') {
-        rootEl.appendChild(el('div', { class: 'save-banner' }, t.saveBanner));
-      }
-
-      var posterWrap = el('div', { class: 'poster-wrap' });
-      var posterImg = el('img', {
-        class: 'poster-img',
-        alt: t.pageTitle
-      });
-      posterWrap.appendChild(posterImg);
-      rootEl.appendChild(posterWrap);
-
-      function drawPosterNow() {
-        posterImg.src = renderPosterDataUrl(renderPayload, renderToken, {
-          lang: renderLang,
-          theme: renderTheme,
-          shareOrigin: hosts.shareOrigin
-        });
-      }
-
-      var hasFontApi = typeof document !== 'undefined' &&
-        document.fonts &&
-        typeof document.fonts.load === 'function';
-      if (loadedFontLangs[renderLang] || !hasFontApi) {
-        drawPosterNow();
-      } else {
-        var settled = false;
-        var timeoutId = setTimeout(function () {
-          if (!settled && gen === renderGeneration) {
-            drawPosterNow();
-          }
-        }, 2500);
-        loadPosterFonts(renderLang, t).then(function () {
-          settled = true;
-          clearTimeout(timeoutId);
-          loadedFontLangs[renderLang] = true;
-          if (gen === renderGeneration) {
-            drawPosterNow();
-          }
-        }, function () {
-          settled = true;
-          clearTimeout(timeoutId);
-          if (gen === renderGeneration && !posterImg.getAttribute('src')) {
-            drawPosterNow();
-          }
-        });
-      }
+      nodes.banner = label('div', { class: 'save-banner' }, 'saveBanner');
+      rootEl.appendChild(nodes.banner);
+      var wrap = el('div', { class: 'poster-wrap' });
+      nodes.stage = el('div', { class: 'poster-stage' });
+      nodes.img = el('img', { class: 'poster-img', alt: '', hidden: '' });
+      nodes.loading = el('div', { class: 'poster-loading', role: 'status', 'aria-live': 'polite' });
+      nodes.loading.appendChild(el('span', { class: 'poster-spinner', 'aria-hidden': 'true' }));
+      nodes.loadingText = el('span', { class: 'poster-loading-text' });
+      nodes.loading.appendChild(nodes.loadingText);
+      nodes.stage.appendChild(nodes.img);
+      nodes.stage.appendChild(nodes.loading);
+      wrap.appendChild(nodes.stage);
+      rootEl.appendChild(wrap);
 
       var controls = el('div', { class: 'controls' });
-      var themeGroup = el('div', { class: 'theme-group', role: 'group' });
-      var lightBtn = el('button', {
-        type: 'button',
-        class: 'theme-btn',
-        'aria-pressed': String(state.theme === 'l')
-      }, t.themeLight);
-      lightBtn.addEventListener('click', function () {
-        state.theme = 'l';
-        render();
-      });
-      var darkBtn = el('button', {
-        type: 'button',
-        class: 'theme-btn',
-        'aria-pressed': String(state.theme === 'd')
-      }, t.themeDark);
-      darkBtn.addEventListener('click', function () {
-        state.theme = 'd';
-        render();
-      });
-      themeGroup.appendChild(lightBtn);
-      themeGroup.appendChild(darkBtn);
-      controls.appendChild(themeGroup);
+      var group = el('div', { class: 'theme-group', role: 'group' });
+      function themeButton(theme, key) {
+        var btn = label('button', { type: 'button', class: 'theme-btn' }, key);
+        btn.addEventListener('click', function () {
+          if (state.theme === theme) return;
+          state.theme = theme;
+          refresh();
+        });
+        group.appendChild(btn);
+        return btn;
+      }
+      nodes.light = themeButton('l', 'themeLight');
+      nodes.dark = themeButton('d', 'themeDark');
+      controls.appendChild(group);
 
-      var shareUrl = hosts.shareOrigin + '/#v1=' + parsed.token;
-      var challengeToken = 'SSB-CHALLENGE-v1:' + parsed.token;
-      var webUrl = hosts.webOrigin + '/?challenge=v1:' + parsed.token;
-      var nightlyWebUrl = hosts.nightlyWebOrigin + '/?challenge=v1:' + parsed.token;
-
-      var copyReportBtn = el('button', {
-        type: 'button',
-        class: 'btn btn-compact'
-      }, t.copyReport);
-      copyReportBtn.addEventListener('click', function () {
-        var text = buildTextReport(payload, state.lang, shareUrl);
-        copyWithFallback(
-          text,
-          function () { state.feedback = t.copiedReport; render(); },
-          function () { state.feedback = t.copyManualHint; render(); }
-        );
+      function copy(text, successKey) {
+        var token = parsed.token;
+        function feedback(key) {
+          if (token !== parsed.token) return;
+          state.feedback = I18N[state.lang][key];
+          nodes.feedback.textContent = state.feedback;
+        }
+        copyWithFallback(text, function () { feedback(successKey); }, function () { feedback('copyManualHint'); });
+      }
+      var report = label('button', { type: 'button', class: 'btn btn-compact' }, 'copyReport');
+      report.addEventListener('click', function () {
+        copy(buildTextReport(payload, state.lang, hosts.shareOrigin + '/#v1=' + parsed.token), 'copiedReport');
       });
-      controls.appendChild(copyReportBtn);
+      controls.appendChild(report);
       rootEl.appendChild(controls);
 
-      if (parsed.mode === 'save') {
-        if (state.feedback) {
-          rootEl.appendChild(el('div', { class: 'feedback' }, state.feedback));
-        }
-        return;
-      }
-
-      var card = el('section', { class: 'card' });
       var mobile = isMobileBrowser();
-      card.appendChild(el('h2', null, t.challengeCardTitle));
-      card.appendChild(el('p', null, mobile ? t.challengeCardBodyMobile : t.challengeCardBodyDesktop));
-
+      var card = el('section', { class: 'card' });
+      nodes.card = card;
+      card.appendChild(label('h2', null, 'challengeCardTitle'));
+      card.appendChild(label('p', null, mobile ? 'challengeCardBodyMobile' : 'challengeCardBodyDesktop'));
       var actions = el('div', { class: 'actions' });
       if (!mobile) {
-        actions.appendChild(el('a', {
-          class: 'btn btn-primary',
-          href: webUrl
-        }, t.openWebBtn));
+        nodes.web = label('a', { class: 'btn btn-primary' }, 'openWebBtn');
+        actions.appendChild(nodes.web);
       }
-
-      var tokenBtn = el('button', {
-        type: 'button',
-        class: mobile ? 'btn btn-primary' : 'btn'
-      }, mobile ? t.copyTokenMobileBtn : t.copyTokenDesktopBtn);
-      tokenBtn.addEventListener('click', function () {
-        copyWithFallback(
-          challengeToken,
-          function () { state.feedback = t.copiedToken; render(); },
-          function () { state.feedback = t.copyManualHint; render(); }
-        );
+      var tokenButton = label('button', {
+        type: 'button', class: mobile ? 'btn btn-primary' : 'btn'
+      }, mobile ? 'copyTokenMobileBtn' : 'copyTokenDesktopBtn');
+      tokenButton.addEventListener('click', function () {
+        copy(nodes.token.textContent, 'copiedToken');
       });
-      actions.appendChild(tokenBtn);
+      actions.appendChild(tokenButton);
       card.appendChild(actions);
-
       if (!mobile) {
-        var nightlyRow = el('div', { class: 'link-row link-row-compact' });
-        nightlyRow.appendChild(el('a', {
-          class: 'link-muted',
-          href: nightlyWebUrl
-        }, t.openNightlyLink));
-        card.appendChild(nightlyRow);
+        var nightly = el('div', { class: 'link-row link-row-compact' });
+        nodes.nightly = label('a', { class: 'link-muted' }, 'openNightlyLink');
+        nightly.appendChild(nodes.nightly);
+        card.appendChild(nightly);
       }
-
-      card.appendChild(el('div', { class: 'token-box' }, challengeToken));
-      card.appendChild(el('div', { class: 'feedback' }, state.feedback));
-
-      var linkRow = el('div', { class: 'link-row' });
-      linkRow.appendChild(el('a', {
-        class: 'link-muted',
-        href: 'https://ssbrunner.com',
-        rel: 'noopener noreferrer'
-      }, t.downloadLink));
-      card.appendChild(linkRow);
+      nodes.token = el('div', { class: 'token-box' });
+      card.appendChild(nodes.token);
+      nodes.feedback = el('div', { class: 'feedback' });
+      nodes.links = el('div', { class: 'link-row' });
+      nodes.links.appendChild(label('a', {
+        class: 'link-muted', href: 'https://ssbrunner.com', rel: 'noopener noreferrer'
+      }, 'downloadLink'));
+      card.appendChild(nodes.links);
       rootEl.appendChild(card);
+      return nodes;
     }
 
-    render();
-    window.addEventListener('hashchange', function () {
+    function refresh() {
+      var t = I18N[state.lang];
+      document.documentElement.lang = state.lang;
+      document.title = t.pageTitle;
+      view.labels.forEach(function (item) { item.node.textContent = t[item.key]; });
+      Object.keys(view.languages).forEach(function (code) {
+        view.languages[code].setAttribute('aria-pressed', String(state.lang === code));
+      });
+      if (!payload) return;
+      view.light.setAttribute('aria-pressed', String(state.theme === 'l'));
+      view.dark.setAttribute('aria-pressed', String(state.theme === 'd'));
+      view.feedback.textContent = state.feedback;
+      updatePoster();
+    }
+
+    function readFragment() {
+      var wasValid = !!payload;
+      var previousToken = parsed && parsed.token;
       parsed = parseShareFragment(window.location.hash);
       payload = null;
       if (parsed.token) {
@@ -1134,13 +1169,35 @@
           payload = null;
         }
       }
+      if (previousToken !== parsed.token) {
+        renderGeneration++;
+        posterCache = {};
+        if (wasValid) {
+          view.img.hidden = true;
+          view.img.removeAttribute('src');
+        }
+      }
+      if (!view || wasValid !== !!payload) view = buildView();
       if (payload) {
         state.lang = normalizeLang(payload.l) || state.lang;
-        state.theme = (payload.th === 'l' || payload.th === 'd') ? payload.th : state.theme;
+        if (payload.th === 'l' || payload.th === 'd') state.theme = payload.th;
+        var save = parsed.mode === 'save';
+        view.banner.hidden = !save;
+        view.card.hidden = save;
+        if (save) rootEl.appendChild(view.feedback);
+        else view.card.insertBefore(view.feedback, view.links);
+        view.token.textContent = 'SSB-CHALLENGE-v1:' + parsed.token;
+        if (view.web) {
+          view.web.href = hosts.webOrigin + '/?challenge=v1:' + parsed.token;
+          view.nightly.href = hosts.nightlyWebOrigin + '/?challenge=v1:' + parsed.token;
+        }
       }
       state.feedback = '';
-      render();
-    });
+      refresh();
+    }
+
+    readFragment();
+    window.addEventListener('hashchange', readFragment);
   }
 
   return {

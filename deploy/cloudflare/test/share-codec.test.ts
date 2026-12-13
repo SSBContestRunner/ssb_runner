@@ -34,6 +34,7 @@ const SHARE_DIR = path.join(REPO_ROOT, 'deploy', 'cloudflare', 'share');
 const SHARE_PUBLIC_DIR = path.join(SHARE_DIR, 'public');
 
 interface ShareCodecEnv {
+  mount: (root: unknown) => void;
   inflateRaw: (input: Uint8Array, maxOutputBytes?: number) => Uint8Array;
   encodeQr: (text: string) => {
     version: number;
@@ -79,8 +80,9 @@ interface ShareCodecEnv {
   ) => string;
 }
 
-function loadShareScripts(): ShareCodecEnv {
+function loadShareScripts(globals = {}): ShareCodecEnv {
   const sandbox: Record<string, unknown> = {
+    ...globals,
     URLSearchParams,
     TextDecoder,
     TextEncoder,
@@ -790,4 +792,293 @@ test('runSyncShareI18n covers check-only and write CLI paths', () => {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+const flushPoster = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+function mountPoster(legacy = false) {
+  const vectors = loadVectors();
+  const location = { hash: `#v1=${vectors[0].token}` };
+  const fonts: PromiseWithResolvers<void>[] = [];
+  const images: PromiseWithResolvers<void>[] = [];
+  const timers = new Map<() => void, number>();
+  const copied: string[] = [];
+  let hashChange: () => void;
+  let draws = 0;
+  const ctx = new Proxy(
+    {
+      measureText: () => ({ width: 10 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+    },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+  );
+
+  class ElementStub {
+    children: ElementStub[] = [];
+    attrs: Record<string, string> = {};
+    className = '';
+    textContent = '';
+    hidden = false;
+    src = '';
+    click = () => {};
+    get firstChild() {
+      return this.children[0];
+    }
+    appendChild(child: ElementStub) {
+      this.children.push(child);
+    }
+    removeChild(child: ElementStub) {
+      this.children.splice(this.children.indexOf(child), 1);
+    }
+    insertBefore(child: ElementStub, before: ElementStub) {
+      this.children.splice(this.children.indexOf(before), 0, child);
+    }
+    setAttribute(key: string, value: string) {
+      this.attrs[key] = value;
+      if (key === 'class') this.className = value;
+      if (key === 'hidden') this.hidden = true;
+    }
+    removeAttribute(key: string) {
+      if (key === 'src') this.src = '';
+    }
+    addEventListener(event: string, handler: () => void) {
+      assert.equal(event, 'click');
+      this.click = handler;
+    }
+    getContext() {
+      return ctx;
+    }
+    toDataURL() {
+      return `data:image/png;base64,${++draws}`;
+    }
+    all(): ElementStub[] {
+      return [this, ...this.children.flatMap((c) => c.all())];
+    }
+  }
+  const root = new ElementStub();
+  const app = loadShareScripts({
+    document: {
+      documentElement: {},
+      createElement: () => new ElementStub(),
+      addEventListener() {},
+      fonts: {
+        load() {
+          const pending = Promise.withResolvers<void>();
+          fonts.push(pending);
+          return pending.promise;
+        },
+      },
+    },
+    navigator: {
+      language: 'en',
+      userAgent: 'Desktop',
+      clipboard: {
+        async writeText(text: string) {
+          copied.push(text);
+        },
+      },
+    },
+    window: {
+      location,
+      addEventListener(event: string, handler: () => void) {
+        assert.equal(event, 'hashchange');
+        hashChange = handler;
+      },
+    },
+    Image: legacy
+      ? class {
+          onload!: () => void;
+          set src(_url: string) {
+            queueMicrotask(this.onload);
+          }
+        }
+      : class {
+          decode() {
+            const pending = Promise.withResolvers<void>();
+            images.push(pending);
+            return pending.promise;
+          }
+        },
+    setTimeout(fn: () => void, ms: number) {
+      timers.set(fn, ms);
+      return fn;
+    },
+    clearTimeout(fn: () => void) {
+      timers.delete(fn);
+    },
+  });
+  app.mount(root);
+  function find(name: string, index = 0) {
+    const node = root
+      .all()
+      .filter((n) => n.className.split(' ').includes(name))[index];
+    assert.ok(node, name);
+    return node;
+  }
+  return {
+    find,
+    fonts,
+    images,
+    copied,
+    draws: () => draws,
+    tick(ms = 0) {
+      for (const [fn, delay] of timers)
+        if (delay === ms) {
+          timers.delete(fn);
+          fn();
+        }
+    },
+    async ready() {
+      for (const font of fonts) font.resolve();
+      await flushPoster();
+    },
+    async decode(index = images.length - 1) {
+      images[index].resolve();
+      await flushPoster();
+    },
+    navigate(index: number, mode = 'challenge') {
+      location.hash = `#v1=${vectors[index]?.token ?? 'invalid'}&m=${mode}`;
+      hashChange();
+    },
+  };
+}
+
+test('poster waits for decode, overlays old PNG and reuses cached language and theme', async () => {
+  for (const lang of ['zh-Hans', 'zh-Hant', 'ja', 'en']) {
+    assert.match(String(I18N[lang].posterLoading ?? ''), /\S/);
+  }
+  const page = mountPoster();
+  const { find } = page;
+  const img = find('poster-img'),
+    stage = find('poster-stage'),
+    loading = find('poster-loading');
+  assert.ok(img.hidden);
+  assert.equal(stage.attrs['aria-busy'], 'true');
+  assert.equal(loading.hidden, false);
+  assert.match(loading.className, /is-initial/);
+  await page.ready();
+  assert.ok(img.hidden);
+  await page.decode();
+  assert.equal(img.hidden, false);
+  assert.ok(loading.hidden);
+  assert.equal(stage.attrs['aria-busy'], 'false');
+  const old = img.src;
+  assert.match(old, /^data:image\/png/);
+  find('lang-btn', 3).click();
+  assert.equal(find('poster-img'), img);
+  assert.equal(img.src, old);
+  assert.match(loading.className, /is-overlay/);
+  assert.equal(loading.hidden, false);
+  assert.equal(find('poster-loading-text').textContent, '成績表を生成中…');
+  await page.ready();
+  assert.equal(img.src, old);
+  await page.decode();
+  assert.notEqual(img.src, old);
+  find('lang-btn').click();
+  assert.equal(img.src, old);
+  assert.ok(loading.hidden);
+  find('theme-btn').click();
+  find('theme-btn').click();
+  assert.equal(stage.attrs['data-poster-theme'], 'l');
+  page.tick();
+  await page.decode();
+  find('theme-btn', 1).click();
+  assert.equal(img.src, old);
+  assert.ok(loading.hidden);
+  assert.equal(page.draws(), 3);
+});
+
+test('English reuses Iosevka and supersedes pending font and image callbacks', async () => {
+  const page = mountPoster();
+  await page.ready();
+  await page.decode();
+  const lang = (i: number) => page.find('lang-btn', i).click();
+  lang(1);
+  await page.ready();
+  lang(3);
+  const requests = page.fonts.length;
+  lang(2);
+  lang(2);
+  assert.equal(page.fonts.length, requests);
+  page.tick();
+  await page.decode(2);
+  const img = page.find('poster-img');
+  const english = img.src;
+  assert.equal(english, 'data:image/png;base64,3');
+  await page.decode(1);
+  await page.ready();
+  assert.equal(img.src, english);
+  assert.equal(page.draws(), 3);
+  assert.ok(page.find('poster-loading').hidden);
+});
+
+test('timeout shows uncached fallback and silently upgrades after fonts arrive', async () => {
+  const page = mountPoster();
+  page.tick(2500);
+  await page.decode();
+  const img = page.find('poster-img'),
+    fallback = img.src;
+  assert.ok(fallback);
+  assert.ok(page.find('poster-loading').hidden);
+  await page.ready();
+  assert.ok(page.find('poster-loading').hidden);
+  await page.decode();
+  assert.notEqual(img.src, fallback);
+  assert.ok(page.find('poster-loading').hidden);
+});
+
+test('slow fallback decode cannot overwrite a final PNG', async () => {
+  const page = mountPoster();
+  page.tick(2500);
+  await page.ready();
+  await page.decode(1);
+  await page.decode(0);
+  assert.equal(page.find('poster-img').src, 'data:image/png;base64,2');
+});
+
+test('font rejection uses legacy image load and retries on revisit', async () => {
+  const page = mountPoster(true);
+  page.fonts[0].reject(new Error('blocked'));
+  await flushPoster();
+  assert.ok(page.find('poster-img').src);
+  assert.ok(page.find('poster-loading').hidden);
+  page.find('lang-btn', 2).click();
+  page.find('lang-btn').click();
+  assert.equal(page.find('poster-loading').hidden, false);
+  await page.ready();
+  assert.equal(page.draws(), 2);
+});
+
+test('copy only changes feedback and a new fragment clears previous results', async () => {
+  const page = mountPoster();
+  const { find } = page;
+  await page.ready();
+  await page.decode();
+  const img = find('poster-img');
+  find('btn-compact').click();
+  await flushPoster();
+  assert.equal(find('feedback').textContent, I18N['zh-Hans'].copiedReport);
+  find('actions').children.at(-1)?.click();
+  await flushPoster();
+  assert.equal(find('feedback').textContent, I18N['zh-Hans'].copiedToken);
+  assert.equal(page.copied[1], find('token-box').textContent);
+  assert.equal(find('poster-img'), img);
+  page.tick();
+  assert.equal(page.draws(), 1);
+  page.navigate(1, 'save');
+  assert.equal(find('poster-img'), img);
+  assert.ok(img.hidden);
+  assert.equal(img.src, '');
+  assert.ok(find('card').hidden);
+  assert.equal(find('save-banner').hidden, false);
+  assert.notEqual(find('token-box').textContent, page.copied[1]);
+  page.navigate(0);
+  assert.ok(img.hidden);
+  page.tick();
+  await page.decode();
+  assert.equal(page.draws(), 2);
+  page.navigate(-1);
+  assert.ok(find('error-card'));
+  page.navigate(0);
+  assert.notEqual(find('poster-img'), img);
 });
