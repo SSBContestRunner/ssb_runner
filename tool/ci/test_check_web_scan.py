@@ -575,7 +575,8 @@ class CheckWebScanTest(unittest.TestCase):
     def test_environment_drives_summary_and_outputs(self) -> None:
         self.harness.write_report(self.audited_results())
 
-        with mock.patch.dict(os.environ, {"RUNNER_TEMP": "/tmp/unrelated"}):
+        ambient = self.make_outside_directory("ambient")
+        with mock.patch.dict(os.environ, {"RUNNER_TEMP": str(ambient)}):
             self.assertEqual(self.harness.run(), 0)
         self.assertEqual(self.harness.outputs()["failed"], "false")
         self.assertEqual(self.harness.outputs()["blocking"], "false")
