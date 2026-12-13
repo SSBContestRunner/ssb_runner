@@ -10,6 +10,7 @@ description: Repository workflow guardrails for ssb_contest_runner.
 - **Never make code or file edits directly on `main`**, and never commit or push directly to `main`.
 - Before modifying repository files, check the current branch (`git branch --show-current`). If on `main`, create and switch to a descriptive feature/fix branch first (e.g., `feat/<topic>`, `fix/<topic>`, `perf/<topic>`, `docs/<topic>`), starting from an up-to-date `main`.
 - Deliver changes by committing on the feature branch, pushing to `origin`, and opening a Pull Request targeting `main`.
+- **Never create a draft PR. Every PR must be ready for review from the moment it is opened.** Omit `--draft` when using `gh pr create`, explicitly set `draft: false` in API requests, and override any tool default that creates drafts. Verify that `isDraft` is `false` after creation.
 
 ## Language Conventions
 
