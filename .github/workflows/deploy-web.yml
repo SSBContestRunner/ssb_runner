@@ -1,5 +1,15 @@
 name: Deploy Web (Cloudflare)
 
+# Evaluated once at workflow start, never skipped per job. An empty result on
+# `main` push falls back to the commit title and avoids the multi-line body of
+# squash-merge commits in the run list.
+run-name: >-
+  ${{
+    github.event_name == 'workflow_dispatch'
+      && format('Deploy Web ({0} / {1})', inputs.channel, inputs.target)
+      || (startsWith(github.ref, 'refs/tags/') && format('Deploy Web ({0})', github.ref_name) || '')
+  }}
+
 # Automated & manual Cloudflare Workers deployment for the Web target:
 #   - Push to `main`        -> Nightly (`https://nightly.ssbrunner.com`),
 #                              skipped on [skip web] / [skip nightly] or when
@@ -219,8 +229,21 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Deployment plan: $reason"
 
+          {
+            echo "### Deployment Plan"
+            echo ""
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Channel | \`$channel\` |"
+            echo "| Wrangler env | \`${wrangler_env:-production}\` |"
+            echo "| Deploy web | \`$deploy_web\` |"
+            echo "| Deploy crash-proxy | \`$deploy_crash_proxy\` |"
+            echo "| Deploy share | \`$deploy_share\` |"
+            echo "| Reason | $reason |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   deploy-crash-proxy:
-    name: Deploy crash-proxy (${{ needs.resolve.outputs.channel }})
+    name: Deploy crash-proxy
     needs: resolve
     if: needs.resolve.outputs.deploy_crash_proxy == 'true'
     runs-on: ubuntu-latest
@@ -237,7 +260,7 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Deploy crash-proxy Worker
+      - name: Deploy crash-proxy Worker (${{ needs.resolve.outputs.channel }})
         working-directory: deploy/cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -288,7 +311,7 @@ jobs:
           npx wrangler deploy "${deploy_args[@]}"
 
   deploy-web:
-    name: Build & deploy web (${{ needs.resolve.outputs.channel }})
+    name: Build & deploy web
     needs: resolve
     if: needs.resolve.outputs.deploy_web == 'true'
     runs-on: ubuntu-latest
@@ -358,7 +381,7 @@ jobs:
       - name: Analyze this deployment before exposing upload credentials
         uses: ./.github/actions/scan-web
 
-      - name: Deploy static web Worker
+      - name: Deploy static web Worker (${{ needs.resolve.outputs.channel }})
         working-directory: deploy/cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
