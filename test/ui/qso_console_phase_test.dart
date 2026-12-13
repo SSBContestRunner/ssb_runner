@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -16,14 +15,15 @@ import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/exchange_manager.dart';
 import 'package:ssb_runner/contest_type/score_calculator.dart';
-import 'package:ssb_runner/l10n/app_l10n.dart';
-import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/qso_console.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
-import 'package:ssb_runner/ui/theme/app_theme.dart';
 
+import '../helpers/riverpod_test_harness.dart';
 import 'qso_voice_replay_fakes.dart';
 
 void main() {
@@ -159,38 +159,21 @@ void main() {
     await harness.tearDown(tester);
   });
 
-  testWidgets('Space moves the caret between the two editable fields', (
-    tester,
-  ) async {
+  testWidgets('Space moves the caret during a run', (tester) async {
     final harness = await _Harness.create();
     await harness.pump(tester);
 
-    final call = find.byKey(const Key('call-field'));
-    final exchange = find.byKey(const Key('received-exchange-field'));
+    await _expectSpaceSwitches(tester, harness);
+  });
 
-    // Nothing is focused yet: the switch is a documented no-op.
-    harness.inputHandler.onSwitchCallsignAndExchange();
-    await tester.pump();
-    await tester.pump();
-    expect(tester.widget<TextField>(call).focusNode!.hasFocus, isFalse);
-    expect(tester.widget<TextField>(exchange).focusNode!.hasFocus, isFalse);
+  // The input-control bridge lives in `qsoInputControlProvider`, outside the
+  // console notifier that rebuilds when a run starts, so a standby console must
+  // keep switching too.
+  testWidgets('Space moves the caret on a standby console', (tester) async {
+    final harness = await _Harness.create();
+    await harness.pump(tester, startRunning: false);
 
-    await tester.tap(call);
-    await tester.pump();
-    expect(tester.widget<TextField>(call).focusNode!.hasFocus, isTrue);
-
-    harness.inputHandler.onSwitchCallsignAndExchange();
-    for (var i = 0; i < 3; i++) {
-      await tester.pump();
-    }
-    expect(tester.widget<TextField>(exchange).focusNode!.hasFocus, isTrue);
-
-    harness.inputHandler.onSwitchCallsignAndExchange();
-    for (var i = 0; i < 3; i++) {
-      await tester.pump();
-    }
-    expect(tester.widget<TextField>(call).focusNode!.hasFocus, isTrue);
-    expect(tester.takeException(), isNull);
+    await _expectSpaceSwitches(tester, harness);
   });
 
   testWidgets('the contest type decides which received characters are kept', (
@@ -222,6 +205,40 @@ void main() {
   });
 }
 
+/// Presses Space (via the input handler) and checks the caret walks between the
+/// two editable fields and back.
+Future<void> _expectSpaceSwitches(
+  WidgetTester tester,
+  _Harness harness,
+) async {
+  final call = find.byKey(const Key('call-field'));
+  final exchange = find.byKey(const Key('received-exchange-field'));
+
+  // Nothing is focused yet: the switch is a documented no-op.
+  harness.inputHandler.onSwitchCallsignAndExchange();
+  await tester.pump();
+  await tester.pump();
+  expect(tester.widget<TextField>(call).focusNode!.hasFocus, isFalse);
+  expect(tester.widget<TextField>(exchange).focusNode!.hasFocus, isFalse);
+
+  await tester.tap(call);
+  await tester.pump();
+  expect(tester.widget<TextField>(call).focusNode!.hasFocus, isTrue);
+
+  harness.inputHandler.onSwitchCallsignAndExchange();
+  for (var i = 0; i < 3; i++) {
+    await tester.pump();
+  }
+  expect(tester.widget<TextField>(exchange).focusNode!.hasFocus, isTrue);
+
+  harness.inputHandler.onSwitchCallsignAndExchange();
+  for (var i = 0; i < 3; i++) {
+    await tester.pump();
+  }
+  expect(tester.widget<TextField>(call).focusNode!.hasFocus, isTrue);
+  expect(tester.takeException(), isNull);
+}
+
 class _DotFriendlyContestType implements ContestType {
   @override
   RegExp get allowExchangeRegex => RegExp('[A-Za-z0-9/.]');
@@ -239,11 +256,23 @@ class _DotFriendlyContestType implements ContestType {
   String formatExchangeForAudio(String exchange) => exchange;
 }
 
+/// Boots straight into the ready state so the console sees the same settings
+/// and session gates a running app has.
+class _ReadyAppBootNotifier extends AppBootNotifier {
+  new(this._settings);
+
+  final AppSettings _settings;
+
+  @override
+  AppBootState build() => AppBootReady(AppBootDeps(settings: _settings));
+}
+
 class _Harness {
   new({
     required this.manager,
     required this.running,
     required this.inputHandler,
+    required this.settings,
   });
 
   static Future<_Harness> create({
@@ -257,14 +286,16 @@ class _Harness {
       manager: manager,
       running: _FakeRunningManager(state: state, difficulty: difficulty),
       inputHandler: dataManager.inputHandler,
+      settings: settings,
     );
   }
 
   final _ConsoleManager manager;
   final _FakeRunningManager running;
   final ContestInputHandler inputHandler;
+  final AppSettings settings;
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {bool startRunning = true}) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1024, 720);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -272,36 +303,30 @@ class _Harness {
 
     manager.contestRunningManager = running;
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        locale: const Locale('en'),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: MultiRepositoryProvider(
-          providers: [
-            RepositoryProvider<ContestManager>.value(value: manager),
-            RepositoryProvider<AppSettings>.value(value: manager.appSettings),
-            RepositoryProvider<ContestInputHandler>.value(value: inputHandler),
-          ],
-          child: BlocProvider(
-            create: (_) => QsoRecordListCubit(
-              appDatabase: neverOpenedDatabase,
-              contestManager: manager,
-            ),
-            child: const Scaffold(
-              body: Align(
-                alignment: Alignment.topLeft,
-                child: SizedBox(width: 668, child: QsoConsole()),
-              ),
-            ),
-          ),
+    await pumpScopedApp(
+      tester,
+      const Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(width: 668, child: QsoConsole()),
         ),
       ),
+      overrides: [
+        appBootProvider.overrideWith(() => _ReadyAppBootNotifier(settings)),
+        appDatabaseProvider.overrideWithValue(neverOpenedDatabase),
+        dxccManagerProvider.overrideWithValue(
+          DxccManager(database: neverOpenedDatabase),
+        ),
+        contestManagerProvider.overrideWithValue(manager),
+        contestInputHandlerProvider.overrideWithValue(inputHandler),
+        qsoRecordListProvider.overrideWith(
+          () => FakeQsoRecordListNotifier(const []),
+        ),
+      ],
     );
     await tester.pump();
     // The running session arrives through the broadcast stream.
-    manager.pushRunning(true);
+    if (startRunning) manager.pushRunning(true);
     await tester.pump();
     await tester.pump();
   }
@@ -322,7 +347,9 @@ class _ConsoleManager extends ContestManager {
 
   final _running = StreamController<bool>.broadcast();
   final _contestTypes = StreamController<ContestType>.broadcast();
+  final _phases = StreamController<ContestSessionPhase>.broadcast();
   bool _isRunning = false;
+  ContestSessionPhase _phase = ContestSessionPhase.idle;
 
   @override
   Stream<bool> get isContestRunningStream => _running.stream;
@@ -331,18 +358,28 @@ class _ConsoleManager extends ContestManager {
   Stream<ContestType> get contestTypeStream => _contestTypes.stream;
 
   @override
+  ContestSessionPhase get sessionPhase => _phase;
+
+  @override
+  Stream<ContestSessionPhase> get sessionPhaseStream => _phases.stream;
+
+  @override
   bool get isContestRunning => _isRunning;
 
   void pushRunning(bool value) {
     _isRunning = value;
     _running.add(value);
+    _phase = value ? ContestSessionPhase.running : ContestSessionPhase.idle;
+    _phases.add(_phase);
   }
 
   void pushContestType(ContestType type) => _contestTypes.add(type);
 
+  @override
   void dispose() {
     unawaited(_running.close());
     unawaited(_contestTypes.close());
+    unawaited(_phases.close());
   }
 }
 

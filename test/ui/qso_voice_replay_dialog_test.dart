@@ -1,17 +1,14 @@
-import 'dart:async';
-
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
-import 'package:ssb_runner/l10n/app_l10n.dart';
-import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_cubit.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_dialog.dart';
-import 'package:ssb_runner/ui/theme/app_theme.dart';
 
+import '../helpers/riverpod_test_harness.dart';
 import 'qso_voice_replay_fakes.dart';
 
 void main() {
@@ -20,16 +17,17 @@ void main() {
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
+    stubReplayAudioReady(ready: true);
   });
+
+  tearDown(resetReplayAudioStub);
 
   testWidgets('lists every correction with its replay affordance', (
     tester,
   ) async {
     final harness = await _Harness.create();
-    addTearDown(harness.dispose);
-    final items = _corrections();
 
-    await _openDialog(tester, harness.cubit, items);
+    await _openDialog(tester, harness, _corrections());
 
     expect(find.text('Corrections · 4'), findsOneWidget);
     expect(
@@ -60,9 +58,8 @@ void main() {
     tester,
   ) async {
     final harness = await _Harness.create();
-    addTearDown(harness.dispose);
 
-    await _openDialog(tester, harness.cubit, _corrections());
+    await _openDialog(tester, harness, _corrections());
 
     expect(find.text('K1ABD'), findsWidgets);
     expect(find.text('K1ABC'), findsWidgets);
@@ -90,33 +87,31 @@ void main() {
     tester,
   ) async {
     final harness = await _Harness.create();
-    addTearDown(harness.dispose);
     final items = _corrections();
 
-    await _openDialog(tester, harness.cubit, items);
+    await _openDialog(tester, harness, items);
     await tester.tap(find.byIcon(Icons.replay_rounded).first);
     await tester.pump();
     await tester.pump();
 
-    expect(harness.cubit.state.playingId, items.first.id);
+    expect(harness.replayState(tester).playingId, items.first.id);
     expect(find.byIcon(Icons.graphic_eq_rounded), findsOneWidget);
     expect(find.byIcon(Icons.replay_rounded), findsNWidgets(2));
-    expect(harness.service.requests, hasLength(1));
+    expect(harness.player.played, hasLength(1));
 
-    harness.service.endPlayback();
+    harness.player.endPlayback();
     await tester.pump();
     await tester.pump();
 
-    expect(harness.cubit.state.playingId, isNull);
+    expect(harness.replayState(tester).playingId, isNull);
     expect(find.byIcon(Icons.replay_rounded), findsNWidgets(3));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('the header close button dismisses the dialog', (tester) async {
     final harness = await _Harness.create();
-    addTearDown(harness.dispose);
 
-    await _openDialog(tester, harness.cubit, _corrections());
+    await _openDialog(tester, harness, _corrections());
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
@@ -126,9 +121,8 @@ void main() {
 
   testWidgets('the footer button dismisses the dialog', (tester) async {
     final harness = await _Harness.create();
-    addTearDown(harness.dispose);
 
-    await _openDialog(tester, harness.cubit, _corrections());
+    await _openDialog(tester, harness, _corrections());
     await tester.tap(find.widgetWithText(TextButton, 'Close'));
     await tester.pumpAndSettle();
 
@@ -140,9 +134,8 @@ void main() {
     tester,
   ) async {
     final harness = await _Harness.create();
-    addTearDown(harness.dispose);
 
-    await _openDialog(tester, harness.cubit, const <QsoResult>[]);
+    await _openDialog(tester, harness, const <QsoResult>[]);
 
     expect(find.text('Corrections · 0'), findsOneWidget);
     expect(find.byType(ListView), findsNothing);
@@ -171,7 +164,7 @@ List<QsoResult> _corrections() {
 
 Future<void> _openDialog(
   WidgetTester tester,
-  QsoVoiceReplayCubit cubit,
+  _Harness harness,
   List<QsoResult> items,
 ) async {
   tester.view.devicePixelRatio = 1;
@@ -179,26 +172,21 @@ Future<void> _openDialog(
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
 
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      locale: const Locale('en'),
-      localizationsDelegates: appLocalizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: BlocProvider<QsoVoiceReplayCubit>.value(
-        value: cubit,
-        child: Scaffold(
-          body: Builder(
-            builder: (context) => Center(
-              child: ElevatedButton(
-                onPressed: () => showQsoVoiceReplayDialog(context, items),
-                child: const Text('Open'),
-              ),
-            ),
+  await pumpScopedApp(
+    tester,
+    Scaffold(
+      body: Builder(
+        builder: (context) => Center(
+          child: ElevatedButton(
+            onPressed: () => showQsoVoiceReplayDialog(context, items),
+            child: const Text('Open'),
           ),
         ),
       ),
     ),
+    overrides: [
+      contestManagerProvider.overrideWithValue(harness.manager),
+    ],
   );
 
   await tester.tap(find.text('Open'));
@@ -207,31 +195,28 @@ Future<void> _openDialog(
 }
 
 class _Harness {
-  new({required this.cubit, required this.service, required this.manager});
+  new({required this.manager, required this.player});
 
   static Future<_Harness> create() async {
     final settings = await createTestSettings();
+    final loader = FakeReplayAudioLoader();
+    final player = FakeReplayAudioPlayer();
     final manager = ReplayTestManager(
-      contestDataManager: buildTestDataManager(settings),
+      contestDataManager: buildTestDataManager(
+        settings,
+        audioLoader: loader,
+        audioPlayer: player,
+      ),
     )..contestType = FakeContestType();
-    final service = FakeReplayService();
-    final cubit = QsoVoiceReplayCubit(
-      contestManager: manager,
-      audioLoader: manager.audioLoader,
-      audioPlayer: manager.audioPlayer,
-      service: service,
-      ensureAudioReady: () async => true,
-    );
-    return _Harness(cubit: cubit, service: service, manager: manager);
+    addTearDown(manager.dispose);
+    return _Harness(manager: manager, player: player);
   }
 
-  final QsoVoiceReplayCubit cubit;
-  final FakeReplayService service;
   final ReplayTestManager manager;
+  final FakeReplayAudioPlayer player;
 
-  void dispose() {
-    unawaited(cubit.close());
-    manager.dispose();
-    service.endPlayback();
-  }
+  QsoVoiceReplayState replayState(WidgetTester tester) =>
+      ProviderScope.containerOf(
+        tester.element(find.byType(QsoVoiceReplayDialog)),
+      ).read(qsoVoiceReplayProvider);
 }
