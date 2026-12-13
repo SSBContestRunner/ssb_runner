@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import zlib from 'node:zlib';
 import {
+  buildSharedI18nData,
   generateSharedI18nSource,
   LOCALE_ARB_FILES,
+  OUTPUT_REL_PATH,
   parseContestNames,
+  runSyncShareI18n,
   SHARED_ENUM_KEYS,
   SHARED_STATIC_KEYS,
   SHARED_TEMPLATE_KEYS,
@@ -616,4 +620,174 @@ test('drawTrackedText and drawWrappedText handle tracking, alignment, CJK/Latin 
   assert.equal(c5.calls[0]?.text, '复现完全一');
   assert.ok(c5.calls[1]?.text.endsWith('…'));
   assert.ok((c5.calls[1]?.text.length ?? 99) * 10 <= 50);
+});
+
+const FIXTURE_CONTEST_SOURCE = `class ContestRegistry {
+  static const all = <ContestDefinition>[
+    // Retired: ObsoleteContest(),
+    AlphaContest(),
+    BetaContest(
+      // Not a getter call, only a comment.
+    ),
+    GammaContest (),
+  ];
+}
+
+class AlphaContest extends ContestDefinition {
+  @override
+  String get id => 'ALPHA';
+
+  @override
+  String get name => 'Alpha Contest';
+}
+
+class BetaContest extends ContestDefinition {
+  @override
+  String get id => 'BETA';
+
+  @override
+  String get name => 'Beta Contest';
+}
+
+class GammaContest extends ContestDefinition {
+  @override
+  String get id => 'GAMMA';
+
+  @override
+  String get name => 'Gamma Contest';
+}
+`;
+
+const FIXTURE_ARB_KEYS = [
+  ...Object.values(SHARED_STATIC_KEYS),
+  ...Object.values(SHARED_TEMPLATE_KEYS),
+  ...Object.values(SHARED_ENUM_KEYS).flatMap((group) => Object.values(group)),
+];
+
+// Minimal SSOT tree in a temp directory so CLI tests never touch the checkout.
+function writeRepoFixture(
+  options: { omitKey?: string; emptyKey?: string } = {},
+): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ssb-share-i18n-'));
+  const contestDir = path.join(root, 'lib', 'contest_type');
+  fs.mkdirSync(contestDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(contestDir, 'contest_definition.dart'),
+    FIXTURE_CONTEST_SOURCE,
+    'utf8',
+  );
+
+  const l10nDir = path.join(root, 'lib', 'l10n');
+  fs.mkdirSync(l10nDir, { recursive: true });
+  for (const arbFile of Object.values(LOCALE_ARB_FILES)) {
+    const entries: Record<string, string> = {};
+    for (const key of FIXTURE_ARB_KEYS) {
+      if (key === options.omitKey) {
+        continue;
+      }
+      entries[key] = key === options.emptyKey ? '' : `${key} value`;
+    }
+    fs.writeFileSync(
+      path.join(l10nDir, arbFile),
+      JSON.stringify(entries, null, 2),
+      'utf8',
+    );
+  }
+  return root;
+}
+
+test('parseContestNames skips comments and rejects malformed registries', () => {
+  assert.deepEqual(plain(parseContestNames(FIXTURE_CONTEST_SOURCE)), {
+    ALPHA: 'Alpha Contest',
+    BETA: 'Beta Contest',
+    GAMMA: 'Gamma Contest',
+  });
+
+  assert.throws(
+    () => parseContestNames('class ContestRegistry {}'),
+    /Could not locate ContestRegistry\.all in Dart source/,
+  );
+  assert.throws(
+    () => parseContestNames('static const all = <ContestDefinition>[];'),
+    /contains no ContestDefinition items/,
+  );
+  assert.throws(
+    () => parseContestNames('static const all = <ContestDefinition>[Ghost()];'),
+    /Could not find class definition for Ghost/,
+  );
+  assert.throws(
+    () =>
+      parseContestNames(
+        'static const all = <ContestDefinition>[NoGetter()];\n' +
+          "class NoGetter extends ContestDefinition {\n  String get id => 'NONE';\n}",
+      ),
+    /Missing id or name getter on ContestDefinition NoGetter/,
+  );
+});
+
+test('buildSharedI18nData rejects missing and empty ARB values', () => {
+  const missingRoot = writeRepoFixture({
+    omitKey: SHARED_STATIC_KEYS.themeLight,
+  });
+  try {
+    assert.throws(
+      () => buildSharedI18nData(missingRoot),
+      /Missing or invalid ARB key "shareThemeLight" in app_zh_Hans\.arb/,
+    );
+  } finally {
+    fs.rmSync(missingRoot, { recursive: true, force: true });
+  }
+
+  const emptyRoot = writeRepoFixture({ emptyKey: 'modeRun' });
+  try {
+    assert.throws(
+      () => buildSharedI18nData(emptyRoot),
+      /Missing or invalid ARB key "modeRun" in app_zh_Hans\.arb/,
+    );
+  } finally {
+    fs.rmSync(emptyRoot, { recursive: true, force: true });
+  }
+});
+
+test('runSyncShareI18n covers check-only and write CLI paths', () => {
+  const root = writeRepoFixture();
+  const outPath = path.join(root, OUTPUT_REL_PATH);
+  const logs: string[] = [];
+  const errors: string[] = [];
+  const log = (message: string) => logs.push(message);
+  const error = (message: string) => errors.push(message);
+  try {
+    // 1. --check with no generated file: exit 1 and a "Missing" message.
+    assert.equal(
+      runSyncShareI18n({ checkOnly: true, repoRoot: root, log, error }),
+      1,
+    );
+    assert.match(errors.at(-1) ?? '', /^Missing /);
+    assert.equal(fs.existsSync(outPath), false);
+
+    // 2. Default write mode: exit 0, "Generated" log, exact content on disk.
+    assert.equal(runSyncShareI18n({ repoRoot: root, log, error }), 0);
+    assert.match(logs.at(-1) ?? '', /^Generated /);
+    assert.equal(
+      fs.readFileSync(outPath, 'utf8'),
+      generateSharedI18nSource(root),
+    );
+
+    // 3. --check against the freshly written file: exit 0 and "OK".
+    assert.equal(
+      runSyncShareI18n({ checkOnly: true, repoRoot: root, log, error }),
+      0,
+    );
+    assert.match(logs.at(-1) ?? '', /^OK: /);
+
+    // 4. --check after the file drifts: exit 1 and "Out-of-sync".
+    fs.appendFileSync(outPath, '// drift\n', 'utf8');
+    assert.equal(
+      runSyncShareI18n({ checkOnly: true, repoRoot: root, log, error }),
+      1,
+    );
+    assert.match(errors.at(-1) ?? '', /^Out-of-sync /);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -96,6 +96,52 @@ export const SHARED_ENUM_KEYS = {
   },
 };
 
+function isIdentifierChar(ch) {
+  return (
+    (ch >= 'A' && ch <= 'Z') ||
+    (ch >= 'a' && ch <= 'z') ||
+    (ch >= '0' && ch <= '9') ||
+    ch === '_'
+  );
+}
+
+function isWhitespaceChar(ch) {
+  return ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n';
+}
+
+// Linear O(n) scan that replaces the former /([A-Za-z0-9_]+)\s*\(/g regex,
+// which could backtrack super-linearly on identifier runs without a following
+// `(` (javascript:S8786). Line comments are skipped so a `(...)` inside a
+// comment is never mistaken for a constructor call.
+export function extractInstantiatedClassNames(listBody) {
+  const classNames = [];
+  let i = 0;
+  while (i < listBody.length) {
+    const ch = listBody[i];
+    if (ch === '/' && listBody[i + 1] === '/') {
+      while (i < listBody.length && listBody[i] !== '\n') {
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '(') {
+      let end = i - 1;
+      while (end >= 0 && isWhitespaceChar(listBody[end])) {
+        end -= 1;
+      }
+      let start = end;
+      while (start >= 0 && isIdentifierChar(listBody[start])) {
+        start -= 1;
+      }
+      if (start < end) {
+        classNames.push(listBody.slice(start + 1, end + 1));
+      }
+    }
+    i += 1;
+  }
+  return classNames;
+}
+
 export function parseContestNames(dartSource) {
   const registryMatch = dartSource.match(
     /static\s+const\s+all\s*=\s*<ContestDefinition>\s*\[([\s\S]*?)\];/,
@@ -104,9 +150,7 @@ export function parseContestNames(dartSource) {
     throw new Error('Could not locate ContestRegistry.all in Dart source');
   }
 
-  const classNames = [
-    ...registryMatch[1].matchAll(/([A-Za-z0-9_]+)\s*\(/g),
-  ].map((m) => m[1]);
+  const classNames = extractInstantiatedClassNames(registryMatch[1]);
   if (classNames.length === 0) {
     throw new Error('ContestRegistry.all contains no ContestDefinition items');
   }
@@ -198,34 +242,45 @@ export function generateSharedI18nSource(repoRoot = DEFAULT_REPO_ROOT) {
   );
 }
 
-function main() {
-  const args = new Set(process.argv.slice(2));
-  const checkOnly = args.has('--check');
-  const outPath = path.join(DEFAULT_REPO_ROOT, OUTPUT_REL_PATH);
-  const generated = generateSharedI18nSource(DEFAULT_REPO_ROOT);
+export function runSyncShareI18n({
+  checkOnly = false,
+  repoRoot = DEFAULT_REPO_ROOT,
+  outPath = path.join(repoRoot, OUTPUT_REL_PATH),
+  log = console.log,
+  error = console.error,
+} = {}) {
+  const generated = generateSharedI18nSource(repoRoot);
 
   if (checkOnly) {
     if (!fs.existsSync(outPath)) {
-      console.error(
+      error(
         `Missing ${OUTPUT_REL_PATH}. Run: cd deploy/cloudflare && npm run sync:share-i18n`,
       );
-      process.exit(1);
+      return 1;
     }
     const existing = fs.readFileSync(outPath, 'utf8');
     if (existing !== generated) {
-      console.error(
+      error(
         `Out-of-sync ${OUTPUT_REL_PATH}. Run: cd deploy/cloudflare && npm run sync:share-i18n`,
       );
-      process.exit(1);
+      return 1;
     }
-    console.log(
-      `OK: ${OUTPUT_REL_PATH} is in sync with ARB & ContestRegistry.`,
-    );
-    return;
+    log(`OK: ${OUTPUT_REL_PATH} is in sync with ARB & ContestRegistry.`);
+    return 0;
   }
 
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, generated, 'utf8');
-  console.log(`Generated ${OUTPUT_REL_PATH}`);
+  log(`Generated ${OUTPUT_REL_PATH}`);
+  return 0;
+}
+
+function main() {
+  const args = new Set(process.argv.slice(2));
+  const exitCode = runSyncShareI18n({ checkOnly: args.has('--check') });
+  if (exitCode !== 0) {
+    process.exitCode = exitCode;
+  }
 }
 
 const isMain =

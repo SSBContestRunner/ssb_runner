@@ -412,16 +412,24 @@ jobs:
           node-version: '24'
 
       - name: Generate Cloudflare Workers coverage report
+        # Runs every deploy/cloudflare test from the repository root: a subdirectory
+        # run would emit SF: paths without the deploy/cloudflare/ prefix, which
+        # SonarQube Cloud cannot match. The wildcards pick up new test files with no
+        # extra configuration, and the test directories themselves are excluded from
+        # the coverage denominator (docs/design/
+        # sonar_cloudflare_coverage_and_pr126_ci_fix_design.md §3.1).
         run: |
           mkdir -p coverage
           node --test \
             --experimental-test-coverage \
+            --test-coverage-exclude="deploy/cloudflare/test/**" \
+            --test-coverage-exclude="deploy/cloudflare/crash-proxy/test/**" \
             --test-reporter=spec \
             --test-reporter-destination=stdout \
             --test-reporter=lcov \
             --test-reporter-destination=coverage/cloudflare.lcov \
-            deploy/cloudflare/crash-proxy/test/index.test.ts \
-            deploy/cloudflare/test/waf-rules.test.ts
+            deploy/cloudflare/crash-proxy/test/*.test.ts \
+            deploy/cloudflare/test/*.test.ts
 
       - name: Authenticate with SonarQube Cloud (OIDC)
         id: sonar-auth
