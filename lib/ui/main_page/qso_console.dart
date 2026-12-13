@@ -782,75 +782,81 @@ class _QsoField extends StatelessWidget {
                 ),
               ),
             ),
-          TextField(
-            key: fieldKey,
-            textInputAction: TextInputAction.none,
-            autocorrect: false,
-            enableSuggestions: false,
-            controller: controller,
-            focusNode: focusNode,
-            readOnly: readOnly || locked,
-            canRequestFocus: focusable,
-            textCapitalization: textCapitalization,
-            inputFormatters: inputFormatters,
-            onChanged: onChanged,
-            style: AppDataText.style(
-              context,
-              fontSize: height <= 58 ? 20 : 22,
-              letterSpacing: 1.2,
-              color: readOnly ? scheme.onSurfaceVariant : scheme.onSurface,
-            ),
-            textAlignVertical: TextAlignVertical.center,
-            decoration: InputDecoration(
-              labelText: label,
-              suffixText: suffix,
-              suffixIcon: suffixIcon,
-              suffixIconConstraints: const BoxConstraints(
-                minWidth: 24,
-                minHeight: 24,
-              ),
-              suffixStyle: Theme.of(context).textTheme.bodySmall,
-              // The striped cell paints its own background so the hatch shows
-              // through; the plain cells keep the decorated fill.
-              filled: !striped,
-              fillColor: striped ? null : fill,
-              isDense: true,
-              contentPadding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                20,
-                horizontalPadding,
-                8,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: borderColor),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: borderColor),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: scheme.primary, width: 2),
-              ),
-              labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-                letterSpacing: 0.4,
-              ),
-              floatingLabelStyle: Theme.of(context).textTheme.labelMedium
-                  ?.copyWith(
-                    color: readOnly ? scheme.onSurfaceVariant : scheme.primary,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.4,
-                    backgroundColor: fill,
-                  ),
-            ),
-          ),
+          _buildTextField(context, fill: fill, borderColor: borderColor),
         ],
       ),
     );
 
     return ExcludeFocus(excluding: !focusable, child: field);
+  }
+
+  Widget _buildTextField(
+    BuildContext context, {
+    required Color fill,
+    required Color borderColor,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return TextField(
+      key: fieldKey,
+      textInputAction: TextInputAction.none,
+      autocorrect: false,
+      enableSuggestions: false,
+      controller: controller,
+      focusNode: focusNode,
+      readOnly: readOnly || locked,
+      canRequestFocus: focusable,
+      textCapitalization: textCapitalization,
+      inputFormatters: inputFormatters,
+      onChanged: onChanged,
+      style: AppDataText.style(
+        context,
+        fontSize: height <= 58 ? 20 : 22,
+        letterSpacing: 1.2,
+        color: readOnly ? scheme.onSurfaceVariant : scheme.onSurface,
+      ),
+      textAlignVertical: TextAlignVertical.center,
+      decoration: InputDecoration(
+        labelText: label,
+        suffixText: suffix,
+        suffixIcon: suffixIcon,
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: 24,
+          minHeight: 24,
+        ),
+        suffixStyle: Theme.of(context).textTheme.bodySmall,
+        // The striped cell paints its own background so the hatch shows
+        // through; the plain cells keep the decorated fill.
+        filled: !striped,
+        fillColor: striped ? null : fill,
+        isDense: true,
+        contentPadding: EdgeInsets.fromLTRB(
+          horizontalPadding,
+          20,
+          horizontalPadding,
+          8,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: borderColor),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: borderColor),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: scheme.primary, width: 2),
+        ),
+        labelStyle: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: scheme.onSurfaceVariant, letterSpacing: 0.4),
+        floatingLabelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: readOnly ? scheme.onSurfaceVariant : scheme.primary,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.4,
+          backgroundColor: fill,
+        ),
+      ),
+    );
   }
 }
 
