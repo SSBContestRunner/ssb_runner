@@ -1,10 +1,22 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import zlib from 'node:zlib';
+import {
+  buildSharedI18nData,
+  generateSharedI18nSource,
+  LOCALE_ARB_FILES,
+  OUTPUT_REL_PATH,
+  parseContestNames,
+  runSyncShareI18n,
+  SHARED_ENUM_KEYS,
+  SHARED_STATIC_KEYS,
+  SHARED_TEMPLATE_KEYS,
+} from '../scripts/sync-share-i18n.mjs';
 
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -18,13 +30,8 @@ const VECTORS_PATH = path.join(
   'fixtures',
   'share_payload_vectors.json',
 );
-const SHARE_PUBLIC_DIR = path.join(
-  REPO_ROOT,
-  'deploy',
-  'cloudflare',
-  'share',
-  'public',
-);
+const SHARE_DIR = path.join(REPO_ROOT, 'deploy', 'cloudflare', 'share');
+const SHARE_PUBLIC_DIR = path.join(SHARE_DIR, 'public');
 
 interface ShareCodecEnv {
   inflateRaw: (input: Uint8Array, maxOutputBytes?: number) => Uint8Array;
@@ -35,6 +42,27 @@ interface ShareCodecEnv {
     isDark: (r: number, c: number) => boolean;
   };
   MAX_TOKEN_LENGTH: number;
+  CONTEST_NAMES: Record<string, string>;
+  I18N: Record<string, Record<string, unknown>>;
+  posterFontStacks: (lang: string) => { mono: string; body: string };
+  drawTrackedText: (
+    ctx: unknown,
+    text: string,
+    x: number,
+    y: number,
+    letterSpacing: number,
+    maxWidth: number,
+    align: string,
+  ) => void;
+  drawWrappedText: (
+    ctx: unknown,
+    text: string,
+    x: number,
+    y: number,
+    maxWidth: number,
+    lineHeight: number,
+    maxLines: number,
+  ) => void;
   decodeShareToken: (token: string) => Record<string, unknown>;
   parseShareFragment: (hash: string) => {
     token: string | null;
@@ -64,7 +92,12 @@ function loadShareScripts(): ShareCodecEnv {
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
 
-  for (const file of ['inflate.js', 'qr.js', 'app.js']) {
+  for (const file of [
+    'inflate.js',
+    'qr.js',
+    'i18n_shared.generated.js',
+    'app.js',
+  ]) {
     const code = fs.readFileSync(path.join(SHARE_PUBLIC_DIR, file), 'utf8');
     vm.runInContext(code, sandbox, { filename: file });
   }
@@ -91,6 +124,11 @@ const {
   inflateRaw,
   encodeQr,
   MAX_TOKEN_LENGTH,
+  CONTEST_NAMES,
+  I18N,
+  posterFontStacks,
+  drawTrackedText,
+  drawWrappedText,
   decodeShareToken,
   parseShareFragment,
   resolveHosts,
@@ -101,6 +139,7 @@ interface GoldenVector {
   name: string;
   token: string;
   json: Record<string, unknown>;
+  expectedReports?: Record<string, string>;
 }
 
 function loadVectors(): GoldenVector[] {
@@ -245,6 +284,7 @@ test('QR encoder builds valid finder and timing matrices for share URLs', () => 
 test('share landing page static assets never use innerHTML or external CDNs', () => {
   for (const name of [
     'index.html',
+    'i18n_shared.generated.js',
     'app.js',
     'inflate.js',
     'qr.js',
@@ -261,5 +301,493 @@ test('share landing page static assets never use innerHTML or external CDNs', ()
       false,
       `${name} must not depend on external CDNs`,
     );
+  }
+});
+
+test('i18n_shared.generated.js stays in sync with Dart ContestRegistry and ARB SSOT', () => {
+  const disk = fs.readFileSync(
+    path.join(SHARE_PUBLIC_DIR, 'i18n_shared.generated.js'),
+    'utf8',
+  );
+  assert.equal(
+    disk,
+    generateSharedI18nSource(REPO_ROOT),
+    'Run: cd deploy/cloudflare && npm run sync:share-i18n',
+  );
+
+  const contestDefSrc = fs.readFileSync(
+    path.join(REPO_ROOT, 'lib', 'contest_type', 'contest_definition.dart'),
+    'utf8',
+  );
+  const expectedContests = parseContestNames(contestDefSrc);
+  assert.deepEqual(plain(CONTEST_NAMES), expectedContests);
+
+  for (const [locale, arbFile] of Object.entries(LOCALE_ARB_FILES)) {
+    const arb = JSON.parse(
+      fs.readFileSync(path.join(REPO_ROOT, 'lib', 'l10n', arbFile), 'utf8'),
+    ) as Record<string, unknown>;
+    const shareLocale = I18N[locale];
+    assert.ok(shareLocale, `Missing I18N entry for ${locale}`);
+
+    for (const [shareKey, arbKey] of Object.entries(SHARED_STATIC_KEYS)) {
+      assert.equal(
+        shareLocale[shareKey],
+        arb[arbKey],
+        `${locale}.${shareKey} diverged from ${arbFile}#${arbKey}`,
+      );
+    }
+    for (const [shareKey, arbKey] of Object.entries(SHARED_TEMPLATE_KEYS)) {
+      assert.equal(
+        shareLocale[shareKey],
+        arb[arbKey],
+        `${locale}.${shareKey} diverged from ${arbFile}#${arbKey}`,
+      );
+    }
+    for (const [groupKey, mapping] of Object.entries(SHARED_ENUM_KEYS)) {
+      const groupObj = shareLocale[groupKey] as Record<string, string>;
+      for (const [enumId, arbKey] of Object.entries(mapping)) {
+        assert.equal(
+          groupObj[enumId],
+          arb[arbKey],
+          `${locale}.${groupKey}.${enumId} diverged from ${arbFile}#${arbKey}`,
+        );
+      }
+    }
+  }
+
+  // Verify the 7 unified page-exclusive terms (design §1.1.E).
+  assert.equal(I18N['zh-Hans']?.openNightlyLink, '或使用 Nightly 测试版打开');
+  assert.equal(I18N['zh-Hant']?.openNightlyLink, '或使用 Nightly 測試版開啟');
+  assert.equal(
+    I18N['zh-Hant']?.saveBanner,
+    '長按下方成績單儲存圖片，即可發布到微信朋友圈',
+  );
+  assert.equal(I18N.ja?.openNightlyLink, 'または Nightly 版で開く');
+  assert.equal(I18N.ja?.pageTitle, 'SSB Runner · 成績');
+  assert.equal(
+    I18N.ja?.saveBanner,
+    '下の成績表を長押しして画像を保存し、SNS で共有できます',
+  );
+  assert.equal(I18N.ja?.challengeCardTitle, '同シードチャレンジに挑戦');
+});
+
+test('JS text report matches golden Dart expectedReports across all 4 locales', () => {
+  const vectors = loadVectors();
+  assert.ok(vectors.length >= 3);
+  for (const vec of vectors) {
+    assert.ok(
+      vec.expectedReports,
+      `vector "${vec.name}" missing expectedReports`,
+    );
+    const decoded = decodeShareToken(vec.token);
+    const shareUrl = `https://s.ssbrunner.com/#v1=${vec.token}`;
+    for (const locale of Object.keys(LOCALE_ARB_FILES)) {
+      const actual = buildTextReport(decoded, locale, shareUrl);
+      assert.equal(
+        actual,
+        vec.expectedReports[locale],
+        `vector "${vec.name}" text report mismatch for ${locale}`,
+      );
+    }
+  }
+});
+
+test('posterFontStacks enforces Iosevka-first and per-locale Noto fallback', () => {
+  const enStacks = posterFontStacks('en');
+  assert.match(enStacks.mono, /^"SSB Iosevka"/);
+  assert.equal(enStacks.body, enStacks.mono);
+
+  for (const lang of ['zh-Hans', 'zh-Hant', 'ja']) {
+    const stacks = posterFontStacks(lang);
+    assert.match(stacks.body, new RegExp(`^"SSB Iosevka", "SSB Noto ${lang}"`));
+  }
+});
+
+test('poster WOFF2 font subsets, manifest, headers, and preloads satisfy budgets', () => {
+  interface FontManifestEntry {
+    family: string;
+    weight: number;
+    lang: string | null;
+    bytes: number;
+    glyphCount: number;
+    codepoints: number[];
+  }
+  interface FontManifest {
+    version: string;
+    posterArbKeys: string[];
+    files: Record<string, FontManifestEntry>;
+  }
+
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(SHARE_DIR, 'poster-fonts.manifest.json'), 'utf8'),
+  ) as FontManifest;
+  assert.equal(manifest.version, 'v1');
+  assert.equal(manifest.posterArbKeys.length, 35);
+
+  const expectedFiles = [
+    'iosevka-regular-sub.v1.woff2',
+    'iosevka-bold-sub.v1.woff2',
+    'noto-zh-Hans-regular.v1.woff2',
+    'noto-zh-Hans-bold.v1.woff2',
+    'noto-zh-Hant-regular.v1.woff2',
+    'noto-zh-Hant-bold.v1.woff2',
+    'noto-ja-regular.v1.woff2',
+    'noto-ja-bold.v1.woff2',
+  ];
+  assert.deepEqual(
+    Object.keys(manifest.files).sort(),
+    [...expectedFiles].sort(),
+  );
+
+  for (const name of expectedFiles) {
+    const filePath = path.join(SHARE_PUBLIC_DIR, 'fonts', name);
+    assert.equal(fs.existsSync(filePath), true, `Missing font ${name}`);
+    const bytes = fs.readFileSync(filePath);
+    assert.equal(
+      bytes.subarray(0, 4).toString('ascii'),
+      'wOF2',
+      `${name} must be valid WOFF2`,
+    );
+    const meta = manifest.files[name];
+    assert.ok(meta, `Missing manifest entry for ${name}`);
+    assert.equal(bytes.length, meta.bytes, `${name} byte size mismatch`);
+    if (name.startsWith('iosevka-')) {
+      assert.ok(
+        bytes.length <= 28 * 1024,
+        `${name} exceeds 28 KiB budget (${bytes.length})`,
+      );
+    } else {
+      assert.ok(
+        bytes.length <= 25 * 1024,
+        `${name} exceeds 25 KiB budget (${bytes.length})`,
+      );
+    }
+  }
+
+  const iosevkaBytes =
+    (manifest.files['iosevka-regular-sub.v1.woff2']?.bytes ?? 0) +
+    (manifest.files['iosevka-bold-sub.v1.woff2']?.bytes ?? 0);
+  assert.ok(
+    iosevkaBytes <= 50 * 1024,
+    `EN poster font payload too large (${iosevkaBytes})`,
+  );
+
+  for (const lang of ['zh-Hans', 'zh-Hant', 'ja']) {
+    const pairBytes =
+      (manifest.files[`noto-${lang}-regular.v1.woff2`]?.bytes ?? 0) +
+      (manifest.files[`noto-${lang}-bold.v1.woff2`]?.bytes ?? 0);
+    assert.ok(
+      iosevkaBytes + pairBytes <= 90 * 1024,
+      `${lang} poster font payload too large (${iosevkaBytes + pairBytes})`,
+    );
+  }
+
+  // Verify Iosevka covers printable ASCII + poster symbols.
+  for (const weightName of ['regular', 'bold']) {
+    const cpSet = new Set(
+      manifest.files[`iosevka-${weightName}-sub.v1.woff2`]?.codepoints ?? [],
+    );
+    for (let cp = 0x20; cp <= 0x7e; cp++) {
+      assert.equal(
+        cpSet.has(cp),
+        true,
+        `Iosevka ${weightName} missing ASCII U+${cp.toString(16)}`,
+      );
+    }
+    assert.equal(cpSet.has(0x00b7), true, 'Iosevka missing middle dot');
+    assert.equal(cpSet.has(0x2026), true, 'Iosevka missing ellipsis');
+  }
+
+  // Verify each CJK poster font covers 100% of non-ASCII chars in the 35 ARB keys.
+  const iosevkaSym = new Set([
+    0x00a7, 0x00b7, 0x00d7, 0x2013, 0x2014, 0x2019, 0x2026, 0x2192, 0x2715,
+  ]);
+  for (const lang of ['zh-Hans', 'zh-Hant', 'ja'] as const) {
+    const arbFile = LOCALE_ARB_FILES[lang];
+    const arb = JSON.parse(
+      fs.readFileSync(path.join(REPO_ROOT, 'lib', 'l10n', arbFile), 'utf8'),
+    ) as Record<string, string>;
+    const required = new Set<number>();
+    for (const key of manifest.posterArbKeys) {
+      const val = arb[key] ?? '';
+      for (const ch of val) {
+        const cp = ch.codePointAt(0) ?? 0;
+        if (cp > 0x7f && !iosevkaSym.has(cp)) required.add(cp);
+      }
+    }
+    for (const weightName of ['regular', 'bold']) {
+      const cpSet = new Set(
+        manifest.files[`noto-${lang}-${weightName}.v1.woff2`]?.codepoints ?? [],
+      );
+      for (const cp of required) {
+        assert.equal(
+          cpSet.has(cp),
+          true,
+          `noto-${lang}-${weightName} missing U+${cp.toString(16)} (${String.fromCodePoint(cp)})`,
+        );
+      }
+    }
+  }
+
+  const headers = fs.readFileSync(
+    path.join(SHARE_PUBLIC_DIR, '_headers'),
+    'utf8',
+  );
+  assert.match(
+    headers,
+    /\/fonts\/\*\s+Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/,
+  );
+
+  const html = fs.readFileSync(
+    path.join(SHARE_PUBLIC_DIR, 'index.html'),
+    'utf8',
+  );
+  assert.match(
+    html,
+    /<link\s+rel="preload"\s+as="font"\s+type="font\/woff2"\s+href="\/fonts\/iosevka-regular-sub\.v1\.woff2"\s+crossorigin>/,
+  );
+  assert.match(
+    html,
+    /<link\s+rel="preload"\s+as="font"\s+type="font\/woff2"\s+href="\/fonts\/iosevka-bold-sub\.v1\.woff2"\s+crossorigin>/,
+  );
+  assert.equal(
+    /rel="preload"[^>]*noto-/.test(html),
+    false,
+    'CJK Noto fonts must be loaded on demand, not preloaded',
+  );
+});
+
+test('drawTrackedText and drawWrappedText handle tracking, alignment, CJK/Latin wrapping, and truncation', () => {
+  interface DrawCall {
+    text: string;
+    x: number;
+    y: number;
+  }
+  function mockCtx() {
+    const calls: DrawCall[] = [];
+    return {
+      calls,
+      textAlign: 'left',
+      measureText(s: string) {
+        return { width: s.length * 10 };
+      },
+      fillText(text: string, x: number, y: number) {
+        calls.push({ text, x, y });
+      },
+    };
+  }
+
+  // Left-aligned tracked text: 3 chars with 2px letterSpacing -> advances 12px each.
+  const c1 = mockCtx();
+  drawTrackedText(c1, 'ABC', 10, 50, 2, 100, 'left');
+  assert.deepEqual(c1.calls, [
+    { text: 'A', x: 10, y: 50 },
+    { text: 'B', x: 22, y: 50 },
+    { text: 'C', x: 34, y: 50 },
+  ]);
+
+  // Center-aligned tracked text: width = 2*10 + 2 = 22 -> startX = 100 - 11 = 89.
+  const c2 = mockCtx();
+  c2.textAlign = 'center';
+  drawTrackedText(c2, 'AB', 100, 20, 2, 100, 'center');
+  assert.deepEqual(c2.calls, [
+    { text: 'A', x: 89, y: 20 },
+    { text: 'B', x: 101, y: 20 },
+  ]);
+  assert.equal(c2.textAlign, 'center');
+
+  // Latin word wrapping with maxLines: 2 and ellipsis overflow.
+  const c3 = mockCtx();
+  drawWrappedText(c3, 'Same callsigns and band conditions', 0, 10, 120, 9, 2);
+  assert.equal(c3.calls.length, 2);
+  assert.equal(c3.calls[0]?.text, 'Same');
+  assert.equal(c3.calls[0]?.y, 10);
+  assert.equal(c3.calls[1]?.y, 19);
+  assert.ok(c3.calls[1]?.text.endsWith('…'));
+  assert.ok((c3.calls[1]?.text.length ?? 99) * 10 <= 120);
+
+  // CJK character wrapping across 2 lines without spaces (fits on 2 lines).
+  const c4 = mockCtx();
+  drawWrappedText(c4, '复现完全一致的呼号与波段条件', 5, 20, 80, 9, 2);
+  assert.equal(c4.calls.length, 2);
+  assert.equal(c4.calls[0]?.text, '复现完全一致的呼');
+  assert.equal(c4.calls[1]?.text, '号与波段条件');
+
+  // CJK overflow past 2 lines adds ellipsis on line 2.
+  const c5 = mockCtx();
+  drawWrappedText(c5, '复现完全一致的呼号与波段条件', 5, 20, 50, 9, 2);
+  assert.equal(c5.calls.length, 2);
+  assert.equal(c5.calls[0]?.text, '复现完全一');
+  assert.ok(c5.calls[1]?.text.endsWith('…'));
+  assert.ok((c5.calls[1]?.text.length ?? 99) * 10 <= 50);
+});
+
+const FIXTURE_CONTEST_SOURCE = `class ContestRegistry {
+  static const all = <ContestDefinition>[
+    // Retired: ObsoleteContest(),
+    AlphaContest(),
+    BetaContest(
+      // Not a getter call, only a comment.
+    ),
+    GammaContest (),
+  ];
+}
+
+class AlphaContest extends ContestDefinition {
+  @override
+  String get id => 'ALPHA';
+
+  @override
+  String get name => 'Alpha Contest';
+}
+
+class BetaContest extends ContestDefinition {
+  @override
+  String get id => 'BETA';
+
+  @override
+  String get name => 'Beta Contest';
+}
+
+class GammaContest extends ContestDefinition {
+  @override
+  String get id => 'GAMMA';
+
+  @override
+  String get name => 'Gamma Contest';
+}
+`;
+
+const FIXTURE_ARB_KEYS = [
+  ...Object.values(SHARED_STATIC_KEYS),
+  ...Object.values(SHARED_TEMPLATE_KEYS),
+  ...Object.values(SHARED_ENUM_KEYS).flatMap((group) => Object.values(group)),
+];
+
+// Minimal SSOT tree in a temp directory so CLI tests never touch the checkout.
+function writeRepoFixture(
+  options: { omitKey?: string; emptyKey?: string } = {},
+): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ssb-share-i18n-'));
+  const contestDir = path.join(root, 'lib', 'contest_type');
+  fs.mkdirSync(contestDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(contestDir, 'contest_definition.dart'),
+    FIXTURE_CONTEST_SOURCE,
+    'utf8',
+  );
+
+  const l10nDir = path.join(root, 'lib', 'l10n');
+  fs.mkdirSync(l10nDir, { recursive: true });
+  for (const arbFile of Object.values(LOCALE_ARB_FILES)) {
+    const entries: Record<string, string> = {};
+    for (const key of FIXTURE_ARB_KEYS) {
+      if (key === options.omitKey) {
+        continue;
+      }
+      entries[key] = key === options.emptyKey ? '' : `${key} value`;
+    }
+    fs.writeFileSync(
+      path.join(l10nDir, arbFile),
+      JSON.stringify(entries, null, 2),
+      'utf8',
+    );
+  }
+  return root;
+}
+
+test('parseContestNames skips comments and rejects malformed registries', () => {
+  assert.deepEqual(plain(parseContestNames(FIXTURE_CONTEST_SOURCE)), {
+    ALPHA: 'Alpha Contest',
+    BETA: 'Beta Contest',
+    GAMMA: 'Gamma Contest',
+  });
+
+  assert.throws(
+    () => parseContestNames('class ContestRegistry {}'),
+    /Could not locate ContestRegistry\.all in Dart source/,
+  );
+  assert.throws(
+    () => parseContestNames('static const all = <ContestDefinition>[];'),
+    /contains no ContestDefinition items/,
+  );
+  assert.throws(
+    () => parseContestNames('static const all = <ContestDefinition>[Ghost()];'),
+    /Could not find class definition for Ghost/,
+  );
+  assert.throws(
+    () =>
+      parseContestNames(
+        'static const all = <ContestDefinition>[NoGetter()];\n' +
+          "class NoGetter extends ContestDefinition {\n  String get id => 'NONE';\n}",
+      ),
+    /Missing id or name getter on ContestDefinition NoGetter/,
+  );
+});
+
+test('buildSharedI18nData rejects missing and empty ARB values', () => {
+  const missingRoot = writeRepoFixture({
+    omitKey: SHARED_STATIC_KEYS.themeLight,
+  });
+  try {
+    assert.throws(
+      () => buildSharedI18nData(missingRoot),
+      /Missing or invalid ARB key "shareThemeLight" in app_zh_Hans\.arb/,
+    );
+  } finally {
+    fs.rmSync(missingRoot, { recursive: true, force: true });
+  }
+
+  const emptyRoot = writeRepoFixture({ emptyKey: 'modeRun' });
+  try {
+    assert.throws(
+      () => buildSharedI18nData(emptyRoot),
+      /Missing or invalid ARB key "modeRun" in app_zh_Hans\.arb/,
+    );
+  } finally {
+    fs.rmSync(emptyRoot, { recursive: true, force: true });
+  }
+});
+
+test('runSyncShareI18n covers check-only and write CLI paths', () => {
+  const root = writeRepoFixture();
+  const outPath = path.join(root, OUTPUT_REL_PATH);
+  const logs: string[] = [];
+  const errors: string[] = [];
+  const log = (message: string) => logs.push(message);
+  const error = (message: string) => errors.push(message);
+  try {
+    // 1. --check with no generated file: exit 1 and a "Missing" message.
+    assert.equal(
+      runSyncShareI18n({ checkOnly: true, repoRoot: root, log, error }),
+      1,
+    );
+    assert.match(errors.at(-1) ?? '', /^Missing /);
+    assert.equal(fs.existsSync(outPath), false);
+
+    // 2. Default write mode: exit 0, "Generated" log, exact content on disk.
+    assert.equal(runSyncShareI18n({ repoRoot: root, log, error }), 0);
+    assert.match(logs.at(-1) ?? '', /^Generated /);
+    assert.equal(
+      fs.readFileSync(outPath, 'utf8'),
+      generateSharedI18nSource(root),
+    );
+
+    // 3. --check against the freshly written file: exit 0 and "OK".
+    assert.equal(
+      runSyncShareI18n({ checkOnly: true, repoRoot: root, log, error }),
+      0,
+    );
+    assert.match(logs.at(-1) ?? '', /^OK: /);
+
+    // 4. --check after the file drifts: exit 1 and "Out-of-sync".
+    fs.appendFileSync(outPath, '// drift\n', 'utf8');
+    assert.equal(
+      runSyncShareI18n({ checkOnly: true, repoRoot: root, log, error }),
+      1,
+    );
+    assert.match(errors.at(-1) ?? '', /^Out-of-sync /);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

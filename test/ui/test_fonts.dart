@@ -6,9 +6,10 @@ import 'package:flutter/services.dart';
 /// tests that render several locales covered by one family, matching the
 /// production fallback chain.
 Future<void> loadBundledTestFonts() async {
-  await (FontLoader(
-    'Iosevka',
-  )..addFont(rootBundle.load('fonts/Iosevka-Regular-sub.ttf'))).load();
+  await (FontLoader('Iosevka')
+        ..addFont(rootBundle.load('fonts/Iosevka-Regular-sub.ttf'))
+        ..addFont(rootBundle.load('fonts/Iosevka-Bold-sub.ttf')))
+      .load();
 
   const families = {
     'zhHans': 'Noto Sans SC',

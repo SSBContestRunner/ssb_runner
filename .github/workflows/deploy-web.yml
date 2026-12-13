@@ -401,6 +401,7 @@ jobs:
       - name: Validate share config and codec
         working-directory: deploy/cloudflare
         run: |
+          npm run check:share-i18n
           npm run test:config
           npm run test:share
 

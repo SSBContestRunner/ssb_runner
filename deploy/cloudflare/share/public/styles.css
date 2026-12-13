@@ -1,3 +1,67 @@
+@font-face {
+  font-family: "SSB Iosevka";
+  src: url("/fonts/iosevka-regular-sub.v1.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SSB Iosevka";
+  src: url("/fonts/iosevka-bold-sub.v1.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SSB Noto zh-Hans";
+  src: url("/fonts/noto-zh-Hans-regular.v1.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SSB Noto zh-Hans";
+  src: url("/fonts/noto-zh-Hans-bold.v1.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SSB Noto zh-Hant";
+  src: url("/fonts/noto-zh-Hant-regular.v1.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SSB Noto zh-Hant";
+  src: url("/fonts/noto-zh-Hant-bold.v1.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SSB Noto ja";
+  src: url("/fonts/noto-ja-regular.v1.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SSB Noto ja";
+  src: url("/fonts/noto-ja-bold.v1.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light dark;
   --bg: #eef4fc;
@@ -124,6 +188,7 @@ body {
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 3 / 4;
   border-radius: 10px;
   -webkit-touch-callout: default;
 }
