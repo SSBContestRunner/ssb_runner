@@ -609,10 +609,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Challenge active'), findsOneWidget);
-      expect(find.textContaining('locked to the challenge parameters'), findsWidgets);
+      expect(
+        find.textContaining('locked to the challenge parameters'),
+        findsWidgets,
+      );
       expect(find.byKey(const Key('challengePanelCancel')), findsNothing);
       expect(
-        find.text('Contest, mode, difficulty, accent and duration are locked by the challenge.'),
+        find.text(
+          'Contest, mode, difficulty, accent and duration are locked by the challenge.',
+        ),
         findsNothing,
       );
       expect(tester.takeException(), isNull);

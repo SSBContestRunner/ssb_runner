@@ -816,75 +816,76 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('an active challenge keeps its context and live target at 1024x700', (
-    tester,
-  ) async {
-    late _ChallengeStateContestManager manager;
-    final settings = await _pumpMainPage(
-      tester,
-      const Size(1024, 700),
-      contestManagerBuilder: (dataManager) =>
-          manager = _ChallengeStateContestManager(
-            contestDataManager: dataManager,
-            run: _activeChallengeRun(),
-          ),
-    );
-    addTearDown(manager.dispose);
+  testWidgets(
+    'an active challenge keeps its context and live target at 1024x700',
+    (tester) async {
+      late _ChallengeStateContestManager manager;
+      final settings = await _pumpMainPage(
+        tester,
+        const Size(1024, 700),
+        contestManagerBuilder: (dataManager) =>
+            manager = _ChallengeStateContestManager(
+              contestDataManager: dataManager,
+              run: _activeChallengeRun(),
+            ),
+      );
+      addTearDown(manager.dispose);
 
-    settings
-      ..contestId = 'CQ-WW-SSB'
-      ..contestModeId = TrainingMode.run.id
-      ..difficulty = TrainingDifficulty.beginner
-      ..incomingAccent = IncomingAccent.auto
-      ..contestDuration = 10
-      ..armChallenge(_armedChallenge());
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('challengeStatusCapsule')), findsOneWidget);
+      settings
+        ..contestId = 'CQ-WW-SSB'
+        ..contestModeId = TrainingMode.run.id
+        ..difficulty = TrainingDifficulty.beginner
+        ..incomingAccent = IncomingAccent.auto
+        ..contestDuration = 10
+        ..armChallenge(_armedChallenge());
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('challengeStatusCapsule')), findsOneWidget);
 
-    manager.start();
-    await tester.pumpAndSettle();
+      manager.start();
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('challengeStatusCapsule')), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('sessionHeaderMetadata')),
-        matching: find.text('CQ WPX'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('CQ WPX'), findsWidgets);
-    expect(find.byKey(const Key('challengeLiveTargetRow')), findsOneWidget);
-    expect(find.textContaining('vs BA4YYY · 9870 pts'), findsOneWidget);
-    expect(find.text('Behind by 9870 pts'), findsOneWidget);
-    expect(_sessionBodyScroll(tester).maxScrollExtent, lessThanOrEqualTo(1));
-    expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('challengeStatusCapsule')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('sessionHeaderMetadata')),
+          matching: find.text('CQ WPX'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('CQ WPX'), findsWidgets);
+      expect(find.byKey(const Key('challengeLiveTargetRow')), findsOneWidget);
+      expect(find.textContaining('vs BA4YYY · 9870 pts'), findsOneWidget);
+      expect(find.text('Behind by 9870 pts'), findsOneWidget);
+      expect(_sessionBodyScroll(tester).maxScrollExtent, lessThanOrEqualTo(1));
+      expect(tester.takeException(), isNull);
 
-    // Pause keeps all the same frozen context.
-    manager.pause();
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('challengeStatusCapsule')), findsOneWidget);
-    expect(find.byKey(const Key('challengeLiveTargetRow')), findsOneWidget);
+      // Pause keeps all the same frozen context.
+      manager.pause();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('challengeStatusCapsule')), findsOneWidget);
+      expect(find.byKey(const Key('challengeLiveTargetRow')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('challengeStatusCapsule')));
-    await tester.pumpAndSettle();
-    expect(find.text('Challenge active'), findsOneWidget);
-    expect(find.byKey(const Key('challengePanelCancel')), findsNothing);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('challengeStatusCapsule')));
+      await tester.pumpAndSettle();
+      expect(find.text('Challenge active'), findsOneWidget);
+      expect(find.byKey(const Key('challengePanelCancel')), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
 
-    manager.stop();
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('challengeStatusCapsule')), findsNothing);
-    expect(find.byKey(const Key('challengeLiveTargetRow')), findsNothing);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('sessionHeaderMetadata')),
-        matching: find.text('CQ WW'),
-      ),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      manager.stop();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('challengeStatusCapsule')), findsNothing);
+      expect(find.byKey(const Key('challengeLiveTargetRow')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('sessionHeaderMetadata')),
+          matching: find.text('CQ WW'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final locale in const [Locale('en'), Locale('zh'), Locale('ja')]) {
     testWidgets(
@@ -1168,10 +1169,7 @@ AppDatabase _createNeverOpenedDatabase() =>
 /// Minimal phase/snapshot driver: the layout test exercises what the UI does
 /// with a live challenge, not audio capture or database persistence.
 class _ChallengeStateContestManager extends ContestManager {
-  new({
-    required super.contestDataManager,
-    required this.run,
-  });
+  new({required super.contestDataManager, required this.run});
 
   final TrainingRunMetadata run;
   final _running = StreamController<bool>.broadcast();

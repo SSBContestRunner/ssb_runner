@@ -694,7 +694,12 @@ void main() {
       findsWidgets,
     );
     expect(find.text('Cancel challenge'), findsNothing);
-    expect(find.text('Contest, mode, difficulty, accent and duration are locked by the challenge.'), findsNothing);
+    expect(
+      find.text(
+        'Contest, mode, difficulty, accent and duration are locked by the challenge.',
+      ),
+      findsNothing,
+    );
 
     // The training tab carries the same read-only banner and locked values.
     await _openTab(tester, 'Training');
@@ -843,8 +848,7 @@ Future<_Harness> _pumpSheet(
     dxccManager: dxccManager,
     inputHandler: inputHandler,
   );
-  final manager =
-      running || activeRun != null
+  final manager = running || activeRun != null
       ? _RunningContestManager(
           contestDataManager: dataManager,
           activeRun: activeRun,
@@ -857,10 +861,7 @@ Future<_Harness> _pumpSheet(
     contestManager: manager,
   );
   final stationCubit = StationCallsignCubit(appSettings: settings);
-  final optionsCubit = TrainingOptionsCubit(
-    settings,
-    contestManager: manager,
-  );
+  final optionsCubit = TrainingOptionsCubit(settings, contestManager: manager);
 
   await tester.pumpWidget(
     ToastificationWrapper(

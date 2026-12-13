@@ -34,8 +34,9 @@ class MainSettingsCubit extends Cubit<bool> {
 /// that bypasses the cubits bumps [AppSettings.settingsRevision], so the
 /// projection can never lag behind the value the next run will use.
 class ContestSettingCubit extends Cubit<ContestDefinition> {
-  new({required AppSettings appSettings, this.contestManager})
+  new({required AppSettings appSettings, ContestManager? contestManager})
     : _appSettings = appSettings,
+      _contestManager = contestManager,
       super(_projectContest(appSettings, contestManager)) {
     _appSettings.settingsRevision.addListener(_syncFromSettings);
     _runSubscription = contestManager?.isContestRunningStream.listen(
@@ -44,7 +45,7 @@ class ContestSettingCubit extends Cubit<ContestDefinition> {
   }
 
   final AppSettings _appSettings;
-  final ContestManager? contestManager;
+  final ContestManager? _contestManager;
   StreamSubscription<bool>? _runSubscription;
 
   static ContestDefinition _projectContest(
@@ -57,7 +58,7 @@ class ContestSettingCubit extends Cubit<ContestDefinition> {
   }
 
   void _syncFromSettings() {
-    final contest = _projectContest(_appSettings, contestManager);
+    final contest = _projectContest(_appSettings, _contestManager);
     if (!identical(contest, state)) emit(contest);
   }
 
@@ -139,8 +140,9 @@ class TrainingOptions {
 
 /// UI state for the Training/Audio tabs and the topbar metadata.
 class TrainingOptionsCubit extends Cubit<TrainingOptions> {
-  new(this._settings, {this.contestManager})
-    : super(_readOptions(_settings, contestManager: contestManager)) {
+  new(this._settings, {ContestManager? contestManager})
+    : _contestManager = contestManager,
+      super(_readOptions(_settings, contestManager: contestManager)) {
     _durationController = TextEditingController(
       text: state.duration.toString(),
     );
@@ -152,13 +154,14 @@ class TrainingOptionsCubit extends Cubit<TrainingOptions> {
   }
 
   final AppSettings _settings;
-  final ContestManager? contestManager;
+  final ContestManager? _contestManager;
   StreamSubscription<bool>? _runSubscription;
 
   // Owned by the cubit so the field widget stays stateless while keeping its
   // editing state and focus stable across rebuilds. Private because a Cubit
   // must not expose public fields; the sheet reads them through the getters
-  // below (bloc_lint avoid_public_fields).
+  // below (bloc_lint avoid_public_fields). The same rule applies to
+  // [_contestManager]: callers always pass it via the constructor parameter.
   late final TextEditingController _durationController;
   late final FocusNode _durationFocusNode;
 
@@ -206,7 +209,7 @@ class TrainingOptionsCubit extends Cubit<TrainingOptions> {
   }
 
   void _syncFromSettings() {
-    final next = _readOptions(_settings, contestManager: contestManager);
+    final next = _readOptions(_settings, contestManager: _contestManager);
     if (next.duration != state.duration && !_durationFocusNode.hasFocus) {
       final text = next.duration.toString();
       if (_durationController.text != text) {

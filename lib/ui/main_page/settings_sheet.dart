@@ -475,7 +475,11 @@ class _TrainingPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ..._buildArmedBanners(pendingReplay, pendingChallenge, activeChallenge),
+          ..._buildArmedBanners(
+            pendingReplay,
+            pendingChallenge,
+            activeChallenge,
+          ),
           _SectionTitle(l10n.trainingModeFieldLabel),
           const SizedBox(height: 10),
           SegmentedButton<TrainingMode>(
@@ -510,52 +514,9 @@ class _TrainingPanel extends StatelessWidget {
                 ?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _FieldAnchor(
-                  focusKey: SettingsFocusKeys.trainingDuration,
-                  child: Semantics(
-                    label: l10n.practiceDurationSemantics,
-                    child: TextFormField(
-                      enabled: modeEnabled,
-                      autofocus: durationIssue != null,
-                      controller: cubit.durationController,
-                      focusNode: cubit.durationFocusNode,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      keyboardType: TextInputType.number,
-                      onChanged: (value) => cubit.setDuration(value, l10n),
-                      decoration: InputDecoration(
-                        labelText: l10n.durationLabel,
-                        suffixText: l10n.durationUnit,
-                        errorText: durationIssue == null
-                            ? null
-                            : l10n.settingsIssueMessage(durationIssue),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _menu<TrainingDifficulty>(
-                  context: context,
-                  enabled: modeEnabled,
-                  label: l10n.difficultyFieldLabel,
-                  value: cubit.state.difficulty,
-                  entries: TrainingDifficulty.values
-                      .map(
-                        (it) => DropdownMenuEntry(
-                          value: it,
-                          label: l10n.trainingDifficultyLabel(it),
-                        ),
-                      )
-                      .toList(),
-                  onSelected: cubit.setDifficulty,
-                ),
-              ),
-            ],
+          _DurationDifficultyFields(
+            enabled: modeEnabled,
+            durationIssue: durationIssue,
           ),
           const SizedBox(height: 16),
           _ListRow(
@@ -596,6 +557,68 @@ class _TrainingPanel extends StatelessWidget {
       ],
     ],
   ];
+}
+
+class _DurationDifficultyFields extends StatelessWidget {
+  const new({required this.enabled, required this.durationIssue});
+
+  final bool enabled;
+  final SettingsIssue? durationIssue;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final cubit = context.watch<TrainingOptionsCubit>();
+    final issue = durationIssue;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: _FieldAnchor(
+            focusKey: SettingsFocusKeys.trainingDuration,
+            child: Semantics(
+              label: l10n.practiceDurationSemantics,
+              child: TextFormField(
+                enabled: enabled,
+                autofocus: issue != null,
+                controller: cubit.durationController,
+                focusNode: cubit.durationFocusNode,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                keyboardType: TextInputType.number,
+                onChanged: (value) => cubit.setDuration(value, l10n),
+                decoration: InputDecoration(
+                  labelText: l10n.durationLabel,
+                  suffixText: l10n.durationUnit,
+                  errorText: issue == null
+                      ? null
+                      : l10n.settingsIssueMessage(issue),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _menu<TrainingDifficulty>(
+            context: context,
+            enabled: enabled,
+            label: l10n.difficultyFieldLabel,
+            value: cubit.state.difficulty,
+            entries: TrainingDifficulty.values
+                .map(
+                  (it) => DropdownMenuEntry(
+                    value: it,
+                    label: l10n.trainingDifficultyLabel(it),
+                  ),
+                )
+                .toList(),
+            onSelected: cubit.setDifficulty,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _AudioPanel extends StatelessWidget {

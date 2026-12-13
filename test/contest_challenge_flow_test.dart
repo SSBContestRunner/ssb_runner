@@ -143,26 +143,29 @@ void main() {
     expect(review.metadata.challengeTarget?.score, 9870);
   });
 
-  test('invalid challenge aborts to an ordinary run without live challenge state', () async {
-    settings
-      ..stationCallsign = 'BG1XXX'
-      ..contestId = 'CQ-WW-SSB'
-      ..contestModeId = TrainingMode.run.id
-      ..difficulty = TrainingDifficulty.beginner
-      ..incomingAccent = IncomingAccent.auto
-      ..contestDuration = 10
-      ..armChallenge(_challenge(contestId: 'FROM-THE-FUTURE'));
+  test(
+    'invalid challenge aborts to an ordinary run without live challenge state',
+    () async {
+      settings
+        ..stationCallsign = 'BG1XXX'
+        ..contestId = 'CQ-WW-SSB'
+        ..contestModeId = TrainingMode.run.id
+        ..difficulty = TrainingDifficulty.beginner
+        ..incomingAccent = IncomingAccent.auto
+        ..contestDuration = 10
+        ..armChallenge(_challenge(contestId: 'FROM-THE-FUTURE'));
 
-    final result = await manager.startContest();
+      final result = await manager.startContest();
 
-    expect(result.started, isTrue);
-    expect(result.abortedReason, ReplayAbortReason.challengeInvalid);
-    expect(settings.pendingChallenge, isNull);
-    expect(manager.activeRun, isNotNull);
-    expect(manager.isActiveChallenge, isFalse);
-    expect(manager.activeRun!.challengeTarget, isNull);
-    expect(manager.activeRun!.contestId, 'CQ-WW-SSB');
-  });
+      expect(result.started, isTrue);
+      expect(result.abortedReason, ReplayAbortReason.challengeInvalid);
+      expect(settings.pendingChallenge, isNull);
+      expect(manager.activeRun, isNotNull);
+      expect(manager.isActiveChallenge, isFalse);
+      expect(manager.activeRun!.challengeTarget, isNull);
+      expect(manager.activeRun!.contestId, 'CQ-WW-SSB');
+    },
+  );
 }
 
 PendingChallenge _challenge({String contestId = 'CQ-WPX'}) => PendingChallenge(

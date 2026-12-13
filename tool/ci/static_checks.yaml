@@ -252,11 +252,6 @@ complexity:
     nesting: 4
     lines: 118
   - file: lib/ui/main_page/session_panel.dart
-    name: _SessionStatsBlock.build
-    cyclomatic: 3
-    nesting: 3
-    lines: 184
-  - file: lib/ui/main_page/session_panel.dart
     name: _StatusChip.build
     cyclomatic: 14
     nesting: 1

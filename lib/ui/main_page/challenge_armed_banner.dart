@@ -70,18 +70,17 @@ class ChallengeDisplayInfo {
     required this.pending,
   });
 
-  factory fromPending(PendingChallenge pending) =>
-      ChallengeDisplayInfo(
-        contestId: pending.contestId,
-        contestName: pending.contestName,
-        modeId: pending.modeId,
-        difficultyId: pending.difficultyId,
-        accentId: pending.accentId,
-        durationMinutes: pending.durationMinutes,
-        target: pending.target,
-        isActive: false,
-        pending: pending,
-      );
+  factory fromPending(PendingChallenge pending) => ChallengeDisplayInfo(
+    contestId: pending.contestId,
+    contestName: pending.contestName,
+    modeId: pending.modeId,
+    difficultyId: pending.difficultyId,
+    accentId: pending.accentId,
+    durationMinutes: pending.durationMinutes,
+    target: pending.target,
+    isActive: false,
+    pending: pending,
+  );
 
   factory fromActiveRun(TrainingRunMetadata run) {
     final target = run.challengeTarget;
@@ -134,9 +133,7 @@ String challengeContestLabel(ChallengeDisplayInfo info) =>
     info.hasKnownContest ? info.contestName : info.contestId;
 
 String challengeModeLabel(AppLocalizations l10n, ChallengeDisplayInfo info) =>
-    info.hasKnownMode
-    ? l10n.trainingModeLabelById(info.modeId)
-    : info.modeId;
+    info.hasKnownMode ? l10n.trainingModeLabelById(info.modeId) : info.modeId;
 
 String challengeDifficultyLabel(
   AppLocalizations l10n,
@@ -220,9 +217,7 @@ class ChallengeArmedBanner extends StatelessWidget {
       const SizedBox(width: 8),
       Expanded(
         child: Text(
-          info.isActive
-              ? l10n.challengeActiveTitle
-              : l10n.challengeArmedTitle,
+          info.isActive ? l10n.challengeActiveTitle : l10n.challengeArmedTitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.titleSmall
