@@ -1,8 +1,8 @@
 # 来台自动口音的 DXCC 匹配与短路设计
 
-> 状态：推荐方案，待实现 · 2026-12-13
+> 状态：已实现 · 2026-12-13
 >
-> 适用范围：Run、Pile-up、Search & Pounce（S&P）的来台发音、预合成、重发与 QSO 记录。现状以 `de572e9` 为基准。
+> 适用范围：Run、Pile-up、Search & Pounce（S&P）的来台发音、预合成、重发与 QSO 记录。现状以 `de572e9` 为基准，实现在 `feat/dxcc-accent-resolution`。
 
 ## 1. 目标与验收原则
 
