@@ -597,6 +597,9 @@
       var TAKEOVER_TIMEOUT_MS = 10000;
       var TAKEOVER_QUEUE_MS = 6000;
       var TITLE_MARK_MS = 8000;
+      // The icon index.html declares; restoring it never feeds DOM text back
+      // into an attribute.
+      var DEFAULT_ICON = 'favicon.png';
 
       var ssb = (window.__ssb = window.__ssb || {});
       var pageId = 'p' + Math.random().toString(36).slice(2, 10) +
@@ -1438,12 +1441,8 @@
         try {
           var link = document.querySelector('link[rel="icon"]');
           if (!link) return;
-          if (!link.getAttribute('data-ssb-icon')) {
-            link.setAttribute('data-ssb-icon', link.getAttribute('href') || '');
-          }
           if (!active) {
-            var original = link.getAttribute('data-ssb-icon');
-            if (original) link.setAttribute('href', original);
+            link.setAttribute('href', DEFAULT_ICON);
             return;
           }
           if (!badgeIcon) badgeIcon = drawBadgeIcon();
