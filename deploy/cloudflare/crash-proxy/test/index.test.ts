@@ -509,3 +509,16 @@ test('allows bypassing Turnstile only when TURNSTILE_REQUIRED is explicitly fals
   assert.equal(res.status, 201);
   assert.equal(siteverifyCalled, false);
 });
+
+test('rejects nightly origin on production and missing required headers', async () => {
+  for (const [options, status] of [
+    [{ origin: 'https://nightly.ssbrunner.com' }, 403],
+    [{ origin: null }, 403],
+    [{ secFetchSite: null }, 403],
+    [{ contentType: null }, 415],
+  ] as const) {
+    const request = makeRequest(validPayload(), options);
+    if ('contentType' in options) request.headers.delete('content-type');
+    assert.equal((await handleCrashRequest(request, baseEnv())).status, status);
+  }
+});

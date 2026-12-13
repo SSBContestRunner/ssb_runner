@@ -46,6 +46,26 @@ jobs:
           upload: >-
             ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'always' || 'never' }}
 
+  web-artifacts:
+    name: CodeQL (compiled Web assets)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-flutter
+      - name: Build the current commit
+        working-directory: tool/web/builder
+        run: |
+          dart pub get --enforce-lockfile
+          dart run bin/build_web.dart --output=build/web --base-href=/
+      - uses: ./.github/actions/scan-web
+        with:
+          upload: >-
+            ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'always' || 'never' }}
+
   osv-scanner:
     name: OSV-Scanner
     runs-on: ubuntu-latest
@@ -76,6 +96,7 @@ jobs:
             --lockfile=pubspec.lock \
             --lockfile=tool/ci/pubspec.lock \
             --lockfile=tool/web/builder/pubspec.lock \
+            --lockfile=tool/web/worker/pubspec.lock \
             --lockfile=tool/packaging/dry_run/pubspec.lock \
             --lockfile=deploy/cloudflare/package-lock.json \
             --format=sarif \
@@ -101,6 +122,7 @@ jobs:
               "pubspec.lock",
               "tool/ci/pubspec.lock",
               "tool/web/builder/pubspec.lock",
+              "tool/web/worker/pubspec.lock",
               "tool/packaging/dry_run/pubspec.lock",
               "deploy/cloudflare/package-lock.json",
           ]

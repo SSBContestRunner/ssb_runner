@@ -197,9 +197,14 @@ jobs:
       # assets/ is a submodule; the web bundle contains the voice library.
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - name: Set up Flutter
         uses: ./.github/actions/setup-flutter
+
+      - name: Reproduce the committed database worker twice
+        run: python3 tool/web/worker/worker.py check
 
       - name: Build the static web bundle
         # tool/web/builder is an independent pure-Dart package, so `dart run`
@@ -213,6 +218,18 @@ jobs:
           dart pub get
           dart run bin/build_web.dart --output=build/web --base-href=/
 
+      - name: Check persistent storage in Chrome and Firefox
+        run: |
+          previous="$RUNNER_TEMP/previous-web"
+          mkdir -p "$previous"
+          for file in drift_worker.js sqlite3.wasm; do
+            git show "HEAD^1:web/$file" > "$previous/$file"
+            digest=$(sha256sum "$previous/$file" | cut -c1-8)
+            mv "$previous/$file" "$previous/${file%.*}.$digest.${file##*.}"
+          done
+          python3 tool/ci/check_web_database.py google-chrome --previous "$previous"
+          python3 tool/ci/check_web_database.py firefox --previous "$previous"
+
       - name: Set up Cloudflare tooling
         uses: ./.github/actions/setup-cloudflare
 
@@ -222,6 +239,8 @@ jobs:
           # npm test includes test/web-support-gate.test.ts, which loads the
           # inline gate from web/index.html and checks the phone/browser matrix.
           npm test
+          npm run waf:dry-run -- --p0-only
+          npm run waf:dry-run
           npm run dry-run:web
           npm run dry-run:web:nightly
           npm run dry-run:crash-proxy

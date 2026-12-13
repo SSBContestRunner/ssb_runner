@@ -111,11 +111,11 @@ hooks:
 
 # Web WASM assets (web/sqlite3.wasm, web/drift_worker.js) must stay paired with
 # the resolved `drift` version:
-#   - drift_worker.js is copied from the drift package root;
+#   - drift_worker.js is rebuilt by tool/web/worker/worker.py update;
 #   - sqlite3.wasm is copied from drift's extension/devtools/build/.
 # The sqlite3 3.9.0 release wasm imports `dart.dispatch_trace`, which drift
 # 2.35.3's worker does not provide and which fails at startup with a
-# WebAssembly LinkError. Re-copy both files whenever drift is upgraded.
+# WebAssembly LinkError. Verify both assets on upgrade (tool/web/worker/README.md).
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

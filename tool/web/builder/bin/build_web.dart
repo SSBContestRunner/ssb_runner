@@ -47,6 +47,7 @@ Future<void> main(List<String> args) async {
         : p.join(repoRoot, options.output),
   );
 
+  await _workerTool(repoRoot, ['verify']);
   final sqlite = _hashRootAsset(repoRoot, 'sqlite3.wasm');
   final drift = _hashRootAsset(repoRoot, 'drift_worker.js');
   final noiseWorker = await _compileNoiseBedWorker(repoRoot);
@@ -95,6 +96,7 @@ Future<void> main(List<String> args) async {
     driftName: drift,
     noiseWorkerName: noiseWorker.name,
   );
+  await _workerTool(repoRoot, ['verify', out.path]);
   _printSummary(out);
 }
 
@@ -469,6 +471,11 @@ Future<void> _runBuild(
     );
   }
 
+  await _workerTool(repoRoot, ['app', ...command]);
+}
+
+Future<void> _workerTool(String repoRoot, List<String> args) async {
+  final command = ['python3', 'tool/web/worker/worker.py', ...args];
   stdout.writeln('> ${command.join(' ')}');
   final process = await Process.start(
     command.first,
@@ -478,7 +485,7 @@ Future<void> _runBuild(
   );
   final code = await process.exitCode;
   if (code != 0) {
-    _fail('flutter build web failed with exit code $code');
+    _fail('Web build step failed with exit code $code');
   }
 }
 

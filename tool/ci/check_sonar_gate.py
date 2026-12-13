@@ -480,6 +480,7 @@ def run_gate(
         issues_payload = api_get_json(
             ISSUES_SEARCH_API_PATH,
             {
+                "organization": "ssbcontestrunner",
                 "componentKeys": report_task.project_key,
                 scope_key: scope_val,
                 "resolved": "false",

@@ -36,6 +36,7 @@ analyzer:
     # Analyzed in CI by the web-build and deploy-web jobs
     # (`cd tool/web/builder && dart analyze --fatal-infos`).
     - tool/web/builder/**
+    - tool/web/worker/**
     # Independent pure-Dart package with its own pubspec.yaml (analyzer, glob,
     # yaml). `dart run` must not load the app's native build hooks, so CI analyzes
     # it in its own directory inside static-analysis.
