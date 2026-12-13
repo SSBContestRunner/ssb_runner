@@ -1,11 +1,11 @@
 # CI 代码质量与安全报告（Code Quality & Security Report）技术方案
 
-> 状态：待实施（单 PR 一次性交付）
+> 状态：已实施（[#120](https://github.com/SSBContestRunner/ssb_runner/pull/120)）。
 > 分支：`docs/ci-code-quality-report-design`（基于 `origin/main@23a9620`）
 > 日期：`2026-12-12`
 > 费用约束：100% 免费开源方案（`$0`；公开仓库 `SSBContestRunner/ssb_runner`）
 > 关联文档：[ci_coverage_and_static_analysis_design.md](./ci_coverage_and_static_analysis_design.md)、[ci_linux_deps_zero_apt_design.md](./ci_linux_deps_zero_apt_design.md)、[ci_macos_queue_reduction_design.md](./ci_macos_queue_reduction_design.md)、[test_coverage_95_design.md](./test_coverage_95_design.md)
-> 适用范围：现有文件 [static_checks.dart](../../tool/ci/bin/static_checks.dart)、[complexity.dart](../../tool/ci/lib/src/static/complexity.dart)、[static_checks.yaml](../../tool/ci/static_checks.yaml)、[ci.yml](../../.github/workflows/ci.yml)、[README.md](../../README.md)、[README.zh-CN.md](../../README.zh-CN.md)、[.gitignore](../../.gitignore)；新增文件（待实施时创建）`tool/ci/lib/src/static/quality_report.dart`、`sonar-project.properties`、`.github/workflows/security.yml`
+> 适用范围：现有文件 [static_checks.dart](../../tool/ci/bin/static_checks.dart)、[complexity.dart](../../tool/ci/lib/src/static/complexity.dart)、[static_checks.yaml](../../tool/ci/static_checks.yaml)、[ci.yml](../../.github/workflows/ci.yml)、[README.md](../../README.md)、[README.zh-CN.md](../../README.zh-CN.md)、[.gitignore](../../.gitignore)；设计中新增的文件`tool/ci/lib/src/static/quality_report.dart`、`sonar-project.properties`、`.github/workflows/security.yml`
 
 ---
 

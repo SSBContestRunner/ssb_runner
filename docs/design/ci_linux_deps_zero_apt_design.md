@@ -1,6 +1,6 @@
 # CI 零运行期 APT 依赖与 Linux 预构建容器镜像技术方案
 
-> 状态：设计已确认，待实施（2026-12-08）
+> 状态：已实施，Linux 作业使用预构建镜像（[#93](https://github.com/SSBContestRunner/ssb_runner/pull/93)、[#94](https://github.com/SSBContestRunner/ssb_runner/pull/94)、[#95](https://github.com/SSBContestRunner/ssb_runner/pull/95)）。
 > 分支：`docs/ci-zero-apt-design`（基于 `main@07b5ca8`）
 > 日期：2026-12-08
 > 关联 CI Run：[48078439653](https://github.com/SSBContestRunner/ssb_runner/actions/runs/48078439653)（Job `147523247325` `Web build (static)`）；同提交对照 Run：[48078439495](https://github.com/SSBContestRunner/ssb_runner/actions/runs/48078439495)（`Deploy Web (Cloudflare)`）；历史关联 Run：`46730220060`、`43034797431`、`43060885441`、`47470138995`

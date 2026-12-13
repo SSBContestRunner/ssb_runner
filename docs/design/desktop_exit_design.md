@@ -1,6 +1,6 @@
 # SSB Runner 桌面端退出流程技术方案（关闭窗口后进程残留）
 
-> 状态：v2 修订（基于 2026-11-13 CI 故障的完整取证），待评审
+> 状态：已实施 v2，包含 Windows 退出保护（[#66](https://github.com/SSBContestRunner/ssb_runner/pull/66)）。
 > 适用范围：桌面端退出路径（Windows / macOS / Linux），重点是 Windows
 > 不在范围：退出期间的业务数据落库策略、崩溃上报流程
 

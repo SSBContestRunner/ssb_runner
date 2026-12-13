@@ -1,6 +1,6 @@
 # v0.2.1-alpha01 Pile-up 模式两个 Bug 的分析与修复方案
 
-> 状态：仅分析，未改代码。待决策后实施。
+> 状态：已修复，题池与 F5 交互的原始问题分析保留如下（[#48](https://github.com/SSBContestRunner/ssb_runner/pull/48)）。
 > 版本：`0.2.1+201001`（`git 9489c67`，与 `main` 一致）
 > 证据来源：`debug/ssb-runner-diagnostics-20261030-163002(1)/`（`diagnostic-summary.txt` + `logs/latest.log`）、用户提供的 QSO 结果表截图
 

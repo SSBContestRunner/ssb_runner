@@ -1,5 +1,7 @@
 # 测试完整度分析报告（重构前基线）
 
+> 状态：历史审计快照，反映 2026-10-31 的测试情况。后续 [95% 覆盖率提升计划](test_coverage_95_design.md)已完成 Phase A–E（[#119](https://github.com/SSBContestRunner/ssb_runner/pull/119)）。
+
 > 分析对象：`ssb_contest_runner` 当前工作区（分支 `fix/v0.2.1-alpha01`）
 > 分析日期：2026-10-31
 > 分析方式：全量执行 `flutter test --coverage` + 静态分析 + 源码/测试逐层比对

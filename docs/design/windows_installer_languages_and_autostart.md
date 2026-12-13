@@ -1,6 +1,6 @@
 # Windows 安装器技术方案：安装语言与移除开机启动
 
-> 状态：待评审（2026-11-13）
+> 状态：已实施，安装器支持多语言，已移除开机自启选项（[#64](https://github.com/SSBContestRunner/ssb_runner/pull/64)、[#65](https://github.com/SSBContestRunner/ssb_runner/pull/65)）。
 > 适用范围：Windows Inno Setup 单文件安装包（`ssb_runner-<version>-windows-setup.exe`）
 > 关联文档：[Windows 单文件打包调研](../research/windows-single-file-packaging.md)
 > 本文只定义安装器（Inno Setup）的行为与构建配置，**不涉及** Dart 代码、应用内运行时语言解析和便携 zip 包。

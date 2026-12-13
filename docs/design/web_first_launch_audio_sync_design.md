@@ -1,6 +1,6 @@
 # Web 首次启动音频卡顿与底噪同步出场：根因分析与五层架构技术方案
 
-> 状态：技术方案定稿（待分阶段代码实施）
+> 状态：已实施（[#92](https://github.com/SSBContestRunner/ssb_runner/pull/92)）。
 > 日期：2026-12-08
 > 诊断证据：`debug/ssb-runner-diagnostics-20261207-234135`（复测前，`cross_origin_isolated=false`）、`debug/ssb-runner-diagnostics-20261207-235247`（开启 COOP/COEP 复测后，`cross_origin_isolated=true`）
 > 关联文档：[Web 端题目音频播放延迟设计](./web_audio_latency_design.md)、[Web 静态部署方案](./web_static_deployment_design.md)、[首次启动电台呼号与训练时长配置引导技术方案](./first_launch_setup_design.md)、[底噪特性修复设计](./noise_bed_character_fix_design.md)、[音频真实度设计](./audio_realism_design.md)

@@ -1,6 +1,6 @@
 # SSB Runner 日志系统设计方案
 
-> 状态：草案，待评审
+> 状态：已实施，日志模块见 [lib/logging](../../lib/logging/)（[#28](https://github.com/SSBContestRunner/ssb_runner/pull/28)）。
 > 调研范围：应用运行期日志缺失（"没有日志"）问题
 > 适用范围：Windows / macOS / Linux 桌面端（移动端后续复用同一套抽象）
 

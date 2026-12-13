@@ -1,6 +1,6 @@
 # F1 / F8 换题与 Pile-up 整批换人技术方案
 
-> 状态：技术方案与核心决策已确认（2026-12-06），尚未实施代码改动。
+> 状态：已实施，F1/F8 跳题时替换整批来台（[#87](https://github.com/SSBContestRunner/ssb_runner/pull/87)）。
 > 分支：`fix/pileup-f1-replace-batch`（基于 `main` `4c20f8c`）
 > 证据来源：`debug/ssb-runner-diagnostics-20261206-170754/`（`diagnostic-summary.txt` + `logs/latest.log`）
 > 关联文档：

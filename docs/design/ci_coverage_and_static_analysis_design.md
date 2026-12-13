@@ -1,6 +1,6 @@
 # CI 测试覆盖率与高严格度代码静态分析技术方案
 
-> 状态：Phase 1–3 已实施，Phase 4 待实施（2026-12-12）
+> 状态：Phase 1–4 已实施，三维覆盖率门禁已启用（[#109](https://github.com/SSBContestRunner/ssb_runner/pull/109)）。
 > 分支：`docs/ci-coverage-and-static-analysis-design`（基于本地 `main@35de06d`）
 > 日期：2026-12-11
 > 费用约束：100% 免费开源方案（无商业工具与付费 SaaS；仓库 `SSBContestRunner/ssb_runner` 为 Public 仓库）
@@ -381,3 +381,6 @@ push / PR / merge_group┼──► test-and-coverage (ci-linux:22.04 容器，�
 5. **CI 接线**：`static-analysis` job 增加四步——`bloc lint lib test`（`bloc_tools` 固定 `0.1.0-dev.27`）、`tool/ci` 五项检查、`deploy/cloudflare` 的 `npm ci` + `typecheck` + `biome ci`、`pipx run ruff==0.17.7`（check + format --check）。
 6. **验收口径**：`dart format` 0 changed；主项目与 3 个子包 0 issues；`bloc lint` 0 issues；五项高阶检查全部 pass；`biome ci` 与 `ruff` 退出码 0；`flutter test` 全绿。
 
+### Phase 4（已实施）
+
+[覆盖率配置](../../tool/ci/coverage_thresholds.yaml)已切换为 `mode: enforce`，强制检查 PR 增量覆盖率、核心目录覆盖率和全局覆盖率。后续阈值调整见[覆盖率提升方案](test_coverage_95_design.md)。

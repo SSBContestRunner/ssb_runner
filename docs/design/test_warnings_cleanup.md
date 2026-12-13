@@ -1,6 +1,6 @@
 # flutter test WARN 清零技术方案
 
-> 状态：**已定稿，待实施**（2026-11-14 确认采用本文第 4 节方案 A + 5.5 局部抑制；本次只固化结论，不改代码）
+> 状态：已实施，采用第 4 节方案 A 与 §5.5 局部抑制（[#68](https://github.com/SSBContestRunner/ssb_runner/pull/68)）。
 > 触发：本地 `fvm flutter test` 全量运行，412 个测试全部通过，但输出里仍有 98 条 WARN 噪音，掩盖真正的问题信号。
 
 ## 0. 定稿结论

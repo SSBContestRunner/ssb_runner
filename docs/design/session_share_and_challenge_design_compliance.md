@@ -1,6 +1,6 @@
 # 赛后成绩分享与同题挑战：产品与技术设计方案
 
-> 状态：待审阅（2026-12-10，经交互式设计对齐收敛）
+> 状态：已实施，与[原方案](session_share_and_challenge_design.md)共用同一实现（[#105](https://github.com/SSBContestRunner/ssb_runner/pull/105)）。
 > 版本说明：措辞合规版，仅做术语替换，技术内容与 [原文档](./session_share_and_challenge_design.md) 一致
 > 基线：`35de06d`（`main`）
 > 适用范围：Flutter 桌面端（Windows / macOS / Linux）、桌面 Web（`app.ssbrunner.com` / `nightly.ssbrunner.com`）、独立静态分享落地页（单一规范域名 `s.ssbrunner.com`）

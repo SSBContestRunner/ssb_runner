@@ -1,6 +1,6 @@
 # GitHub CodeQL 三项告警整改设计（Drift Worker 与 Cloudflare WAF 测试）
 
-> **状态** 待实施。本次仅提交设计文档，未修复或关闭告警，未调整仓库设置和线上规则。
+> 状态：代码整改已实施。2026-12-13 核查时，原告警 #1、#2、#3 均为 Fixed。Nightly 与正式环境发布验收仍需核对记录（[#135](https://github.com/SSBContestRunner/ssb_runner/pull/135)）。
 >
 > **核查日期** 2026-12-13
 >

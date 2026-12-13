@@ -1,6 +1,6 @@
 # 窗口几何技术方案：内容区单一尺寸源（Post-Frame Variant）
 
-> 状态：待评审（核心决策已确认，2026-11-11；§11「恢复上次窗口尺寸」同日追加）
+> 状态：已实施，包含 §11 的上次窗口尺寸恢复（[#59](https://github.com/SSBContestRunner/ssb_runner/pull/59)）。
 > 适用范围：桌面端主窗口（Windows / macOS / Linux）
 > 关联文档：[首帧零 IO 方案](./first_frame_white_screen_design.md)、[启动性能优化设计方案](./startup_performance_design.md) §4.4
 > 本文处理窗口尺寸、最小尺寸、窗口解析、诊断日志，以及 §11 的「恢复上次窗口尺寸」；**不改变**首帧零 IO 的调用顺序、首帧内容和窗口显隐时机。

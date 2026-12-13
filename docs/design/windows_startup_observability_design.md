@@ -1,6 +1,6 @@
 # Windows 启动白屏可观测技术方案
 
-> 状态：待评审
+> 状态：已实施，包含启动时间线与 CI 诊断采集（[#60](https://github.com/SSBContestRunner/ssb_runner/pull/60)、[#62](https://github.com/SSBContestRunner/ssb_runner/pull/62)）。
 > 适用范围：Windows runner（原生时间线）+ 桌面端 Dart 启动链路（UI isolate 心跳信号）
 > 关联文档：[首屏白屏技术方案](./first_frame_white_screen_design.md) §2.4、[启动性能优化设计方案](./startup_performance_design.md)
 > 本文只解决「怎么让白屏可被定位」，不改窗口显示策略、不缩短启动耗时、不做自动恢复或自动杀进程。

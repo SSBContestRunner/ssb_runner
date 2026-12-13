@@ -1,11 +1,11 @@
 # SonarQube Cloud 扫描问题修复技术方案
 
-> 状态：待实施（单 PR 一次性交付）
+> 状态：已实施，CI 已启用质量门禁（[#125](https://github.com/SSBContestRunner/ssb_runner/pull/125)）。
 > 分支：`docs/sonar-issues-remediation-design`（基于 `origin/main@b19ac43`）
 > 日期：`2026-12-12`
 > 扫描基线：`SonarQube Cloud`（组织 `ssbcontestrunner`、项目 `SSBContestRunner_ssb_runner`、`main` 分支分析 `2026-12-12T13:47:08Z`，commit `b19ac434`）
 > 关联文档：[ci_code_quality_report_design.md](./ci_code_quality_report_design.md)
-> 适用范围（待实施时修改/新增）：
+> 设计阶段的改动范围：
 > - 修改：[deploy/cloudflare/crash-proxy/src/index.ts](../../deploy/cloudflare/crash-proxy/src/index.ts)、[deploy/cloudflare/crash-proxy/test/index.test.ts](../../deploy/cloudflare/crash-proxy/test/index.test.ts)、[tool/generate_callsign_pool.py](../../tool/generate_callsign_pool.py)、[tool/prune_callsigns.dart](../../tool/prune_callsigns.dart)（仅注释）、[.github/workflows/ci.yml](../../.github/workflows/ci.yml)（`code-quality` job 追加 CI Quality Gate 校验步骤）
 > - 新增：`tool/test_generate_callsign_pool.py`、`tool/ci/check_sonar_gate.py`、`tool/ci/test_check_sonar_gate.py`
 > - 本次落盘边界：仅固化设计方案文档，**不修改任何代码、测试或配置**

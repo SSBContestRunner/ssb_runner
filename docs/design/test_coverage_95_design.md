@@ -1,6 +1,6 @@
 # 测试覆盖率提升至 95%+ 技术方案
 
-> 状态：方案固化（待按 Phase A–E 分批实施）
+> 状态：Phase A–E 已实施，最终门禁见[覆盖率配置](../../tool/ci/coverage_thresholds.yaml)（[#119](https://github.com/SSBContestRunner/ssb_runner/pull/119)）。
 > 分支：`docs/test-coverage-95-design`（基于 `origin/main@1368be1`）
 > 日期：2026-12-12
 > 基线来源：GitHub Actions `main` 分支权威运行（Ubuntu Linux，`Test & Coverage` Run `#48913337053`）过滤后 `lcov.filtered.info`

@@ -1,6 +1,6 @@
 # SSB Runner 启动性能优化设计方案（第 1 / 2 / 3 / 4 / 7 项）
 
-> 状态：待评审
+> 状态：已实施，首帧时序以[首帧零 IO 方案](first_frame_white_screen_design.md)为准（[#47](https://github.com/SSBContestRunner/ssb_runner/pull/47)、[#59](https://github.com/SSBContestRunner/ssb_runner/pull/59)）。
 > 适用范围：桌面端启动路径（Windows / macOS / Linux）
 > 不在范围：第 5 项（代码签名 / 公证）、第 6 项（数据库目录修复。已由其他改动完成：`db/database_bootstrap.dart` + `common/dirs.dart`）
 >
