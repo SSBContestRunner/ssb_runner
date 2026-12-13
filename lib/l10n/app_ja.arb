@@ -431,6 +431,8 @@
   "challengeVersionMismatch": "相手のバージョンは v{version} です。問題の細部が多少異なる場合があります。",
   "challengeArmedToast": "チャレンジ装填済み · 相手 {name}",
   "challengeArmedTitle": "チャレンジ待機中",
+  "challengeActiveTitle": "チャレンジ進行中",
+  "challengeActiveHint": "このセッションはチャレンジ設定に固定されています。終了後に通常設定へ戻ります。",
   "challengeArmedDetail": "{contest} · {mode} · {difficulty} · {minutes} 分",
   "challengeTargetLine": "目標 {name} · {score} 点",
   "challengeArmedHint": "このまま開始すると、チャレンジで固定されたシードと設定が使われます。通常の設定は変更されません。",

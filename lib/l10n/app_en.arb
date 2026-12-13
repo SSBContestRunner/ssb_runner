@@ -743,6 +743,8 @@
     }
   },
   "challengeArmedTitle": "Challenge ready",
+  "challengeActiveTitle": "Challenge active",
+  "challengeActiveHint": "This session is locked to the challenge parameters. Your ordinary settings will be restored when it ends.",
   "challengeArmedDetail": "{contest} · {mode} · {difficulty} · {minutes} min",
   "@challengeArmedDetail": {
     "placeholders": {

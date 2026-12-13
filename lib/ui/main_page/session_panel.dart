@@ -19,6 +19,7 @@ import 'package:ssb_runner/settings/settings_issue.dart';
 import 'package:ssb_runner/settings/settings_readiness.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/ui/main_page/challenge_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/replay_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
@@ -58,91 +59,146 @@ class _SessionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    return BlocBuilder<_RunBtnCubit, ContestSessionPhase>(
+      builder: (context, phase) => ValueListenableBuilder<int>(
+        valueListenable: context.read<AppSettings>().settingsRevision,
+        builder: (context, _, _) => _SessionCardBody(phase: phase),
+      ),
+    );
+  }
+}
+
+/// Derived read-only display view for the session card. Extracted from
+/// `_SessionCard.build` so each build method stays within the complexity
+/// guard rails.
+class _SessionCardView {
+  const new({
+    required this.issues,
+    required this.pendingReplay,
+    required this.pendingChallenge,
+    required this.activeChallenge,
+    required this.displayChallenge,
+    required this.totalDuration,
+  });
+
+  factory _derive(BuildContext context, bool isActive) {
     final settings = context.read<AppSettings>();
     final dxccManager = context.read<DxccManager>();
-    final contest = context.watch<ContestSettingCubit>().state;
+    final contestManager = context.read<ContestManager>();
     final options = context.watch<TrainingOptionsCubit>().state;
 
-    return BlocBuilder<_RunBtnCubit, ContestSessionPhase>(
-      builder: (context, phase) {
-        final isActive = phase != ContestSessionPhase.idle;
-        return ValueListenableBuilder<int>(
-          valueListenable: settings.settingsRevision,
-          builder: (context, _, _) {
-            // Readiness is computed once per settings revision and shared by
-            // the status chip and the start button, so both always describe
-            // the same set of blockers. Active sessions (including paused
-            // ones) do not re-evaluate settings: editing them mid-run must not
-            // disturb the chip.
-            final issues = isActive
-                ? const <SettingsIssue>[]
-                : checkSettingsReadiness(
-                    settings: settings,
-                    dxccManager: dxccManager,
-                  );
-            final pendingReplay = isActive ? null : settings.pendingReplay;
-            final pendingChallenge = isActive
-                ? null
-                : settings.pendingChallenge;
-            // A paused or finished run keeps its frozen duration: the live
-            // setting must not re-scale the timer or the progress bar.
-            final frozenTotal = context.read<ContestTimer>().totalDuration;
-            final standbyMinutes =
-                pendingChallenge?.durationMinutes ?? options.duration;
-            final totalDuration = isActive && frozenTotal > Duration.zero
-                ? frozenTotal
-                : Duration(minutes: standbyMinutes);
+    // Readiness is computed once per settings revision and shared by
+    // the status chip and the start button, so both always describe
+    // the same set of blockers. Active sessions (including paused
+    // ones) do not re-evaluate settings: editing them mid-run must not
+    // disturb the chip.
+    final issues = isActive
+        ? const <SettingsIssue>[]
+        : checkSettingsReadiness(settings: settings, dxccManager: dxccManager);
+    final pendingReplay = isActive ? null : settings.pendingReplay;
+    // The armed snapshot only labels the idle start button. Once the
+    // run exists, its frozen metadata is the single display source.
+    final pendingChallenge = isActive ? null : settings.pendingChallenge;
+    final activeRun = isActive ? contestManager.activeRun : null;
+    final activeChallenge =
+        activeRun != null && activeRun.challengeTarget != null
+        ? ChallengeDisplayInfo.fromActiveRun(activeRun)
+        : null;
+    final displayChallenge =
+        activeChallenge ??
+        (pendingChallenge != null
+            ? ChallengeDisplayInfo.fromPending(pendingChallenge)
+            : null);
+    // A paused or finished run keeps its frozen duration: the live
+    // setting must not re-scale the timer or the progress bar.
+    final frozenTotal = context.read<ContestTimer>().totalDuration;
+    final standbyMinutes =
+        pendingChallenge?.durationMinutes ?? options.duration;
+    final totalDuration = isActive && frozenTotal > Duration.zero
+        ? frozenTotal
+        : Duration(minutes: standbyMinutes);
 
-            return Container(
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: scheme.outlineVariant.withValues(alpha: 0.6),
-                ),
+    return _SessionCardView(
+      issues: issues,
+      pendingReplay: pendingReplay,
+      pendingChallenge: pendingChallenge,
+      activeChallenge: activeChallenge,
+      displayChallenge: displayChallenge,
+      totalDuration: totalDuration,
+    );
+  }
+
+  final List<SettingsIssue> issues;
+  final PendingReplay? pendingReplay;
+  final PendingChallenge? pendingChallenge;
+  final ChallengeDisplayInfo? activeChallenge;
+  final ChallengeDisplayInfo? displayChallenge;
+  final Duration totalDuration;
+}
+
+class _SessionCardBody extends StatelessWidget {
+  const new({required this.phase});
+  final ContestSessionPhase phase;
+
+  @override
+  Widget build(BuildContext context) {
+    final view = _SessionCardView._derive(
+      context,
+      phase != ContestSessionPhase.idle,
+    );
+    final scheme = Theme.of(context).colorScheme;
+    final contest = context.watch<ContestSettingCubit>().state;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          _SessionHeader(
+            phase: phase,
+            issues: view.issues,
+            pendingReplay: view.pendingReplay,
+            displayChallenge: view.displayChallenge,
+            contestName: contest.name,
+            duration: view.totalDuration.inMinutes,
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                0,
+                20,
+                view.activeChallenge != null ? 4 : 16,
               ),
-              clipBehavior: Clip.antiAlias,
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _SessionHeader(
-                    phase: phase,
-                    issues: issues,
-                    pendingReplay: pendingReplay,
-                    pendingChallenge: pendingChallenge,
-                    contestName: contest.name,
-                    duration: totalDuration.inMinutes,
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _TimerBlock(totalDuration: totalDuration),
-                          const SizedBox(height: 10),
-                          _ProgressBlock(totalDuration: totalDuration),
-                          const SizedBox(height: 14),
-                          const _SessionStatsBlock(),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
-                    child: _RunSection(
-                      phase: phase,
-                      issues: issues,
-                      hasPendingReplay: pendingReplay != null,
-                      hasPendingChallenge: pendingChallenge != null,
-                    ),
+                  _TimerBlock(totalDuration: view.totalDuration),
+                  const SizedBox(height: 10),
+                  _ProgressBlock(totalDuration: view.totalDuration),
+                  SizedBox(height: view.activeChallenge != null ? 8 : 14),
+                  _SessionStatsBlock(
+                    activeTarget: view.activeChallenge?.target,
                   ),
                 ],
               ),
-            );
-          },
-        );
-      },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+            child: _RunSection(
+              phase: phase,
+              issues: view.issues,
+              hasPendingReplay: view.pendingReplay != null,
+              hasPendingChallenge: view.pendingChallenge != null,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -152,7 +208,7 @@ class _SessionHeader extends StatelessWidget {
     required this.phase,
     required this.issues,
     required this.pendingReplay,
-    required this.pendingChallenge,
+    required this.displayChallenge,
     required this.contestName,
     required this.duration,
   });
@@ -160,7 +216,7 @@ class _SessionHeader extends StatelessWidget {
   final ContestSessionPhase phase;
   final List<SettingsIssue> issues;
   final PendingReplay? pendingReplay;
-  final PendingChallenge? pendingChallenge;
+  final ChallengeDisplayInfo? displayChallenge;
   final String contestName;
   final int duration;
 
@@ -218,7 +274,7 @@ class _SessionHeader extends StatelessWidget {
     required AppLocalizations l10n,
   }) {
     final pending = pendingReplay;
-    final challenge = pendingChallenge;
+    final challenge = displayChallenge;
     if (pending == null && challenge == null) {
       return (
         showTime: false,
@@ -313,7 +369,7 @@ class _SessionHeader extends StatelessWidget {
 
   ({bool showDetail, bool compactStatus}) _fitChallengeCapsule(
     BuildContext context, {
-    required PendingChallenge challenge,
+    required ChallengeDisplayInfo challenge,
     required double budget,
     required double titleWidth,
     required double statusWidth,
@@ -368,7 +424,7 @@ class _SessionHeader extends StatelessWidget {
 
   Map<_HeaderItem, String> _buildMetadataItems(AppLocalizations l10n) {
     final pending = pendingReplay;
-    final challenge = pendingChallenge;
+    final challenge = displayChallenge;
     return <_HeaderItem, String>{
       _HeaderItem.contest: challenge != null
           ? challengeContestLabel(challenge)
@@ -412,10 +468,10 @@ class _SessionHeader extends StatelessWidget {
           showTime: showTime,
         ),
       ],
-      if (pendingChallenge != null) ...[
+      if (displayChallenge != null) ...[
         const SizedBox(width: 6),
         ChallengeStatusCapsule(
-          pending: pendingChallenge!,
+          info: displayChallenge,
           showTarget: showChallengeTarget,
         ),
       ],
@@ -854,18 +910,82 @@ class _ProgressBlock extends StatelessWidget {
 }
 
 class _SessionStatsBlock extends StatelessWidget {
-  const new();
+  const new({required this.activeTarget});
+
+  /// Opponent target of a live challenge; null for idle, ordinary and replay
+  /// sessions so those layouts stay byte-for-byte unchanged.
+  final ChallengeTarget? activeTarget;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final corrections = context
         .watch<QsoRecordListCubit>()
         .state
         .where((qso) => qso.corrections.isNotEmpty)
         .length;
 
+    return BlocBuilder<_ScoreCubit, _ScoreData>(
+      builder: (context, data) => _SessionStatsContent(
+        activeTarget: activeTarget,
+        corrections: corrections,
+        score: data.verifiedScore,
+        raw: data.rawScore,
+      ),
+    );
+  }
+}
+
+class _SessionStatsContent extends StatelessWidget {
+  const new({
+    required this.activeTarget,
+    required this.corrections,
+    required this.score,
+    required this.raw,
+  });
+
+  final ChallengeTarget? activeTarget;
+  final int corrections;
+  final ScoreData score;
+  final ScoreData raw;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SessionScoreSummaryRow(
+          activeTarget: activeTarget,
+          corrections: corrections,
+          score: score,
+          raw: raw,
+        ),
+        if (activeTarget != null)
+          _ChallengeLiveTargetRow(target: activeTarget!, score: score.score),
+        _SessionMetricsRow(activeTarget: activeTarget, score: score),
+      ],
+    );
+  }
+}
+
+/// Verified score and raw score with the corrections count, kept as one row
+/// so the stats block stays one visual unit above the metrics area.
+class _SessionScoreSummaryRow extends StatelessWidget {
+  const new({
+    required this.activeTarget,
+    required this.corrections,
+    required this.score,
+    required this.raw,
+  });
+
+  final ChallengeTarget? activeTarget;
+  final int corrections;
+  final ScoreData score;
+  final ScoreData raw;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final metaStyle = AppDataText.style(
       context,
       fontSize: 11,
@@ -874,174 +994,246 @@ class _SessionStatsBlock extends StatelessWidget {
     );
     final scoreNumberStyle = AppDataText.style(context, fontSize: 12.5);
 
-    return BlocBuilder<_ScoreCubit, _ScoreData>(
-      builder: (context, data) {
-        final score = data.verifiedScore;
-        final raw = data.rawScore;
+    return Padding(
+      padding: EdgeInsets.only(bottom: activeTarget != null ? 6 : 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Icon(
+                      Icons.emoji_events_outlined,
+                      size: 12,
+                      color: scheme.tertiary,
+                    ),
+                  ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(l10n.verifiedScoreLabel, style: metaStyle),
+                      const SizedBox(width: 4),
+                      Text(_formatNumber(score.score), style: scoreNumberStyle),
+                      const SizedBox(width: 3),
+                      Text(l10n.scoreUnit, style: metaStyle),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(l10n.rawScoreLabel, style: metaStyle),
+                  const SizedBox(width: 4),
+                  Text(_formatNumber(raw.score), style: scoreNumberStyle),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text('·', style: metaStyle),
+                  ),
+                  Text('$corrections', style: scoreNumberStyle),
+                  const SizedBox(width: 3),
+                  Text(l10n.correctionsLabel, style: metaStyle),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Row(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: Icon(
-                              Icons.emoji_events_outlined,
-                              size: 12,
-                              color: scheme.tertiary,
-                            ),
-                          ),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(l10n.verifiedScoreLabel, style: metaStyle),
-                              const SizedBox(width: 4),
-                              Text(
-                                _formatNumber(score.score),
-                                style: scoreNumberStyle,
-                              ),
-                              const SizedBox(width: 3),
-                              Text(l10n.scoreUnit, style: metaStyle),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(l10n.rawScoreLabel, style: metaStyle),
-                          const SizedBox(width: 4),
-                          Text(
-                            _formatNumber(raw.score),
-                            style: scoreNumberStyle,
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: Text('·', style: metaStyle),
-                          ),
-                          Text('$corrections', style: scoreNumberStyle),
-                          const SizedBox(width: 3),
-                          Text(l10n.correctionsLabel, style: metaStyle),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+/// Rate plus QSO/multiplier metrics under the score line. The live speed
+/// stream is subscribed here, so the rest of the stats block does not
+/// rebuild on every speed tick.
+class _SessionMetricsRow extends StatelessWidget {
+  const new({required this.activeTarget, required this.score});
+
+  final ChallengeTarget? activeTarget;
+  final ScoreData score;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Container(
+      padding: EdgeInsets.only(top: activeTarget != null ? 8 : 12),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          const Expanded(child: _RateMetric()),
+          const SizedBox(width: 14),
+          Container(
+            padding: const EdgeInsets.only(left: 14),
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: scheme.outlineVariant)),
             ),
-            Container(
-              padding: const EdgeInsets.only(top: 12),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: scheme.outlineVariant)),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.statRate.toUpperCase(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppDataText.style(
-                            context,
-                            fontSize: 11,
-                            letterSpacing: 0.5,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        BlocBuilder<_QsoSpeedCubit, double?>(
-                          builder: (context, speed) => Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    speed == null
-                                        ? '---'
-                                        : speed.toStringAsFixed(1),
-                                    maxLines: 1,
-                                    style: AppDataText.style(
-                                      context,
-                                      fontSize: 30,
-                                      height: 38 / 30,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (speed != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 3),
-                                  child: Text(
-                                    l10n.rateSuffix,
-                                    style: AppDataText.style(
-                                      context,
-                                      fontSize: 11,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
+            child: _CountMetrics(score: score),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Live QSO rate readout; its own speed subscription keeps the score and
+/// QSO/multiplier columns from rebuilding on every tick.
+class _RateMetric extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.statRate.toUpperCase(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppDataText.style(
+            context,
+            fontSize: 11,
+            letterSpacing: 0.5,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 2),
+        BlocBuilder<_QsoSpeedCubit, double?>(
+          builder: (context, speed) => Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    speed == null ? '---' : speed.toStringAsFixed(1),
+                    maxLines: 1,
+                    style: AppDataText.style(
+                      context,
+                      fontSize: 30,
+                      height: 38 / 30,
                     ),
                   ),
-                  const SizedBox(width: 14),
-                  Container(
-                    padding: const EdgeInsets.only(left: 14),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        left: BorderSide(color: scheme.outlineVariant),
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        _SideStat(
-                          label: l10n.statQsos,
-                          value: _formatNumber(score.count),
-                        ),
-                        const SizedBox(height: 6),
-                        _SideStat(
-                          label: l10n.statMultiplier,
-                          value: _formatNumber(score.multiple),
-                        ),
-                      ],
+                ),
+              ),
+              if (speed != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 3),
+                  child: Text(
+                    l10n.rateSuffix,
+                    style: AppDataText.style(
+                      context,
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
-                ],
-              ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CountMetrics extends StatelessWidget {
+  const new({required this.score});
+
+  final ScoreData score;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        _SideStat(label: l10n.statQsos, value: _formatNumber(score.count)),
+        const SizedBox(height: 6),
+        _SideStat(
+          label: l10n.statMultiplier,
+          value: _formatNumber(score.multiple),
+        ),
+      ],
+    );
+  }
+}
+
+/// One-line live opponent/target comparison for an active challenge.
+///
+/// It sits directly under the verified/raw score line and deliberately uses
+/// the verified score, matching the post-session VS card exactly. No extra
+/// stream is subscribed: the parent rebuilds on every score broadcast.
+class _ChallengeLiveTargetRow extends StatelessWidget {
+  const new({required this.target, required this.score});
+
+  final ChallengeTarget target;
+  final int score;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final delta = score - target.score;
+    final name = target.challengerCallsign ?? l10n.challengeAnonymous;
+    final style = AppDataText.style(context, fontSize: 11);
+    final deltaColor = delta > 0
+        ? context.semanticColors.onSuccessContainer
+        : delta == 0
+        ? scheme.primary
+        : scheme.onSurfaceVariant;
+
+    return Container(
+      key: const Key('challengeLiveTargetRow'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: scheme.tertiaryContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: scheme.tertiary.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.emoji_events_outlined, size: 12, color: scheme.tertiary),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              l10n.challengeVsTarget(name, target.score),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
             ),
-          ],
-        );
-      },
+          ),
+          const SizedBox(width: 8),
+          Text(
+            challengeDeltaLabel(l10n, delta),
+            maxLines: 1,
+            style: style.copyWith(color: deltaColor),
+          ),
+        ],
+      ),
     );
   }
 }

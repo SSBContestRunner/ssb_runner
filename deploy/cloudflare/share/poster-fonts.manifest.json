@@ -155,7 +155,7 @@
       "family": "SSB Iosevka",
       "weight": 700,
       "lang": null,
-      "bytes": 19140,
+      "bytes": 19168,
       "glyphCount": 104,
       "codepoints": [
         32,
@@ -268,7 +268,7 @@
       "family": "SSB Noto zh-Hans",
       "weight": 400,
       "lang": "zh-Hans",
-      "bytes": 18588,
+      "bytes": 18536,
       "glyphCount": 95,
       "codepoints": [
         19968,
@@ -372,7 +372,7 @@
       "family": "SSB Noto zh-Hans",
       "weight": 700,
       "lang": "zh-Hans",
-      "bytes": 18904,
+      "bytes": 18856,
       "glyphCount": 95,
       "codepoints": [
         19968,
@@ -476,7 +476,7 @@
       "family": "SSB Noto zh-Hant",
       "weight": 400,
       "lang": "zh-Hant",
-      "bytes": 21544,
+      "bytes": 21632,
       "glyphCount": 96,
       "codepoints": [
         19968,
@@ -581,7 +581,7 @@
       "family": "SSB Noto zh-Hant",
       "weight": 700,
       "lang": "zh-Hant",
-      "bytes": 21756,
+      "bytes": 21884,
       "glyphCount": 96,
       "codepoints": [
         19968,
@@ -686,7 +686,7 @@
       "family": "SSB Noto ja",
       "weight": 400,
       "lang": "ja",
-      "bytes": 22024,
+      "bytes": 22284,
       "glyphCount": 92,
       "codepoints": [
         12365,
@@ -787,7 +787,7 @@
       "family": "SSB Noto ja",
       "weight": 700,
       "lang": "ja",
-      "bytes": 22308,
+      "bytes": 22292,
       "glyphCount": 92,
       "codepoints": [
         12365,

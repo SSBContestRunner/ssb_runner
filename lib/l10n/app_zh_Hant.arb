@@ -431,6 +431,8 @@
   "challengeVersionMismatch": "對方版本為 v{version}，題庫細節可能略有差異。",
   "challengeArmedToast": "挑戰已裝載 · 對手 {name}",
   "challengeArmedTitle": "挑戰待命",
+  "challengeActiveTitle": "挑戰進行中",
+  "challengeActiveHint": "本局按挑戰鎖定參數執行，結束後將恢復你的常規設定。",
   "challengeArmedDetail": "{contest} · {mode} · {difficulty} · {minutes} 分鐘",
   "challengeTargetLine": "目標 {name} · {score} 分",
   "challengeArmedHint": "此刻開始將使用挑戰鎖定的題目與設定，下方一般設定不會被更動。",
