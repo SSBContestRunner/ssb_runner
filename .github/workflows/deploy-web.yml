@@ -380,6 +380,11 @@ jobs:
 
       - name: Analyze this deployment before exposing upload credentials
         uses: ./.github/actions/scan-web
+        with:
+          upload: never
+          build-params: >-
+            channel=${{ needs.resolve.outputs.channel }},
+            crash-proxy=${{ needs.resolve.outputs.enable_crash_proxy_url }}
 
       - name: Deploy static web Worker (${{ needs.resolve.outputs.channel }})
         working-directory: deploy/cloudflare

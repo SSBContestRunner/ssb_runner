@@ -118,6 +118,7 @@ jobs:
         with:
           upload: >-
             ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'always' || 'never' }}
+          build-params: '--base-href=/ (default Security build)'
 
   osv-scanner:
     name: OSV-Scanner
