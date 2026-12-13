@@ -38,6 +38,9 @@ enum SingleInstanceState {
   /// The run ended and its events and review are still being written.
   saving,
 
+  /// A history backup is being restored over the database.
+  importing,
+
   /// Startup failed; the page keeps the lock so retrying is an explicit act.
   failed;
 
@@ -63,6 +66,10 @@ class SingleInstanceStateTracker {
 
   Timer? _savingTimer;
   SingleInstanceState _state = SingleInstanceState.starting;
+
+  /// Depth of a foreground import, so nested or overlapping callers restore
+  /// the state exactly once.
+  int _importDepth = 0;
 
   SingleInstanceState get state => _state;
 
@@ -93,6 +100,36 @@ class SingleInstanceStateTracker {
     }
     _savingTimer?.cancel();
     _savingTimer = null;
+    _set(SingleInstanceState.idle);
+  }
+
+  /// A history backup is about to be written over the database.
+  ///
+  /// Only meaningful while the page is idle: a restore cannot start during a
+  /// run, and a run that starts anyway keeps [SingleInstanceState.training]
+  /// because [markImportFinished] never overwrites a state it did not set.
+  void markImporting() {
+    _importDepth++;
+    if (_importDepth > 1) {
+      return;
+    }
+    _savingTimer?.cancel();
+    _savingTimer = null;
+    _set(SingleInstanceState.importing);
+  }
+
+  /// The import finished; hand the page back to the state it had before.
+  void markImportFinished() {
+    if (_importDepth == 0) {
+      return;
+    }
+    _importDepth--;
+    if (_importDepth > 0) {
+      return;
+    }
+    if (_state != SingleInstanceState.importing) {
+      return;
+    }
     _set(SingleInstanceState.idle);
   }
 

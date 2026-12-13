@@ -59,7 +59,11 @@ class _MainPageState extends State<MainPage> {
   bool _firstLaunchPrompted = false;
 
   /// Publishes the state a waiting tab reads before offering a takeover.
-  SingleInstanceStateTracker? _singleInstance;
+  ///
+  /// Created before the first build so the settings sheet can mark a history
+  /// restore, which must block a takeover like a save does.
+  late final SingleInstanceStateTracker _singleInstance =
+      SingleInstanceStateTracker(publish: setSingleInstanceState);
 
   StreamSubscription<ContestSessionPhase>? _sessionPhaseSubscription;
   StreamSubscription<TrainingRunReview>? _reviewSubscription;
@@ -95,35 +99,46 @@ class _MainPageState extends State<MainPage> {
   /// Publishes the state a waiting tab reads before offering a takeover
   /// (docs/design/web_single_instance_design.md §4.2).
   void _startSingleInstance() {
-    final handover = widget.onHandover;
-    if (handover == null) {
-      return;
-    }
-
     final manager = context.read<ContestManager>();
-    final tracker = SingleInstanceStateTracker(publish: setSingleInstanceState);
-    _singleInstance = tracker;
     _sessionPhaseSubscription = manager.sessionPhaseStream.listen((phase) {
       switch (phase) {
         case ContestSessionPhase.running:
-          tracker.markTraining();
+          _singleInstance.markTraining();
         case ContestSessionPhase.paused:
         case ContestSessionPhase.resuming:
-          tracker.markPaused();
+          _singleInstance.markPaused();
         case ContestSessionPhase.idle:
           // The event log and the review are written after the phase changes.
-          tracker.markRunEnded();
+          _singleInstance.markRunEnded();
       }
     });
     _reviewSubscription = manager.reviewStream.listen(
-      (_) => tracker.markReviewSaved(),
+      (_) => _singleInstance.markReviewSaved(),
     );
 
-    widget.installSingleInstance(
-      shutdown: handover,
-      offerChallenge: _offerChallenge,
-    );
-    tracker.markIdle();
+    final handover = widget.onHandover;
+    if (handover != null) {
+      widget.installSingleInstance(
+        shutdown: () => _shutdownForHandover(handover),
+        offerChallenge: _offerChallenge,
+      );
+    }
+    _singleInstance.markIdle();
+  }
+
+  /// Runs the page shutdown after the waiting tab queued its lock request.
+  ///
+  /// The takeover request was accepted while this page was idle, but the user
+  /// can start a run before the handover completes. In that case the cleanup
+  /// must not run: throwing cancels the handover and this page keeps the lock
+  /// and its session (design §4.2).
+  Future<void> _shutdownForHandover(AsyncAction handover) async {
+    if (!mounted ||
+        context.read<ContestManager>().sessionPhase !=
+            ContestSessionPhase.idle) {
+      throw StateError('a session started during the handover');
+    }
+    await handover();
   }
 
   /// Arms a challenge another tab forwarded to this one.
@@ -153,7 +168,7 @@ class _MainPageState extends State<MainPage> {
 
   @override
   void dispose() {
-    _singleInstance?.dispose();
+    _singleInstance.dispose();
     unawaited(_sessionPhaseSubscription?.cancel());
     unawaited(_reviewSubscription?.cancel());
     super.dispose();
@@ -163,6 +178,9 @@ class _MainPageState extends State<MainPage> {
   Widget build(BuildContext context) {
     return MultiBlocProvider(
       providers: [
+        RepositoryProvider<SingleInstanceStateTracker>.value(
+          value: _singleInstance,
+        ),
         BlocProvider(
           create: (context) =>
               MainSettingsCubit(contestManager: context.read()),

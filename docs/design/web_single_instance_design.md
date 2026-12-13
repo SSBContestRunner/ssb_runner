@@ -113,11 +113,13 @@
 | 位置 | 职责 |
 | --- | --- |
 | [web/index.html](../../web/index.html) `#ssb-single-instance` | 全部浏览器侧协议：Web Locks 的获得与释放、`BroadcastChannel` 发现与交接、聚焦确认、标题与图标标记、等待页渲染、Launch Queue。运行在 `<head>` 的设备/浏览器检查之后、任何应用资源请求之前。 |
+| [web/index.html](../../web/index.html) `<head>` 支持检查 | 只做设备/浏览器判定并把预加载清单交给 `__ssb.installPreloads`；预加载标签由获锁页在启动时创建。 |
 | [web/index.html](../../web/index.html) 末尾脚本 | 只在协调器获准启动时注入 SoLoud 与 `flutter_bootstrap.js`（`window.__ssb.bootApp`），等待页因此不加载引擎、数据库、音频与计算 Worker。 |
 | [web/manifest.json](../../web/manifest.json) | `launch_handler.client_mode = focus-existing`。 |
 | [single_instance_web.dart](../../lib/platform/single_instance/single_instance_web.dart) | 向协调器注册 `shutdown` / `offerChallenge`，并推送运行页状态；仅参与 web 编译。 |
-| [single_instance_state.dart](../../lib/platform/single_instance/single_instance_state.dart) | 状态枚举与「保存中」窗口的合并逻辑，可在 Dart VM 上单测。 |
-| [main_page.dart](../../lib/ui/main_page/main_page.dart) | 订阅 `ContestManager.sessionPhaseStream` 与 `reviewStream` 推送状态，并在挑战请求到达时复用现有 `armChallenge` 流程。 |
+| [single_instance_state.dart](../../lib/platform/single_instance/single_instance_state.dart) | 状态枚举、「保存中」窗口与「恢复备份中」计数的合并逻辑，可在 Dart VM 上单测。 |
+| [main_page.dart](../../lib/ui/main_page/main_page.dart) | 订阅 `ContestManager.sessionPhaseStream` 与 `reviewStream` 推送状态，在挑战请求到达时复用现有 `armChallenge` 流程，并在交接真正开始前复核会话阶段。 |
+| [settings_sheet.dart](../../lib/ui/main_page/settings_sheet.dart) | 恢复历史期间把页面标记为「恢复备份中」，禁止此时接管。 |
 | [main_app.dart](../../lib/ui/main_app/main_app.dart) | 交出实例时执行既有退出清理（停止音频、关闭数据库、刷新日志），完成后协调器才释放锁。 |
 
 ### 6.2 协议常量
@@ -128,6 +130,8 @@
 ### 6.3 与设计文本的差异
 
 - 交出实例后，原页由协调器插入全屏说明覆盖层，Flutter 仍在同一文档中运行：浏览器没有停止已启动应用的接口。此时数据库、计算 Worker 与音频设备已在清理阶段关闭，覆盖层也阻断了交互，原页不会继续写入。
-- 旧版页面只在启动探测阶段识别。运行中打开的旧版页面由旧版自身的提示负责，新协议不对其做强制处理，与 §4.3 的混合版本声明一致。
-- 「正在保存」由 `reviewStream` 或 3 秒兜底结束；非 `idle` 状态一律拒绝接管，因此暂停、恢复备份与导入同样落在拒绝一侧。
+- 旧版页面只在启动探测阶段识别。运行中打开的旧版页面由旧版自身的提示负责，新协议不对其做强制处理，与 §4.3 的混合版本声明一致。探测发生在申请锁之前（§4.1.2 原文为获锁后），这样发现旧版时新页不会先占住锁却又不启动。
+- 「正在保存」由 `reviewStream` 或 3 秒兜底结束；「恢复备份中」由设置页在写入数据库期间标记，两者都落在 `idle` 之外，因此都会禁用接管。恢复不可与训练并发，若期间仍有会话启动，恢复结束不会覆盖会话状态。
+- 交接开始后原页会再次核对会话阶段：等待页排队期间若用户开始了训练，`shutdown` 直接失败，协调器取消交接并保留锁，原页与训练不受影响。
+
 

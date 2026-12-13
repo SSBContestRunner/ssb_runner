@@ -50,9 +50,13 @@ class _FakeContestManager extends ContestManager {
   final _reviews = StreamController<TrainingRunReview>.broadcast();
 
   bool running = false;
+  ContestSessionPhase phase = ContestSessionPhase.idle;
 
   @override
   Stream<ContestSessionPhase> get sessionPhaseStream => _phases.stream;
+
+  @override
+  ContestSessionPhase get sessionPhase => phase;
 
   @override
   Stream<TrainingRunReview> get reviewStream => _reviews.stream;
@@ -229,6 +233,13 @@ void main() {
 
     await shutdown!();
     expect(wiring.handovers, 1);
+
+    // A run that started after the takeover was accepted cancels the handover
+    // instead of letting the cleanup close the database under it.
+    wiring.manager.phase = ContestSessionPhase.running;
+    await expectLater(shutdown(), throwsStateError);
+    expect(wiring.handovers, 1);
+    wiring.manager.phase = ContestSessionPhase.idle;
 
     // Unmounting releases the subscriptions and the saving-window timer.
     toastification.dismissAll(delayForAnimation: false);

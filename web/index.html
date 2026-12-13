@@ -219,6 +219,7 @@
           takeoverTraining: 'Finish training and save in the original tab first.',
           takeoverPaused: 'A session is paused in the original tab. Finish or discard it there first.',
           takeoverSaving: 'The original tab is saving results. Take over once it is done.',
+          takeoverImporting: 'The original tab is restoring a backup. Take over once it is done.',
           takeoverFailed: 'The original tab failed to start. Reload it, or close it to start here.',
           takeoverPending: 'Taking over…',
           takeoverFailedRetry: 'The original tab did not hand over. Nothing changed; try again.',
@@ -263,6 +264,7 @@
           takeoverTraining: '请先在原标签页结束训练并完成保存。',
           takeoverPaused: '原标签页有暂停中的训练，请先在那里结束或放弃。',
           takeoverSaving: '原标签页正在保存成绩，保存完成后可接管。',
+          takeoverImporting: '原标签页正在恢复备份，恢复完成后可接管。',
           takeoverFailed: '原标签页启动失败。请刷新它，或关闭后在当前页启动。',
           takeoverPending: '正在接管…',
           takeoverFailedRetry: '原标签页没有完成交接，数据未被更改，请重试。',
@@ -307,6 +309,7 @@
           takeoverTraining: '請先在原分頁結束訓練並完成儲存。',
           takeoverPaused: '原分頁有暫停中的訓練，請先在那裡結束或放棄。',
           takeoverSaving: '原分頁正在儲存成績，儲存完成後可接管。',
+          takeoverImporting: '原分頁正在還原備份，還原完成後可接管。',
           takeoverFailed: '原分頁啟動失敗。請重新整理它，或關閉後在目前分頁啟動。',
           takeoverPending: '正在接管…',
           takeoverFailedRetry: '原分頁沒有完成交接，資料未被變更，請重試。',
@@ -351,6 +354,7 @@
           takeoverTraining: '先に元のタブでトレーニングを終了して保存してください。',
           takeoverPaused: '元のタブで一時停止中のセッションがあります。先にそこで終了または破棄してください。',
           takeoverSaving: '元のタブは成績を保存中です。保存が終わってから引き継いでください。',
+          takeoverImporting: '元のタブはバックアップを復元中です。完了してから引き継いでください。',
           takeoverFailed: '元のタブの起動に失敗しました。再読み込みするか、閉じてからこのページで起動してください。',
           takeoverPending: '引き継いでいます…',
           takeoverFailedRetry: '元のタブは引き継ぎを完了しませんでした。データは変更されていません。もう一度お試しください。',
@@ -477,28 +481,33 @@
       }
 
       // The preload manifest only exists in built artifacts. `flutter run`
-      // serves the source index.html without build_web.dart, so the gate has
+      // serves the source index.html without build_web.dart, so the caller has
       // to tolerate a missing manifest and still boot the app.
-      if (!Array.isArray(window.__ssbPreloads) || !window.__ssbPreloads.length) {
-        return;
-      }
-
-      try {
-        for (var i = 0; i < window.__ssbPreloads.length; i++) {
-          var item = window.__ssbPreloads[i] || {};
-          if (!item.href) continue;
-          var link = document.createElement('link');
-          link.rel = 'preload';
-          link.href = item.href;
-          if (item.as) link.as = item.as;
-          if (item.fetchPriority) {
-            link.setAttribute('fetchpriority', item.fetchPriority);
-          }
-          document.head.appendChild(link);
+      //
+      // This only *publishes* the hints: the single-instance guard below calls
+      // it on the page that won the lock, so a waiting tab downloads the shell
+      // and nothing else (docs/design/web_single_instance_design.md §4.1).
+      ssb.installPreloads = function () {
+        if (!Array.isArray(window.__ssbPreloads)) {
+          return;
         }
-      } catch (_) {
-        // Preload hints are an optimisation; never block start-up on them.
-      }
+        try {
+          for (var i = 0; i < window.__ssbPreloads.length; i++) {
+            var item = window.__ssbPreloads[i] || {};
+            if (!item.href) continue;
+            var link = document.createElement('link');
+            link.rel = 'preload';
+            link.href = item.href;
+            if (item.as) link.as = item.as;
+            if (item.fetchPriority) {
+              link.setAttribute('fetchpriority', item.fetchPriority);
+            }
+            document.head.appendChild(link);
+          }
+        } catch (_) {
+          // Preload hints are an optimisation; never block start-up on them.
+        }
+      };
     })();
   </script>
 </head>
@@ -796,6 +805,8 @@
             return string('takeoverPaused');
           case 'saving':
             return string('takeoverSaving');
+          case 'importing':
+            return string('takeoverImporting');
           case 'failed':
             return string('takeoverFailed');
           case 'starting':
@@ -1721,6 +1732,7 @@
         takeoverTraining: 'Finish training and save in the original tab first.',
         takeoverPaused: 'A session is paused in the original tab. Finish or discard it there first.',
         takeoverSaving: 'The original tab is saving results. Take over once it is done.',
+        takeoverImporting: 'The original tab is restoring a backup. Take over once it is done.',
         takeoverFailed: 'The original tab failed to start. Reload it, or close it to start here.',
         takeoverPending: 'Taking over…',
         takeoverFailedRetry: 'The original tab did not hand over. Nothing changed; try again.',
@@ -1919,6 +1931,9 @@
       // the audio device or the compute workers
       // (docs/design/web_single_instance_design.md §4.1).
       ssb.bootApp = function () {
+        if (typeof ssb.installPreloads === 'function') {
+          ssb.installPreloads();
+        }
         appendScript('assets/packages/flutter_soloud/web/init_soloud.js', false);
         appendScript('flutter_bootstrap.js', true);
       };

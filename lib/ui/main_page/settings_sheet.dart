@@ -21,6 +21,7 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/database/database_status_port.dart';
 import 'package:ssb_runner/platform/export/export_port.dart';
+import 'package:ssb_runner/platform/single_instance/single_instance.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
 import 'package:ssb_runner/settings/settings_readiness.dart';
@@ -53,6 +54,18 @@ ChallengeDisplayInfo? _activeChallengeInfo(BuildContext context) {
   return ChallengeDisplayInfo.fromActiveRun(run);
 }
 
+/// The page's single-instance tracker.
+///
+/// Only the real app provides it; embedded uses and widget tests run without
+/// one, so a history restore there simply skips the busy marker.
+SingleInstanceStateTracker? _singleInstanceOf(BuildContext context) {
+  try {
+    return context.read<SingleInstanceStateTracker>();
+  } on ProviderNotFoundException {
+    return null;
+  }
+}
+
 Future<void> showSettingsSheet(
   BuildContext context, {
   SettingsTab initialTab = SettingsTab.contestStation,
@@ -65,6 +78,7 @@ Future<void> showSettingsSheet(
   final runningCubit = context.read<MainSettingsCubit>();
   final dxccManager = context.read<DxccManager>();
   final contestManager = context.read<ContestManager>();
+  final singleInstance = _singleInstanceOf(context);
   final barrierLabel = MaterialLocalizations.of(context)
       .modalBarrierDismissLabel;
 
@@ -80,6 +94,10 @@ Future<void> showSettingsSheet(
           RepositoryProvider<AppSettings>.value(value: settings),
           RepositoryProvider<DxccManager>.value(value: dxccManager),
           RepositoryProvider<ContestManager>.value(value: contestManager),
+          if (singleInstance != null)
+            RepositoryProvider<SingleInstanceStateTracker>.value(
+              value: singleInstance,
+            ),
         ],
         child: MultiBlocProvider(
           providers: [
@@ -1188,11 +1206,18 @@ class _SystemPanelState extends State<_SystemPanel> {
         return;
       }
 
-      await restoreHistoryBackup(
-        database,
-        backup,
-        replaceSessionHistory: settings.replaceSessionHistory,
-      );
+      // A takeover must not close the database while the restore writes to it.
+      final singleInstance = _singleInstanceOf(context);
+      singleInstance?.markImporting();
+      try {
+        await restoreHistoryBackup(
+          database,
+          backup,
+          replaceSessionHistory: settings.replaceSessionHistory,
+        );
+      } finally {
+        singleInstance?.markImportFinished();
+      }
       if (!mounted) {
         return;
       }

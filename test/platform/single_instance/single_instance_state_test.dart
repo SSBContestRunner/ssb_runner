@@ -14,7 +14,15 @@ void main() {
     test('wire names stay stable for the coordinator in web/index.html', () {
       expect(
         <String>[for (final state in SingleInstanceState.values) state.name],
-        <String>['starting', 'idle', 'training', 'paused', 'saving', 'failed'],
+        <String>[
+          'starting',
+          'idle',
+          'training',
+          'paused',
+          'saving',
+          'importing',
+          'failed',
+        ],
       );
     });
   });
@@ -125,6 +133,73 @@ void main() {
 
         async.elapse(const Duration(seconds: 10));
         expect(tracker.state, SingleInstanceState.saving);
+      });
+    });
+
+    test('a restore blocks a takeover until it finishes', () {
+      final tracker = build()..markIdle();
+      addTearDown(tracker.dispose);
+
+      tracker.markImporting();
+      expect(tracker.state, SingleInstanceState.importing);
+      expect(tracker.state.allowsTakeover, isFalse);
+
+      tracker.markImportFinished();
+      expect(tracker.state, SingleInstanceState.idle);
+      expect(published, <SingleInstanceState>[
+        SingleInstanceState.idle,
+        SingleInstanceState.importing,
+        SingleInstanceState.idle,
+      ]);
+    });
+
+    test('nested imports restore the state once', () {
+      final tracker = build()..markIdle();
+      addTearDown(tracker.dispose);
+
+      tracker
+        ..markImporting()
+        ..markImporting()
+        ..markImportFinished();
+      expect(tracker.state, SingleInstanceState.importing);
+
+      tracker.markImportFinished();
+      expect(tracker.state, SingleInstanceState.idle);
+    });
+
+    test('an import cannot hide a run that started meanwhile', () {
+      final tracker = build()..markIdle();
+      addTearDown(tracker.dispose);
+
+      tracker
+        ..markImporting()
+        ..markTraining()
+        ..markImportFinished();
+      expect(tracker.state, SingleInstanceState.training);
+    });
+
+    test('an unmatched import end is ignored', () {
+      final tracker = build()..markIdle();
+      addTearDown(tracker.dispose);
+
+      tracker.markImportFinished();
+      expect(tracker.state, SingleInstanceState.idle);
+    });
+
+    test('an import clears a pending save window', () {
+      fakeAsync((async) {
+        final tracker = build()
+          ..markRunEnded()
+          ..markImporting();
+
+        expect(tracker.state, SingleInstanceState.importing);
+        async.elapse(const Duration(seconds: 10));
+        expect(tracker.state, SingleInstanceState.importing);
+
+        tracker
+          ..markImportFinished()
+          ..dispose();
+        expect(tracker.state, SingleInstanceState.idle);
       });
     });
   });
