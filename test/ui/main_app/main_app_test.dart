@@ -28,7 +28,6 @@ import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/compute/compute_pool.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
-import 'package:ssb_runner/platform/multi_tab/multi_tab_status.dart';
 import 'package:ssb_runner/platform/share/web_challenge_query.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
@@ -103,7 +102,6 @@ void main() {
       await tester.pump();
       expect(harness.windowRevealed, 1);
       expect(harness.exitHooksInstalled, 1);
-      expect(harness.multiTabMonitorStarts, 1);
       expect(harness.testWindowCloseSchedules, 1);
       expect(harness.loggingBootstrapped, 1);
 
@@ -310,12 +308,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('Browser storage is almost full'), findsOneWidget);
 
-      multiTabRevision.value++;
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('SSB Runner is open in another tab'), findsOneWidget);
-
       final homeContext = tester.element(find.byType(MainPage));
       final settings = homeContext.read<AppSettings>()
         ..language = AppLanguage.japanese;
@@ -409,7 +401,6 @@ void main() {
       revealWindow: harness.bootstrap.revealWindow,
       installExitHooks: harness.bootstrap.installExitHooks,
       requestAppExit: harness.bootstrap.requestAppExit,
-      startMultiTabMonitor: harness.bootstrap.startMultiTabMonitor,
       scheduleTestWindowClose: () {
         // initState has registered the listener, but the first-frame callback
         // that flips `_uiReady` has not run yet.
@@ -632,7 +623,6 @@ void main() {
       revealWindow: harness.bootstrap.revealWindow,
       installExitHooks: harness.bootstrap.installExitHooks,
       requestAppExit: harness.bootstrap.requestAppExit,
-      startMultiTabMonitor: harness.bootstrap.startMultiTabMonitor,
       scheduleTestWindowClose: harness.bootstrap.scheduleTestWindowClose,
       startAudioMonitor: harness.bootstrap.startAudioMonitor,
       stopAudioMonitor: harness.bootstrap.stopAudioMonitor,

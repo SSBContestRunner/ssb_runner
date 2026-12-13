@@ -114,9 +114,6 @@ class TestMainAppHarness {
         }
         return Future<AppExitResponse>.syncValue(AppExitResponse.exit);
       },
-      startMultiTabMonitor: () {
-        multiTabMonitorStarts++;
-      },
       scheduleTestWindowClose: () {
         testWindowCloseSchedules++;
       },
@@ -169,7 +166,6 @@ class TestMainAppHarness {
   AsyncAction? installedOnPageHide;
   int exitRequests = 0;
   AudioInitTracker? lastExitAudio;
-  int multiTabMonitorStarts = 0;
   int testWindowCloseSchedules = 0;
   int audioMonitorStarts = 0;
   int audioMonitorStops = 0;

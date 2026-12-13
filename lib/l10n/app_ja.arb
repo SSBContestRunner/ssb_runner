@@ -75,7 +75,6 @@
   "storageAlmostFull": "ブラウザの保存容量が不足しています",
   "storageBackupHint": "設定 › システム で履歴をバックアップするか、古いセッションを削除してください。",
   "historyBackupReminder": "最初のセッションを保存しました",
-  "multiTabWarning": "SSB Runner が別のタブで開かれています",
   "zipArchive": "Zip アーカイブ",
   "crashTitle": "SSB Runner で予期しないエラーが発生しました",
   "crashDescription": "現在の練習は中断された可能性があります。ログをエクスポートするか、診断サマリーをコピーして問題を調査してください。",

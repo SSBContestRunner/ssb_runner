@@ -75,7 +75,6 @@
   "storageAlmostFull": "瀏覽器儲存空間即將用盡",
   "storageBackupHint": "請在 設定 › 系統 中備份歷史或清理舊工作階段。",
   "historyBackupReminder": "首場訓練已儲存",
-  "multiTabWarning": "SSB Runner 已在另一個分頁中開啟",
   "zipArchive": "Zip 壓縮檔",
   "crashTitle": "SSB Runner 發生未預期的錯誤",
   "crashDescription": "當前練習可能已中斷。請匯出日誌或複製診斷摘要，以便排查問題。",

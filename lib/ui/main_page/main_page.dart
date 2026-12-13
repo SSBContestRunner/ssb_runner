@@ -3,11 +3,17 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
+import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
+import 'package:ssb_runner/platform/single_instance/single_instance.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/first_launch_setup.dart';
+import 'package:ssb_runner/training/pending_challenge.dart';
+import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/training/share_payload.dart';
+import 'package:ssb_runner/ui/main_app/exit_flow.dart';
 import 'package:ssb_runner/ui/main_page/app_topbar.dart';
 import 'package:ssb_runner/ui/main_page/first_launch_setup_dialog.dart';
 import 'package:ssb_runner/ui/main_page/qso_console.dart';
@@ -19,14 +25,30 @@ import 'package:ssb_runner/ui/main_page/training_review_overlay.dart';
 import 'package:ssb_runner/ui/main_page/voice_warm_up_chip.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_cubit.dart';
+import 'package:toastification/toastification.dart';
 
 class MainPage extends StatefulWidget {
-  const new({super.key, this.enableFirstLaunchPrompt = false});
+  const new({
+    super.key,
+    this.enableFirstLaunchPrompt = false,
+    this.onHandover,
+    this.installSingleInstance = installSingleInstanceHandlers,
+  });
 
   /// Opens the first-launch setup dialog when the saved configuration is
   /// incomplete. Defaults to off so layout tests and embedded uses stay
   /// untouched; `HomePage` opts in explicitly.
   final bool enableFirstLaunchPrompt;
+
+  /// Stops the page so a waiting tab can take over the single instance.
+  ///
+  /// Null on native builds and in widget tests: the web coordinator is only
+  /// installed when the surrounding app can actually release the instance.
+  final AsyncAction? onHandover;
+
+  /// Registers the callbacks with the browser coordinator. The production
+  /// value is a no-op outside the browser build; tests observe it instead.
+  final SingleInstanceInstaller installSingleInstance;
 
   @override
   State<MainPage> createState() => _MainPageState();
@@ -36,6 +58,12 @@ class _MainPageState extends State<MainPage> {
   /// Guards against re-opening the prompt within one page lifetime.
   bool _firstLaunchPrompted = false;
 
+  /// Publishes the state a waiting tab reads before offering a takeover.
+  SingleInstanceStateTracker? _singleInstance;
+
+  StreamSubscription<ContestSessionPhase>? _sessionPhaseSubscription;
+  StreamSubscription<TrainingRunReview>? _reviewSubscription;
+
   @override
   void initState() {
     super.initState();
@@ -44,6 +72,8 @@ class _MainPageState extends State<MainPage> {
     // here keeps the notice to a single SnackBar per repair.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _startSingleInstance();
+
       final settings = context.read<AppSettings>();
       if (settings.takeFunctionKeyRepairNotice()) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -60,6 +90,73 @@ class _MainPageState extends State<MainPage> {
       _firstLaunchPrompted = true;
       unawaited(showFirstLaunchSetupDialog(context, settings: settings));
     });
+  }
+
+  /// Publishes the state a waiting tab reads before offering a takeover
+  /// (docs/design/web_single_instance_design.md §4.2).
+  void _startSingleInstance() {
+    final handover = widget.onHandover;
+    if (handover == null) {
+      return;
+    }
+
+    final manager = context.read<ContestManager>();
+    final tracker = SingleInstanceStateTracker(publish: setSingleInstanceState);
+    _singleInstance = tracker;
+    _sessionPhaseSubscription = manager.sessionPhaseStream.listen((phase) {
+      switch (phase) {
+        case ContestSessionPhase.running:
+          tracker.markTraining();
+        case ContestSessionPhase.paused:
+        case ContestSessionPhase.resuming:
+          tracker.markPaused();
+        case ContestSessionPhase.idle:
+          // The event log and the review are written after the phase changes.
+          tracker.markRunEnded();
+      }
+    });
+    _reviewSubscription = manager.reviewStream.listen(
+      (_) => tracker.markReviewSaved(),
+    );
+
+    widget.installSingleInstance(
+      shutdown: handover,
+      offerChallenge: _offerChallenge,
+    );
+    tracker.markIdle();
+  }
+
+  /// Arms a challenge another tab forwarded to this one.
+  ///
+  /// A run or an already armed challenge is never replaced from another tab;
+  /// the waiting page keeps its link and can retry once this page is idle.
+  bool _offerChallenge(String rawPayload) {
+    final payload = SharePayload.tryExtract(rawPayload);
+    if (payload == null) {
+      return false;
+    }
+    final settings = context.read<AppSettings>();
+    final manager = context.read<ContestManager>();
+    if (manager.isContestRunning || settings.pendingChallenge != null) {
+      return false;
+    }
+
+    settings.armChallenge(PendingChallenge.fromPayload(payload));
+    toastification.show(
+      title: Text(AppL10n.current.shareWebChallengeLoaded),
+      autoCloseDuration: const Duration(seconds: 6),
+      type: ToastificationType.info,
+      style: ToastificationStyle.fillColored,
+    );
+    return true;
+  }
+
+  @override
+  void dispose() {
+    _singleInstance?.dispose();
+    unawaited(_sessionPhaseSubscription?.cancel());
+    unawaited(_reviewSubscription?.cancel());
+    super.dispose();
   }
 
   @override

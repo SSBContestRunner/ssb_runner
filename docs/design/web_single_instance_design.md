@@ -1,6 +1,8 @@
 # Web 单实例运行与标签页切换设计
 
-> **待实施**。本文记录设计决策和验收条件，当前版本仍使用多标签页提示。
+> **已实施**。本文记录设计决策、验收条件与实施落点。等待页与协调器在
+> [web/index.html](../../web/index.html)，Dart 侧的桥接在
+> `lib/platform/single_instance/`。
 >
 > 2026-12-14，基于 `a63a175`。适用于普通 Web 标签页和已安装的 PWA，桌面原生客户端保持现状。
 
@@ -8,7 +10,7 @@
 
 [Web 平台技术方案](../research/web-platform-technical-solution.md)将多标签页并发写入列为本地数据一致性风险。两个页面共享训练历史和设置，却各自维护训练进度、设置副本和音频状态。数据库能协调文件访问，仍无法判断哪一页的设置更新符合用户意图，或另一页是否正在训练。
 
-当前[多标签页监视器](../../lib/platform/multi_tab/multi_tab_monitor_web.dart)通过 `BroadcastChannel` 发送 `hello`，已有页面回复 `here`。[主界面](../../lib/ui/main_app/main_app.dart)收到通知后显示一次「SSB Runner 已在另一个标签页中打开」，8 秒后消失。收到回复只能说明有另一个页面在响应，无法证明发生了写入冲突。提示消失后，两页仍可以同时训练。
+改动前，多标签页监视器通过 `BroadcastChannel` 发送 `hello`，已有页面回复 `here`。主界面收到通知后显示一次「SSB Runner 已在另一个标签页中打开」，8 秒后消失。收到回复只能说明有另一个页面在响应，无法证明发生了写入冲突。提示消失后，两页仍可以同时训练。该监视器与其文案已随本次实施删除。
 
 **目标是让重复打开的用户回到已有实例，并保护正在进行的训练。** 移除这条 Toast。浏览器允许时直接切回原页面，无法切换时提供持续可见的定位和接管入口。任何时候，使用同一存储分区、同一站点和同一套锁协议的页面最多只有一个运行实例。正式站和 Nightly 分属不同源，互不阻塞。
 
@@ -103,3 +105,29 @@
 | 普通挑战链接、PWA 启动链接、重复消息 | 同一次挑战只处理一次，确认前保留入口，不覆盖进行中的训练。 |
 | 旧版与新版并存、通信或锁能力被禁用 | 按兼容策略显示可执行指引，不强制更新或刷新旧页。 |
 | 不同站点、手机拦截页、受支持的各界面语言 | 两个站点可独立运行，原有设备检查生效，等待页文案和键盘操作可用。 |
+
+## 6. 实施落点
+
+### 6.1 文件与职责
+
+| 位置 | 职责 |
+| --- | --- |
+| [web/index.html](../../web/index.html) `#ssb-single-instance` | 全部浏览器侧协议：Web Locks 的获得与释放、`BroadcastChannel` 发现与交接、聚焦确认、标题与图标标记、等待页渲染、Launch Queue。运行在 `<head>` 的设备/浏览器检查之后、任何应用资源请求之前。 |
+| [web/index.html](../../web/index.html) 末尾脚本 | 只在协调器获准启动时注入 SoLoud 与 `flutter_bootstrap.js`（`window.__ssb.bootApp`），等待页因此不加载引擎、数据库、音频与计算 Worker。 |
+| [web/manifest.json](../../web/manifest.json) | `launch_handler.client_mode = focus-existing`。 |
+| [single_instance_web.dart](../../lib/platform/single_instance/single_instance_web.dart) | 向协调器注册 `shutdown` / `offerChallenge`，并推送运行页状态；仅参与 web 编译。 |
+| [single_instance_state.dart](../../lib/platform/single_instance/single_instance_state.dart) | 状态枚举与「保存中」窗口的合并逻辑，可在 Dart VM 上单测。 |
+| [main_page.dart](../../lib/ui/main_page/main_page.dart) | 订阅 `ContestManager.sessionPhaseStream` 与 `reviewStream` 推送状态，并在挑战请求到达时复用现有 `armChallenge` 流程。 |
+| [main_app.dart](../../lib/ui/main_app/main_app.dart) | 交出实例时执行既有退出清理（停止音频、关闭数据库、刷新日志），完成后协调器才释放锁。 |
+
+### 6.2 协议常量
+
+- 锁名与频道名均为 `ssb_runner_instance_v1`，与数据库内部锁无关，必须跨版本保持稳定。
+- 旧频道 `ssb_runner_tabs` 只在启动时发一条带 `probe` 标记的 `hello`，用于识别不带锁的旧版本页面；新协议不使用该频道。
+
+### 6.3 与设计文本的差异
+
+- 交出实例后，原页由协调器插入全屏说明覆盖层，Flutter 仍在同一文档中运行：浏览器没有停止已启动应用的接口。此时数据库、计算 Worker 与音频设备已在清理阶段关闭，覆盖层也阻断了交互，原页不会继续写入。
+- 旧版页面只在启动探测阶段识别。运行中打开的旧版页面由旧版自身的提示负责，新协议不对其做强制处理，与 §4.3 的混合版本声明一致。
+- 「正在保存」由 `reviewStream` 或 3 秒兜底结束；非 `idle` 状态一律拒绝接管，因此暂停、恢复备份与导入同样落在拒绝一侧。
+

@@ -1,0 +1,249 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/drift.dart' hide isNotNull, isNull;
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:ssb_runner/audio/audio_loader.dart';
+import 'package:ssb_runner/audio/audio_player.dart';
+import 'package:ssb_runner/callsign/callsign_loader.dart';
+import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
+import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_manager.dart';
+import 'package:ssb_runner/contest_run/new/contest_timer.dart';
+import 'package:ssb_runner/db/app_database.dart';
+import 'package:ssb_runner/dxcc/dxcc_manager.dart';
+import 'package:ssb_runner/l10n/app_l10n.dart';
+import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/platform/single_instance/single_instance.dart';
+import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/ui/main_page/main_page.dart';
+import 'package:ssb_runner/ui/theme/app_theme.dart';
+import 'package:toastification/toastification.dart';
+
+/// A challenge token from the golden vectors, so the payload really decodes.
+String _challengeToken() {
+  final fixtures = jsonDecode(
+    File('test/fixtures/share_payload_vectors.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
+  final vectors = fixtures['vectors'] as List<dynamic>;
+  return (vectors.first as Map<String, dynamic>)['token'] as String;
+}
+
+AppDatabase _unopenedDatabase() => AppDatabase(
+  LazyDatabase(
+    () async => throw StateError('the wiring must not touch the database'),
+  ),
+);
+
+/// Drives the session streams without audio, database writes or a real run.
+class _FakeContestManager extends ContestManager {
+  new({required super.contestDataManager});
+
+  final _phases = StreamController<ContestSessionPhase>.broadcast();
+  final _reviews = StreamController<TrainingRunReview>.broadcast();
+
+  bool running = false;
+
+  @override
+  Stream<ContestSessionPhase> get sessionPhaseStream => _phases.stream;
+
+  @override
+  Stream<TrainingRunReview> get reviewStream => _reviews.stream;
+
+  @override
+  bool get isContestRunning => running;
+
+  void emitPhase(ContestSessionPhase phase) => _phases.add(phase);
+
+  void emitReview() {
+    _reviews.add(
+      TrainingRunReview.fromQsos(
+        metadata: TrainingRunMetadata(
+          runId: 'run-1',
+          contestId: 'CQ-WPX',
+          contestName: 'CQ WPX',
+          modeId: 'run',
+          difficultyId: 'standard',
+          questionSeed: 1,
+          audioSeed: 2,
+          startedAt: DateTime.utc(2026, 12, 14),
+        ),
+        qsos: const <QsoTableData>[],
+        score: 0,
+      ),
+    );
+  }
+
+  Future<void> close() async {
+    await _phases.close();
+    await _reviews.close();
+  }
+}
+
+class _Wiring {
+  new({required this.settings, required this.manager});
+
+  final AppSettings settings;
+  final _FakeContestManager manager;
+
+  int installs = 0;
+  int handovers = 0;
+  SingleInstanceShutdown? shutdown;
+  SingleInstanceChallengeHandler? offerChallenge;
+
+  void install({
+    required SingleInstanceShutdown shutdown,
+    required SingleInstanceChallengeHandler offerChallenge,
+  }) {
+    installs++;
+    this.shutdown = shutdown;
+    this.offerChallenge = offerChallenge;
+  }
+}
+
+Future<_Wiring> _pumpMainPage(
+  WidgetTester tester, {
+  bool withHandover = true,
+}) async {
+  final prefs = await SharedPreferencesWithCache.create(
+    cacheOptions: const SharedPreferencesWithCacheOptions(),
+  );
+  final settings = AppSettings(prefs: prefs);
+  final database = _unopenedDatabase();
+  final dxccManager = DxccManager(database: database);
+  final inputHandler = ContestInputHandler();
+  final dataManager = ContestDataManager(
+    audioLoader: AudioLoader(),
+    audioPlayer: AudioPlayer(),
+    appSettings: settings,
+    appDatabase: database,
+    callsignLoader: CallsignLoader(),
+    dxccManager: dxccManager,
+    inputHandler: inputHandler,
+  );
+  final manager = _FakeContestManager(contestDataManager: dataManager);
+  addTearDown(manager.close);
+
+  final wiring = _Wiring(settings: settings, manager: manager);
+
+  final page = MainPage(
+    onHandover: withHandover ? () async => wiring.handovers++ : null,
+    installSingleInstance: wiring.install,
+  );
+
+  await tester.pumpWidget(
+    ToastificationWrapper(
+      child: MaterialApp(
+        theme: AppTheme.light,
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) {
+          AppL10n.current = AppLocalizations.of(context);
+          return child ?? const SizedBox.shrink();
+        },
+        home: MultiRepositoryProvider(
+          providers: [
+            RepositoryProvider<AppSettings>.value(value: settings),
+            RepositoryProvider<AppDatabase>.value(value: database),
+            RepositoryProvider<DxccManager>.value(value: dxccManager),
+            RepositoryProvider<ContestManager>.value(value: manager),
+            RepositoryProvider<ContestTimer>.value(value: manager.contestTimer),
+            RepositoryProvider<ContestInputHandler>.value(value: inputHandler),
+            RepositoryProvider<AudioLoader>.value(
+              value: dataManager.audioLoader,
+            ),
+          ],
+          child: Scaffold(body: page),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 100));
+  return wiring;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    AppL10n.current = lookupAppLocalizations(const Locale('en'));
+  });
+
+  tearDown(() {
+    toastification.dismissAll(delayForAnimation: false);
+    toastification.managers.clear();
+  });
+
+  testWidgets('publishes state and arms challenges forwarded by another tab', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final wiring = await _pumpMainPage(tester);
+
+    expect(wiring.installs, 1);
+    final shutdown = wiring.shutdown;
+    final offerChallenge = wiring.offerChallenge;
+    expect(shutdown, isNotNull);
+    expect(offerChallenge, isNotNull);
+
+    // A value that does not decode never arms anything.
+    expect(offerChallenge!('not-a-challenge'), isFalse);
+
+    final token = 'v1:${_challengeToken()}';
+    expect(offerChallenge(token), isTrue);
+    expect(wiring.settings.pendingChallenge, isNotNull);
+    // The confirmation is a toast, so only the armed state is asserted here.
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // The same request must not replace the armed challenge.
+    expect(offerChallenge(token), isFalse);
+
+    // A live run always wins over a request from another tab.
+    wiring.settings.clearPendingChallenge();
+    wiring.manager.running = true;
+    expect(offerChallenge(token), isFalse);
+
+    // Phase and review events reach the tracker without errors.
+    wiring.manager
+      ..emitPhase(ContestSessionPhase.running)
+      ..emitPhase(ContestSessionPhase.paused)
+      ..emitPhase(ContestSessionPhase.resuming)
+      ..emitPhase(ContestSessionPhase.idle)
+      ..emitReview();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await shutdown!();
+    expect(wiring.handovers, 1);
+
+    // Unmounting releases the subscriptions and the saving-window timer.
+    toastification.dismissAll(delayForAnimation: false);
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('does not install the coordinator without a handover', (
+    tester,
+  ) async {
+    final wiring = await _pumpMainPage(tester, withHandover: false);
+
+    expect(wiring.installs, 0);
+    expect(tester.takeException(), isNull);
+  });
+}

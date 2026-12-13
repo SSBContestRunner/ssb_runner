@@ -15,11 +15,12 @@ import 'package:ssb_runner/logging/boot_trace.dart';
 import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/input/composition_flush.dart';
-import 'package:ssb_runner/platform/multi_tab/multi_tab_status.dart';
+import 'package:ssb_runner/platform/single_instance/single_instance.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/ui/diagnostics_actions.dart';
+import 'package:ssb_runner/ui/main_app/exit_flow.dart';
 import 'package:ssb_runner/ui/main_app/home_page.dart';
 import 'package:ssb_runner/ui/main_app/main_app_boot.dart';
 import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
@@ -71,14 +72,12 @@ class _MainAppState extends State<MainApp> {
     super.initState();
     _listener = AppLifecycleListener(onExitRequested: _handleExitRequest);
     widget.bootstrap.installExitHooks(onPageHide: widget.bootstrap.deinitAudio);
-    widget.bootstrap.startMultiTabMonitor();
     // The web engine drops the post-composition update, so the uppercase
     // formatter would never run for text an IME just committed.
     installWebCompositionFlush();
 
     storagePressureRevision.addListener(_showStoragePressureWarning);
     backupReminderRevision.addListener(_showBackupReminder);
-    multiTabRevision.addListener(_showMultiTabWarning);
     _language.addListener(_handleLanguageChanged);
 
     // The window is hidden until the first frame is on screen, so it appears
@@ -135,6 +134,18 @@ class _MainAppState extends State<MainApp> {
     return widget.bootstrap.requestAppExit(widget.bootstrap, _audio);
   }
 
+  /// Stops this page so another tab can take over the single instance.
+  ///
+  /// The coordinator in `web/index.html` only releases the Web Lock after this
+  /// completes, so the database and the audio device are already closed when
+  /// the other tab starts (docs/design/web_single_instance_design.md §4.2).
+  Future<void> _handOverInstance() {
+    _exitSignal.requested = true;
+    // A resize within the last 500ms may still be debounced.
+    _geometry.flush();
+    return widget.bootstrap.requestAppExit(widget.bootstrap, _audio);
+  }
+
   void _showStoragePressureWarning() {
     _showMaintenanceWarning(
       AppL10n.current.storageAlmostFull,
@@ -151,10 +162,6 @@ class _MainAppState extends State<MainApp> {
       AppL10n.current.historyBackupReminder,
       AppL10n.current.storageBackupHint,
     );
-  }
-
-  void _showMultiTabWarning() {
-    _showMaintenanceWarning(AppL10n.current.multiTabWarning, null);
   }
 
   void _showMaintenanceWarning(String title, String? description) {
@@ -210,6 +217,7 @@ class _MainAppState extends State<MainApp> {
                   language: _language,
                   themeMode: _themeMode,
                   bootstrap: widget.bootstrap,
+                  onHandover: _handOverInstance,
                 ),
               ),
             );
@@ -225,7 +233,6 @@ class _MainAppState extends State<MainApp> {
     _geometry.dispose();
     storagePressureRevision.removeListener(_showStoragePressureWarning);
     backupReminderRevision.removeListener(_showBackupReminder);
-    multiTabRevision.removeListener(_showMultiTabWarning);
     _language.removeListener(_handleLanguageChanged);
     unawaited(_database.close());
     _listener.dispose();
@@ -244,6 +251,7 @@ class _MainAppHome extends StatelessWidget {
     required this.language,
     required this.themeMode,
     required this.bootstrap,
+    required this.onHandover,
   });
 
   final AppDatabase database;
@@ -253,6 +261,9 @@ class _MainAppHome extends StatelessWidget {
   final ValueNotifier<AppLanguage> language;
   final ValueNotifier<ThemeMode> themeMode;
   final MainAppBootstrap bootstrap;
+
+  /// Stops the page so another tab can take over the single instance.
+  final AsyncAction onHandover;
 
   @override
   Widget build(BuildContext context) {
@@ -282,7 +293,10 @@ class _MainAppHome extends StatelessWidget {
           child: _BootGate(
             geometry: geometry,
             bootstrap: bootstrap,
-            child: _BootStateView(onRetry: bootstrap.restartApplication),
+            child: _BootStateView(
+              onRetry: bootstrap.restartApplication,
+              onHandover: onHandover,
+            ),
           ),
         ),
       ),
@@ -291,9 +305,12 @@ class _MainAppHome extends StatelessWidget {
 }
 
 class _BootStateView extends StatelessWidget {
-  const new({required this.onRetry});
+  const new({required this.onRetry, required this.onHandover});
 
   final Future<void> Function() onRetry;
+
+  /// Stops the page so another tab can take over the single instance.
+  final AsyncAction onHandover;
 
   @override
   Widget build(BuildContext context) {
@@ -321,7 +338,7 @@ class _BootStateView extends StatelessWidget {
             case MainAppBootLoading():
               return const _BootSplash();
             case MainAppBootReady(:final deps):
-              return HomePage(settings: deps.settings);
+              return HomePage(settings: deps.settings, onHandover: onHandover);
             case MainAppBootFailed(
               :final message,
               :final retryable,
@@ -397,6 +414,13 @@ class _BootGateState extends State<_BootGate> {
           ? widget.geometry.attach
           : null,
     );
+
+    if (cubit.state is MainAppBootFailed) {
+      // The page keeps the Web Lock while the failure screen is up, so a
+      // waiting tab sees why the instance is not handed over instead of
+      // starting the same failing build next to it (design §4.3).
+      setSingleInstanceState(SingleInstanceState.failed);
+    }
 
     // Only a complete boot starts the monitor: a failed start or an abort by
     // the exit path leaves it off (design §4.1.1).
