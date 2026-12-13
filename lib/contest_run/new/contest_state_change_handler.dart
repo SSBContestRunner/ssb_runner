@@ -425,8 +425,7 @@ class ContestStateChangeHandler {
     // caller reaches the per-round resolver.
     String resolveAssetDir({required bool isMe, required String speaker}) {
       if (isMe) return myAudioAccentDir;
-      if (accentDirOverride != null) return accentDirOverride;
-      return _accentResolver.resolveIncoming(speaker);
+      return accentDirOverride ?? _accentResolver.resolveIncoming(speaker);
     }
 
     // The next question may already be fully synthesised from the previous
@@ -439,18 +438,18 @@ class ContestStateChangeHandler {
         pileupAccents,
         accentDirOverride,
       );
-      if (preparedKey != null && preparedKey == task.key) {
+      if (preparedKey == task.key) {
         _preparedAudioTask = null;
         final ready = await task.ready;
         if (_disposed || (batchGen != null && batchGen != _txGeneration)) {
           return;
         }
-        if (ready && _audioPlayer.addPreparedAudio(preparedKey)) {
+        if (ready && _audioPlayer.addPreparedAudio(task.key)) {
           return;
         }
         // A failed preparation falls back to the normal path; make sure the
         // half-filled slot cannot be consumed later.
-        _audioPlayer.clearPreparedAudio(preparedKey);
+        _audioPlayer.clearPreparedAudio(task.key);
       }
     }
 

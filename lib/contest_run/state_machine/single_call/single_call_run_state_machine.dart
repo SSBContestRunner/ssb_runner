@@ -91,12 +91,7 @@ QsoStateMachine initSingleCallRunStateMachine({
           final stateVal = state as WaitingCallCopy;
           return definition.transitionTo(stateVal, [
             PlayMyAudio(spec: MyAgn()),
-            PlayRemoteAudio(
-              playType: _waitingPlayType(stateVal),
-              targetCall: stateVal.currentCallAnswer,
-              accentDir: stateVal.pileupAccents[stateVal.currentCallAnswer],
-              pileupAccents: stateVal.pileupAccents,
-            ),
+            _replayWaitingCallCopy(stateVal, resetStream: false),
           ]);
         });
 
@@ -788,7 +783,10 @@ AudioPlayType _waitingPlayType(WaitingCallCopy state) {
       : PlayCall(callToPlay: state.currentCallAnswer);
 }
 
-PlayRemoteAudio _replayWaitingCallCopy(WaitingCallCopy state) {
+PlayRemoteAudio _replayWaitingCallCopy(
+  WaitingCallCopy state, {
+  bool resetStream = true,
+}) {
   return PlayRemoteAudio(
     playType: _waitingPlayType(state),
     targetCall: state.currentCallAnswer,
@@ -796,7 +794,7 @@ PlayRemoteAudio _replayWaitingCallCopy(WaitingCallCopy state) {
     // read it from `pileupAccents` and ignore this field.
     accentDir: state.pileupAccents[state.currentCallAnswer],
     pileupAccents: state.pileupAccents,
-    resetStream: true,
+    resetStream: resetStream,
   );
 }
 
