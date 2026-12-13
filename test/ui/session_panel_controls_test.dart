@@ -1,8 +1,6 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:drift/native.dart' show NativeDatabase;
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -23,11 +21,13 @@ import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
 import 'package:ssb_runner/ui/main_page/session_panel.dart';
-import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
@@ -37,7 +37,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     toastification.dismissAll(delayForAnimation: false);
@@ -114,13 +113,14 @@ void main() {
     expect(find.text('---'), findsOneWidget, reason: 'no sample yet');
 
     harness.manager.pushRunId('run-1');
-    await tester.pump();
+    // The score provider re-binds to the new run's manager when the run id
+    // lands, so let that rebuild settle before emitting on its streams.
+    await _pumpDerived(tester);
     harness.score.emit(
       raw: ScoreData(count: 1234, multiple: 1200, score: 1600),
       verified: ScoreData(count: 1234, multiple: 1200, score: 1500),
     );
-    await tester.pump();
-    await tester.pump();
+    await _pumpDerived(tester);
 
     expect(find.text('1,500'), findsOneWidget, reason: 'verified score');
     expect(find.text('1,600'), findsOneWidget, reason: 'raw score');
@@ -129,8 +129,7 @@ void main() {
 
     // Five minutes and two contacts: 2 / 300 s * 3600 = 24.0 QSO/h.
     harness.timer.emit(const Duration(minutes: 5));
-    await tester.pump();
-    await tester.pump();
+    await _pumpDerived(tester);
 
     expect(find.text('24.0'), findsOneWidget);
     expect(find.text('/h'), findsOneWidget);
@@ -138,21 +137,18 @@ void main() {
     // No QSO logged yet: the rate stays unknown instead of showing 0.0.
     harness.manager.qsoTimes = const <int>[];
     harness.timer.emit(const Duration(minutes: 6));
-    await tester.pump();
-    await tester.pump();
+    await _pumpDerived(tester);
     expect(find.text('---'), findsOneWidget);
 
     // Six samples switch to the rolling five-QSO window:
     // 5 contacts over 300 s = 60.0 QSO/h.
     harness.manager.qsoTimes = const [0, 60, 120, 180, 240, 300];
     harness.timer.emit(const Duration(minutes: 9));
-    await tester.pump();
-    await tester.pump();
+    await _pumpDerived(tester);
     expect(find.text('60.0'), findsOneWidget);
 
     harness.timer.emit(Duration.zero);
-    await tester.pump();
-    await tester.pump();
+    await _pumpDerived(tester);
 
     expect(find.text('---'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -244,6 +240,15 @@ Future<void> _waitForStart(_PanelManager manager) async {
     await Future<void>.delayed(const Duration(milliseconds: 20));
   }
   await Future<void>.delayed(const Duration(milliseconds: 50));
+}
+
+/// The score and rate values travel through a chain of derived providers, and
+/// the rate lookup is asynchronous, so give the pipeline a few frames to settle
+/// before asserting on the rendered numbers.
+Future<void> _pumpDerived(WidgetTester tester) async {
+  for (var index = 0; index < 3; index++) {
+    await tester.pump();
+  }
 }
 
 class _HarnessTimer extends ContestTimer {
@@ -359,15 +364,35 @@ class _PanelManager extends ContestManager {
     );
   }
 
+  @override
   void dispose() {
     unawaited(_phases.close());
     unawaited(_runIds.close());
+    super.dispose();
   }
 }
 
-/// One in-memory database for the whole file: the record list cubit really
-/// watches it, so the log count in the end dialog is the cubit's own state.
-final AppDatabase _memoryDatabase = AppDatabase(NativeDatabase.memory());
+/// The session card reads the QSO rows from [qsoRecordListProvider]; this fake
+/// stands in for the database-backed notifier so each test controls the count.
+class _FakeRecordNotifier extends QsoRecordListNotifier {
+  List<QsoResult> _rows = const [];
+
+  @override
+  List<QsoResult> build() => _rows;
+
+  void setRows(int count) {
+    _rows = [
+      for (var index = 0; index < count; index++)
+        QsoResult(
+          call: QsoResultField(data: 'A1AAA', isCorrect: true),
+          exchange: QsoResultField(data: '001', isCorrect: true),
+          utc: '00:00',
+          corrections: '',
+        ),
+    ];
+    state = _rows;
+  }
+}
 
 class _Harness {
   new({
@@ -381,15 +406,12 @@ class _Harness {
   });
 
   static Future<_Harness> create({required ContestSessionPhase phase}) async {
-    final settings = await createTestSettings()
+    final settings = (await createTestSettings())
       ..stationCallsign = 'BI1QJQ'
       ..contestId = 'CQ-WW-SSB'
       ..contestDuration = 25
       ..setStationExchangeValue('CQ-WW-SSB', 'cqZone', '5');
-    final dataManager = buildTestDataManager(
-      settings,
-      database: _memoryDatabase,
-    );
+    final dataManager = buildTestDataManager(settings);
     final manager = _PanelManager(contestDataManager: dataManager)
       ..phase = phase;
     final score = _FakeScoreManager();
@@ -402,10 +424,7 @@ class _Harness {
       timer: _HarnessTimer(),
       score: score,
       running: running,
-      records: _StubRecordListCubit(
-        appDatabase: _memoryDatabase,
-        contestManager: manager,
-      ),
+      records: _FakeRecordNotifier(),
     );
   }
 
@@ -415,7 +434,7 @@ class _Harness {
   final _HarnessTimer timer;
   final _FakeScoreManager score;
   final _FakeRunning running;
-  final _StubRecordListCubit records;
+  final _FakeRecordNotifier records;
 
   Future<void> pump(WidgetTester tester, {double textScale = 1}) async {
     tester.view.devicePixelRatio = 1;
@@ -424,40 +443,36 @@ class _Harness {
     addTearDown(tester.view.resetPhysicalSize);
 
     await tester.pumpWidget(
-      ToastificationWrapper(
-        child: MaterialApp(
-          theme: AppTheme.light,
-          locale: const Locale('en'),
-          localizationsDelegates: appLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(textScale)),
-            child: child!,
-          ),
-          home: MultiRepositoryProvider(
-            providers: [
-              RepositoryProvider<AppSettings>.value(value: settings),
-              RepositoryProvider<ContestManager>.value(value: manager),
-              RepositoryProvider<ContestTimer>.value(value: timer),
-              RepositoryProvider.value(value: dataManager.dxccManager),
-            ],
-            child: MultiBlocProvider(
-              providers: [
-                BlocProvider(
-                  create: (_) => ContestSettingCubit(appSettings: settings),
-                ),
-                BlocProvider(create: (_) => TrainingOptionsCubit(settings)),
-                BlocProvider<QsoRecordListCubit>.value(value: records),
-              ],
-              child: const Scaffold(
-                body: Align(
-                  alignment: Alignment.topLeft,
-                  child: SizedBox(
-                    width: 372,
-                    height: 620,
-                    child: SessionPanel(),
-                  ),
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          appSettingsProvider.overrideWithValue(settings),
+          appDatabaseProvider.overrideWithValue(neverOpenedDatabase),
+          dxccManagerProvider.overrideWithValue(dataManager.dxccManager),
+          audioLoaderProvider.overrideWithValue(manager.audioLoader),
+          audioOutputMonitorProvider.overrideWithValue(null),
+          contestManagerProvider.overrideWithValue(manager),
+          contestTimerProvider.overrideWithValue(timer),
+          qsoRecordListProvider.overrideWith(() => records),
+        ],
+        child: ToastificationWrapper(
+          child: MaterialApp(
+            theme: AppTheme.light,
+            locale: const Locale('en'),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
+            home: const Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 372,
+                  height: 620,
+                  child: SessionPanel(),
                 ),
               ),
             ),
@@ -475,22 +490,6 @@ class _Harness {
     manager.dispose();
     timer.dispose();
     score.dispose();
-  }
-}
-
-class _StubRecordListCubit extends QsoRecordListCubit {
-  new({required super.appDatabase, required super.contestManager});
-
-  void setRows(int count) {
-    emit([
-      for (var index = 0; index < count; index++)
-        QsoResult(
-          call: QsoResultField(data: 'A1AAA', isCorrect: true),
-          exchange: QsoResultField(data: '001', isCorrect: true),
-          utc: '00:00',
-          corrections: '',
-        ),
-    ]);
   }
 }
 
