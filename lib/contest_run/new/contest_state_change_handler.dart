@@ -53,6 +53,8 @@ class ContestStateChangeHandler {
     AccentResolver? accentResolver,
     void Function(String reason)? onAnswersExhausted,
     Duration retryTimeout = _defaultTimeoutDuration,
+    Timer Function(Duration delay, void Function() callback)?
+    delayedReplayTimerFactory,
   }) : _contestRunId = contestRunId,
        _contestTimer = contestTimer,
        _contestType = contestType,
@@ -67,6 +69,7 @@ class ContestStateChangeHandler {
        _answerGenerator = contestAnswerGenerator,
        _onAnswersExhausted = onAnswersExhausted,
        _retryTimeout = retryTimeout,
+       _delayedReplayTimerFactory = delayedReplayTimerFactory ?? Timer.new,
        _dispatch = dispatch {
     _inputHandler.onInputChanged = _onInputChanged;
   }
@@ -79,6 +82,11 @@ class ContestStateChangeHandler {
   final AnswerSource _answerGenerator;
   final void Function(String reason)? _onAnswersExhausted;
   final Duration _retryTimeout;
+
+  /// Creates the one pending no-match replay timer. Injectable so tests can
+  /// verify the 500 ms boundary without waiting on wall-clock time.
+  final Timer Function(Duration delay, void Function() callback)
+  _delayedReplayTimerFactory;
 
   /// Feeds internal completion events back into the coordinator, which applies
   /// them in arrival order against the current state.
@@ -102,6 +110,12 @@ class ContestStateChangeHandler {
   Timer? _retryTimer;
   bool _retryArmed = false;
   bool _isPaused = false;
+
+  /// The single pending no-match replay. Only one request may exist at a time;
+  /// [_delayedReplayRequest] makes an older timer or an in-flight audio load
+  /// observe that it was superseded before it touches the stream.
+  Timer? _delayedReplayTimer;
+  int _delayedReplayRequest = 0;
 
   /// Monotonic token for the current transmission. Starting a transmission or
   /// stopping all audio bumps it, so a completion that arrives afterwards is
@@ -130,6 +144,7 @@ class ContestStateChangeHandler {
     _disposed = true;
     _isPaused = false;
     _txGeneration++;
+    _cancelDelayedReplay();
     _cancelPreparedAudio();
     _completeResumeWaiter();
     _retryTimer?.cancel();
@@ -141,6 +156,7 @@ class ContestStateChangeHandler {
   void pause() {
     _isPaused = true;
     _resumeCompleter ??= Completer<void>();
+    _cancelDelayedReplay();
     _retryTimer?.cancel();
     _retryTimer = null;
   }
@@ -173,6 +189,12 @@ class ContestStateChangeHandler {
   ///   [StopAudio]) always run, so a signed-off QSO is never lost and the
   ///   machine never parks in the sign-off state.
   Future<void> runEffects(List<QsoEffect> effects) async {
+    // Any new transition invalidates a pending no-match replay unless it is the
+    // transition that schedules one. Relying on `_txGeneration` alone would miss
+    // consecutive submissions that never transmitted our audio.
+    if (!effects.any((effect) => effect is DelayedRemoteAudio)) {
+      _cancelDelayedReplay();
+    }
     int? batchGen;
     for (final effect in effects) {
       if (!_isMandatoryEffect(effect)) {
@@ -211,6 +233,8 @@ class ContestStateChangeHandler {
         break;
       case PlayRemoteAudio():
         await _playRemoteAudio(effect, batchGen: batchGen);
+      case DelayedRemoteAudio():
+        _scheduleDelayedReplay(effect);
       case StopAudio():
         _txGeneration++;
         _audioPlayer.resetStream();
@@ -221,13 +245,7 @@ class ContestStateChangeHandler {
       case ClearInput():
         _inputHandler.clear();
       case UpdateRetryTimer(:final policy):
-        _retryArmed = policy == RetryTimerPolicy.arm;
-        if (_retryArmed) {
-          _armRetryTimer();
-        } else {
-          _retryTimer?.cancel();
-          _retryTimer = null;
-        }
+        _applyRetryTimer(policy);
       case CommitQso():
         await _commitQso(effect);
       case AdvanceAfterSignOff():
@@ -236,6 +254,17 @@ class ContestStateChangeHandler {
         await _abandonAndFetchNext(effect, batchGen: batchGen);
       case NotifyIgnoredShortcut():
         break;
+    }
+  }
+
+  /// Arms or cancels the listening timeout that asks the caller to repeat.
+  void _applyRetryTimer(RetryTimerPolicy policy) {
+    _retryArmed = policy == RetryTimerPolicy.arm;
+    if (_retryArmed) {
+      _armRetryTimer();
+    } else {
+      _retryTimer?.cancel();
+      _retryTimer = null;
     }
   }
 
@@ -412,6 +441,14 @@ class ContestStateChangeHandler {
 
   // region remote audio
 
+  /// Loads one callsign spoken in the active phonic type.
+  Future<Uint8List> _loadCallsign(String assetDir, String callsign) {
+    return _audioLoader.loadAudio(
+      assetDir,
+      CallsignPayload(callsign: callsign, phonicType: _appSettings.phonicType),
+    );
+  }
+
   Future<void> _playAudioByPlayType(
     AudioPlayType playType, {
     required String targetCall,
@@ -419,6 +456,8 @@ class ContestStateChangeHandler {
     String? accentDirOverride,
     Map<String, String> pileupAccents = const {},
     int? batchGen,
+    bool usePrepared = true,
+    bool Function()? isStillValid,
   }) async {
     // Own audio never consults the DXCC table; a pinned accent and an already
     // locked caller both resolve without a lookup. Only an unresolved incoming
@@ -431,7 +470,7 @@ class ContestStateChangeHandler {
     // The next question may already be fully synthesised from the previous
     // sign-off window. Only a registered task can reuse it, so a run without
     // pre-synthesis never builds a key (and never resolves accents here).
-    final task = _preparedAudioTask;
+    final task = usePrepared ? _preparedAudioTask : null;
     if (task != null) {
       final preparedKey = _preparedKeyForPlayType(
         playType,
@@ -466,6 +505,9 @@ class ContestStateChangeHandler {
       bool qsbApplied = false,
     }) {
       if (batchGen != null && batchGen != _txGeneration) {
+        return;
+      }
+      if (isStillValid != null && !isStillValid()) {
         return;
       }
       _audioPlayer.addAudioData(
@@ -545,12 +587,9 @@ class ContestStateChangeHandler {
 
         queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
       case PlayCall():
-        final pcmData = await _audioLoader.loadAudio(
+        final pcmData = await _loadCallsign(
           resolveAssetDir(isMe: playType.isMe, speaker: playType.callToPlay),
-          CallsignPayload(
-            callsign: playType.callToPlay,
-            phonicType: _appSettings.phonicType,
-          ),
+          playType.callToPlay,
         );
         queue(pcmData, reset: isResetAudioStream, isMy: playType.isMe);
       case PlayPileup():
@@ -578,13 +617,7 @@ class ContestStateChangeHandler {
             myAudioAccentDir,
             CommonPayload(fileName: 'CQ.mp3'),
           ),
-          _audioLoader.loadAudio(
-            assetDir,
-            CallsignPayload(
-              callsign: playType.call,
-              phonicType: _appSettings.phonicType,
-            ),
-          ),
+          _loadCallsign(assetDir, playType.call),
         ]);
         queue(await concatUint8List(pieces), reset: isResetAudioStream);
       case PlayNrRequest():
@@ -835,6 +868,74 @@ class ContestStateChangeHandler {
 
   // endregion
 
+  // region delayed replay
+
+  /// Drops the pending no-match replay and makes every in-flight copy of it
+  /// observe that it was superseded.
+  void _cancelDelayedReplay() {
+    _delayedReplayRequest++;
+    _delayedReplayTimer?.cancel();
+    _delayedReplayTimer = null;
+  }
+
+  /// Schedules the one replay a no-match decision is allowed to own.
+  void _scheduleDelayedReplay(DelayedRemoteAudio effect) {
+    _cancelDelayedReplay();
+    final request = _delayedReplayRequest;
+    final round = _roundGeneration;
+
+    bool isValid() =>
+        !_disposed &&
+        !_isPaused &&
+        request == _delayedReplayRequest &&
+        round == _roundGeneration;
+
+    _delayedReplayTimer = _delayedReplayTimerFactory(effect.delay, () {
+      _delayedReplayTimer = null;
+      if (!isValid()) {
+        return;
+      }
+      unawaited(_playDelayedReplay(effect, isValid));
+    });
+  }
+
+  Future<void> _playDelayedReplay(
+    DelayedRemoteAudio effect,
+    bool Function() isValid,
+  ) async {
+    await _waitUntilResumed();
+    if (!isValid()) {
+      return;
+    }
+    try {
+      await _playAudioByPlayType(
+        effect.playType,
+        targetCall: effect.targetCall,
+        isResetAudioStream: true,
+        accentDirOverride: effect.accentDir,
+        pileupAccents: effect.pileupAccents,
+        usePrepared: false,
+        isStillValid: isValid,
+      );
+    } on Object catch (error, stackTrace) {
+      log.error(
+        'Failed to play the delayed replay',
+        tag: 'contest.state',
+        fields: {'to': effect.playType.runtimeType.toString()},
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+    if (!isValid() || !_retryArmed) {
+      return;
+    }
+    // The replay restarts the listening window, so a quiet round does not
+    // repeat 10 s after the decision but 10 s after the replay.
+    _armRetryTimer();
+  }
+
+  // endregion
+
   // region retry timer
 
   void _armRetryTimer() {
@@ -851,7 +952,13 @@ class ContestStateChangeHandler {
   /// Typing must not be interrupted by an automatic re-send, so an edit
   /// restarts the timeout instead of letting it fire mid-copy.
   void _onInputChanged() {
-    if (_disposed || _isPaused || !_retryArmed) {
+    if (_disposed || _isPaused) {
+      return;
+    }
+    // Typing a new guess must silence a pending full-group replay; the new key
+    // press will decide again from scratch.
+    _cancelDelayedReplay();
+    if (!_retryArmed) {
       return;
     }
     _armRetryTimer();

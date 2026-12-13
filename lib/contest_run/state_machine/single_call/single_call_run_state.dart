@@ -47,6 +47,19 @@ class WaitingCallCopy extends SingleCallRunState {
 
   String exchangeFor(String callsign) =>
       pileupExchanges[callsign] ?? currentExchangeAnswer;
+
+  /// Same round with a different narrowing: `null` restores the full pile-up,
+  /// a list replays only those callers.
+  WaitingCallCopy withNarrowedCallsigns(List<String>? narrowedCallsigns) {
+    return WaitingCallCopy(
+      currentCallAnswer: currentCallAnswer,
+      currentExchangeAnswer: currentExchangeAnswer,
+      pileupCallsigns: pileupCallsigns,
+      pileupExchanges: pileupExchanges,
+      pileupAccents: pileupAccents,
+      narrowedCallsigns: narrowedCallsigns,
+    );
+  }
 }
 
 /// He only copies part of his callsign (or the operator asked again); the

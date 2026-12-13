@@ -160,7 +160,7 @@ void main() {
     });
 
     test(
-      'single character matches primary prefix only, never switches away',
+      'single character matches the first or last letter, not the middle',
       () {
         expect(
           matchPileupCallsign(
@@ -174,18 +174,36 @@ void main() {
             'YB1JYL',
           ),
         );
+        // P is the first letter of PY2PIC, so it selects that caller.
         expect(
           matchPileupCallsign(
             submit: 'P',
             pileupCallsigns: const ['UR3RAA', 'PY2PIC', 'K7ZZ', 'KA2LIM'],
             primaryCallsign: 'UR3RAA',
           ),
-          isA<PileupMatchNone>(),
+          isA<PileupMatchPartial>().having(
+            (m) => m.callsign,
+            'callsign',
+            'PY2PIC',
+          ),
         );
-        // Single trailing letter of a longer suffix never hijacks in full pile-up.
+        // B is the last letter of 2M0NZB, so it selects that caller.
         expect(
           matchPileupCallsign(
             submit: 'B',
+            pileupCallsigns: diagnosticPileup,
+            primaryCallsign: 'AB4LD',
+          ),
+          isA<PileupMatchPartial>().having(
+            (m) => m.callsign,
+            'callsign',
+            '2M0NZB',
+          ),
+        );
+        // A middle letter never matches on its own (N is interior to 2M0NZB).
+        expect(
+          matchPileupCallsign(
+            submit: 'N',
             pileupCallsigns: diagnosticPileup,
             primaryCallsign: 'AB4LD',
           ),
@@ -194,14 +212,88 @@ void main() {
       },
     );
 
+    test('single character uses the core callsign, not the /P modifier', () {
+      expect(
+        matchPileupCallsign(
+          submit: 'T',
+          pileupCallsigns: const ['AB4LD', '2E0KDT/P', 'K7ZZ'],
+          primaryCallsign: 'AB4LD',
+        ),
+        isA<PileupMatchPartial>().having(
+          (m) => m.callsign,
+          'callsign',
+          '2E0KDT/P',
+        ),
+      );
+      expect(
+        matchPileupCallsign(
+          submit: 'P',
+          pileupCallsigns: const ['AB4LD', '2E0KDT/P', 'K7ZZ'],
+          primaryCallsign: 'AB4LD',
+        ),
+        isA<PileupMatchNone>(),
+        reason: 'the portable modifier must not make P match',
+      );
+      for (final letter in const ['9', 'L', 'X']) {
+        expect(
+          matchPileupCallsign(
+            submit: letter,
+            pileupCallsigns: const ['AB4LD', '9A/LZ7X', 'K7ZZ'],
+            primaryCallsign: 'AB4LD',
+          ),
+          isA<PileupMatchPartial>().having(
+            (m) => m.callsign,
+            'callsign',
+            '9A/LZ7X',
+          ),
+          reason: '$letter must match 9A/LZ7X',
+        );
+      }
+      // A digit can match the first character.
+      expect(
+        matchPileupCallsign(
+          submit: '9',
+          pileupCallsigns: const ['AB4LD', '9A44FF', 'K7ZZ'],
+          primaryCallsign: 'AB4LD',
+        ),
+        isA<PileupMatchPartial>().having(
+          (m) => m.callsign,
+          'callsign',
+          '9A44FF',
+        ),
+      );
+    });
+
+    test(
+      'single-character hits are equally weighted across suffix lengths',
+      () {
+        expect(
+          matchPileupCallsign(
+            submit: 'P',
+            pileupCallsigns: const ['S50P', 'N8NCP', 'PY2PIC'],
+            primaryCallsign: 'S50P',
+          ),
+          isA<PileupMatchAmbiguous>().having(
+            (m) => m.candidates,
+            'candidates',
+            ['S50P', 'N8NCP', 'PY2PIC'],
+          ),
+        );
+      },
+    );
+
     test('exact 1-letter callsign suffix matches non-primary caller', () {
+      // PY2PIC (first letter) and S50P (last letter) tie at the same tier.
       expect(
         matchPileupCallsign(
           submit: 'P',
           pileupCallsigns: const ['UR3RAA', 'PY2PIC', 'S50P', 'KA2LIM'],
           primaryCallsign: 'UR3RAA',
         ),
-        isA<PileupMatchPartial>().having((m) => m.callsign, 'callsign', 'S50P'),
+        isA<PileupMatchAmbiguous>().having((m) => m.candidates, 'candidates', [
+          'PY2PIC',
+          'S50P',
+        ]),
       );
       expect(
         matchPileupCallsign(

@@ -68,6 +68,28 @@ void main() {
     },
   );
 
+  test('working a non-primary caller removes only that caller', () {
+    final generator = _generator(
+      calls: const ['K1ABC', 'K2ABC', 'K3ABC', 'K4ABC'],
+      mode: TrainingMode.pileup,
+    );
+    final first = generator.generateAnswer();
+    expect(first.pileupCallsigns.length, greaterThanOrEqualTo(2));
+
+    final worked = first.pileupCallsigns[1];
+    final others = [
+      for (final call in first.pileupCallsigns)
+        if (call != worked) call,
+    ];
+
+    final next = generator.generateAnswer(workedCallsign: worked);
+
+    expect(next.pileupCallsigns, isNot(contains(worked)));
+    for (final call in others) {
+      expect(next.pileupCallsigns, contains(call));
+    }
+  });
+
   test('a requeued caller already in the active pile-up is reused, not '
       'duplicated', () {
     final generator = _generator(

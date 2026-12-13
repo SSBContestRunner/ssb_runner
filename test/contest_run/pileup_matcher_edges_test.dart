@@ -42,4 +42,55 @@ void main() {
       isA<PileupMatchNone>(),
     );
   });
+
+  test(
+    'an explicit pile-up scene keeps multi rules for one selectable caller',
+    () {
+      expect(
+        matchPileupCallsign(
+          submit: 'B',
+          pileupCallsigns: const ['2M0NZB'],
+          primaryCallsign: '2M0NZB',
+          isMultiStation: true,
+        ),
+        isA<PileupMatchPartial>().having(
+          (m) => m.callsign,
+          'callsign',
+          '2M0NZB',
+        ),
+      );
+      expect(
+        matchPileupCallsign(
+          submit: 'B',
+          pileupCallsigns: const ['2M0NZB'],
+          primaryCallsign: '2M0NZB',
+        ),
+        isA<PileupMatchNone>(),
+        reason:
+            'without the pile-up flag the legacy single-caller rule applies',
+      );
+    },
+  );
+
+  test('a narrowed subset never adds an outside primary', () {
+    expect(
+      matchPileupCallsign(
+        submit: 'AB4LD',
+        pileupCallsigns: const ['K7ZZ'],
+        primaryCallsign: 'AB4LD',
+        isMultiStation: true,
+        isNarrowedSubset: true,
+      ),
+      isA<PileupMatchNone>(),
+    );
+    expect(
+      matchPileupCallsign(
+        submit: 'AB4LD',
+        pileupCallsigns: const ['K7ZZ'],
+        primaryCallsign: 'AB4LD',
+        isMultiStation: true,
+      ),
+      isA<PileupMatchExact>(),
+    );
+  });
 }

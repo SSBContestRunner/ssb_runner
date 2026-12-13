@@ -1,3 +1,4 @@
+import 'package:ssb_runner/common/callsign_parts.dart';
 import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/pileup_matcher.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
@@ -18,6 +19,10 @@ typedef QsoTransitionDefinition =
 
 const _postReportPause = Duration(milliseconds: 500);
 
+/// Short pause before a missed selection replays the whole pile-up, so the
+/// operator can hear that nobody answered the fragment.
+const _noMatchReplayDelay = Duration(milliseconds: 500);
+
 /// Exhaustive, side-effect producing Run / Pile-up state machine.
 ///
 /// Every accepted command yields the next state *and* the complete list of
@@ -26,7 +31,9 @@ const _postReportPause = Duration(milliseconds: 500);
 QsoStateMachine initSingleCallRunStateMachine({
   required SingleCallRunState initialState,
   required QsoTransitionListener transitionListener,
+  int Function()? questionIndex,
 }) {
+  int question() => questionIndex?.call() ?? 0;
   return StateMachine.create((builder) {
     builder
       ..initialState = initialState
@@ -42,10 +49,6 @@ QsoStateMachine initSingleCallRunStateMachine({
           ]);
         });
 
-        definition.on(EvtRoundReplaced, (state, event) {
-          return _replaceRound(definition, event as EvtRoundReplaced);
-        });
-
         definition.on(CmdEnter, (state, event) {
           final eventVal = event as CmdEnter;
           return _submitFromWaitingCallCopy(
@@ -54,6 +57,8 @@ QsoStateMachine initSingleCallRunStateMachine({
             eventVal.input,
             eventVal.myExchange,
             focusOnComplete: QsoFocusTarget.exchange,
+            operation: 'enter',
+            question: question(),
           );
         });
 
@@ -64,6 +69,8 @@ QsoStateMachine initSingleCallRunStateMachine({
             state as WaitingCallCopy,
             eventVal.input,
             eventVal.myExchange,
+            operation: 'semicolon',
+            question: question(),
           );
         });
 
@@ -89,24 +96,13 @@ QsoStateMachine initSingleCallRunStateMachine({
 
         definition.on(CmdAgain, (state, event) {
           final stateVal = state as WaitingCallCopy;
-          return definition.transitionTo(stateVal, [
+          // AGN restores every audible caller: a narrowed replay must not stay
+          // narrowed behind a fresh ask.
+          final restored = stateVal.withNarrowedCallsigns(null);
+          return definition.transitionTo(restored, [
             PlayMyAudio(spec: MyAgn()),
-            _replayWaitingCallCopy(stateVal, resetStream: false),
+            _replayWaitingCallCopy(restored, resetStream: false),
           ]);
-        });
-
-        definition.on(CmdCq, (state, event) {
-          return definition.transitionTo(
-            state,
-            _abandonEffects(state, AbandonReason.cq),
-          );
-        });
-
-        definition.on(CmdNoCopy, (state, event) {
-          return definition.transitionTo(
-            state,
-            _abandonEffects(state, AbandonReason.noCopy),
-          );
         });
 
         definition.on(EvtIdleTimeout, (state, event) {
@@ -128,23 +124,20 @@ QsoStateMachine initSingleCallRunStateMachine({
 
         definition.on(EvtTxCompleted, (state, event) {
           final stateVal = state as WaitingCallCopy;
-          final eventVal = event as EvtTxCompleted;
-          if (eventVal.kind != TxKind.hisCall) {
+          final sentCall = _hisCallSent(event as EvtTxCompleted);
+          if (sentCall == null) {
             return definition.transitionTo(stateVal, const <QsoEffect>[]);
           }
-          final sentCall = eventVal.sentCall;
-          if (sentCall == null || sentCall.isEmpty) {
-            return definition.transitionTo(stateVal, const <QsoEffect>[]);
-          }
-          return _matchHisCallFromWaiting(definition, stateVal, sentCall);
+          return _matchHisCallFromWaiting(
+            definition,
+            stateVal,
+            sentCall,
+            question: question(),
+          );
         });
       })
       ..state(HeRepeatingCall, (definition) {
         _registerCommon(definition);
-
-        definition.on(EvtRoundReplaced, (state, event) {
-          return _replaceRound(definition, event as EvtRoundReplaced);
-        });
 
         definition.on(CmdEnter, (state, event) {
           final eventVal = event as CmdEnter;
@@ -154,6 +147,8 @@ QsoStateMachine initSingleCallRunStateMachine({
             eventVal.input,
             eventVal.myExchange,
             focusOnComplete: QsoFocusTarget.exchange,
+            operation: 'enter',
+            question: question(),
           );
         });
 
@@ -164,6 +159,8 @@ QsoStateMachine initSingleCallRunStateMachine({
             state as HeRepeatingCall,
             eventVal.input,
             eventVal.myExchange,
+            operation: 'semicolon',
+            question: question(),
           );
         });
 
@@ -196,6 +193,18 @@ QsoStateMachine initSingleCallRunStateMachine({
               ),
             ]);
           }
+          // In a real pile-up F2 shares the selection with `;`, so a partial
+          // copy can never bypass the matcher and report to the current caller.
+          if (_isMultiCallerScene(stateVal)) {
+            return _submitFromRepeating(
+              definition,
+              stateVal,
+              eventVal.input,
+              eventVal.myExchange,
+              operation: 'f2',
+              question: question(),
+            );
+          }
           final report = _reportState(
             currentCallAnswer: stateVal.currentCallAnswer,
             currentExchangeAnswer: stateVal.currentExchangeAnswer,
@@ -220,20 +229,6 @@ QsoStateMachine initSingleCallRunStateMachine({
           ]);
         });
 
-        definition.on(CmdCq, (state, event) {
-          return definition.transitionTo(
-            state,
-            _abandonEffects(state, AbandonReason.cq),
-          );
-        });
-
-        definition.on(CmdNoCopy, (state, event) {
-          return definition.transitionTo(
-            state,
-            _abandonEffects(state, AbandonReason.noCopy),
-          );
-        });
-
         definition.on(EvtIdleTimeout, (state, event) {
           final stateVal = state as HeRepeatingCall;
           return definition.transitionTo(stateVal, [
@@ -248,23 +243,20 @@ QsoStateMachine initSingleCallRunStateMachine({
 
         definition.on(EvtTxCompleted, (state, event) {
           final stateVal = state as HeRepeatingCall;
-          final eventVal = event as EvtTxCompleted;
-          if (eventVal.kind != TxKind.hisCall) {
+          final sentCall = _hisCallSent(event as EvtTxCompleted);
+          if (sentCall == null) {
             return definition.transitionTo(stateVal, const <QsoEffect>[]);
           }
-          final sentCall = eventVal.sentCall;
-          if (sentCall == null || sentCall.isEmpty) {
-            return definition.transitionTo(stateVal, const <QsoEffect>[]);
-          }
-          return _matchHisCallFromRepeating(definition, stateVal, sentCall);
+          return _matchHisCallFromRepeating(
+            definition,
+            stateVal,
+            sentCall,
+            question: question(),
+          );
         });
       })
       ..state(HeAskingMyExchange, (definition) {
         _registerCommon(definition);
-
-        definition.on(EvtRoundReplaced, (state, event) {
-          return _replaceRound(definition, event as EvtRoundReplaced);
-        });
 
         definition.on(CmdEnter, (state, event) {
           final stateVal = state as HeAskingMyExchange;
@@ -341,20 +333,6 @@ QsoStateMachine initSingleCallRunStateMachine({
           ]);
         });
 
-        definition.on(CmdCq, (state, event) {
-          return definition.transitionTo(
-            state,
-            _abandonEffects(state, AbandonReason.cq),
-          );
-        });
-
-        definition.on(CmdNoCopy, (state, event) {
-          return definition.transitionTo(
-            state,
-            _abandonEffects(state, AbandonReason.noCopy),
-          );
-        });
-
         definition.on(EvtIdleTimeout, (state, event) {
           final stateVal = state as HeAskingMyExchange;
           return definition.transitionTo(stateVal, [
@@ -369,12 +347,8 @@ QsoStateMachine initSingleCallRunStateMachine({
 
         definition.on(EvtTxCompleted, (state, event) {
           final stateVal = state as HeAskingMyExchange;
-          final eventVal = event as EvtTxCompleted;
-          if (eventVal.kind != TxKind.hisCall) {
-            return definition.transitionTo(stateVal, const <QsoEffect>[]);
-          }
-          final sentCall = eventVal.sentCall;
-          if (sentCall == null || sentCall.isEmpty) {
+          final sentCall = _hisCallSent(event as EvtTxCompleted);
+          if (sentCall == null) {
             return definition.transitionTo(stateVal, const <QsoEffect>[]);
           }
           if (sentCall == stateVal.lastSentCall) {
@@ -396,15 +370,12 @@ QsoStateMachine initSingleCallRunStateMachine({
               accentDir: stateVal.accentDir,
             ),
             sentCall,
+            question: question(),
           );
         });
       })
       ..state(SendingMyReport, (definition) {
         _registerCommon(definition);
-
-        definition.on(EvtRoundReplaced, (state, event) {
-          return _replaceRound(definition, event as EvtRoundReplaced);
-        });
 
         definition.on(CmdEnter, (state, event) {
           final stateVal = state as SendingMyReport;
@@ -435,20 +406,6 @@ QsoStateMachine initSingleCallRunStateMachine({
             StopAudio(),
             UpdateRetryTimer(RetryTimerPolicy.arm),
           ]);
-        });
-
-        definition.on(CmdCq, (state, event) {
-          return definition.transitionTo(
-            state,
-            _abandonEffects(state, AbandonReason.cq),
-          );
-        });
-
-        definition.on(CmdNoCopy, (state, event) {
-          return definition.transitionTo(
-            state,
-            _abandonEffects(state, AbandonReason.noCopy),
-          );
         });
 
         definition.on(EvtTxCompleted, (state, event) {
@@ -483,10 +440,6 @@ QsoStateMachine initSingleCallRunStateMachine({
       })
       ..state(WaitingHisExchange, (definition) {
         _registerCommon(definition);
-
-        definition.on(EvtRoundReplaced, (state, event) {
-          return _replaceRound(definition, event as EvtRoundReplaced);
-        });
 
         definition.on(CmdEnter, (state, event) {
           final stateVal = state as WaitingHisExchange;
@@ -575,20 +528,6 @@ QsoStateMachine initSingleCallRunStateMachine({
           ]);
         });
 
-        definition.on(CmdCq, (state, event) {
-          return definition.transitionTo(
-            state,
-            _abandonEffects(state, AbandonReason.cq),
-          );
-        });
-
-        definition.on(CmdNoCopy, (state, event) {
-          return definition.transitionTo(
-            state,
-            _abandonEffects(state, AbandonReason.noCopy),
-          );
-        });
-
         definition.on(EvtIdleTimeout, (state, event) {
           final stateVal = state as WaitingHisExchange;
           return definition.transitionTo(stateVal, [
@@ -626,10 +565,6 @@ QsoStateMachine initSingleCallRunStateMachine({
       })
       ..state(SigningOff, (definition) {
         _registerCommon(definition);
-
-        definition.on(EvtRoundReplaced, (state, event) {
-          return _replaceRound(definition, event as EvtRoundReplaced);
-        });
 
         // A committed QSO is never undone: the sign-off clip may only be stopped.
         definition.on(CmdCq, (state, event) {
@@ -757,6 +692,23 @@ void _registerCommon(QsoEventDefinition definition) {
   definition.on(CmdWorkedBefore, (state, event) {
     return definition.transitionTo(state, [PlayMyAudio(spec: MyBefore())]);
   });
+  // A new question replaces the round in every phase, and F1 / F7 abandon it.
+  // The sign-off phase overrides both abandon keys: a logged QSO is final.
+  definition.on(EvtRoundReplaced, (state, event) {
+    return _replaceRound(definition, event as EvtRoundReplaced);
+  });
+  definition.on(CmdCq, (state, event) {
+    return definition.transitionTo(
+      state,
+      _abandonEffects(state, AbandonReason.cq),
+    );
+  });
+  definition.on(CmdNoCopy, (state, event) {
+    return definition.transitionTo(
+      state,
+      _abandonEffects(state, AbandonReason.noCopy),
+    );
+  });
 }
 
 QsoTransitionDefinition _replaceRound(
@@ -775,6 +727,19 @@ QsoTransitionDefinition _replaceRound(
     _replayWaitingCallCopy(next),
     UpdateRetryTimer(RetryTimerPolicy.arm),
   ]);
+}
+
+/// Returns the callsign F5 actually transmitted, or `null` when this completion
+/// belongs to another transmission or carried no callsign at all.
+String? _hisCallSent(EvtTxCompleted event) {
+  if (event.kind != TxKind.hisCall) {
+    return null;
+  }
+  final sentCall = event.sentCall;
+  if (sentCall == null || sentCall.isEmpty) {
+    return null;
+  }
+  return sentCall;
 }
 
 AudioPlayType _waitingPlayType(WaitingCallCopy state) {
@@ -902,117 +867,139 @@ QsoTransitionDefinition _submitFromWaitingCallCopy(
   WaitingCallCopy state,
   InputSnapshot input,
   String myExchange, {
+  required String operation,
+  required int question,
   QsoFocusTarget? focusOnComplete,
 }) {
   if (!input.hasCall) {
-    return definition.transitionTo(state, [_replayWaitingCallCopy(state)]);
-  }
-
-  final match = _matchWaitingCallsign(state, input.call);
-  if (match is PileupMatchAmbiguous) {
-    final narrowed = WaitingCallCopy(
-      currentCallAnswer: state.currentCallAnswer,
-      currentExchangeAnswer: state.currentExchangeAnswer,
-      pileupCallsigns: state.pileupCallsigns,
-      pileupExchanges: state.pileupExchanges,
-      pileupAccents: state.pileupAccents,
-      narrowedCallsigns: match.candidates,
-    );
-    return definition.transitionTo(narrowed, [
-      PlayRemoteAudio(
-        playType: PlayPileup(calls: match.candidates),
-        targetCall: narrowed.currentCallAnswer,
-        pileupAccents: narrowed.pileupAccents,
-        resetStream: true,
-      ),
+    // An empty submit restores the whole group before replaying it.
+    final restored = state.withNarrowedCallsigns(null);
+    return definition.transitionTo(restored, [
+      _replayWaitingCallCopy(restored),
     ]);
   }
 
-  final targetCall = switch (match) {
-    PileupMatchExact(:final callsign) => callsign,
-    PileupMatchPartial(:final callsign) => callsign,
-    PileupMatchNone() => state.currentCallAnswer,
-    PileupMatchAmbiguous() => state.currentCallAnswer,
-  };
-  final report = _reportState(
-    currentCallAnswer: targetCall,
-    currentExchangeAnswer: state.exchangeFor(targetCall),
-    submitCall: input.call,
-    myExchange: myExchange,
-    includeCall: true,
-    returnState: state,
-    accentDir: state.pileupAccents[targetCall],
-    focusOnComplete: focusOnComplete,
+  final multi = _isMultiCallerScene(state);
+  final selection = _selectWaitingCallsign(state, input.call, multi: multi);
+  final matchLog = _MatchLog(
+    question: question,
+    phase: 'waitingCallCopy',
+    operation: operation,
+    multi: multi,
   );
-  return definition.transitionTo(report, _reportEffects(report));
+  switch (selection.match) {
+    case PileupMatchExact(:final callsign):
+    case PileupMatchPartial(:final callsign):
+      matchLog.record(
+        input.call,
+        selection,
+        'sendReport',
+        target: _waitingTarget(state, callsign),
+      );
+      return _reportToSelectedCaller(
+        definition,
+        callsign: callsign,
+        exchange: state.exchangeFor(callsign),
+        input: input,
+        myExchange: myExchange,
+        returnState: state,
+        accentDir: state.pileupAccents[callsign],
+        focusOnComplete: focusOnComplete,
+      );
+    case PileupMatchAmbiguous(:final candidates):
+      matchLog.record(input.call, selection, 'replaySubset');
+      return _repeatSubset(
+        definition,
+        state.withNarrowedCallsigns(candidates),
+        candidates,
+      );
+    case PileupMatchNone():
+      if (!multi) {
+        // A true single-station round keeps the original correction path.
+        return _reportToSelectedCaller(
+          definition,
+          callsign: state.currentCallAnswer,
+          exchange: state.currentExchangeAnswer,
+          input: input,
+          myExchange: myExchange,
+          returnState: state,
+          accentDir: state.pileupAccents[state.currentCallAnswer],
+          focusOnComplete: focusOnComplete,
+        );
+      }
+      matchLog.record(input.call, selection, 'replayAll');
+      return _replayWholeGroupAfterPause(
+        definition,
+        state.withNarrowedCallsigns(null),
+      );
+  }
 }
 
 QsoTransitionDefinition _matchHisCallFromWaiting(
   QsoEventDefinition definition,
   WaitingCallCopy state,
-  String sentCall,
-) {
-  final match = _matchWaitingCallsign(state, sentCall);
-  switch (match) {
+  String sentCall, {
+  required int question,
+}) {
+  final multi = _isMultiCallerScene(state);
+  final selection = _selectWaitingCallsign(state, sentCall, multi: multi);
+  final matchLog = _MatchLog(
+    question: question,
+    phase: 'waitingCallCopy',
+    operation: 'f5',
+    multi: multi,
+  );
+  switch (selection.match) {
     case PileupMatchExact(:final callsign):
-      final ask = HeAskingMyExchange(
-        currentCallAnswer: callsign,
-        currentExchangeAnswer: state.exchangeFor(callsign),
-        lastSentCall: sentCall,
-        isPlayMyCall: false,
+      matchLog.record(
+        sentCall,
+        selection,
+        'askExchange',
+        target: _waitingTarget(state, callsign),
+      );
+      return _askExchangeFromCopiedCall(
+        definition,
+        callsign: callsign,
+        exchange: state.exchangeFor(callsign),
+        sentCall: sentCall,
         accentDir: state.pileupAccents[callsign],
       );
-      return definition.transitionTo(ask, [
-        PlayRemoteAudio(
-          playType: PlayNrRequest(includeMyCall: false),
-          targetCall: ask.currentCallAnswer,
-          accentDir: ask.accentDir,
-          resetStream: true,
-        ),
-        UpdateRetryTimer(RetryTimerPolicy.arm),
-      ]);
     case PileupMatchPartial(:final callsign):
-      final repeat = HeRepeatingCall(
-        currentCallAnswer: callsign,
-        currentExchangeAnswer: state.exchangeFor(callsign),
-        lastSentCall: sentCall,
-        pileupCallsigns: state.pileupCallsigns,
-        pileupExchanges: state.pileupExchanges,
-        pileupAccents: state.pileupAccents,
+      matchLog.record(
+        sentCall,
+        selection,
+        'repeatCall',
+        target: _waitingTarget(state, callsign),
+      );
+      return _repeatCallTransition(
+        definition,
+        callsign: callsign,
+        exchange: state.exchangeFor(callsign),
+        sentCall: sentCall,
         accentDir: state.pileupAccents[callsign],
-      );
-      return definition.transitionTo(repeat, [
-        PlayRemoteAudio(
-          playType: PlayCall(callToPlay: repeat.currentCallAnswer),
-          targetCall: repeat.currentCallAnswer,
-          accentDir: repeat.accentDir,
-          resetStream: true,
-        ),
-        UpdateRetryTimer(RetryTimerPolicy.arm),
-      ]);
-    case PileupMatchAmbiguous(:final candidates):
-      final narrowed = WaitingCallCopy(
-        currentCallAnswer: state.currentCallAnswer,
-        currentExchangeAnswer: state.currentExchangeAnswer,
         pileupCallsigns: state.pileupCallsigns,
         pileupExchanges: state.pileupExchanges,
         pileupAccents: state.pileupAccents,
-        narrowedCallsigns: candidates,
       );
-      return definition.transitionTo(narrowed, [
-        PlayRemoteAudio(
-          playType: PlayPileup(calls: candidates),
-          targetCall: narrowed.currentCallAnswer,
-          pileupAccents: narrowed.pileupAccents,
-          resetStream: true,
-        ),
-        UpdateRetryTimer(RetryTimerPolicy.arm),
-      ]);
+    case PileupMatchAmbiguous(:final candidates):
+      matchLog.record(sentCall, selection, 'replaySubset');
+      return _repeatSubset(
+        definition,
+        state.withNarrowedCallsigns(candidates),
+        candidates,
+      );
     case PileupMatchNone():
-      return definition.transitionTo(state, [
-        _replayWaitingCallCopy(state),
-        UpdateRetryTimer(RetryTimerPolicy.arm),
-      ]);
+      if (!multi) {
+        return definition.transitionTo(state, [
+          _replayWaitingCallCopy(state),
+          UpdateRetryTimer(RetryTimerPolicy.arm),
+        ]);
+      }
+      matchLog.record(sentCall, selection, 'replayAll');
+      return _replayWholeGroupAfterPause(
+        definition,
+        state.withNarrowedCallsigns(null),
+      );
   }
 }
 
@@ -1021,141 +1008,143 @@ QsoTransitionDefinition _submitFromRepeating(
   HeRepeatingCall state,
   InputSnapshot input,
   String myExchange, {
+  required String operation,
+  required int question,
   QsoFocusTarget? focusOnComplete,
 }) {
   if (!input.hasCall) {
-    return definition.transitionTo(state, [
-      PlayRemoteAudio(
-        playType: PlayCall(callToPlay: state.currentCallAnswer),
-        targetCall: state.currentCallAnswer,
-        accentDir: state.accentDir,
-        resetStream: true,
-      ),
-    ]);
+    return _replayRepeatingCaller(definition, state);
   }
 
-  final match = _matchRepeatingCallsign(state, input.call);
-  if (match is PileupMatchAmbiguous) {
-    return _narrowedFromRepeating(definition, state, match.candidates);
-  }
-
-  final targetCall = switch (match) {
-    PileupMatchExact(:final callsign) => callsign,
-    PileupMatchPartial(:final callsign) => callsign,
-    PileupMatchNone() => state.currentCallAnswer,
-    PileupMatchAmbiguous() => state.currentCallAnswer,
-  };
-  final report = _reportState(
-    currentCallAnswer: targetCall,
-    currentExchangeAnswer: state.exchangeFor(targetCall),
-    submitCall: input.call,
-    myExchange: myExchange,
-    includeCall: true,
-    returnState: state,
-    accentDir: _resolveRepeatAccent(state, targetCall),
-    focusOnComplete: focusOnComplete,
+  final multi = _isMultiCallerScene(state);
+  final selection = _selectRepeatingCallsign(state, input.call, multi: multi);
+  final matchLog = _MatchLog(
+    question: question,
+    phase: 'heRepeatingCall',
+    operation: operation,
+    multi: multi,
   );
-  return definition.transitionTo(report, _reportEffects(report));
+  switch (selection.match) {
+    case PileupMatchExact(:final callsign):
+    case PileupMatchPartial(:final callsign):
+      matchLog.record(
+        input.call,
+        selection,
+        'sendReport',
+        target: _repeatingTarget(state, callsign),
+      );
+      return _reportToSelectedCaller(
+        definition,
+        callsign: callsign,
+        exchange: state.exchangeFor(callsign),
+        input: input,
+        myExchange: myExchange,
+        returnState: state,
+        accentDir: _resolveRepeatAccent(state, callsign),
+        focusOnComplete: focusOnComplete,
+      );
+    case PileupMatchAmbiguous(:final candidates):
+      matchLog.record(input.call, selection, 'replaySubset');
+      return _repeatSubset(
+        definition,
+        _waitingFromRepeating(state).withNarrowedCallsigns(candidates),
+        candidates,
+      );
+    case PileupMatchNone():
+      if (!multi) {
+        // A true single-station repeat keeps the original correction path.
+        return _reportToSelectedCaller(
+          definition,
+          callsign: state.currentCallAnswer,
+          exchange: state.currentExchangeAnswer,
+          input: input,
+          myExchange: myExchange,
+          returnState: state,
+          accentDir: _resolveRepeatAccent(state, state.currentCallAnswer),
+          focusOnComplete: focusOnComplete,
+        );
+      }
+      matchLog.record(input.call, selection, 'replayAll');
+      return _replayWholeGroupAfterPause(
+        definition,
+        _waitingFromRepeating(state),
+      );
+  }
 }
 
 QsoTransitionDefinition _matchHisCallFromRepeating(
   QsoEventDefinition definition,
   HeRepeatingCall state,
-  String sentCall,
-) {
-  if (sentCall == state.currentCallAnswer) {
-    final ask = HeAskingMyExchange(
-      currentCallAnswer: state.currentCallAnswer,
-      currentExchangeAnswer: state.currentExchangeAnswer,
-      lastSentCall: sentCall,
-      isPlayMyCall: false,
-      accentDir: state.accentDir,
-    );
-    return definition.transitionTo(ask, [
-      PlayRemoteAudio(
-        playType: PlayNrRequest(includeMyCall: false),
-        targetCall: ask.currentCallAnswer,
-        accentDir: ask.accentDir,
-        resetStream: true,
-      ),
-      UpdateRetryTimer(RetryTimerPolicy.arm),
-    ]);
-  }
-
-  final match = _matchRepeatingCallsign(state, sentCall);
-  switch (match) {
+  String sentCall, {
+  required int question,
+}) {
+  final multi = _isMultiCallerScene(state);
+  final selection = _selectRepeatingCallsign(state, sentCall, multi: multi);
+  final matchLog = _MatchLog(
+    question: question,
+    phase: 'heRepeatingCall',
+    operation: 'f5',
+    multi: multi,
+  );
+  switch (selection.match) {
     case PileupMatchExact(:final callsign):
-      final ask = HeAskingMyExchange(
-        currentCallAnswer: callsign,
-        currentExchangeAnswer: state.exchangeFor(callsign),
-        lastSentCall: sentCall,
-        isPlayMyCall: false,
+      matchLog.record(
+        sentCall,
+        selection,
+        'askExchange',
+        target: _repeatingTarget(state, callsign),
+      );
+      return _askExchangeFromCopiedCall(
+        definition,
+        callsign: callsign,
+        exchange: state.exchangeFor(callsign),
+        sentCall: sentCall,
         accentDir: _resolveRepeatAccent(state, callsign),
       );
-      return definition.transitionTo(ask, [
-        PlayRemoteAudio(
-          playType: PlayNrRequest(includeMyCall: false),
-          targetCall: ask.currentCallAnswer,
-          accentDir: ask.accentDir,
-          resetStream: true,
-        ),
-        UpdateRetryTimer(RetryTimerPolicy.arm),
-      ]);
     case PileupMatchPartial(:final callsign):
-      final repeat = HeRepeatingCall(
-        currentCallAnswer: callsign,
-        currentExchangeAnswer: state.exchangeFor(callsign),
-        lastSentCall: sentCall,
-        pileupCallsigns: state.pileupCallsigns,
-        pileupExchanges: state.pileupExchanges,
-        pileupAccents: state.pileupAccents,
+      matchLog.record(
+        sentCall,
+        selection,
+        'repeatCall',
+        target: _repeatingTarget(state, callsign),
+      );
+      return _repeatCallTransition(
+        definition,
+        callsign: callsign,
+        exchange: state.exchangeFor(callsign),
+        sentCall: sentCall,
         accentDir: _resolveRepeatAccent(state, callsign),
-      );
-      return definition.transitionTo(repeat, [
-        PlayRemoteAudio(
-          playType: PlayCall(callToPlay: repeat.currentCallAnswer),
-          targetCall: repeat.currentCallAnswer,
-          accentDir: repeat.accentDir,
-          resetStream: true,
-        ),
-        UpdateRetryTimer(RetryTimerPolicy.arm),
-      ]);
-    case PileupMatchAmbiguous(:final candidates):
-      return _narrowedFromRepeating(definition, state, candidates);
-    case PileupMatchNone():
-      final primaryCall = state.pileupCallsigns.isNotEmpty
-          ? state.pileupCallsigns.first
-          : state.currentCallAnswer;
-      final waiting = WaitingCallCopy(
-        currentCallAnswer: primaryCall,
-        currentExchangeAnswer: state.exchangeFor(primaryCall),
         pileupCallsigns: state.pileupCallsigns,
         pileupExchanges: state.pileupExchanges,
         pileupAccents: state.pileupAccents,
       );
-      return definition.transitionTo(waiting, [
-        _replayWaitingCallCopy(waiting),
-        UpdateRetryTimer(RetryTimerPolicy.arm),
-      ]);
+    case PileupMatchAmbiguous(:final candidates):
+      matchLog.record(sentCall, selection, 'replaySubset');
+      return _repeatSubset(
+        definition,
+        _waitingFromRepeating(state).withNarrowedCallsigns(candidates),
+        candidates,
+      );
+    case PileupMatchNone():
+      final waiting = _waitingFromRepeating(state);
+      if (!multi) {
+        return definition.transitionTo(waiting, [
+          _replayWaitingCallCopy(waiting),
+          UpdateRetryTimer(RetryTimerPolicy.arm),
+        ]);
+      }
+      matchLog.record(sentCall, selection, 'replayAll');
+      return _replayWholeGroupAfterPause(definition, waiting);
   }
 }
 
-QsoTransitionDefinition _narrowedFromRepeating(
+/// Replays only the callers that matched an ambiguous fragment, keeping their
+/// order and their locked voices.
+QsoTransitionDefinition _repeatSubset(
   QsoEventDefinition definition,
-  HeRepeatingCall state,
+  WaitingCallCopy narrowed,
   List<String> candidates,
 ) {
-  final primaryCall = state.pileupCallsigns.isNotEmpty
-      ? state.pileupCallsigns.first
-      : state.currentCallAnswer;
-  final narrowed = WaitingCallCopy(
-    currentCallAnswer: primaryCall,
-    currentExchangeAnswer: state.exchangeFor(primaryCall),
-    pileupCallsigns: state.pileupCallsigns,
-    pileupExchanges: state.pileupExchanges,
-    pileupAccents: state.pileupAccents,
-    narrowedCallsigns: candidates,
-  );
   return definition.transitionTo(narrowed, [
     PlayRemoteAudio(
       playType: PlayPileup(calls: candidates),
@@ -1165,6 +1154,129 @@ QsoTransitionDefinition _narrowedFromRepeating(
     ),
     UpdateRetryTimer(RetryTimerPolicy.arm),
   ]);
+}
+
+/// Restores the whole group and replays it once the short pause has passed.
+QsoTransitionDefinition _replayWholeGroupAfterPause(
+  QsoEventDefinition definition,
+  WaitingCallCopy restored,
+) {
+  return definition.transitionTo(restored, [
+    _delayedReplayWaitingCallCopy(restored),
+    UpdateRetryTimer(RetryTimerPolicy.arm),
+  ]);
+}
+
+/// Replays the caller currently repeating, without leaving the repeat phase.
+QsoTransitionDefinition _replayRepeatingCaller(
+  QsoEventDefinition definition,
+  HeRepeatingCall state,
+) {
+  return definition.transitionTo(state, [
+    PlayRemoteAudio(
+      playType: PlayCall(callToPlay: state.currentCallAnswer),
+      targetCall: state.currentCallAnswer,
+      accentDir: state.accentDir,
+      resetStream: true,
+    ),
+  ]);
+}
+
+/// Sends our report to the caller the operator just copied.
+QsoTransitionDefinition _reportToSelectedCaller(
+  QsoEventDefinition definition, {
+  required String callsign,
+  required String exchange,
+  required InputSnapshot input,
+  required String myExchange,
+  required SingleCallRunState returnState,
+  required String? accentDir,
+  QsoFocusTarget? focusOnComplete,
+}) {
+  final report = _reportState(
+    currentCallAnswer: callsign,
+    currentExchangeAnswer: exchange,
+    submitCall: input.call,
+    myExchange: myExchange,
+    includeCall: true,
+    returnState: returnState,
+    accentDir: accentDir,
+    focusOnComplete: focusOnComplete,
+  );
+  return definition.transitionTo(report, _reportEffects(report));
+}
+
+/// Asks the uniquely matched caller for our serial (`NR?`).
+QsoTransitionDefinition _askExchangeFromCopiedCall(
+  QsoEventDefinition definition, {
+  required String callsign,
+  required String exchange,
+  required String sentCall,
+  required String? accentDir,
+}) {
+  final ask = HeAskingMyExchange(
+    currentCallAnswer: callsign,
+    currentExchangeAnswer: exchange,
+    lastSentCall: sentCall,
+    isPlayMyCall: false,
+    accentDir: accentDir,
+  );
+  return definition.transitionTo(ask, [
+    PlayRemoteAudio(
+      playType: PlayNrRequest(includeMyCall: false),
+      targetCall: ask.currentCallAnswer,
+      accentDir: ask.accentDir,
+      resetStream: true,
+    ),
+    UpdateRetryTimer(RetryTimerPolicy.arm),
+  ]);
+}
+
+/// Enters the repeat phase for the uniquely matched caller, carrying the whole
+/// pile-up so a later selection can switch away again.
+QsoTransitionDefinition _repeatCallTransition(
+  QsoEventDefinition definition, {
+  required String callsign,
+  required String exchange,
+  required String sentCall,
+  required String? accentDir,
+  required List<String> pileupCallsigns,
+  required Map<String, String> pileupExchanges,
+  required Map<String, String> pileupAccents,
+}) {
+  final repeat = HeRepeatingCall(
+    currentCallAnswer: callsign,
+    currentExchangeAnswer: exchange,
+    lastSentCall: sentCall,
+    pileupCallsigns: pileupCallsigns,
+    pileupExchanges: pileupExchanges,
+    pileupAccents: pileupAccents,
+    accentDir: accentDir,
+  );
+  return definition.transitionTo(repeat, [
+    PlayRemoteAudio(
+      playType: PlayCall(callToPlay: repeat.currentCallAnswer),
+      targetCall: repeat.currentCallAnswer,
+      accentDir: repeat.accentDir,
+      resetStream: true,
+    ),
+    UpdateRetryTimer(RetryTimerPolicy.arm),
+  ]);
+}
+
+/// Rebuilds the waiting phase from the round's original primary caller so
+/// leaving the repeat phase restores the whole group and every mapping.
+WaitingCallCopy _waitingFromRepeating(HeRepeatingCall state) {
+  final primaryCall = state.pileupCallsigns.isNotEmpty
+      ? state.pileupCallsigns.first
+      : state.currentCallAnswer;
+  return WaitingCallCopy(
+    currentCallAnswer: primaryCall,
+    currentExchangeAnswer: state.exchangeFor(primaryCall),
+    pileupCallsigns: state.pileupCallsigns,
+    pileupExchanges: state.pileupExchanges,
+    pileupAccents: state.pileupAccents,
+  );
 }
 
 QsoTransitionDefinition _resendWhileReporting(
@@ -1243,12 +1355,141 @@ QsoTransitionDefinition _submitFromWaitingHisExchange(
   ]);
 }
 
-/// Matches [submit] against the narrowed ambiguous subset first (when active)
-/// so silent callers cannot re-introduce ambiguity, falling back to the full
-/// switchable pile-up when the operator targets a caller outside the subset.
-PileupMatchResult _matchWaitingCallsign(WaitingCallCopy state, String submit) {
+/// One selection decision together with the scope and rule information the
+/// diagnostic event needs, so the log never recomputes a match.
+class _CallsignSelection {
+  const new({
+    required this.match,
+    required this.scope,
+    required this.candidates,
+    required this.searchOrder,
+  });
+
+  final PileupMatchResult match;
+
+  /// `full` for the whole switchable pile-up, `subset` for a narrowed replay.
+  final String scope;
+
+  /// The callers actually searched in [scope].
+  final List<String> candidates;
+
+  /// Scopes searched in order, e.g. `[subset, full]`.
+  final List<String> searchOrder;
+}
+
+/// The caller a decision applies to, or `null` when nothing was selected.
+class _CallerTarget {
+  const new(this.call, this.exchange, this.accentDir);
+
+  final String call;
+  final String? exchange;
+  final String? accentDir;
+}
+
+_CallerTarget _waitingTarget(WaitingCallCopy state, String callsign) {
+  return _CallerTarget(
+    callsign,
+    state.exchangeFor(callsign),
+    state.pileupAccents[callsign],
+  );
+}
+
+_CallerTarget _repeatingTarget(HeRepeatingCall state, String callsign) {
+  return _CallerTarget(
+    callsign,
+    state.exchangeFor(callsign),
+    _resolveRepeatAccent(state, callsign),
+  );
+}
+
+/// Records the decision one key press made. A single-station round keeps the
+/// legacy correction path, so it logs nothing.
+class _MatchLog {
+  const new({
+    required this.question,
+    required this.phase,
+    required this.operation,
+    required this.multi,
+  });
+
+  final int question;
+  final String phase;
+  final String operation;
+  final bool multi;
+
+  void record(
+    String input,
+    _CallsignSelection selection,
+    String action, {
+    _CallerTarget? target,
+  }) {
+    if (!multi) {
+      return;
+    }
+    _logMatchDecision(
+      question: question,
+      phase: phase,
+      operation: operation,
+      input: input,
+      selection: selection,
+      targetCall: target?.call,
+      targetExchange: target?.exchange,
+      accentDir: target?.accentDir,
+      action: action,
+    );
+  }
+}
+
+/// True when the round originally had at least two audible callers, including
+/// a primary that is missing from the recorded list. A legacy replay whose
+/// competitors lack an exchange still counts as a pile-up.
+bool _isMultiCallerScene(SingleCallRunState state) {
+  final (pileupCallsigns, currentCallAnswer) = switch (state) {
+    WaitingCallCopy s => (s.pileupCallsigns, s.currentCallAnswer),
+    HeRepeatingCall s => (s.pileupCallsigns, s.currentCallAnswer),
+    _ => (const <String>[], ''),
+  };
+  final audible = <String>{};
+  for (final call in pileupCallsigns) {
+    final full = parseCallsignParts(call).full;
+    if (full.isNotEmpty) {
+      audible.add(full);
+    }
+  }
+  final primary = parseCallsignParts(currentCallAnswer).full;
+  if (primary.isNotEmpty) {
+    audible.add(primary);
+  }
+  return audible.length > 1;
+}
+
+/// Exact full callsigns always win across every selectable caller, even when a
+/// narrowed subset is active, so the operator can name an outside caller.
+/// Other input prefers the narrowed subset and only falls back to the full
+/// pile-up when the subset has no hit.
+_CallsignSelection _selectWaitingCallsign(
+  WaitingCallCopy state,
+  String submit, {
+  required bool multi,
+}) {
+  final fullCandidates = state.switchablePileupCallsigns;
+  final fullMatch = matchPileupCallsign(
+    submit: submit,
+    pileupCallsigns: fullCandidates,
+    primaryCallsign: state.currentCallAnswer,
+    isMultiStation: multi,
+  );
+  if (fullMatch is PileupMatchExact) {
+    return _CallsignSelection(
+      match: fullMatch,
+      scope: 'full',
+      candidates: fullCandidates,
+      searchOrder: const ['full'],
+    );
+  }
+
   final narrowed = state.narrowedCallsigns;
-  if (narrowed != null && narrowed.length > 1) {
+  if (narrowed != null && narrowed.isNotEmpty) {
     final subsetPrimary = narrowed.contains(state.currentCallAnswer)
         ? state.currentCallAnswer
         : narrowed.first;
@@ -1256,28 +1497,113 @@ PileupMatchResult _matchWaitingCallsign(WaitingCallCopy state, String submit) {
       submit: submit,
       pileupCallsigns: narrowed,
       primaryCallsign: subsetPrimary,
+      isMultiStation: multi,
       isNarrowedSubset: true,
     );
     if (subsetMatch is! PileupMatchNone) {
-      return subsetMatch;
+      return _CallsignSelection(
+        match: subsetMatch,
+        scope: 'subset',
+        candidates: narrowed,
+        searchOrder: const ['subset'],
+      );
     }
+    return _CallsignSelection(
+      match: fullMatch,
+      scope: 'full',
+      candidates: fullCandidates,
+      searchOrder: const ['subset', 'full'],
+    );
   }
 
-  return matchPileupCallsign(
-    submit: submit,
-    pileupCallsigns: state.switchablePileupCallsigns,
-    primaryCallsign: state.currentCallAnswer,
+  return _CallsignSelection(
+    match: fullMatch,
+    scope: 'full',
+    candidates: fullCandidates,
+    searchOrder: const ['full'],
   );
 }
 
-PileupMatchResult _matchRepeatingCallsign(
+_CallsignSelection _selectRepeatingCallsign(
   HeRepeatingCall state,
-  String submit,
-) {
-  return matchPileupCallsign(
-    submit: submit,
-    pileupCallsigns: state.switchablePileupCallsigns,
-    primaryCallsign: state.currentCallAnswer,
+  String submit, {
+  required bool multi,
+}) {
+  final candidates = state.switchablePileupCallsigns;
+  return _CallsignSelection(
+    match: matchPileupCallsign(
+      submit: submit,
+      pileupCallsigns: candidates,
+      primaryCallsign: state.currentCallAnswer,
+      isMultiStation: multi,
+    ),
+    scope: 'full',
+    candidates: candidates,
+    searchOrder: const ['full'],
+  );
+}
+
+void _logMatchDecision({
+  required int question,
+  required String phase,
+  required String operation,
+  required String input,
+  required _CallsignSelection selection,
+  required String? targetCall,
+  required String? targetExchange,
+  required String? accentDir,
+  required String action,
+}) {
+  final match = selection.match;
+  final (
+    String result,
+    List<String> hits,
+    Map<String, String> hitBases,
+  ) = switch (match) {
+    PileupMatchExact() => (
+      'exact',
+      [match.callsign],
+      {match.callsign: match.basis},
+    ),
+    PileupMatchPartial() => (
+      'partial',
+      [match.callsign],
+      {match.callsign: match.basis},
+    ),
+    PileupMatchAmbiguous() => ('ambiguous', match.candidates, match.bases),
+    PileupMatchNone() => ('none', const <String>[], const <String, String>{}),
+  };
+
+  log.debug(
+    'caller selection',
+    tag: 'contest.match',
+    fields: {
+      'question': question,
+      'phase': phase,
+      'operation': operation,
+      'input': input.trim().toUpperCase(),
+      'scope': selection.scope,
+      'candidates': selection.candidates,
+      'basis': hitBases,
+      'result': result,
+      'hits': hits,
+      if (selection.searchOrder.length > 1)
+        'searchOrder': selection.searchOrder,
+      'targetCall': targetCall,
+      'exchange': targetExchange,
+      'accent': accentDir,
+      'action': action,
+    },
+  );
+}
+
+DelayedRemoteAudio _delayedReplayWaitingCallCopy(WaitingCallCopy state) {
+  return DelayedRemoteAudio(
+    delay: _noMatchReplayDelay,
+    playType: _waitingPlayType(state),
+    targetCall: state.currentCallAnswer,
+    accentDir: state.pileupAccents[state.currentCallAnswer],
+    pileupAccents: state.pileupAccents,
   );
 }
 
