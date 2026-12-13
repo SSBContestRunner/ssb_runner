@@ -83,7 +83,10 @@ void main() {
 
     _notifier(container).play(_row(id: 2, call: 'K2DEF'));
     expect(_state(container).playingId, 2);
-    expect(_state(container).notice?.kind, QsoVoiceReplayNoticeKind.interrupted);
+    expect(
+      _state(container).notice?.kind,
+      QsoVoiceReplayNoticeKind.interrupted,
+    );
     expect(_state(container).notice?.fromCall, 'K1ABC');
     expect(_state(container).notice?.toCall, 'K2DEF');
     expect(player.interruptCalls, 1);
@@ -135,9 +138,9 @@ void main() {
     final loader = FakeReplayAudioLoader()..callPcm = const <int>[1, 2, 3, 4];
     final (_, container) = await _open(loader: loader, player: player);
 
-    container.read(qsoVoiceReplayProvider.notifier).play(
-      _row(id: 1, call: 'K1ABC'),
-    );
+    container
+        .read(qsoVoiceReplayProvider.notifier)
+        .play(_row(id: 1, call: 'K1ABC'));
     await Future<void>.delayed(const Duration(milliseconds: 60));
 
     // The gate holds the segment instead of dropping it: the row stays in the

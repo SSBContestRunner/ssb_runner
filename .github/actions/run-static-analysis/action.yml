@@ -54,16 +54,6 @@ runs:
           https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash)
         ./actionlint -color
 
-    - name: Lint the Bloc/Cubit layer (bloc_lint)
-      # The rule set lives in the `bloc:` section of analysis_options.yaml and
-      # is enforced by the `bloc` CLI from bloc_tools, so the analyzer needs no
-      # plugin (docs/design/ci_coverage_and_static_analysis_design.md §2.3).
-      shell: bash
-      run: |
-        set -euo pipefail
-        dart pub global activate bloc_tools 0.1.0-dev.27
-        "$HOME/.pub-cache/bin/bloc" lint lib test
-
     - name: High-level static checks
       # Architecture layering, import cycles, complexity guard rails, dead
       # files and `// ignore` governance. The policy lives in

@@ -16,7 +16,6 @@ import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
-import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
@@ -332,11 +331,6 @@ Future<AppSettings> _pumpMainPage(
       overrides: [
         appBootstrapProvider.overrideWithValue(bootstrap),
         appBootProvider.overrideWith(() => _ReadyBootNotifier(settings)),
-        // The QSO log's voice replay is unrelated to the setup dialog; its real
-        // notifier reads a provider inside `onDispose`
-        // (`lib/state/qso_log_providers.dart`), which Riverpod 3 forbids while
-        // a container is being torn down.
-        qsoVoiceReplayProvider.overrideWith(_IdleVoiceReplayNotifier.new),
       ],
       child: ToastificationWrapper(
         child: MaterialApp(
@@ -371,13 +365,6 @@ class _ReadyBootNotifier extends AppBootNotifier {
 
   @override
   AppBootState build() => AppBootReady(AppBootDeps(settings: _settings));
-}
-
-/// An always-idle replay state, so the dialog test does not wire the audio
-/// replay service of the QSO log.
-class _IdleVoiceReplayNotifier extends QsoVoiceReplayNotifier {
-  @override
-  QsoVoiceReplayState build() => const QsoVoiceReplayState();
 }
 
 bool _appFontsLoaded = false;

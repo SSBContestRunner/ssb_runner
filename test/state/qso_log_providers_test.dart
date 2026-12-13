@@ -137,20 +137,23 @@ void main() {
     expect(session.player.prepareCalls, 0);
   });
 
-  test('the notifier builds its own service from the contest manager', () async {
-    final session = await _Session.create();
+  test(
+    'the notifier builds its own service from the contest manager',
+    () async {
+      final session = await _Session.create();
 
-    // Building the provider is what constructs the replay service.
-    session.notifier;
-    session.container.dispose();
+      // Building the provider is what constructs the replay service.
+      session.notifier;
+      session.container.dispose();
 
-    expect(
-      session.player.finishCalls,
-      0,
-      reason: 'disposal must not stop a player that never started',
-    );
-    expect(session.player.played, isEmpty);
-  });
+      expect(
+        session.player.finishCalls,
+        0,
+        reason: 'disposal must not stop a player that never started',
+      );
+      expect(session.player.played, isEmpty);
+    },
+  );
 
   test('an unusable audio engine finishes the row without composing', () async {
     final session = await _Session.create(audioReady: false);
@@ -291,11 +294,7 @@ QsoResult _row({
 }
 
 class _Session {
-  new({
-    required this.container,
-    required this.harness,
-    required this.phase,
-  });
+  new({required this.container, required this.harness, required this.phase});
 
   static Future<_Session> create({
     bool audioReady = true,

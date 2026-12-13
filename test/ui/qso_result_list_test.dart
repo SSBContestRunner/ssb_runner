@@ -206,9 +206,7 @@ class _Harness {
   final FakeReplayAudioPlayer player;
 
   ProviderContainer _container(WidgetTester tester) =>
-      ProviderScope.containerOf(
-        tester.element(find.byType(QsoRecordList)),
-      );
+      ProviderScope.containerOf(tester.element(find.byType(QsoRecordList)));
 
   QsoVoiceReplayState replayState(WidgetTester tester) =>
       _container(tester).read(qsoVoiceReplayProvider);

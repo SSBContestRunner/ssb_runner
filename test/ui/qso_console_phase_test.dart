@@ -207,10 +207,7 @@ void main() {
 
 /// Presses Space (via the input handler) and checks the caret walks between the
 /// two editable fields and back.
-Future<void> _expectSpaceSwitches(
-  WidgetTester tester,
-  _Harness harness,
-) async {
+Future<void> _expectSpaceSwitches(WidgetTester tester, _Harness harness) async {
   final call = find.byKey(const Key('call-field'));
   final exchange = find.byKey(const Key('received-exchange-field'));
 

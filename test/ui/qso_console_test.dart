@@ -894,47 +894,51 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('the console provider follows the contest lifecycle for mouse clicks', () async {
-    final harness = await _createHarness();
-    final running = _FakeRunningManager();
-    final manager = _RunningContestManager(
-      contestDataManager: harness.dataManager,
-      runningManager: running,
-    );
+  test(
+    'the console provider follows the contest lifecycle for mouse clicks',
+    () async {
+      final harness = await _createHarness();
+      final running = _FakeRunningManager();
+      final manager = _RunningContestManager(
+        contestDataManager: harness.dataManager,
+        runningManager: running,
+      );
 
-    final container = createTestContainer(
-      overrides: [
-        appBootProvider.overrideWith(
-          () => _ReadyAppBootNotifier(harness.settings),
-        ),
-        contestManagerProvider.overrideWithValue(manager),
-        contestInputHandlerProvider.overrideWithValue(harness.inputHandler),
-        qsoRecordListProvider.overrideWith(
-          () => FakeQsoRecordListNotifier(const []),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
+      final container = createTestContainer(
+        overrides: [
+          appBootProvider.overrideWith(
+            () => _ReadyAppBootNotifier(harness.settings),
+          ),
+          contestManagerProvider.overrideWithValue(manager),
+          contestInputHandlerProvider.overrideWithValue(harness.inputHandler),
+          qsoRecordListProvider.overrideWith(
+            () => FakeQsoRecordListNotifier(const []),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
 
-    container.read(qsoConsoleStateProvider);
+      container.read(qsoConsoleStateProvider);
 
-    expect(
-      running.hasStateListener,
-      isTrue,
-      reason: 'without a subscription the clicked operation event has no handler',
-    );
+      expect(
+        running.hasStateListener,
+        isTrue,
+        reason:
+            'without a subscription the clicked operation event has no handler',
+      );
 
-    container
-        .read(qsoConsoleStateProvider.notifier)
-        .handleOperationEvent(OperationEvent.cq);
-    await pumpEventQueue();
+      container
+          .read(qsoConsoleStateProvider.notifier)
+          .handleOperationEvent(OperationEvent.cq);
+      await pumpEventQueue();
 
-    expect(
-      running.handledEvents,
-      contains(OperationEvent.cq),
-      reason: 'a click must reach the running manager',
-    );
-  });
+      expect(
+        running.handledEvents,
+        contains(OperationEvent.cq),
+        reason: 'a click must reach the running manager',
+      );
+    },
+  );
 
   testWidgets(
     'call and exchange fields disable autocorrect/suggestions and consume bare F5 on standby',
@@ -1185,9 +1189,8 @@ Future<void> _pumpConsole(
         alignment: Alignment.topLeft,
         child: Builder(
           builder: (context) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
             child: SizedBox(width: consoleWidth, child: const QsoConsole()),
           ),
         ),
@@ -1195,7 +1198,9 @@ Future<void> _pumpConsole(
     ),
     locale: locale,
     overrides: [
-      appBootProvider.overrideWith(() => _ReadyAppBootNotifier(harness.settings)),
+      appBootProvider.overrideWith(
+        () => _ReadyAppBootNotifier(harness.settings),
+      ),
       appDatabaseProvider.overrideWithValue(neverOpenedDatabase),
       dxccManagerProvider.overrideWithValue(harness.dataManager.dxccManager),
       contestManagerProvider.overrideWithValue(contestManager),

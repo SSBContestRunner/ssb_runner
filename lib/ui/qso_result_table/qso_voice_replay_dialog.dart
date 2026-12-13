@@ -1,36 +1,33 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_button.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_cubit.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 
 Future<void> showQsoVoiceReplayDialog(
   BuildContext context,
   List<QsoResult> corrections,
 ) {
-  final cubit = context.read<QsoVoiceReplayCubit>();
   return showDialog<void>(
     context: context,
-    builder: (dialogContext) => BlocProvider.value(
-      value: cubit,
-      child: QsoVoiceReplayDialog(items: corrections),
-    ),
+    builder: (dialogContext) => QsoVoiceReplayDialog(items: corrections),
   );
 }
 
-class QsoVoiceReplayDialog extends StatelessWidget {
+class QsoVoiceReplayDialog extends ConsumerWidget {
   const new({super.key, required this.items});
 
   final List<QsoResult> items;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final height = MediaQuery.sizeOf(context).height;
+    final playback = ref.watch(qsoVoiceReplayProvider);
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
@@ -75,24 +72,19 @@ class QsoVoiceReplayDialog extends StatelessWidget {
             ),
             Divider(height: 1, color: scheme.outlineVariant),
             Flexible(
-              child: BlocBuilder<QsoVoiceReplayCubit, QsoVoiceReplayState>(
-                builder: (context, playback) {
-                  if (items.isEmpty) {
-                    return const SizedBox(height: 64);
-                  }
-                  return ListView.builder(
-                    itemExtent: 64,
-                    itemCount: items.length,
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      return _QsoVoiceReplayEntryRow(
-                        item: item,
-                        isPlaying: playback.playingId == item.id,
-                      );
-                    },
-                  );
-                },
-              ),
+              child: items.isEmpty
+                  ? const SizedBox(height: 64)
+                  : ListView.builder(
+                      itemExtent: 64,
+                      itemCount: items.length,
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        return _QsoVoiceReplayEntryRow(
+                          item: item,
+                          isPlaying: playback.playingId == item.id,
+                        );
+                      },
+                    ),
             ),
             Divider(height: 1, color: scheme.outlineVariant),
             Padding(
@@ -114,17 +106,16 @@ class QsoVoiceReplayDialog extends StatelessWidget {
   }
 }
 
-class _QsoVoiceReplayEntryRow extends StatelessWidget {
+class _QsoVoiceReplayEntryRow extends ConsumerWidget {
   const new({required this.item, required this.isPlaying});
 
   final QsoResult item;
   final bool isPlaying;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final cubit = context.read<QsoVoiceReplayCubit>();
     final muted = AppDataText.style(
       context,
       fontSize: 12,
@@ -168,23 +159,19 @@ class _QsoVoiceReplayEntryRow extends StatelessWidget {
           Expanded(child: _QsoVoiceReplayComparison(item: item)),
           SizedBox(
             width: 76,
-            child: Center(child: _action(context, l10n, cubit)),
+            child: Center(child: _action(context, ref, l10n)),
           ),
         ],
       ),
     );
   }
 
-  Widget _action(
-    BuildContext context,
-    AppLocalizations l10n,
-    QsoVoiceReplayCubit cubit,
-  ) {
+  Widget _action(BuildContext context, WidgetRef ref, AppLocalizations l10n) {
     if (item.canReplay) {
       return QsoVoiceReplayButton(
         isPlaying: isPlaying,
         hitHeight: 48,
-        onTap: () => cubit.play(item),
+        onTap: () => ref.read(qsoVoiceReplayProvider.notifier).play(item),
       );
     }
     if (item.isLegacy) {

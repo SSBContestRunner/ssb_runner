@@ -129,8 +129,8 @@ class ReplayTestManager extends ContestManager {
 class FakeReplayAudioLoader extends AudioLoader {
   /// One recorded `loadCallsignWithDirs` call: the callsign first, the spoken
   /// exchange second.
-  final List<({String accentDir, String text, List<String> dirs})> callsignLoads =
-      <({String accentDir, String text, List<String> dirs})>[];
+  final List<({String accentDir, String text, List<String> dirs})>
+  callsignLoads = <({String accentDir, String text, List<String> dirs})>[];
 
   List<int> callPcm = const <int>[1, 2, 3];
 

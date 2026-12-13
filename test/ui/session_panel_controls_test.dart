@@ -469,11 +469,7 @@ class _Harness {
             home: const Scaffold(
               body: Align(
                 alignment: Alignment.topLeft,
-                child: SizedBox(
-                  width: 372,
-                  height: 620,
-                  child: SessionPanel(),
-                ),
+                child: SizedBox(width: 372, height: 620, child: SessionPanel()),
               ),
             ),
           ),

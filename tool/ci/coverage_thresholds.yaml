@@ -70,6 +70,10 @@ directories:
     min_percent: 95.5
   - path: "lib/ui/"
     min_percent: 95.0
+  # Riverpod state/DI layer: every provider, notifier and derived projection
+  # is exercised by test/state/ with ProviderContainer.test fixtures.
+  - path: "lib/state/"
+    min_percent: 95.0
   # Added in Phase D: the native window, exit, crash-report and filesystem
   # bootstraps now have injected seams, so the platform layer is measurable on
   # the Dart VM.

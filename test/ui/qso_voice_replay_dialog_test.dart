@@ -184,9 +184,7 @@ Future<void> _openDialog(
         ),
       ),
     ),
-    overrides: [
-      contestManagerProvider.overrideWithValue(harness.manager),
-    ],
+    overrides: [contestManagerProvider.overrideWithValue(harness.manager)],
   );
 
   await tester.tap(find.text('Open'));
