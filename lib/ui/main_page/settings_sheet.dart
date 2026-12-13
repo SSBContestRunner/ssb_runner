@@ -13,6 +13,7 @@ import 'package:ssb_runner/common/upper_case_formatter.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/contest_type/station_exchange.dart';
+import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/db/history_backup.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
@@ -1207,17 +1208,11 @@ class _SystemPanelState extends State<_SystemPanel> {
       }
 
       // A takeover must not close the database while the restore writes to it.
-      final singleInstance = _singleInstanceOf(context);
-      singleInstance?.markImporting();
-      try {
-        await restoreHistoryBackup(
-          database,
-          backup,
-          replaceSessionHistory: settings.replaceSessionHistory,
-        );
-      } finally {
-        singleInstance?.markImportFinished();
-      }
+      await _applyHistoryRestore(
+        database: database,
+        backup: backup,
+        settings: settings,
+      );
       if (!mounted) {
         return;
       }
@@ -1267,6 +1262,29 @@ class _SystemPanelState extends State<_SystemPanel> {
         type: ToastificationType.warning,
         style: ToastificationStyle.fillColored,
       );
+    }
+  }
+
+  /// Writes [backup] into [database] while a takeover is blocked.
+  ///
+  /// The page is idle during a restore, so without this marker a second tab
+  /// could take the instance over and close the database mid-write
+  /// (docs/design/web_single_instance_design.md §2).
+  Future<void> _applyHistoryRestore({
+    required AppDatabase database,
+    required HistoryBackup backup,
+    required AppSettings settings,
+  }) async {
+    final singleInstance = _singleInstanceOf(context);
+    singleInstance?.markImporting();
+    try {
+      await restoreHistoryBackup(
+        database,
+        backup,
+        replaceSessionHistory: settings.replaceSessionHistory,
+      );
+    } finally {
+      singleInstance?.markImportFinished();
     }
   }
 
