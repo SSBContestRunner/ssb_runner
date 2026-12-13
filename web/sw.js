@@ -113,11 +113,15 @@ self.addEventListener('message', (event) => {
 // Silent takeover: a second window may still be running the previous shell,
 // so the waiting worker only activates when it is the only one that would be
 // moved mid-session.
+//
+// `includeUncontrolled` must be true. A waiting worker controls no clients, so
+// `false` reports an empty list even while other tabs are still running the
+// previous shell, and the takeover would interrupt them.
 async function skipWaitingIfSafe() {
   try {
     const windows = await self.clients.matchAll({
       type: 'window',
-      includeUncontrolled: false,
+      includeUncontrolled: true,
     });
     if (windows.length > 1) {
       return;

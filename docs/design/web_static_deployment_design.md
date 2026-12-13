@@ -443,3 +443,8 @@ Flutter 3.50 的 `--web-content-hash` 会直接拒绝 deferred imports（deferre
 
 - `ssb-runtime` 不再接收带哈希的根资产；浏览器 HTTP 缓存在 `immutable` 下已经是更合适的层级，`activate` 会清理旧 worker 遗留的同类条目；
 - `assets/AssetManifest*`、`assets/FontManifest*`、`shaders/`、`fonts/`、`logo/`、`callsign/`、`cupertino_icons/`、`material_ui/`、`icons/`、`favicon.png` 改为 network-first：旧壳不再用旧 Manifest/着色器支撑新入口，离线仍由 `SHELL_CACHE` 兜底。
+
+静默接管的窗口判定（实测修正）：
+
+- `skipWaitingIfSafe()` 必须使用 `includeUncontrolled: true` 统计同一 scope 下的窗口。waiting worker 自身没有受控客户端，`includeUncontrolled: false` 会在整个浏览器生命周期内返回空列表，导致仍有旧版标签页时被强制接管；Chrome 实测（两个标签页都受旧 SW 控制时）可稳定复现。
+- 因此静默接管只在「同一 scope 仅一个窗口」时执行；存在第二个标签页时新 worker 保持 waiting，旧页照常提示刷新，二者都不被强制重载。
