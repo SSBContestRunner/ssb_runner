@@ -984,9 +984,9 @@ void _validate(
 
   // The banner decision compares index.html with the waiting worker, so the
   // three copies of the build id must be written from the same source.
-  final pageBuildId = RegExp(
-    r'window\.__ssbBuildId = "([^"]+)"',
-  ).firstMatch(index)?.group(1);
+  final pageBuildId = RegExp(r'window\.__ssbBuildId = "([^"]+)"')
+      .firstMatch(index)
+      ?.group(1);
   if (pageBuildId == null) {
     _fail('index.html has no window.__ssbBuildId');
   }
@@ -996,9 +996,9 @@ void _validate(
       'version.json build_id $buildId',
     );
   }
-  final workerVersion = RegExp(
-    "const VERSION = '([^']+)'",
-  ).firstMatch(serviceWorker)?.group(1);
+  final workerVersion = RegExp("const VERSION = '([^']+)'")
+      .firstMatch(serviceWorker)
+      ?.group(1);
   if (workerVersion == null) {
     _fail('sw.js has no VERSION constant');
   }
