@@ -1,10 +1,11 @@
 # 严格质量门禁单 PR 全量归零实现方案（Strict Quality Gates Implementation Design）
 
-> 状态：实现方案定稿（**未编写代码**）。本文档仅固化单 PR 全量实施的技术设计、重构蓝图与验收口径，**不修改任何代码、配置或工作流**。
-> 分支：`docs/quality-gates-strict-implementation-design`（基于 `origin/main@e82d9e4`，Flutter `3.50.2` / Dart `3.14.2`）
+> 状态：已与 Riverpod 3 迁移方案对齐定稿（**未编写代码**）。本文档仅固化统筹重构 **PR 2**（在 PR 1 合入 `main` 后实施）的技术设计、重构蓝图与验收口径，**不修改任何代码、配置或工作流**。
+> 统筹定位：共享总跟踪 Issue 下的 **PR 2**（基于合入 [riverpod_3_migration_design.md](./riverpod_3_migration_design.md) PR 1 后的最新 `main` 一次性将全量存量债务归零并上线严格门禁）。
+> 分支：`docs/quality-gates-strict-implementation-design`（原基线 `origin/main@e82d9e4`，Flutter `3.50.2` / Dart `3.14.2`）
 > 日期：`2026-12-14`
-> 关联标准：[PR #156: docs(quality): define strict quality gate standards](https://github.com/SSBContestRunner/ssb_runner/pull/156)（`docs/design/quality_gates_strict.md`）
-> 关联文档：[ci_coverage_and_static_analysis_design.md](./ci_coverage_and_static_analysis_design.md)、[ci_code_quality_report_design.md](./ci_code_quality_report_design.md)、[test_coverage_95_design.md](./test_coverage_95_design.md)
+> 关联标准：[PR #156: docs(quality): define strict quality gate standards](https://github.com/SSBContestRunner/ssb_runner/pull/156)（已合入 `main@9513313`，`docs/design/quality_gates_strict.md`）
+> 关联文档：[riverpod_3_migration_design.md](./riverpod_3_migration_design.md)、[ci_coverage_and_static_analysis_design.md](./ci_coverage_and_static_analysis_design.md)、[ci_code_quality_report_design.md](./ci_code_quality_report_design.md)、[test_coverage_95_design.md](./test_coverage_95_design.md)
 > 关联实现：[static_checks.yaml](../../tool/ci/static_checks.yaml)、[coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml)、[complexity.dart](../../tool/ci/lib/src/static/complexity.dart)、[quality_report.dart](../../tool/ci/lib/src/static/quality_report.dart)、[ci.yml](../../.github/workflows/ci.yml)、[security.yml](../../.github/workflows/security.yml)
 
 ---
@@ -13,22 +14,24 @@
 
 | # | 决策议题 | 最终锁定结论 |
 |---|---|---|
-| 1 | **交付形态** | **单 PR 一次性将全量存量债务清零并上线全部严格门禁**：实施 PR 合并时，仓库内 `complexity.baseline` / `frozen` = **0**、`file_metrics.frozen` = **0**、`architecture.allow` = **0**、`cycles.allowed` = **0**、`ignores.frozen` = **0**。 |
+| 1 | **交付形态与统筹顺序** | 在统一共享跟踪 Issue 下按 **2 个顺序 PR** 统筹交付：**PR 1**（`refactor/riverpod-3-state-management`）先完成 Riverpod 3 迁移且所有新增/改动代码前瞻合规；**PR 2**（本方案）基于 PR 1 合入后的 `main` **单 PR 一次性将全量存量债务清零并上线全部严格门禁**：实施 PR 合并时，仓库内 `complexity.baseline` / `frozen` = **0**、`file_metrics.frozen` = **0**、`architecture.allow` = **0**、`cycles.allowed` = **0**、`ignores.frozen` = **0**。 |
 | 2 | **`max_params ≤ 4` 口径** | **全量一视同仁**：所有普通函数、方法、构造器（含 Widget 构造器，`super.key` 计入 1 参）与 `copyWith` 一律严格 `≤ 4`，无任何类别豁免。 |
-| 3 | **UI 层三方依赖白名单** | 允许 UI 框架层依赖（`flutter`、`material_ui`、`flutter_bloc`、`toastification`、`qr`）；禁止数据/持久化/底层能力包（`drift`、`sqlite3`、`shared_preferences`、`catcher_2`、`flutter_soloud`、`glint_audio_pure`、`archive`、`xml`、`logger`）直接进入 `lib/ui/**`。本 PR 清零现存 5 处违规导入。 |
+| 3 | **UI 层与状态层三方依赖白名单** | `lib/ui/**` 允许 UI 框架层依赖（`flutter`、`material_ui`、`flutter_riverpod`、`toastification`、`qr`；`flutter_bloc` 与 `bloc_lint` 已在 PR 1 移除）；禁止底层包（`drift`、`sqlite3`、`shared_preferences`、`catcher_2`、`flutter_soloud`、`glint_audio_pure`、`archive`、`xml`、`logger`）直接进入 `lib/ui/**`（PR 1 已清除 `drift`/`shared_preferences` 2 处，本 PR 清零剩余 **3 处 `catcher_2`**）。同时 `domain_forbidden` 禁止 `lib/state/**`/`riverpod`，`state_forbidden` 禁止 `lib/state/**` 导入 `lib/ui/**`、`material_ui`、`flutter/widgets\|material\|cupertino`、`toastification`、`drift`、`sqlite3`、`catcher_2`。 |
 | 4 | **分支覆盖率门禁** | 开启 `flutter test --coverage --branch-coverage` 并硬达标 **≥ 90.0%**，不设 `frozen_min_percent` 妥协兜底；通过补齐分支测试一次达标。 |
-| 5 | **总跟踪 Issue** | 实施开始时通过 `gh issue create --assignee wafer-li` 创建唯一总跟踪 Issue（关闭即代表全量指标归零），并与实施 PR 关联。 |
+| 5 | **共享总跟踪 Issue** | 统筹启动时通过 `gh issue create --assignee wafer-li` 创建唯一总跟踪 Issue：PR 1 使用 `Part of #<issue>` 关联，PR 2（本方案）使用 `Closes #<issue>` 关闭即代表全量迁移与债务归零完成。 |
 | 6 | **Widget `build` 行数上限** | 按 PR #156 §5 区分：Widget `build` 方法逻辑行 **≤ 80 行**，其余所有函数/方法/构造器逻辑行 **≤ 50 行**。 |
-| 7 | **`fan-in ≥ 20` 核心文件稳定性** | 本全量归零 PR 作为一次性债务清偿，允许原子更新 `app_logger.dart`、`app_settings.dart`、`app_database.dart` 的内部公开签名（本仓 `publish_to: none`）；自下一 PR 起通过 AST 公开签名比对永久锁定“只增不改”。 |
+| 7 | **`fan-in ≥ 20` 核心文件稳定性** | PR 1 已在锁定前完成 `app_settings.dart` 与 `app_database.dart` 的 Riverpod 适配；本 PR 2 作为一次性债务清偿，允许原子更新 `app_logger.dart`、`app_settings.dart`、`app_database.dart` 的拆分与公开签名（本仓 `publish_to: none`）；自 PR 2 之后的下一 PR 起通过 AST 公开签名比对永久锁定“只增不改”。 |
 | 8 | **反作弊 `bool` 与 `dynamic` 红线** | 禁止位置 `bool` 参数（现有 14 处改命名参数或枚举）及控制流多布尔旗标参数，允许单语义命名状态参数（如 `bool enabled`）；`lib/` 中 45 处显式 `dynamic` 全部替换为 `Object?` / `Map<String, Object?>`。 |
-| 9 | **PR #156 工作流衔接** | 由后续唯一全量实施 PR 一并合入/更新 `docs/design/quality_gates_strict.md` 为“已全量实施、0 基线”状态，并关闭/取代当前 OPEN 的 PR #156。 |
-| 10 | **Flaky 与工程运行态指标** | PR 门禁对新增/修改测试执行 5 轮随机序复跑 + 新增定时/手动 100 轮 `.github/workflows/flake-check.yml`（实施 PR 合入前手动跑绿 1 次）；二进制体积回归（≤ 3%）与冷启动回归（> 10% 阻断）随本 PR 落地采集对比脚本并以实测值锁定首个基线；发布后崩溃率（< 0.1% 会话）归属 Cloudflare `crash-proxy` 发布后 SLO。 |
+| 9 | **PR #156 标准文档状态更新** | PR #156（`docs/design/quality_gates_strict.md`）已于 `9513313` 合入 `main`；本 PR 2 合入时同步更新 `docs/design/quality_gates_strict.md` 状态头与 §15 为“已全量实施（0 基线）”状态。 |
+| 10 | **Flaky 与工程运行态指标（计时解耦）** | **≤ 300s 单平台耗时门禁仅统计单次全量 `flutter test --coverage --branch-coverage` 执行耗时**；PR 对新增/修改测试的 5 轮随机序复跑放在独立步骤中执行（不占用 300s 单次门禁预算，避免大型重构 PR 因复跑误触发超时）+ 新增定时/手动 100 轮 `.github/workflows/flake-check.yml`（PR 2 合入前手动跑绿 1 次）；二进制体积回归（≤ 3%）与冷启动回归（> 10% 阻断）随本 PR 落地采集对比脚本并以 PR 1 合入后的 Riverpod 3 态实测值锁定首个基线；发布后崩溃率（< 0.1% 会话）归属 Cloudflare `crash-proxy` 发布后 SLO。 |
 
 ---
 
-## 1. 现状实测全量归零总账（基准：`main@e82d9e4`）
+## 1. 现状实测全量归零总账（PR 1 前基线：`main@e82d9e4`）
 
-基于 `main@e82d9e4` 执行全量 AST 扫描、`static_checks.dart` 度量与依赖扫描，本 PR 必须一次性清零的全部真实债务如下：
+> **与 PR 1 衔接说明**：下表为 PR 1 实施前在 `main@e82d9e4` 的全量扫描快照。PR 1 合入 `main` 后，将自动清零 `MainAppBootstrap`（27 参）、`TrainingOptions`（6 参 / 5 布尔运算符）、`QsoResult`（>4 参）、`qso_result_list_cubit.dart`（`drift` 导入）、`main_app_boot.dart`（`shared_preferences` 导入）以及 `session_panel.dart` / `qso_console.dart` 中的私有 Cubit，且新增的 `lib/state/**` 以 0 债务进入 PR 2。PR 2 开工前需基于 PR 1 合入后的 `main` 重跑一次 AST 扫描获取精确剩余待清零台账。
+
+基于 `main@e82d9e4` 执行全量 AST 扫描、`static_checks.dart` 度量与依赖扫描，全量清零前的真实基线如下（含 PR 1 已提前消解项标注）：
 
 | 维度 | PR #156 目标阈值 | `main@e82d9e4` 实测现状 | 待清零规模与关键热点 |
 |---|---|---|---|
@@ -42,7 +45,7 @@
 | **单函数返回点** | **≤ 5** | **28 处** | 如 `submitCrashReport`（9）、`_run`（8）、`_onPressed`（8）、`_mountTurnstile`（8）、`_bootStageLabel`（7）、`lookupCallsignPrefix`（7） |
 | **聚合指标** | Avg CC ≤ 2.5 / P95 ≤ 6 / P99 ≤ 10 / Avg Cog ≤ 3.0 / 模块 Avg CC ≤ 3.0 | Avg CC **2.35** ✅ / P95 **7** ❌ / Avg Cog **1.64** ✅ / `lib/common/` Avg CC **3.08** ❌ | 需将 P95 CC 压至 ≤ 6、`lib/common/` 平均 CC 压至 ≤ 3.0（其余 14 个模块均已 ≤ 3.0） |
 | **文件体量与耦合** | 逻辑行 ≤ 300 / fan-out ≤ 10 / 顶层公开 API ≤ 10 / 函数数 ≤ 30 / 公开符号外部使用率 ≥ 80% | >300 行 **30** 文件；fan-out > 10 **13** 文件；顶层公开符号 > 10 **6** 文件；>30 函数 **15** 文件；外部使用率 < 80% **15** 文件（**40** 个未外部引用顶层符号） | 最大文件 `settings_sheet.dart`（1,973 行 / 95 函数 / fan-out 35）、`session_panel.dart`（1,608 行 / 85 函数 / fan-out 24）、`single_call_run_state_machine.dart`（1,503 行 / 41 函数）、`ssb_baseband_sim.dart`（1,350 行 / 44 函数） |
-| **架构与依赖** | 例外 = 0 / Import 环 = 0 / 死文件 = 0 / UI 违规三方包 = 0 | 架构例外 **1** 处；3 文件环 **1** 处；死文件 **0** ✅；UI 违规三方包 **5** 处 | `contest_running_manager.dart` 依赖 `WidgetsBinding`；`single_call/` 3 文件环；UI 直接导入 `drift`(1)、`shared_preferences`(1)、`catcher_2`(3) |
+| **架构与依赖** | 例外 = 0 / Import 环 = 0 / 死文件 = 0 / UI 与状态层违规三方包 = 0 | 架构例外 **1** 处；3 文件环 **1** 处；死文件 **0** ✅；UI 违规三方包 **5** 处（PR 1 清 2 处，PR 2 清剩余 **3** 处） | `contest_running_manager.dart` 依赖 `WidgetsBinding`；`single_call/` 3 文件环；PR 1 删 `qso_result_list_cubit.dart`（`drift`）与 `main_app_boot.dart`（`shared_preferences`）后，PR 2 仅剩 `main_app.dart` 与 `crash_report_page.dart` 的 3 处 `catcher_2` |
 | **豁免与反作弊** | 0 `ignore_for_file` / 0 `ignore` / 0 游离 TODO / 0 显式 `dynamic` / 0 位置 `bool` 参数 | `ignore_for_file` **3** 处；`ignore` **3** 处；TODO **0** ✅；显式 `dynamic` **45** 处；位置 `bool` 参数 **14** 处 | `audio_output_monitor.dart` 的 2 处 `cancel_subscriptions` 可通过直接在字段调用 `_eventsSub?.cancel()` 消除；3 处 `ignore_for_file` 与 1 处非敏感 `ignore` 均为 `prefer_initializing_formals` |
 | **覆盖率与分支覆盖** | 行 ≥ 95% / **分支 ≥ 90%** / Diff ≥ 95% / 全目录 ≥ 90% / 核心目录 ≥ 98% / **新文件 100%** | 当前行覆盖达标（`total.min_percent: 95.5`，Diff `92.0`）；**`--branch-coverage` 尚未接入** | **放大效应**：所有重构拆分出的新 `.dart` 文件都属于 PR 新增文件，将触发 `new_files == 100%` 强门禁 |
 | **测试、安全与原生编译** | 断言比 ≥ 1.5 / High-Critical 漏洞 = 0 / major 落后 ≥ 2 = 0 / 编译告警 = 0 | 断言比 **3.47**（5,016/1,445）✅；OSV 未按严重级别阻断 ❌；direct 依赖 major 落后 ≥ 2 为 **0** ✅；macOS 未开 warnings-as-errors ❌ | `security.yml` 需按 High/Critical `exit 1`；`macos/Runner.xcodeproj/project.pbxproj` 需开启 Swift/Clang warnings-as-errors |
@@ -59,7 +62,7 @@
 | **§5** | 文件行≤300、fan-out≤10、公开 API≤10、函数≤30、模块 Avg CC≤3.0、公开符号使用率≥80%、`fan-in ≥ 20` 只增不改 | 新增文件/模块/公开 API 检查器，全量锁死；PR 模式下对比 `baseRef` 公共签名（自下个 PR 起永久阻断破坏性变更） | S0 | `tool/ci/lib/src/static/file_metrics.dart`、`public_api.dart`（新增） |
 | **§6** | 行≥95%（`total` 97%）、**分支≥90%**、Diff≥95%、全目录≥90%、核心目录≥98%、**新文件 100%**、结构化 `exclude` 白名单 | 开启 `--branch-coverage`；升级 `lcov.dart` 保留并统计 `BRDA:`；新增 `new_files` 与四类枚举 `exclude` 强校验 | S0 | [coverage.dart](../../tool/ci/bin/coverage.dart)、[lcov.dart](../../tool/ci/lib/src/lcov.dart)、[git_diff.dart](../../tool/ci/lib/src/git_diff.dart)、[config.dart](../../tool/ci/lib/src/config.dart)、[metrics.dart](../../tool/ci/lib/src/metrics.dart)、[report.dart](../../tool/ci/lib/src/report.dart)、[coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml)、[run-test-coverage/action.yml](../../.github/actions/run-test-coverage/action.yml) |
 | **§6 & §8** | Sonar：0 violations / 0 security hotspots / 重复率≤1% / 技术债≤5% | 扩展 `check_sonar_gate.py` 强校验上述新增指标 | S0 | [check_sonar_gate.py](../../tool/ci/check_sonar_gate.py) |
-| **§7** | 架构例外=0、Import 环=0、死文件=0、UI 禁底层三方包=0、跨模块内部 import=0、未使用导出符号=0 | 清空 `allow`/`allowed`；新增 `ui_forbidden`、`module_internal_globs`、`unused_exports` | S0 | [architecture.dart](../../tool/ci/lib/src/static/architecture.dart)、[cycles.dart](../../tool/ci/lib/src/static/cycles.dart) |
+| **§7** | 架构例外=0、Import 环=0、死文件=0、UI/状态层禁越界与底层三方包=0、跨模块内部 import=0、未使用导出符号=0 | 清空 `allow`/`allowed`；完善 `domain_forbidden`（含 `lib/state/**`、`riverpod`）与 `state_paths`/`state_forbidden`；新增 `ui_forbidden`、`module_internal_globs`、`unused_exports` | S0 | [architecture.dart](../../tool/ci/lib/src/static/architecture.dart)、[cycles.dart](../../tool/ci/lib/src/static/cycles.dart) |
 | **§8** | 0 `ignore_for_file`、0 `ignore`、0 游离 TODO、0 注释代码、未使用成员=0、0 位置 `bool` 参数、0 显式 `dynamic`、禁反射 | 升级 `ignores.dart`；新增 `hygiene.dart`；`analysis_options.yaml` 提升 `unused_element`/`document_ignores` 为 `error` | S0 | [ignores.dart](../../tool/ci/lib/src/static/ignores.dart)、`tool/ci/lib/src/static/hygiene.dart`（新增）、[analysis_options.yaml](../../analysis_options.yaml) |
 | **§9** | 断言比≥1.5、单平台单测≤5 分钟、bug 修复附回归测试、防耦合实现细节、Flaky=0（100 次） | 新增 `test_quality.dart`；`run-test-coverage` 300s 计时阻断 + 变更测试 5 轮复跑；PR `fix:` 回归测试校验；新增 100 轮 `flake-check.yml` | S0 / Scheduled | `tool/ci/lib/src/static/test_quality.dart`（新增）、[run-test-coverage/action.yml](../../.github/actions/run-test-coverage/action.yml)、[run-static-analysis/action.yml](../../.github/actions/run-static-analysis/action.yml)、`.github/workflows/flake-check.yml`（新增） |
 | **§10** | 0 编译告警、0 High/Critical 漏洞、0 major 落后≥2 依赖、体积≤3%、冷启动≤10%、崩溃率<0.1% | `security.yml` OSV 改阻断 + 新增 `check_outdated_deps.py`；macOS 开启 warnings-as-errors；新增 `check_binary_size.py` 与冷启动基线对比；崩溃率归属运行态 SLO | S0 / Release / SLO | [security.yml](../../.github/workflows/security.yml)、`macos/Runner.xcodeproj/project.pbxproj`、`tool/ci/check_outdated_deps.py`、`tool/ci/check_binary_size.py`（新增） |
@@ -112,7 +115,9 @@
    - **`fan-in ≥ 20` 核心文件稳定性守卫**：实时计算 `lib/` 内部图 `fan-in ≥ 20` 的文件集合；PR 模式下对比 `git show <base-ref>:<file>` 与 `HEAD:<file>` 的 AST 公开签名快照，禁止删改既有公开符号签名（仅允许新增符号或新增带默认值/可空的可选参数，破坏性变更需保留 `@Deprecated` 兼容层）。（本全量归零 PR 首次引入该规则时，以 `base` 尚未启用该守卫为界，自下一个 PR 起永久生效）。
 3. **升级 [architecture.dart](../../tool/ci/lib/src/static/architecture.dart) 与 [cycles.dart](../../tool/ci/lib/src/static/cycles.dart)**：
    - 清空 `architecture.allow` 与 `cycles.allowed`（均为 `[]`），保留 `ExceptionMeta` 校验逻辑。
-   - 新增 `ui_paths: ["lib/ui/**"]` 与 `ui_forbidden`：禁止 `package:drift/**`、`package:sqlite3/**`、`package:shared_preferences/**`、`package:catcher_2/**`、`package:flutter_soloud/**`、`package:glint_audio_pure/**`、`package:archive/**`、`package:xml/**`、`package:logger/**` 出现在 `lib/ui/**`。
+   - `domain_forbidden` 保持 PR 1 已加入的 `lib/state/**`、`package:flutter_riverpod/**`、`package:riverpod/**`，彻底隔离领域层与状态管理框架。
+   - 新增 `state_paths: ["lib/state/**"]` 与 `state_forbidden`：禁止 `lib/state/**` 导入 `lib/ui/**`、`package:material_ui/**`、`package:flutter/widgets.dart`、`package:flutter/material.dart`、`package:flutter/cupertino.dart`、`package:toastification/**`、`package:drift/**`、`package:sqlite3/**`、`package:catcher_2/**`。
+   - 新增 `ui_paths: ["lib/ui/**"]` 与 `ui_forbidden`：禁止 `package:drift/**`、`package:sqlite3/**`、`package:shared_preferences/**`、`package:catcher_2/**`、`package:flutter_soloud/**`、`package:glint_audio_pure/**`、`package:archive/**`、`package:xml/**`、`package:logger/**`（以及已移除的 `package:flutter_bloc/**`）出现在 `lib/ui/**`。
    - 新增 `module_internal_globs: ["lib/*/internal/**", "lib/*/src/**"]`：禁止跨顶级模块直接 import 另一模块的内部子目录。
 
 ### 3.4 豁免、注释卫生与反作弊治理
@@ -133,9 +138,8 @@
 ### 3.5 覆盖率与分支覆盖率强门禁
 
 1. **[.github/actions/run-test-coverage/action.yml](../../.github/actions/run-test-coverage/action.yml)**：
-   - 运行命令：`flutter test --coverage --branch-coverage --test-randomize-ordering-seed random`
-   - 计时门禁：记录测试执行秒数写入 `$GITHUB_STEP_SUMMARY`，超过 `300` 秒直接 **FAIL**。
-   - PR 增量防 Flake：提取 PR 新增/修改的 `test/**/*_test.dart`，额外执行 5 轮 `--test-randomize-ordering-seed random` 复跑。
+   - 单次全量测试与计时门禁：运行 `flutter test --coverage --branch-coverage --test-randomize-ordering-seed random`，仅对本次全量测试记录执行秒数并写入 `$GITHUB_STEP_SUMMARY`，超过 `300` 秒直接 **FAIL**。
+   - 独立 PR 增量防 Flake 步骤：在计时门禁之后单独提取 PR 新增/修改的 `test/**/*_test.dart`，额外执行 5 轮 `--test-randomize-ordering-seed random` 复跑（不计入 300 秒单套耗时；若单 PR 变更测试文件 > 30 个，按测试子包并发分片执行）。
    - HTML 报告：`genhtml coverage/lcov.filtered.info --branch-coverage --output-directory coverage/html --quiet`
 2. **[lcov.dart](../../tool/ci/lib/src/lcov.dart)、[git_diff.dart](../../tool/ci/lib/src/git_diff.dart)、[config.dart](../../tool/ci/lib/src/config.dart)、[metrics.dart](../../tool/ci/lib/src/metrics.dart)、[report.dart](../../tool/ci/lib/src/report.dart)**：
    - `LcovRecord` 与 `LcovFile` 解析、过滤并完整写回 `BRDA:` / `BRF:` / `BRH:` 记录（`taken == '-'` 计为未命中 `0`）。
@@ -185,13 +189,29 @@ architecture:
     - "lib/dxcc/**"
   domain_forbidden:
     - "lib/ui/**"
+    - "lib/state/**"
+    - "package:flutter_riverpod/**"
+    - "package:riverpod/**"
     - "package:material_ui/**"
     - "package:flutter/widgets.dart"
     - "package:flutter/material.dart"
     - "package:flutter/cupertino.dart"
+  state_paths:
+    - "lib/state/**"
+  state_forbidden:
+    - "lib/ui/**"
+    - "package:material_ui/**"
+    - "package:flutter/widgets.dart"
+    - "package:flutter/material.dart"
+    - "package:flutter/cupertino.dart"
+    - "package:toastification/**"
+    - "package:drift/**"
+    - "package:sqlite3/**"
+    - "package:catcher_2/**"
   ui_paths:
     - "lib/ui/**"
   ui_forbidden:
+    - "package:flutter_bloc/**"
     - "package:drift/**"
     - "package:sqlite3/**"
     - "package:shared_preferences/**"
@@ -330,6 +350,8 @@ directories:
     min_percent: 98.0
   - path: "lib/ui/"
     min_percent: 95.0
+  - path: "lib/state/"
+    min_percent: 97.5
   - path: "lib/platform/"
     min_percent: 90.0
   - path: "lib/logging/"
@@ -355,7 +377,7 @@ total:
    - 将扁平大配置按正交领域拆为 `≤ 4` 个子配置对象（每层 `≤ 4` 字段、树深度 `≤ 2–3`），`copyWith` 只接受这 `≤ 4` 个子配置对象。
    - 典型落点：`SsbSimConfig`（34 参）→ `SsbRfChannelConfig` + `SsbFilterAgcConfig` + `SsbPcmFormatConfig` + `SsbSimSwitches`（每个子对象再按正交小对象细分至 `≤ 4` 参）。
 2. **依赖组注入**（用于协调器与启动组装器）：
-   - 典型落点：`MainAppBootstrap`（27 参 / fan-out 26）→ 拆为 4 个独立组装器文件：`CoreStorageBootstrap`、`AudioRuntimeBootstrap`、`PlatformServicesBootstrap`、`UiAppBootstrap`，根 `MainAppBootstrap` 仅接收这 4 个组装器（4 参 / fan-out 4）。
+   - 原 `MainAppBootstrap`（27 参 / fan-out 26）已由 PR 1 拆分为 `lib/state/app/boot_config.dart`（`CoreStorageBootstrap` / `AudioRuntimeBootstrap` / `PlatformServicesBootstrap` / `AppBootRuntimeConfig`）与 `lib/ui/main_app/ui_app_bootstrap.dart`，每组均 `≤ 4` 参。
    - `ContestRunningManager` / `ContestStateChangeHandler`（12 参）→ 收口为 `ContestDependencies`、`ContestRunIdentity`、`ContestRunCallbacks`、`ContestEngineOptions`。
 3. **Widget `Model + Callbacks` 契约**（用于 12 个 >4 参 Widget 构造器）：
    - 因 `super.key` 占 1 参，Widget 构造器统一为 `const FooWidget({super.key, required this.model, required this.callbacks, this.style})`（`≤ 4` 参），并把状态推导与格式化逻辑移出 `build`。
@@ -367,12 +389,12 @@ total:
 
 | 批次 | 涵盖模块 | 核心清零目标 |
 |---|---|---|
-| **批次 1** | `lib/common/`、`lib/l10n/`、`lib/dxcc/`、`lib/logging/`、`lib/settings/`、`lib/db/` | 拆解 `_extractBaseCallsign`（压低 `lib/common/` Avg CC 3.08 → ≤ 3.0）；拆解 `parseDxccXml`/`lookupCallsignPrefix`/`readBootTrace`/`buildCrashIssuePayload`；按文件 ≤ 300 行拆 `app_logger.dart`、`app_settings.dart`（709 行 / 84 函数 / fan-out 11）、`history_backup.dart`（383 行）；从 `lib/db/` 导出纯领域查询契约供 UI 使用；清零全部 45 处显式 `dynamic` 与 `DomainL10n` 等未外部引用符号 |
+| **批次 1** | `lib/common/`、`lib/l10n/`、`lib/dxcc/`、`lib/logging/`、`lib/settings/`、`lib/db/` | 拆解 `_extractBaseCallsign`（压低 `lib/common/` Avg CC 3.08 → ≤ 3.0）；拆解 `parseDxccXml`/`lookupCallsignPrefix`/`readBootTrace`/`buildCrashIssuePayload`；按文件 ≤ 300 行拆 `app_logger.dart`、`app_settings.dart`（PR 1 已引入 `AppThemePreference` 与 `AppDatabase.watchQsosForRun`，本批继续拆解 709 行 / 84 函数 / fan-out 11）、`history_backup.dart`（383 行）；从 `lib/db/` 导出纯领域查询契约供状态层与 UI 使用；清零全部 45 处显式 `dynamic` 与 `DomainL10n` 等未外部引用符号 |
 | **批次 2** | `lib/contest_type/`、`lib/training/` | 拆分 `contest_definition.dart`（408 行 / 80 函数 / fan-out 11）、`station_exchange.dart`（15 公开符号）、`received_exchange.dart`（14 公开符号、清理 4 个未使用公开常量）；重构 `SharePayload`（23 参）、`TrainingProfile`（20 参）、`TrainingRunMetadata`/`TrainingRunReview`（12/11 参）、`PendingChallenge`（10 参）为分层子值对象与独立编解码文件 |
 | **批次 3** | `lib/audio/` | 改写 `audio_output_monitor.dart` `stop()` 直接调用 `_eventsSub?.cancel()` 与 `_visibilitySub?.cancel()` 消除 2 处 `cancel_subscriptions` ignore；修复 `accent_policy.dart:106` 消除剩余 `ignore`；拆分 `ssb_baseband_sim.dart`（1,350 行 / 34 参 / 4 个高 CC 热点）、`audio_player.dart`（936 行 / Nest 5）、`audio_engine.dart`（419 行 / 73 函数）、`audio_loader.dart`（388 行 / `warmUp` CC 23 Cog 42）、`ssb_if_filter.dart`（388 行 / CC 21）、`audio_output_probe.dart`、`audio_output_monitor.dart`、`channel_sim/app_integration.dart`、`mix_pileup.dart`、`noise_bed.dart`、`ssb_frequency_shift.dart`；消除音频层位置 `bool` 参数 |
 | **批次 4** | `lib/contest_run/` | 抽出 `qso_types.dart` 彻底打破 `single_call/` 3 文件历史环并拆分 `qso_effect.dart`（28 公开符号）与 `single_call_run_event.dart`（16 公开符号）；从 `contest_running_manager.dart` 移除 `WidgetsBindingObserver`，抽离 `AppLifecyclePort` 与 `KeyboardInputPort` 归零唯一架构例外；将 `single_call_run_state_machine.dart`（1,503 行 / 537 行单函数 / CC 28 / Cog 89 / Nest 6）与 `search_and_pounce_run_state_machine.dart` 按状态阶段拆表；拆解 `matchPileupCallsign`（CC 31 / Cog 43）、`contest_state_change_handler.dart`（1,090 行 / fan-out 24 / 移除 `ignore_for_file`）、`contest_manager.dart`（743 行 / fan-out 27）、`contest_operation_event_handler.dart`（12 cases / 移除 `ignore_for_file`）、`contest_answer_generator.dart`、`run_plan_resolver.dart` |
 | **批次 5** | `lib/platform/` | 拆分 `compute_pool_native.dart`（355 行 / Nest 5）、`crash_verification_web.dart`（305 行 / CC 25 / 101 行 / 8 returns）、`crash_reporter_web.dart`（CC 15 / 9 returns）、`window_geometry.dart`（11 公开符号）、`exit_port_native.dart`（11 参）；移除 `web_audio_monitor.dart` `ignore_for_file`；封装 `CrashReporterPort` / `CrashReportModel` 彻底隔离 `catcher_2` |
-| **批次 6** | `lib/ui/` | 清除 `lib/ui/` 5 处违规三方导入（`qso_result_list_cubit.dart` 去 `drift`、`main_app_boot.dart` 去 `shared_preferences`、`main_app.dart` 与 `crash_report_page.dart` 去 `catcher_2`）；按功能子目录拆解 `settings_sheet.dart`（1,973 行 / 95 函数 / fan-out 35）、`session_panel.dart`（1,608 行 / 85 函数 / fan-out 24）、`qso_console.dart`（1,052 行 / 65 函数 / 16 参 `_QsoField`）、`main_app_bootstrap.dart`、`main_app.dart`、`main_page.dart`、`app_topbar.dart`、`app_theme.dart`、`share_poster_painter.dart`、`share_session_dialog.dart`、`replay_armed_banner.dart`、`challenge_armed_banner.dart`、`key_reference_dialog.dart`、`training_review_overlay.dart`、`qso_voice_replay_dialog.dart`、`release_channel_controls.dart`、`crash_report_page.dart`、`qso_result_row.dart`，确保全部 Widget 构造器 `≤ 4` 参、`build` `≤ 80` 行、单文件 `≤ 300` 行、`fan-out ≤ 10` |
+| **批次 6** | `lib/ui/`（并核验 `lib/state/` 0 债务） | 清除 `lib/ui/` 剩余 **3 处**违规 `catcher_2` 导入（`main_app.dart` 与 `crash_report_page.dart`；`drift` 与 `shared_preferences` 违规已在 PR 1 随删去 `qso_result_list_cubit.dart` 与 `main_app_boot.dart` 清零）；在 Riverpod 3 `ConsumerWidget` / `ConsumerStatefulWidget` 新体系上按功能子目录拆解 `settings_sheet.dart`、`session_panel.dart`、`qso_console.dart`、`main_app.dart`、`main_page.dart`、`app_topbar.dart`、`app_theme.dart`、`share_poster_painter.dart`、`share_session_dialog.dart`、`replay_armed_banner.dart`、`challenge_armed_banner.dart`、`key_reference_dialog.dart`、`training_review_overlay.dart`、`qso_voice_replay_dialog.dart`、`release_channel_controls.dart`、`crash_report_page.dart`、`qso_result_row.dart`，确保全部 Widget 构造器 `≤ 4` 参、`build` `≤ 80` 行、单文件 `≤ 300` 行、`fan-out ≤ 10`，并核验 `lib/state/**` 在全套严格门禁下 0 违规 |
 
 ---
 
@@ -395,7 +417,7 @@ total:
 4. `refactor(contest): break single_call cycle, extract lifecycle port and split state machines`（批次 4 + 批次 5）
 5. `refactor(ui): split oversized pages, isolate third-party deps and enforce <=4 params`（批次 6）
 6. `test(coverage): reach >=90% branch coverage, >=98% core floors and 100% new-file coverage`（覆盖率与分支补齐）
-7. `chore(quality): enable zero-debt strict quality gates across static, coverage, sonar and security`（切换最终零基线 YAML、`security.yml`、`ci.yml`、`analysis_options.yaml`、`macos` Xcode warnings-as-errors、更新/合入 `docs/design/quality_gates_strict.md` 并关闭 PR #156）
+7. `chore(quality): enable zero-debt strict quality gates across static, coverage, sonar and security`（切换最终零基线 YAML、`security.yml`、`ci.yml`、`analysis_options.yaml`、`macos` Xcode warnings-as-errors、更新 `docs/design/quality_gates_strict.md` 为“已全量实施（0 基线）”状态并关联关闭共享总跟踪 Issue）
 
 ### 7.2 验收命令与通过标准
 
@@ -417,7 +439,8 @@ total:
 2. **Widget 构造器 `super.key` 占 1 参**：在 `max_params ≤ 4` 全量一视同仁下，带 `super.key` 的 Widget 构造器实际最多只剩 **3 个业务参数**（`model` / `callbacks` / `style`），拆解时不要按 4 个业务参数估算导致加上 `super.key` 变成 5 参超标。
 3. **新文件 100% 覆盖的放大效应**：任何在阶段 2 拆出的新 `.dart` 文件都会被 `git diff --diff-filter=A` 捕获并要求 **100% 行覆盖**；对纯接口/纯声明文件，如果包含默认实现或 `const` 以外的可执行行，必须补充对应单测，禁止滥用 `pure_declarations` 排除。
 4. **`audio_output_monitor.dart` 消除 `cancel_subscriptions` 的精确改法**：现行代码在 `stop()` 中通过 `final events = _eventsSub; _eventsSub = null; unawaited(events?.cancel());` 先转移到局部变量再取消，触发了 analyzer 同字段追踪盲区。改为直接 `unawaited(_eventsSub?.cancel()); _eventsSub = null;` 即可在保持幂等清理的同时彻底删除 2 处 `// ignore: cancel_subscriptions`。
-5. **总跟踪 Issue 与 PR #156 联动**：在开始代码实施的第一步通过 `gh issue create --assignee wafer-li` 创建总跟踪 Issue，在实施 PR 正文中使用 `Closes #<issue>` 关联，并同步将 `docs/design/quality_gates_strict.md` 更新为“已全量实施（0 基线）”且关闭/取代 PR #156。
+5. **共享总跟踪 Issue 与 PR #156 状态联动**：统筹启动时通过 `gh issue create --assignee wafer-li` 创建唯一总跟踪 Issue；PR 1 正文使用 `Part of #<issue>`，PR 2（本方案）正文使用 `Closes #<issue>` 关账；由于 PR #156（`docs/design/quality_gates_strict.md`）已合入 `main@9513313`，PR 2 同步将其状态头与 §15 更新为“已全量实施（0 基线）”。
+6. **PR 1 合入后的基线重扫与 300s 计时边界**：PR 1 合入 `main` 后，执行 PR 2 批次 1 前必须先基于最新 `main` 重跑 AST 扫描以刷新精确的剩余违规清单（排除已被 PR 1 删除/合规化的项）；同时在改造 `run-test-coverage/action.yml` 时务必把 300s 耗时阻断限定在单次全量测试，避免变更测试的 5 轮随机序复跑挤占单套计时预算。
 
 ---
 
