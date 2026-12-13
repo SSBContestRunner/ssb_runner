@@ -228,8 +228,8 @@ sequenceDiagram
 1. **扩展 `message` 通道协议**：
    - `{ type: 'GET_VERSION' }`：通过 `event.ports[0]?.postMessage({ version: VERSION })` 返回当前 worker 的 `VERSION`；
    - `{ type: 'SKIP_WAITING' }`：保持既有行为，立即调用 `self.skipWaiting()`（用于用户明确点击横幅「刷新」按钮）；
-   - `{ type: 'SKIP_WAITING_IF_SAFE' }`：在准备静默接管前先通过 `event.waitUntil` 检查 `await self.clients.matchAll({ type: 'window', includeUncontrolled: false })`：
-     - 仅当当前受旧 SW 控制的窗口数量 `<= 1`（或全部受控页面可安全过渡）时调用 `self.skipWaiting()`；
+   - `{ type: 'SKIP_WAITING_IF_SAFE' }`：在准备静默接管前先通过 `event.waitUntil` 检查 `await self.clients.matchAll({ type: 'window', includeUncontrolled: true })`（waiting worker 自身不控制任何客户端，`includeUncontrolled: false` 会恒返回空列表，导致多标签页被强制接管）：
+     - 仅当同一 scope 下打开的窗口数量 `<= 1`（或全部受控页面可安全过渡）时调用 `self.skipWaiting()`；
      - 若存在其他正在运行的旧版标签页，则暂不强制抢占控制权（等所有标签页关闭或刷新时由浏览器自然完成激活），避免静默接管影响其他标签页中可能混用旧资源的会话。
 
 2. **修复半新半旧壳资产混用**：

@@ -81,10 +81,18 @@
     if (!('serviceWorker' in navigator) || serviceWorkerRegistered) return;
     serviceWorkerRegistered = true;
 
+    // index.html carries the build id of the deployment the page is running.
+    // `flutter run` and other unbundled builds have none.
+    var pageBuildId = window.__ssbBuildId || '';
     var hadController = !!navigator.serviceWorker.controller;
+    var userRequestedReload = false;
     var reloading = false;
+
+    // Only the reload button may reload the page: a silent takeover (see
+    // SKIP_WAITING_IF_SAFE) changes the controller too, and reloading there
+    // would interrupt a training session.
     navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (!hadController || reloading) return;
+      if (!hadController || !userRequestedReload || reloading) return;
       reloading = true;
       location.reload();
     });
@@ -92,10 +100,25 @@
     navigator.serviceWorker
       .register(new URL('sw.js', document.baseURI).toString())
       .then(function (registration) {
+        function promptUpdate(worker) {
+          ssb.updateReady(function () {
+            userRequestedReload = true;
+            worker.postMessage({ type: 'SKIP_WAITING' });
+          });
+        }
+
         function offerUpdate(worker) {
           if (!worker) return;
-          ssb.updateReady(function () {
-            worker.postMessage({ type: 'SKIP_WAITING' });
+          getWorkerVersion(worker, 1500).then(function (workerVersion) {
+            if (pageBuildId && workerVersion === pageBuildId) {
+              // Network-first navigation already loaded this deployment, so
+              // the waiting worker only has to take over; no banner.
+              worker.postMessage({ type: 'SKIP_WAITING_IF_SAFE' });
+              return;
+            }
+            // A worker without the version protocol (an older deployment) or a
+            // page without a build id keeps the conservative prompt.
+            promptUpdate(worker);
           });
         }
 
@@ -112,9 +135,59 @@
             }
           });
         });
+
+        // A tab that stays open never reloads on its own, so it would miss a
+        // deployment forever. Re-check on visibility with a throttle; the new
+        // worker then triggers the normal banner because its version differs
+        // from the page's build id.
+        var lastUpdateCheck = Date.now();
+        var updateCheckInterval = 10 * 60 * 1000;
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState !== 'visible') return;
+          if (Date.now() - lastUpdateCheck < updateCheckInterval) return;
+          lastUpdateCheck = Date.now();
+          registration.update().catch(function () {});
+        });
       })
       .catch(function (error) {
         console.warn('Service worker registration failed:', error);
       });
+  }
+
+  // Asks the waiting worker for its VERSION over a MessageChannel. Resolves to
+  // null when the worker does not answer the protocol within the timeout.
+  function getWorkerVersion(worker, timeoutMs) {
+    return new Promise(function (resolve) {
+      if (!worker || typeof MessageChannel !== 'function') {
+        resolve(null);
+        return;
+      }
+
+      var channel = new MessageChannel();
+      var settled = false;
+      var timer = setTimeout(function () {
+        finish(null);
+      }, timeoutMs);
+
+      function finish(version) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        channel.port1.onmessage = null;
+        channel.port1.close();
+        resolve(version);
+      }
+
+      channel.port1.onmessage = function (event) {
+        var data = event.data || {};
+        finish(typeof data.version === 'string' ? data.version : null);
+      };
+
+      try {
+        worker.postMessage({ type: 'GET_VERSION' }, [channel.port2]);
+      } catch (_) {
+        finish(null);
+      }
+    });
   }
 })();
