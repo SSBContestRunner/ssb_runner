@@ -21,7 +21,7 @@ const _exchanges = {
   'K7ZZ': '104',
   'W7ZZ': '305',
 };
-const _accents = {'AB4LD': 'US', '2M0NZB': 'UK', 'K7ZZ': 'JP', 'W7ZZ': 'RU'};
+const _accents = {'AB4LD': 'US', '2M0NZB': 'UK', 'K7ZZ': 'US', 'W7ZZ': 'US'};
 
 void main() {
   group('WaitingCallCopy', () {
@@ -47,6 +47,58 @@ void main() {
         recorder.lastEffects.whereType<UpdateRetryTimer>().single.policy,
         RetryTimerPolicy.arm,
       );
+    });
+
+    test('a replacement question never inherits the old target accent', () {
+      final recorder = _Recorder();
+      final machine = _machine(
+        initial: WaitingCallCopy(
+          currentCallAnswer: 'AB4LD',
+          currentExchangeAnswer: '208',
+          pileupCallsigns: const ['AB4LD'],
+          pileupExchanges: const {'AB4LD': '208'},
+          pileupAccents: const {'AB4LD': 'UK'},
+        ),
+        recorder: recorder,
+      );
+
+      final toState =
+          machine.transition(
+                EvtRoundReplaced(
+                  nextAnswer: ContestAnswer(
+                    callSign: 'K1ABC',
+                    exchange: '59 002',
+                    pileupCallsigns: const ['K1ABC'],
+                    pileupExchanges: const {'K1ABC': '59 002'},
+                    mode: TrainingMode.pileup,
+                  ),
+                  pileupAccents: const {'K1ABC': 'US'},
+                  reason: RoundReplaceReason.nextCall,
+                ),
+              )!
+              as WaitingCallCopy;
+
+      expect(toState.currentCallAnswer, 'K1ABC');
+      expect(toState.pileupAccents, {'K1ABC': 'US'});
+      final play = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
+      expect(play.accentDir, 'US');
+      expect(play.pileupAccents, {'K1ABC': 'US'});
+    });
+
+    test('the first question replays the caller with its locked accent', () {
+      final effects = initialEffectsFor(
+        WaitingCallCopy(
+          currentCallAnswer: 'K1ABC',
+          currentExchangeAnswer: '59 002',
+          pileupCallsigns: const ['K1ABC'],
+          pileupExchanges: const {'K1ABC': '59 002'},
+          pileupAccents: const {'K1ABC': 'US'},
+        ),
+      );
+
+      final play = effects.whereType<PlayRemoteAudio>().single;
+      expect(play.playType, isA<PlayCall>());
+      expect(play.accentDir, 'US');
     });
 
     test('F5 without a callsign is reported as an ignored shortcut', () {

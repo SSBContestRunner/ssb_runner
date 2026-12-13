@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
@@ -211,6 +212,21 @@ void main() {
     expect(request.exchangeAudioText, 'zero zero 002');
     expect(request.accentDir, 'US');
     expect(harness.service.prepareCalls, 1);
+  });
+
+  test('a saved accent wins over the current fixed-accent setting', () async {
+    final harness = await _Harness.create();
+    addTearDown(harness.dispose);
+    final cubit = harness.cubit();
+    addTearDown(cubit.close);
+
+    // The replay repeats what the operator originally heard, even after the
+    // setting changed to a different fixed accent.
+    harness.settings.incomingAccent = IncomingAccent.japan;
+    cubit.play(_row(accentDir: 'UK'));
+    await pumpEventQueue();
+
+    expect(harness.service.requests.single.accentDir, 'UK');
   });
 
   test('a replay that ends on its own clears the playing row', () async {

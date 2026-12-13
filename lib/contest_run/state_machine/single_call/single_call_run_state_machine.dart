@@ -94,6 +94,7 @@ QsoStateMachine initSingleCallRunStateMachine({
             PlayRemoteAudio(
               playType: _waitingPlayType(stateVal),
               targetCall: stateVal.currentCallAnswer,
+              accentDir: stateVal.pileupAccents[stateVal.currentCallAnswer],
               pileupAccents: stateVal.pileupAccents,
             ),
           ]);
@@ -791,6 +792,9 @@ PlayRemoteAudio _replayWaitingCallCopy(WaitingCallCopy state) {
   return PlayRemoteAudio(
     playType: _waitingPlayType(state),
     targetCall: state.currentCallAnswer,
+    // Single-caller rounds carry their locked accent directly; pile-up rounds
+    // read it from `pileupAccents` and ignore this field.
+    accentDir: state.pileupAccents[state.currentCallAnswer],
     pileupAccents: state.pileupAccents,
     resetStream: true,
   );

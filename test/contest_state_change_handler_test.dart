@@ -609,6 +609,126 @@ void main() {
       ]);
       expect(lookup.calls, 4);
     });
+
+    test('已锁定的整组口音在重发时原样复用且不查询', () async {
+      final lookup = _CountingDxccLookup({
+        'AB4LD': 291,
+        '2M0NZB': 279,
+        'K7ZZ': 291,
+        'WW7XX': 291,
+      });
+      final resolver = AccentResolver(
+        policy: const AccentPolicy(IncomingAccent.auto),
+        lookupDxccId: lookup.resolve,
+      );
+      final loader = _RecordingAccentLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+        accentResolver: resolver,
+      );
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+      await pumpEventQueue();
+
+      expect(_incomingAccents(loader), ['US', 'UK', 'US', 'US']);
+      expect(lookup.calls, 0);
+    });
+
+    test('整组仅缺一个目录时只补齐一次，随后复用', () async {
+      final lookup = _CountingDxccLookup({
+        'AB4LD': 291,
+        'K7ZZ': 291,
+        'WW7XX': 291,
+        'JA1AAA': 339,
+      });
+      final resolver = AccentResolver(
+        policy: const AccentPolicy(IncomingAccent.auto),
+        lookupDxccId: lookup.resolve,
+      );
+      final loader = _RecordingAccentLoader();
+      final rig = await _rig(
+        initialState: WaitingCallCopy(
+          currentCallAnswer: 'AB4LD',
+          currentExchangeAnswer: '208',
+          pileupCallsigns: const ['AB4LD', 'K7ZZ', 'WW7XX', 'JA1AAA'],
+          pileupExchanges: const {
+            'AB4LD': '208',
+            'K7ZZ': '104',
+            'WW7XX': '882',
+            'JA1AAA': '519',
+          },
+          pileupAccents: const {'AB4LD': 'US', 'K7ZZ': 'US', 'WW7XX': 'US'},
+        ),
+        audioLoader: loader,
+        accentResolver: resolver,
+      );
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+      await pumpEventQueue();
+      expect(_incomingAccents(loader), ['US', 'US', 'US', 'JP']);
+      expect(lookup.queried, ['JA1AAA']);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+      await pumpEventQueue();
+      expect(_incomingAccents(loader), [
+        'US',
+        'US',
+        'US',
+        'JP',
+        'US',
+        'US',
+        'US',
+        'JP',
+      ]);
+      expect(lookup.queried, ['JA1AAA']);
+    });
+
+    test('预合成命中时复用同一份口音结果且不重复加载', () async {
+      final lookup = _CountingDxccLookup({'G3AB': 223, 'JA1AAA': 339});
+      final resolver = AccentResolver(
+        policy: const AccentPolicy(IncomingAccent.auto),
+        lookupDxccId: lookup.resolve,
+      );
+      final loader = _RecordingAccentLoader();
+      final player = AudioPlayer(engine: _SilentAudioEngine());
+      await player.startPlay();
+      final rig = await _rig(
+        initialState: WaitingHisExchange(
+          currentCallAnswer: 'B100IARU',
+          currentExchangeAnswer: '59 001',
+          lastSentCall: 'B100IARU',
+          accentDir: 'US',
+        ),
+        audioLoader: loader,
+        audioPlayer: player,
+        accentResolver: resolver,
+        answerSource: _StaticAnswerSource(
+          ContestAnswer(
+            callSign: 'G3AB',
+            exchange: '59 002',
+            pileupCallsigns: const ['G3AB', 'JA1AAA'],
+            pileupExchanges: const {'G3AB': '59 002', 'JA1AAA': '59 003'},
+            mode: TrainingMode.pileup,
+          ),
+        ),
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.submit('B100IARU', '59 001');
+      await _settle();
+
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+      // Each caller was loaded once for the pre-synthesis. A live re-compose
+      // would append the same pair a second time.
+      expect(_incomingAccents(loader), ['UK', 'JP']);
+      expect(lookup.queried, ['G3AB', 'JA1AAA']);
+    });
   });
 
   group('Search & Pounce', () {
@@ -1418,8 +1538,8 @@ WaitingCallCopy _waitingCallCopy() {
     pileupAccents: const {
       'AB4LD': 'US',
       '2M0NZB': 'UK',
-      'K7ZZ': 'JP',
-      'WW7XX': 'RU',
+      'K7ZZ': 'US',
+      'WW7XX': 'US',
     },
   );
 }
@@ -1550,9 +1670,12 @@ class _RecordingAccentLoader extends _SilentAudioLoader {
     CallsignPayload callsignPayload,
   ) async {
     loadedAccents.add(accentDir);
+    // Non-empty pieces let the pile-up mix and the next-question pre-synthesis
+    // run for real, so the prefetch-consumption test can observe whether the
+    // prepared slot was reused.
     return List<Uint8List>.generate(
       callsignPayload.callsign.length,
-      (_) => Uint8List(0),
+      (_) => Uint8List.fromList(const [1, 2, 3, 4, 5, 6, 7, 8]),
     );
   }
 }

@@ -59,6 +59,40 @@ void main() {
     expect(recorder.lastEffects.whereType<CommitQso>().single.accentDir, 'JP');
   });
 
+  test('the first CQ replays the caller with its locked accent', () {
+    final effects = initialEffectsFor(
+      SpListeningCq(
+        currentCallAnswer: 'JA1AAA',
+        currentExchangeAnswer: '007',
+        accentDir: 'JP',
+      ),
+    );
+
+    final play = effects.whereType<PlayRemoteAudio>().single;
+    expect((play.playType as PlaySearchAndPounce).call, 'JA1AAA');
+    expect(play.accentDir, 'JP');
+  });
+
+  test('a replacement question takes the new caller accent', () {
+    final recorder = _Recorder();
+    final machine = initSearchAndPounceRunStateMachine(
+      initialState: SpListeningCq(
+        currentCallAnswer: 'JA1AAA',
+        currentExchangeAnswer: '007',
+        accentDir: 'JP',
+      ),
+      transitionListener: _listener(recorder),
+    );
+
+    final toState =
+        machine.transition(_roundReplaced('B2BBB'))! as SpListeningCq;
+
+    expect(toState.currentCallAnswer, 'B2BBB');
+    expect(toState.accentDir, 'UK');
+    final play = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
+    expect(play.accentDir, 'UK');
+  });
+
   test('Enter without a callsign replays the CQ instead of pouncing', () {
     final recorder = _Recorder();
     final machine = _machine(recorder: recorder);

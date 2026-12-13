@@ -176,11 +176,26 @@ void main() {
       }
       expect(lookup.calls, 4);
 
-      // A second read of the same callers reuses the cached US fallback.
-      for (final call in ['VE3AAA', 'BY0AB', 'DL100ANA', 'K1AC']) {
+      // Sentinel misses from the prefix lookup are treated exactly like an
+      // unknown entity.
+      for (final call in ['ZZ1ZZ', 'ZZ2ZZ', 'ZZ3ZZ']) {
         expect(resolver.resolveIncoming(call), 'US', reason: call);
       }
-      expect(lookup.calls, 4);
+      expect(lookup.calls, 7);
+
+      // A second read of the same callers reuses the cached US fallback.
+      for (final call in [
+        'VE3AAA',
+        'BY0AB',
+        'DL100ANA',
+        'K1AC',
+        'ZZ1ZZ',
+        'ZZ2ZZ',
+        'ZZ3ZZ',
+      ]) {
+        expect(resolver.resolveIncoming(call), 'US', reason: call);
+      }
+      expect(lookup.calls, 7);
     });
 
     test('the same entity keeps the same accent in a pile-up batch', () {

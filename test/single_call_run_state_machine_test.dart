@@ -79,9 +79,9 @@ void main() {
         },
         accents: const {
           'AB4LD': 'US',
-          'K7ZZ': 'JP',
-          'W7ZZ': 'UK',
-          'WW7XX': 'RU',
+          'K7ZZ': 'US',
+          'W7ZZ': 'US',
+          'WW7XX': 'US',
         },
       );
 
@@ -884,7 +884,7 @@ const _exchanges = {
   'K7ZZ': '104',
   'WW7XX': '882',
 };
-const _accents = {'AB4LD': 'US', '2M0NZB': 'UK', 'K7ZZ': 'JP', 'WW7XX': 'RU'};
+const _accents = {'AB4LD': 'US', '2M0NZB': 'UK', 'K7ZZ': 'US', 'WW7XX': 'US'};
 
 WaitingCallCopy _waitingCallCopy() {
   return WaitingCallCopy(
