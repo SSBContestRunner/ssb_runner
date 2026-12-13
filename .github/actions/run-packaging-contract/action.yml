@@ -1,0 +1,28 @@
+# L0 of the packaging verification layer as one reusable action.
+#
+# Static contracts over the three platforms' packaging configuration, the CI
+# orchestration and the pinned packager. Seconds-level, so it runs on every PR
+# and every tag: a template error then fails in ~30s instead of after a full
+# rebuild (docs/research/ci-run-43702798064-failure-analysis.md).
+name: Run packaging contract
+description: Validate the packaging configuration, the CI orchestration and the pinned packager.
+
+runs:
+  using: composite
+  steps:
+    # submodules: false -- the contract reads text only, never an asset, so the
+    # ~100 MB audio checkout would be dead weight here.
+    - name: Set up Flutter
+      uses: ./.github/actions/setup-flutter
+      with:
+        submodules: 'false'
+
+    # The contract compares the activation's resolved flutter_app_packager with
+    # the repo pin (decision D7: fail, do not skip, when the global lock cannot
+    # be read).
+    - name: Set up fastforge
+      uses: ./.github/actions/setup-fastforge
+
+    - name: Validate packaging contract
+      shell: bash
+      run: dart tool/packaging/validate_packaging.dart

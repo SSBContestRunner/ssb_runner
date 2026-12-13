@@ -1,0 +1,66 @@
+# Installs the pinned fastforge and points distribute_options.yaml at the SDK
+# that is actually installed on the runner.
+#
+# Why this is one action: the activation line is the single fact the packaging
+# contract cross-checks against the local `flutter_app_packager` pin, and the
+# FVM path fix-up was copied into three package jobs. Both now exist once.
+#
+# Requires the Flutter SDK to be installed already (dart comes from it).
+name: Set up fastforge
+description: Activate the pinned fastforge and (optionally) link the FVM path distribute_options.yaml expects.
+
+inputs:
+  link-fvm:
+    description: >-
+      Recreate the FLUTTER_ROOT path pinned in distribute_options.yaml. Linux
+      and macOS get a symlink under .fvm/versions/<version>; Windows gets the
+      pin rewritten to the installed SDK.
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    # 0.6.11+ is required: earlier releases pass FLUTTER_BUILD_NAME /
+    # FLUTTER_BUILD_NUMBER through --dart-define, which Flutter 3.47 rejects
+    # (fastforge #354). This is the only activation in the repository; the
+    # packaging contract fails if a second one appears.
+    - name: Install fastforge
+      shell: bash
+      run: dart pub global activate fastforge 0.6.12
+
+    # distribute_options.yaml pins FLUTTER_ROOT to the FVM path
+    # (.fvm/versions/<version>), which only exists locally. Recreate that path on
+    # the runner so the config stays untouched and local builds keep working.
+    - name: Link the FVM path expected by distribute_options.yaml
+      if: inputs.link-fvm == 'true' && runner.os != 'Windows'
+      shell: bash
+      run: |
+        set -euo pipefail
+        VERSION=$(sed -n 's/.*"flutter"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' .fvmrc)
+        test -n "$VERSION"
+        FLUTTER_BIN=$(command -v flutter)
+        FLUTTER_ROOT_DIR=$(cd "$(dirname "$FLUTTER_BIN")/.." && pwd)
+        mkdir -p .fvm/versions
+        rm -rf ".fvm/versions/$VERSION"
+        ln -sfn "$FLUTTER_ROOT_DIR" ".fvm/versions/$VERSION"
+        echo "linked .fvm/versions/$VERSION -> $FLUTTER_ROOT_DIR"
+
+    # A directory junction is not enough on Windows: fastforge runs flutter through
+    # cmd, which cannot execute the mixed-separator path the pin produces
+    # (`.fvm/versions/3.47.5` + `\bin\flutter` -> "'.fvm' is not recognized"). Point
+    # the pin at the installed SDK with native separators instead. Only the
+    # runner's checkout is modified -- the committed file and local FVM builds are
+    # unaffected.
+    - name: Point FLUTTER_ROOT at the installed SDK
+      if: inputs.link-fvm == 'true' && runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $flutterBin = (Get-Command flutter).Source
+        $flutterRoot = Split-Path (Split-Path $flutterBin -Parent) -Parent
+        if (-not (Test-Path $flutterRoot)) { throw "flutter root not found: $flutterRoot" }
+        $config = Get-Content distribute_options.yaml -Raw
+        $updated = $config -replace '(?m)^([ \t]*FLUTTER_ROOT[ \t]*:[ \t]*).*$', ('${1}' + $flutterRoot)
+        if ($updated -eq $config) { throw 'FLUTTER_ROOT not found in distribute_options.yaml' }
+        Set-Content -Path distribute_options.yaml -Value $updated -NoNewline
+        Write-Host "FLUTTER_ROOT -> $flutterRoot"

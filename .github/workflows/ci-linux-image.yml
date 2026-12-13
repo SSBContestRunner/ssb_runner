@@ -1,10 +1,10 @@
 name: CI Linux image
 
 # Builds and publishes the prebuilt CI container used by the test-and-coverage,
-# compile-linux and package-linux jobs in ci.yml. Those jobs run `container:
-# ghcr.io/ssbcontestrunner/ci-linux:22.04`, so this workflow is the only place
-# that still runs apt-get -- and it runs once a week, outside business CI
-# (docs/design/ci_linux_deps_zero_apt_design.md).
+# compile-linux (ci.yml) and package-linux (release.yml) jobs. Those jobs run
+# `container: ghcr.io/ssbcontestrunner/ci-linux:22.04`, so this workflow is the
+# only place that still runs apt-get -- and it runs once a week, outside
+# business CI (docs/design/ci_linux_deps_zero_apt_design.md).
 on:
   push:
     branches: [main]

@@ -1,0 +1,73 @@
+# Checks out the Flutter toolchain the repository pins in .fvmrc.
+#
+# Every job used to repeat the same four steps: rewrite the assets submodule
+# URL to HTTPS, clone the submodule shallowly, install the Flutter SDK and run
+# `flutter pub get` (14 copies across ci.yml and deploy-web.yml). One action
+# keeps the submodule clone depth and the SDK cache behaviour identical
+# everywhere and removes the version drift between copies.
+#
+# Requires actions/checkout to have run first: a local action cannot be
+# resolved before the repository exists on the runner.
+name: Set up Flutter
+description: Clone the assets submodule, install the pinned Flutter SDK and fetch dependencies.
+
+inputs:
+  submodules:
+    description: >-
+      Clone the assets submodule over HTTPS (depth 1). Turn off only for jobs
+      that never read an asset, e.g. the packaging tooling.
+    required: false
+    default: 'true'
+  trust-container:
+    description: >-
+      Add the workspace and the Flutter SDK cache to git's safe.directory. Set
+      this in container jobs, which run as root while both directories belong to
+      another owner (git 2.34 on Ubuntu 22.04 has no wildcard support).
+    required: false
+    default: 'false'
+  pub-get:
+    description: Run `flutter pub get` after the SDK is installed.
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
+    # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
+    - name: Trust the container workspace
+      if: inputs.trust-container == 'true'
+      shell: bash
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+    # The assets submodule is required even though the analyzer never reads a
+    # single audio file: without it `flutter analyze` reports every pubspec asset
+    # entry as `asset_directory_does_not_exist`, and `--fatal-warnings` turns
+    # those into a failure. A shallow clone keeps the cost to a single commit of
+    # the audio repository.
+    - name: Clone submodules over HTTPS
+      if: inputs.submodules == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        git config --global url.https://github.com/.insteadOf git@github.com:
+        git submodule update --init --recursive --depth 1
+
+    - name: Set up Flutter
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version-file: .fvmrc
+        channel: stable
+        cache: true
+
+    # FLUTTER_ROOT is only exported once the SDK is installed, so this cannot be
+    # merged into the workspace trust step above.
+    - name: Trust the Flutter SDK cache
+      if: inputs.trust-container == 'true'
+      shell: bash
+      run: git config --global --add safe.directory "$FLUTTER_ROOT"
+
+    - name: Install dependencies
+      if: inputs.pub-get == 'true'
+      shell: bash
+      run: flutter pub get

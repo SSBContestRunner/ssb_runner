@@ -1,0 +1,391 @@
+name: Release Desktop
+
+# Desktop packaging, smoke tests and the draft release.
+#
+# Triggers: a `v*` tag builds every platform and drafts a release; a manual
+# dispatch builds one platform (or all) without drafting anything, which is how
+# a release pipeline is rehearsed on main.
+#
+# Why this is separate from ci.yml: packaging used to share one concurrency
+# group with the PR gates, so a `workflow_dispatch` packaging run on main was
+# cancelled by the next main push or by a second single-platform run. The group
+# below is per ref *and* per platform, and it never cancels in-flight work.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - linux
+          - windows
+          - macos
+
+# Least privilege by default; the release job raises contents: write.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.platform || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  # The three quality gates, collapsed behind one node. A tag is not a PR, so
+  # the check names here carry no branch protection obligation.
+  preflight:
+    name: Preflight
+    uses: ./.github/workflows/_preflight.yml
+
+  # One job per platform rather than a single matrix job: a matrix job reports a
+  # single aggregate conclusion, so one platform failing would skip every smoke
+  # test and the release even when the other platforms built fine. Separate jobs
+  # keep a failure isolated, and each smoke test then depends only on the
+  # artifact it actually exercises.
+  package-linux:
+    name: Package (linux)
+    needs: preflight
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'linux'
+    # Same prebuilt image as Compile (linux): the toolchain is already installed,
+    # so no apt-get runs, and the .deb/.AppImage/.zip are produced against the
+    # same Ubuntu 22.04 glibc 2.35 baseline the tests and compile job use.
+    runs-on: ubuntu-22.04
+    container:
+      image: ghcr.io/ssbcontestrunner/ci-linux:22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: ./.github/actions/setup-flutter
+        with:
+          trust-container: 'true'
+
+      - name: Install appimagetool
+        # Pinned by sha256 in the script; shared with Validate packaging (linux) so
+        # the two jobs cannot drift onto different builds. The script installs
+        # without sudo when it already runs as root (as it does in the container).
+        run: bash .github/scripts/install-appimagetool.sh
+
+      - name: Set up fastforge
+        uses: ./.github/actions/setup-fastforge
+        with:
+          link-fvm: 'true'
+
+      - name: Build & package
+        # Containers have no /dev/fuse, so appimagetool must run extracted; the
+        # packager inherits this for the AppImage maker.
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          # flutter_soloud bundles prebuilt Xiph libraries (libFLAC, libogg,
+          # libvorbis*) into the app bundle. Those libraries declare NEEDED
+          # libogg.so.0 / libvorbis.so.0 but carry no $ORIGIN RUNPATH, and the
+          # ci-linux image ships no system copies. Without this, fastforge's
+          # `ldd -d` scan reports "not found" and the AppImage maker then runs
+          # `cp not ...`. Pointing the loader at the freshly built bundle makes
+          # ldd resolve the siblings to real files.
+          LD_LIBRARY_PATH: ${{ github.workspace }}/build/linux/x64/release/bundle/lib
+        run: >-
+          dart pub global run fastforge:main package --platform=linux
+          --targets=deb,appimage,zip
+          --build-dart-define CRASH_ISSUE_TOKEN=${{ secrets.CRASH_ISSUE_TOKEN }}
+
+      - name: Trim libjvm.so copied into the AppImage
+        # The appimage maker copies the ldd dependencies of every bundled .so into
+        # usr/lib, and the Android-only libdartjni.so resolves libjvm.so from this
+        # runner's JDK -- ~24 MB that is never loaded on Linux. See
+        # .github/scripts/trim-appimage-libjvm.sh. The image ships no JDK, so the
+        # script is a no-op there; APPIMAGE_EXTRACT_AND_RUN lets it re-run
+        # appimagetool without FUSE if a libjvm.so ever appears.
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: bash .github/scripts/trim-appimage-libjvm.sh
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ssb-runner-linux
+          path: dist/**
+          if-no-files-found: error
+
+  package-windows:
+    name: Package (windows)
+    needs: preflight
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'windows'
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: ./.github/actions/setup-flutter
+
+      - name: Set up fastforge
+        # Also rewrites the FLUTTER_ROOT pin in distribute_options.yaml to the
+        # installed SDK: fastforge runs flutter through cmd, which cannot execute
+        # the mixed-separator FVM path that pin produces.
+        uses: ./.github/actions/setup-fastforge
+        with:
+          link-fvm: 'true'
+
+      - name: Ensure Inno Setup 6 (language files)
+        # One script for the tag build and the PR dry run: the compiler layout and
+        # the vendored unofficial translations must be identical in both.
+        shell: pwsh
+        run: ./.github/scripts/ensure-inno-setup.ps1
+
+      - name: Build & package
+        # Windows ships both a portable zip and a single-file Inno Setup
+        # installer exe. The retry loop and the deterministic-error
+        # short-circuit live in the script, where the packaging contract can
+        # assert them; the crash-report token is passed through the environment
+        # so the workflow never interpolates a secret into a run: string.
+        env:
+          CRASH_ISSUE_TOKEN: ${{ secrets.CRASH_ISSUE_TOKEN }}
+        shell: pwsh
+        run: ./.github/scripts/package-windows.ps1 -CrashIssueToken $env:CRASH_ISSUE_TOKEN
+
+      - name: Check bundled binaries stay within the Windows 10 1607 floor
+        # A clean `flutter build windows` can still ship a dependency that raises
+        # the real OS floor through a static import (window_manager -> cnativeapi
+        # imports user32!GetDpiForWindow, which only exists from 1607/build
+        # 14393). The Release directory is what gets packaged, so auditing its
+        # import tables catches the regression here instead of in a crash report
+        # from an older system -- see
+        # docs/research/windows-10-rtm-cnativeapi-load-failure.md.
+        run: dart run tool/check_windows_imports.dart build/windows/x64/runner/Release
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ssb-runner-windows
+          path: dist/**
+          if-no-files-found: error
+
+      # fastforge deletes the rendered .iss after a successful compile but leaves it
+      # (and the packaging directory) behind on failure -- that copy plus the
+      # fastforge log is what a template failure has to be diagnosed from.
+      - name: Upload packaging failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-packaging-evidence
+          path: |
+            dist/**/*.iss
+            dist/**/*_exe/**
+            ${{ runner.temp }}/fastforge-package-*.log
+          if-no-files-found: ignore
+
+  package-macos:
+    name: Package (macos)
+    needs: preflight
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'macos'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: ./.github/actions/setup-flutter
+
+      - name: Install macOS packaging tools
+        # fastforge's dmg maker shells out to appdmg; pre-install it so fastforge
+        # does not need to fall back to `pnpm install -g appdmg` (which may not be on PATH).
+        run: npm install -g appdmg
+
+      - name: Set up fastforge
+        uses: ./.github/actions/setup-fastforge
+        with:
+          link-fvm: 'true'
+
+      - name: Build & package
+        run: >-
+          dart pub global run fastforge:main package --platform=macos
+          --targets=dmg
+          --build-dart-define CRASH_ISSUE_TOKEN=${{ secrets.CRASH_ISSUE_TOKEN }}
+
+      - name: Verify universal slices (arm64 + x86_64)
+        # The bundle is universal only because Xcode's Release configuration
+        # leaves ARCHS_STANDARD in place; nothing in the repository pins it.
+        run: bash .github/scripts/verify-macos-universal.sh
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ssb-runner-macos
+          path: dist/**
+          if-no-files-found: error
+
+  # Installs the built .deb on a clean Debian 12, fails if it cannot install or its libraries
+  # cannot load (issue #23), then starts the app under Xvfb and closes its window to assert
+  # the process exits. Debian 12 is the oldest target we can boot in a container; the floor
+  # we actually promise is older (Ubuntu 22.04 / glibc 2.35, GLIBCXX_3.4.30), so the script
+  # checks symbols against those fixed versions instead of the container's. It also extracts
+  # the .AppImage and applies the same check to the bundle plus the libstdc++/libgcc_s copies
+  # in its usr/lib, then launches it the same way.
+  #
+  # Depending only on package-linux means it runs exactly when the Linux artifact exists, and
+  # an unrelated platform failing no longer skips it. No `if` is needed: a skipped or failed
+  # dependency skips this job too, which is the desired behaviour in both cases.
+  smoke-test-debian:
+    name: Smoke test (Debian 12)
+    needs: package-linux
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ssb-runner-linux
+          path: artifacts
+
+      - name: Run Debian 12 smoke test
+        run: bash .github/scripts/smoke-test-debian.sh
+
+  # Closes the window with a real WM_CLOSE and asserts the process is gone afterwards. This
+  # is the regression guard for "the window disappeared but the process stayed in Task
+  # Manager" -- see docs/design/desktop_exit_design.md. Depends only on package-windows, so
+  # it runs exactly when the Windows artifact exists.
+  smoke-test-windows:
+    name: Smoke test (Windows)
+    needs: package-windows
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ssb-runner-windows
+          path: artifacts
+
+      - name: Run Windows smoke test
+        shell: pwsh
+        run: ./.github/scripts/smoke-test-windows.ps1
+
+      # A startup crash leaves no application log (the file sink is installed after
+      # the first frame), so the scripts copy the WER event, the minidump, the native
+      # startup timeline and the synchronous Dart exit trace into smoke-evidence/ for
+      # the failure report; a hang also gets its own dump before it is killed.
+      - name: Upload Windows smoke evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-smoke-evidence
+          path: smoke-evidence/**
+          if-no-files-found: ignore
+
+  # Round-trips the single-file installer on a clean Windows runner: silent per-user install,
+  # assert the bundle (including the app-local MSVC runtime DLLs) landed complete, start the
+  # app, then silently uninstall and assert the install directory and shortcut are gone.
+  smoke-test-windows-installer:
+    name: Smoke test (Windows installer)
+    needs: package-windows
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ssb-runner-windows
+          path: artifacts
+
+      - name: Run Windows installer smoke test
+        shell: pwsh
+        run: ./.github/scripts/smoke-test-windows-installer.ps1
+
+      - name: Upload Windows installer smoke evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer-smoke-evidence
+          path: smoke-evidence/**
+          if-no-files-found: ignore
+
+  # Same regression guard as the Windows job, for the macOS runner's own teardown path: the
+  # app closes its window at SSB_RUNNER_TEST_CLOSE_WINDOW_AFTER seconds (window_manager ->
+  # [NSWindow performClose], i.e. the red button) and the process must be gone afterwards.
+  # The close has to come from inside the app because a CI session cannot grant the
+  # Accessibility/automation permissions AppleScript would need.
+  smoke-test-macos:
+    name: Smoke test (macOS)
+    needs: package-macos
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ssb-runner-macos
+          path: artifacts
+
+      - name: Run macOS smoke test
+        run: bash .github/scripts/smoke-test-macos.sh
+
+  # A release only ships a complete set, so all four smoke tests must have
+  # succeeded. The package jobs are reached through their smoke tests, which
+  # depend on them; listing them again would only add redundant edges.
+  release:
+    name: Draft GitHub Release
+    needs:
+      - smoke-test-debian
+      - smoke-test-windows
+      - smoke-test-windows-installer
+      - smoke-test-macos
+    # Only tag pushes create a draft release: on workflow_dispatch the ref is
+    # refs/heads/<branch>, so action-gh-release cannot derive tag_name and fails with
+    # 400 "Missing tag_name parameter".
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Checks out .github/scripts/generate-checksums.sh; no submodules or build inputs
+      # are needed here, everything else comes from the downloaded artifacts.
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      # fastforge writes into dist/<version>/, and action-gh-release needs plain file
+      # globs (it calls statSync on each match), so flatten everything first.
+      - name: Flatten artifacts
+        run: |
+          mkdir -p release
+          find dist -type f -exec cp {} release/ \;
+          ls -la release
+
+      # The checksums in the release notes and the SHA256SUMS.txt asset both come from
+      # this step, so they cannot drift. It also asserts the manifest covers every file
+      # and re-verifies each hash, failing the job instead of publishing a partial list.
+      #
+      # If assets are replaced or added by hand while the draft is being edited, rerun
+      # this step: the previously published notes would still describe the old files.
+      - name: Generate SHA-256 checksums
+        run: bash .github/scripts/generate-checksums.sh release notes/checksums.md
+
+      - name: Create draft release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: release/*
+          # body_path is prepended to the generated notes (not a replacement), so the
+          # fingerprints sit above the auto-generated changelog. notes/ stays outside
+          # release/ so the markdown is not uploaded as an asset.
+          body_path: notes/checksums.md
+          draft: true
+          generate_release_notes: true
