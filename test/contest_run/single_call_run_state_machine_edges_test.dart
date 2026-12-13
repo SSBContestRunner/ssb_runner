@@ -1001,6 +1001,74 @@ void main() {
       expect(event, contains('T1ABC: fullFirstLetter'));
       expect(event, isNot(contains('targetCall=')));
     });
+
+    test('a missed decision logs an empty hit list and replayAll', () {
+      final logger = AppLogger.memoryBacked();
+      installLogger(logger);
+      addTearDown(() => installLogger(AppLogger.consoleOnly()));
+
+      _machine(
+        initial: _questionFive(),
+        questionIndex: () => 5,
+      ).transition(CmdEnter(input: _fields('Y'), myExchange: '1'));
+
+      final event = logger.diagnosticLines.firstWhere(
+        (line) => line.contains('contest.match'),
+      );
+      expect(event, contains('result="none"'));
+      expect(event, contains('hits="[]"'));
+      expect(event, contains('basis="{}"'));
+      expect(event, contains('action="replayAll"'));
+      expect(event, isNot(contains('targetCall=')));
+    });
+
+    test('a subset miss records both searches in order', () {
+      final logger = AppLogger.memoryBacked();
+      installLogger(logger);
+      addTearDown(() => installLogger(AppLogger.consoleOnly()));
+
+      _machine(
+        initial: _waitingCallCopy().withNarrowedCallsigns(const [
+          'K7ZZ',
+          'W7ZZ',
+        ]),
+        questionIndex: () => 2,
+      ).transition(CmdEnter(input: _fields('ZB'), myExchange: '1'));
+
+      final event = logger.diagnosticLines.firstWhere(
+        (line) => line.contains('contest.match'),
+      );
+      expect(event, contains('scope="full"'));
+      expect(event, contains('searchOrder="[subset, full]"'));
+      expect(event, contains('result="partial"'));
+      expect(event, contains('targetCall="2M0NZB"'));
+    });
+
+    test('F5 logs only when the transmission completes', () {
+      final logger = AppLogger.memoryBacked();
+      installLogger(logger);
+      addTearDown(() => installLogger(AppLogger.consoleOnly()));
+
+      final machine = _machine(
+        initial: _questionTwo(),
+        questionIndex: () => 2,
+      )..transition(CmdSendHisCall(input: _fields('T')));
+      expect(
+        logger.diagnosticLines.where((line) => line.contains('contest.match')),
+        isEmpty,
+        reason: 'pressing F5 alone is not a selection decision',
+      );
+
+      machine.transition(EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'T'));
+
+      final events = logger.diagnosticLines
+          .where((line) => line.contains('contest.match'))
+          .toList();
+      expect(events, hasLength(1));
+      expect(events.single, contains('operation="f5"'));
+      expect(events.single, contains('targetCall="SP2BYT"'));
+      expect(events.single, contains('action="repeatCall"'));
+    });
   });
 }
 
