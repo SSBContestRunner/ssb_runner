@@ -17,6 +17,8 @@ runs:
       with:
         languages: javascript-typescript
         build-mode: none
+        # Avoid TRAP cache key collisions/pollution with the source javascript-typescript CodeQL job.
+        trap-caching: false
         config: |
           paths:
             - build/web
@@ -25,6 +27,8 @@ runs:
       with:
         category: /web-artifacts/javascript-typescript
         upload: ${{ inputs.upload }}
+        # Avoid 403 database-upload retries in deploy-web and keep web-artifacts from overwriting the source javascript database.
+        upload-database: false
     - name: Require analyzed sources and passing results
       shell: bash
       env:
