@@ -1391,6 +1391,66 @@ void main() {
       expect(loader.pieces, 0);
     });
 
+    test('a new question cancels the pending replay', () async {
+      final scheduler = _ManualTimerScheduler();
+      final loader = _PileupPieceLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+        delayedReplayTimerFactory: scheduler.create,
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      await rig.operationHandler.dispatch(
+        EvtRoundReplaced(
+          nextAnswer: ContestAnswer(
+            callSign: 'C3CCC',
+            exchange: '59 002',
+            pileupCallsigns: const ['C3CCC'],
+            pileupExchanges: const {'C3CCC': '59 002'},
+            mode: TrainingMode.pileup,
+          ),
+          pileupAccents: const {'C3CCC': 'US'},
+          reason: RoundReplaceReason.nextCall,
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+      expect(
+        (rig.machine.currentState as WaitingCallCopy).currentCallAnswer,
+        'C3CCC',
+      );
+
+      scheduler.advance(const Duration(milliseconds: 1000));
+      await pumpEventQueue();
+      expect(loader.pieces, 0);
+    });
+
+    test('disposing the run cancels the pending replay', () async {
+      final scheduler = _ManualTimerScheduler();
+      final loader = _PileupPieceLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+        delayedReplayTimerFactory: scheduler.create,
+      );
+
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      await rig.dispose();
+      scheduler.advance(const Duration(milliseconds: 1000));
+      await pumpEventQueue();
+
+      expect(loader.pieces, 0);
+    });
+
     test('editing the callsign cancels the pending replay', () async {
       final loader = _PileupPieceLoader();
       final rig = await _rig(
