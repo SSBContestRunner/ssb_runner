@@ -40,11 +40,26 @@ self.addEventListener('activate', (event) => {
         .map((key) => caches.delete(key)),
     );
     // Hashed Voice Packs are immutable, but an old deployment's packs must not
-    // accumulate forever in the stable runtime cache.
+    // accumulate forever in the stable runtime cache. Earlier workers also
+    // cached the entrypoint there; those entries are dead weight now.
     await pruneVoicePacks();
+    await pruneRuntimeEntrypoints();
     await self.clients.claim();
   })());
 });
+
+async function pruneRuntimeEntrypoints() {
+  try {
+    const cache = await caches.open(RUNTIME_CACHE);
+    for (const request of await cache.keys()) {
+      if (isHashedRootAsset(new URL(request.url).pathname)) {
+        await cache.delete(request);
+      }
+    }
+  } catch (error) {
+    console.warn('[sw] runtime entrypoint prune failed', error);
+  }
+}
 
 async function pruneVoicePacks() {
   try {
@@ -78,10 +93,41 @@ async function pruneVoicePacks() {
 }
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  const data = event.data || {};
+  if (data.type === 'GET_VERSION') {
+    // flutter_bootstrap.js compares this with the build id of the running
+    // page, so a page that is already on this deployment does not show the
+    // "new version ready" banner.
+    event.ports[0]?.postMessage({ version: VERSION });
+    return;
+  }
+  if (data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
+  }
+  if (data.type === 'SKIP_WAITING_IF_SAFE') {
+    event.waitUntil(skipWaitingIfSafe());
   }
 });
+
+// Silent takeover: a second window may still be running the previous shell,
+// so the waiting worker only activates when it is the only one that would be
+// moved mid-session.
+async function skipWaitingIfSafe() {
+  try {
+    const windows = await self.clients.matchAll({
+      type: 'window',
+      includeUncontrolled: false,
+    });
+    if (windows.length > 1) {
+      return;
+    }
+  } catch (error) {
+    console.warn('[sw] client check failed', error);
+    return;
+  }
+  await self.skipWaiting();
+}
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
@@ -124,6 +170,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (isHashedRootAsset(url.pathname)) {
+    // An entrypoint from another deployment. Its content hash and the
+    // immutable _headers rule make the native HTTP cache authoritative;
+    // ssb-runtime must stay voice-only instead of accumulating old builds.
+    return;
+  }
+
   event.respondWith(staleWhileRevalidate(request));
 });
 
@@ -142,7 +195,9 @@ function isShell(pathname) {
 
 // Stable filenames that a new deployment replaces in place. They must be
 // refreshed from the network first, otherwise an old shell keeps serving the
-// previous bootstrap against the new index.html.
+// previous bootstrap and shell manifests against the new index.html. Even
+// entries that belong to SHELL are revalidated: Cloudflare answers an unchanged
+// file with a light 304, and offline still falls back to SHELL_CACHE.
 function isVolatileShell(pathname) {
   const relative = scopePath(pathname);
   return relative === 'index.html' ||
@@ -150,9 +205,30 @@ function isVolatileShell(pathname) {
     relative === 'flutter.js' ||
     relative === 'manifest.json' ||
     relative === 'version.json' ||
+    relative === 'favicon.png' ||
     (relative.startsWith('main.dart.js_') && relative.endsWith('.part.js')) ||
     relative.startsWith('canvaskit/') ||
-    relative.startsWith('assets/packages/flutter_soloud/web/');
+    relative.startsWith('assets/packages/flutter_soloud/web/') ||
+    relative.startsWith('assets/AssetManifest') ||
+    relative.startsWith('assets/FontManifest') ||
+    relative.startsWith('assets/shaders/') ||
+    relative.startsWith('assets/fonts/') ||
+    relative.startsWith('assets/assets/logo/') ||
+    relative.startsWith('assets/assets/callsign/') ||
+    relative.startsWith('assets/packages/cupertino_icons/') ||
+    relative.startsWith('assets/packages/material_ui/') ||
+    relative.startsWith('icons/');
+}
+
+// Content-hashed files from the root of a deployment. A version that is not in
+// this worker's SHELL can only come from another deployment (the previous shell
+// is still controlling a freshly loaded page), and the browser HTTP cache
+// already covers it.
+function isHashedRootAsset(pathname) {
+  const relative = scopePath(pathname);
+  return /^(main|drift_worker|noise_bed_worker)\.[0-9a-f]{8}\.js$/.test(
+    relative,
+  ) || /^sqlite3\.[0-9a-f]{8}\.wasm$/.test(relative);
 }
 
 async function networkFirst(request, cacheName) {

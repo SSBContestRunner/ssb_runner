@@ -256,7 +256,8 @@ Noto Sans SC 三个字重共 0.57 MB（otf 已压缩，br 几乎不再减小）�
 
 - 预缓存壳资源：`index.html`、`flutter_bootstrap.js`、`main.<hash>.js`、CanvasKit（chromium 变体）、`sqlite3.wasm`、`drift_worker.js`、字体；
 - 缓存名带构建版本，`activate` 时清理旧版本；
-- 新版本就绪后提示刷新，不静默换壳；
+- 文档导航与稳定文件名的壳资产走 network-first（打开即是最新部署），只有内容哈希不可变的资源走 cache-first；无内容哈希的壳资产一律 network-first，避免旧壳缓存与新入口混用；
+- 更新提示以 `build_id` 为准，而不是「存在 waiting worker」：页面与 waiting worker 版本相同时静默接管、不弹窗；仅当页面确实落后于新部署时才提示刷新（详见 §6.3 与 [web_callsign_uppercase_and_update_banner_design.md](./web_callsign_uppercase_and_update_banner_design.md) §2）；
 - 语音「用过即缓存」，cache-first，超出配额按 LRU 淘汰；
 - 约束：SW 必须在它返回的 document 响应上保留 COOP/COEP 头，否则跨源隔离丢失；由于已删除单线程 SoLoud 产物（§4.7），隔离丢失将直接导致音频初始化失败，而不是降级（现有 [web/_headers](../../web/_headers) 已注明这一点）。
 
@@ -266,7 +267,21 @@ Noto Sans SC 三个字重共 0.57 MB（otf 已压缩，br 几乎不再减小）�
 
 - 构建产物整体发布，`version.json` 作为唯一版本标识；
 - SW 的预缓存清单与 `version.json` 同源生成；
+- 构建期把同一份 `build_id` 同时写入 `index.html`（`window.__ssbBuildId`）、`version.json`（`build_id`）与 `sw.js`（`const VERSION`），并由 `_validate` 断言三者一致；
 - 不使用 `must-revalidate` 的裸文件名（现状 `main.dart.js` 就是这种，需要改）。
+
+更新流程采用 **Network-First + `build_id` 比对 + 同版本静默接管**：
+
+1. 页面加载时，受旧 SW 控制的导航与 `flutter_bootstrap.js` 已经走 network-first，因此首帧就是新部署；
+2. 首帧后注册 SW，新 worker 因旧 worker 仍 active 而停在 waiting；
+3. `flutter_bootstrap.js` 通过 `MessageChannel` 向 waiting worker 发送 `GET_VERSION`，取得其 `VERSION` 并与 `window.__ssbBuildId` 比对：
+   - 相同：发送 `SKIP_WAITING_IF_SAFE`，单标签页场景下静默接管，不弹横幅；
+   - 不同：弹出「新版本已就绪。刷新」，用户确认后才 `SKIP_WAITING` 并重载（`controllerchange` 只响应用户请求的重载）；
+   - 无法取得（旧版本 SW 尚无协议 / 无构建号的 `flutter run`）：保守提示一次，升级后进入版本核对轨道；
+4. 长期打开的标签页在 `visibilitychange` 时按 10 分钟节流调用 `registration.update()`，后台部署后才能及时提示；
+5. 不属于当前 SHELL 的带哈希根资产（`main.*.js`、`sqlite3.*.wasm`、`drift_worker.*.js`、`noise_bed_worker.*.js`）不再写入 `ssb-runtime`：它们由 `immutable` 的浏览器 HTTP 缓存负责，`activate` 同时清理旧版本遗留的同类条目，`ssb-runtime` 只保留语音与语音包。
+
+不采用「纯 Cache-First App Shell」：deferred 分包 `main.dart.js_N.part.js` 因 Flutter 3.50 `--web-content-hash` 限制不带哈希且禁止进 `SHELL`，旧壳期间按需加载会拉到错配分包；同时 Nightly 每次打开都要多点一次「刷新」，与「打开即最新」的部署目标冲突。
 
 ## 7. 构建与部署流水线变更
 
@@ -411,3 +426,20 @@ Flutter 3.50 的 `--web-content-hash` 会直接拒绝 deferred imports（deferre
 
 - 32 kHz MP3 比 24 kHz 约大 10%，但换来了原生/Web 统一的纯 Dart 落地方案；体积仍满足 P2 的 1.5–2 MB 目标。
 - 部署包同时包含三种语言的字体（约 1.1 MB），比原 union 字体多约 0.45 MB；用户首访只下载当前语言的子集，因此首访流量仍下降。
+
+### 11.5 更新提示与 `build_id` 对齐（2026-12-13）
+
+原始 §6.2 的「新版本就绪后提示刷新」在 Network-First 下会产生误报：旧 SW 仍控制页面时，导航与 `flutter_bootstrap.js` 已直接取到新部署，页面显示的是新版本，但只要新 worker 停在 waiting 就弹「新版本已就绪。刷新」。
+
+本轮的落地点：
+
+| 项 | 状态 | 落地位置 |
+| --- | --- | --- |
+| 构建期注入 `window.__ssbBuildId`，并断言与 `version.json`、`sw.js` 一致 | 完成 | [tool/web/builder/bin/build_web.dart](../../tool/web/builder/bin/build_web.dart) |
+| `GET_VERSION` / `SKIP_WAITING_IF_SAFE` 协议、无哈希壳资产统一 network-first、`ssb-runtime` 只保留语音 | 完成 | [web/sw.js](../../web/sw.js) |
+| 页面与 waiting worker 的版本比对、静默接管、用户重载门控、长开页节流检查 | 完成 | [web/flutter_bootstrap.js](../../web/flutter_bootstrap.js) |
+
+随之调整的语义：
+
+- `ssb-runtime` 不再接收带哈希的根资产；浏览器 HTTP 缓存在 `immutable` 下已经是更合适的层级，`activate` 会清理旧 worker 遗留的同类条目；
+- `assets/AssetManifest*`、`assets/FontManifest*`、`shaders/`、`fonts/`、`logo/`、`callsign/`、`cupertino_icons/`、`material_ui/`、`icons/`、`favicon.png` 改为 network-first：旧壳不再用旧 Manifest/着色器支撑新入口，离线仍由 `SHELL_CACHE` 兜底。

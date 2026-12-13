@@ -586,6 +586,10 @@ String _renameMainEntrypoint(Directory out) {
 /// generated index.html. The gate in `<head>` reads `window.__ssbPreloads` and
 /// only then creates the `<link rel="preload">` tags, so blocked phones never
 /// download WASM/JS assets. See docs/design/web_phone_unsupported_design.md.
+///
+/// The same script carries `window.__ssbBuildId`, which the bootstrap compares
+/// with the waiting service worker's version: a page that already runs the new
+/// deployment must not show the "new version ready" banner.
 void _writeIndexPreloads(
   Directory out, {
   required String mainJs,
@@ -618,8 +622,11 @@ void _writeIndexPreloads(
     },
   ];
   final script =
-      '<script>\n  window.__ssbPreloads = '
-      '${const JsonEncoder.withIndent('  ').convert(manifest)};\n</script>';
+      '<script>\n'
+      '  window.__ssbBuildId = "${_buildId(out)}";\n'
+      '  window.__ssbPreloads = '
+      '${const JsonEncoder.withIndent('  ').convert(manifest)};\n'
+      '</script>';
 
   if (!html.contains('<!--SSB_PRELOADS-->')) {
     _fail('index.html lost the <!--SSB_PRELOADS--> marker');
@@ -972,6 +979,34 @@ void _validate(
   );
   if (version is! Map<String, dynamic> || version['build_id'] is! String) {
     _fail('version.json has no build_id');
+  }
+  final buildId = version['build_id'] as String;
+
+  // The banner decision compares index.html with the waiting worker, so the
+  // three copies of the build id must be written from the same source.
+  final pageBuildId = RegExp(
+    r'window\.__ssbBuildId = "([^"]+)"',
+  ).firstMatch(index)?.group(1);
+  if (pageBuildId == null) {
+    _fail('index.html has no window.__ssbBuildId');
+  }
+  if (pageBuildId != buildId) {
+    _fail(
+      'index.html build id $pageBuildId does not match '
+      'version.json build_id $buildId',
+    );
+  }
+  final workerVersion = RegExp(
+    "const VERSION = '([^']+)'",
+  ).firstMatch(serviceWorker)?.group(1);
+  if (workerVersion == null) {
+    _fail('sw.js has no VERSION constant');
+  }
+  if (workerVersion != buildId) {
+    _fail(
+      'sw.js VERSION $workerVersion does not match '
+      'version.json build_id $buildId',
+    );
   }
 
   final headers = File(p.join(out.path, '_headers')).readAsStringSync();
