@@ -337,6 +337,9 @@ jobs:
           npm run test:config
           npm run test:waf
 
+      - name: Analyze this deployment before exposing upload credentials
+        uses: ./.github/actions/scan-web
+
       - name: Deploy static web Worker
         working-directory: deploy/cloudflare
         env:

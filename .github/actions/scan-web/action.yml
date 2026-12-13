@@ -1,0 +1,42 @@
+name: Scan compiled Web assets
+description: Check the exact JavaScript bundle and require CodeQL extraction of its entrypoints.
+inputs:
+  upload:
+    description: Upload results from trusted Security jobs only
+    default: never
+runs:
+  using: composite
+  steps:
+    - name: Verify release assets
+      shell: bash
+      run: |
+        git rev-parse HEAD
+        python3 tool/web/worker/worker.py verify build/web
+        sha256sum build/web/*.js build/web/*.wasm > "$RUNNER_TEMP/web.sha256"
+    - uses: github/codeql-action/init@v4
+      with:
+        languages: javascript-typescript
+        build-mode: none
+        config: |
+          paths:
+            - build/web
+    - uses: github/codeql-action/analyze@v4
+      id: scan
+      with:
+        category: /web-artifacts/javascript-typescript
+        upload: ${{ inputs.upload }}
+    - name: Require analyzed sources and passing results
+      shell: bash
+      env:
+        DATABASES: ${{ steps.scan.outputs.db-locations }}
+        RESULTS: ${{ steps.scan.outputs.sarif-output }}
+      run: |
+        sha256sum --check "$RUNNER_TEMP/web.sha256"
+        python3 tool/ci/check_web_scan.py
+    - name: Preserve raw results for generated files outside the Git diff
+      if: always() && steps.scan.outputs.sarif-output != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: web-codeql-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ steps.scan.outputs.sarif-output }}/*.sarif
+        retention-days: 7

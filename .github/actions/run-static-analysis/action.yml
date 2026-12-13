@@ -36,7 +36,7 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        for dir in tool/packaging/dry_run tool/web/builder tool/ci; do
+        for dir in tool/packaging/dry_run tool/web/builder tool/web/worker tool/ci; do
           echo "::group::dart analyze $dir"
           (cd "$dir" && dart pub get && dart analyze --fatal-infos --fatal-warnings)
           echo "::endgroup::"

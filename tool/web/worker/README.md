@@ -51,3 +51,24 @@ Local verification on macOS arm64, Dart 3.14.2, 2026-12-13
 * Chrome switched from main.62b91c40.js to main.a3d89dc8.js with the old tab
   open. New, offline and reconnected loads used the new main and worker with
   sqlite3.e7451780.wasm. The old shell cache was removed.
+
+Run the automated loopback fixture from the root with
+`python3 tool/ci/check_web_database.py google-chrome --previous /path/to/old/web`
+or substitute firefox. Omitting --previous tests the current build across a
+page reload. The Linux Web job verified Firefox 161.0 (opfsShared) and Chrome
+158.0.8127.88 (opfsLocks and sharedIndexedDb). Local macOS Firefox failed
+to start its content processes.
+
+### CodeQL artifact triage
+
+The raw artifact SARIF is retained for seven days, including findings on files
+outside the Git diff. On the initial 3.14.2 build CodeQL associated 30 data
+literals with the generic dart2js RegExp constructor. The 28 backspace offsets
+are bytes in characters 1.4.1's Unicode grapheme table. The other two are the
+share URL fallback in lib/training/share_payload.dart and the MethodChannel
+identifier in file_selector_platform_interface. The URL is returned as data,
+and the channel identifies a plugin. Neither supplies a hostname pattern.
+The release check recognizes these cases only in the analyzed main program
+with the audited literal or table digest, generated use site and constructor
+context. Changes outside those bounds require fresh review. All findings remain
+in the unmodified SARIF. ReDoS findings always block deployment.
