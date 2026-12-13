@@ -475,6 +475,8 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     final node = _nodeFor(slot);
     if (node.hasFocus) {
       _activeField = slot;
+    } else {
+      _uppercaseOnBlur(slot);
     }
     log.debug(
       'focus changed',
@@ -486,6 +488,28 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
         'domTextInputFocused': isTextInputDomFocused,
       },
     );
+  }
+
+  /// Commits a value the IME left lowercase or still composing when the field
+  /// lost focus. A paused session keeps its drafts untouched.
+  void _uppercaseOnBlur(_QsoFieldSlot slot) {
+    if (_inputLocked) {
+      return;
+    }
+
+    final isCallSign = slot == _QsoFieldSlot.callSign;
+    final normalized = uppercaseFieldOnBlur(
+      isCallSign ? _callSignEditorController : _exchangeEditorController,
+    );
+    if (normalized == null) {
+      return;
+    }
+
+    if (isCallSign) {
+      _onCallChanged(normalized);
+    } else {
+      _onExchangeChanged(normalized);
+    }
   }
 
   void _onCallChanged(String value) {
@@ -609,6 +633,7 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
               locked: _inputLocked,
               label: l10n.callLabel,
               suffix: l10n.autoUppercase,
+              textCapitalization: TextCapitalization.characters,
               inputFormatters: [
                 UpperCaseTextFormatter(),
                 LengthLimitingTextInputFormatter(maxCallsignLength),
@@ -648,6 +673,7 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
                   focusNode: _exchangeFocusNode,
                   locked: _inputLocked,
                   label: l10n.exchangeFieldLabel,
+                  textCapitalization: TextCapitalization.characters,
                   inputFormatters: [
                     UpperCaseTextFormatter(),
                     FilteringTextInputFormatter.allow(allowRegexVal),
@@ -692,6 +718,7 @@ class _QsoField extends StatelessWidget {
     this.fillColor,
     this.suffix,
     this.suffixIcon,
+    this.textCapitalization = TextCapitalization.none,
     this.inputFormatters,
     this.onChanged,
     this.horizontalPadding = 13,
@@ -718,6 +745,10 @@ class _QsoField extends StatelessWidget {
   final Color? fillColor;
   final String? suffix;
   final Widget? suffixIcon;
+
+  /// Web text inputs announce this as `autocapitalize`, so a touch keyboard
+  /// starts in the uppercase layout instead of the lowercase one.
+  final TextCapitalization textCapitalization;
   final List<TextInputFormatter>? inputFormatters;
   final ValueChanged<String>? onChanged;
 
@@ -751,74 +782,81 @@ class _QsoField extends StatelessWidget {
                 ),
               ),
             ),
-          TextField(
-            key: fieldKey,
-            textInputAction: TextInputAction.none,
-            autocorrect: false,
-            enableSuggestions: false,
-            controller: controller,
-            focusNode: focusNode,
-            readOnly: readOnly || locked,
-            canRequestFocus: focusable,
-            inputFormatters: inputFormatters,
-            onChanged: onChanged,
-            style: AppDataText.style(
-              context,
-              fontSize: height <= 58 ? 20 : 22,
-              letterSpacing: 1.2,
-              color: readOnly ? scheme.onSurfaceVariant : scheme.onSurface,
-            ),
-            textAlignVertical: TextAlignVertical.center,
-            decoration: InputDecoration(
-              labelText: label,
-              suffixText: suffix,
-              suffixIcon: suffixIcon,
-              suffixIconConstraints: const BoxConstraints(
-                minWidth: 24,
-                minHeight: 24,
-              ),
-              suffixStyle: Theme.of(context).textTheme.bodySmall,
-              // The striped cell paints its own background so the hatch shows
-              // through; the plain cells keep the decorated fill.
-              filled: !striped,
-              fillColor: striped ? null : fill,
-              isDense: true,
-              contentPadding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                20,
-                horizontalPadding,
-                8,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: borderColor),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: borderColor),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: scheme.primary, width: 2),
-              ),
-              labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-                letterSpacing: 0.4,
-              ),
-              floatingLabelStyle: Theme.of(context).textTheme.labelMedium
-                  ?.copyWith(
-                    color: readOnly ? scheme.onSurfaceVariant : scheme.primary,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.4,
-                    backgroundColor: fill,
-                  ),
-            ),
-          ),
+          _buildTextField(context, fill: fill, borderColor: borderColor),
         ],
       ),
     );
 
     return ExcludeFocus(excluding: !focusable, child: field);
+  }
+
+  Widget _buildTextField(
+    BuildContext context, {
+    required Color fill,
+    required Color borderColor,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return TextField(
+      key: fieldKey,
+      textInputAction: TextInputAction.none,
+      autocorrect: false,
+      enableSuggestions: false,
+      controller: controller,
+      focusNode: focusNode,
+      readOnly: readOnly || locked,
+      canRequestFocus: focusable,
+      textCapitalization: textCapitalization,
+      inputFormatters: inputFormatters,
+      onChanged: onChanged,
+      style: AppDataText.style(
+        context,
+        fontSize: height <= 58 ? 20 : 22,
+        letterSpacing: 1.2,
+        color: readOnly ? scheme.onSurfaceVariant : scheme.onSurface,
+      ),
+      textAlignVertical: TextAlignVertical.center,
+      decoration: InputDecoration(
+        labelText: label,
+        suffixText: suffix,
+        suffixIcon: suffixIcon,
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: 24,
+          minHeight: 24,
+        ),
+        suffixStyle: Theme.of(context).textTheme.bodySmall,
+        // The striped cell paints its own background so the hatch shows
+        // through; the plain cells keep the decorated fill.
+        filled: !striped,
+        fillColor: striped ? null : fill,
+        isDense: true,
+        contentPadding: EdgeInsets.fromLTRB(
+          horizontalPadding,
+          20,
+          horizontalPadding,
+          8,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: borderColor),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: borderColor),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: scheme.primary, width: 2),
+        ),
+        labelStyle: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: scheme.onSurfaceVariant, letterSpacing: 0.4),
+        floatingLabelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: readOnly ? scheme.onSurfaceVariant : scheme.primary,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.4,
+          backgroundColor: fill,
+        ),
+      ),
+    );
   }
 }
 

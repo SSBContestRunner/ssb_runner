@@ -72,6 +72,11 @@ void main() {
     await _pumpMainPage(tester);
     final field = find.byKey(const Key('firstLaunchCallsignField'));
 
+    expect(
+      tester.widget<TextField>(field).textCapitalization,
+      TextCapitalization.characters,
+    );
+
     await tester.enterText(field, 'bi1qjq!');
     await tester.pump();
     expect(_fieldText(tester, 'firstLaunchCallsignField'), 'BI1QJQ');
@@ -79,6 +84,32 @@ void main() {
     await tester.enterText(field, 'a' * 20);
     await tester.pump();
     expect(_fieldText(tester, 'firstLaunchCallsignField'), 'A' * 15);
+  });
+
+  testWidgets('blur commits a callsign left lowercase by the IME', (
+    tester,
+  ) async {
+    await _pumpMainPage(tester);
+    final field = find.byKey(const Key('firstLaunchCallsignField'));
+    final input = tester.widget<TextField>(field);
+    input.focusNode!.requestFocus();
+    await tester.pump();
+
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'bg1xyz',
+        selection: TextSelection.collapsed(offset: 6),
+        composing: TextRange(start: 0, end: 6),
+      ),
+    );
+    await tester.pump();
+    expect(_fieldText(tester, 'firstLaunchCallsignField'), 'bg1xyz');
+
+    input.focusNode!.unfocus();
+    await tester.pump();
+
+    expect(_fieldText(tester, 'firstLaunchCallsignField'), 'BG1XYZ');
+    expect(input.controller!.value.composing, TextRange.empty);
   });
 
   testWidgets('empty fields show inline errors and write nothing', (

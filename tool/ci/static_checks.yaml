@@ -198,9 +198,9 @@ complexity:
     lines: 116
   - file: lib/ui/main_page/first_launch_setup_dialog.dart
     name: _FirstLaunchSetupDialogState.build
-    cyclomatic: 3
+    cyclomatic: 2
     nesting: 2
-    lines: 100
+    lines: 80
   - file: lib/ui/main_page/key_reference_dialog.dart
     name: KeyReferenceDialog.build
     cyclomatic: 4
@@ -218,9 +218,9 @@ complexity:
     lines: 56
   - file: lib/ui/main_page/qso_console.dart
     name: _QsoField.build
-    cyclomatic: 9
+    cyclomatic: 4
     nesting: 1
-    lines: 89
+    lines: 29
   - file: lib/ui/main_page/release_channel_controls.dart
     name: ReleaseChannelBadge.build
     cyclomatic: 23

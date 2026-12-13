@@ -227,6 +227,96 @@ void main() {
     harness.dispose();
   });
 
+  testWidgets(
+    'the callsign requests an uppercase keyboard, numeric fields do not',
+    (tester) async {
+      final harness = await _pumpSheet(
+        tester,
+        configure: (settings) => settings.contestId = 'CQ-WW-SSB',
+      );
+
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('station-callsign')))
+            .textCapitalization,
+        TextCapitalization.characters,
+      );
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'CQ Zone'))
+            .textCapitalization,
+        TextCapitalization.none,
+      );
+
+      expect(tester.takeException(), isNull);
+      harness.dispose();
+    },
+  );
+
+  testWidgets('blur commits a station callsign left lowercase by the IME', (
+    tester,
+  ) async {
+    final harness = await _pumpSheet(tester);
+    final field = tester.widget<TextField>(
+      find.byKey(const Key('station-callsign')),
+    );
+    field.focusNode!.requestFocus();
+    await tester.pump();
+
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'bg1xyz',
+        selection: TextSelection.collapsed(offset: 6),
+        composing: TextRange(start: 0, end: 6),
+      ),
+    );
+    await tester.pump();
+    expect(field.controller!.text, 'bg1xyz');
+
+    field.focusNode!.unfocus();
+    await tester.pump();
+
+    expect(field.controller!.text, 'BG1XYZ');
+    expect(field.controller!.value.composing, TextRange.empty);
+    expect(harness.settings.stationCallsign, 'BG1XYZ');
+
+    expect(tester.takeException(), isNull);
+    harness.dispose();
+  });
+
+  testWidgets('blur commits an open composition on a station exchange', (
+    tester,
+  ) async {
+    final harness = await _pumpSheet(
+      tester,
+      configure: (settings) => settings.contestId = 'CQ-WW-SSB',
+    );
+    final field = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'CQ Zone'),
+    );
+    field.focusNode!.requestFocus();
+    await tester.pump();
+
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '07',
+        selection: TextSelection.collapsed(offset: 2),
+        composing: TextRange(start: 0, end: 2),
+      ),
+    );
+    await tester.pump();
+
+    field.focusNode!.unfocus();
+    await tester.pump();
+
+    expect(field.controller!.value.composing, TextRange.empty);
+    final config = harness.settings.stationExchangeConfig('CQ-WW-SSB');
+    expect(config['cqZone'], '07');
+
+    expect(tester.takeException(), isNull);
+    harness.dispose();
+  });
+
   testWidgets('the preview follows the field while typing', (tester) async {
     final harness = await _pumpSheet(
       tester,

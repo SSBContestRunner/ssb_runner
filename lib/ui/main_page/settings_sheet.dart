@@ -1562,6 +1562,26 @@ class _CallsignField extends StatefulWidget {
 
 class _CallsignFieldState extends State<_CallsignField> {
   final _controller = TextEditingController();
+  final _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_uppercaseOnBlur);
+  }
+
+  /// Commits text an IME left lowercase or composing when the field blurred;
+  /// no further editing update follows that case on the web.
+  void _uppercaseOnBlur() {
+    if (_focusNode.hasFocus || !mounted) {
+      return;
+    }
+    final normalized = uppercaseFieldOnBlur(_controller);
+    if (normalized == null) {
+      return;
+    }
+    context.read<StationCallsignCubit>().onCallSignChange(normalized);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1577,6 +1597,8 @@ class _CallsignFieldState extends State<_CallsignField> {
       enabled: widget.enabled,
       autofocus: issue != null && widget.enabled,
       controller: _controller,
+      focusNode: _focusNode,
+      textCapitalization: TextCapitalization.characters,
       inputFormatters: [
         UpperCaseTextFormatter(),
         LengthLimitingTextInputFormatter(maxCallsignLength),
@@ -1594,6 +1616,7 @@ class _CallsignFieldState extends State<_CallsignField> {
 
   @override
   void dispose() {
+    _focusNode.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -1624,6 +1647,7 @@ class _StationExchangeFieldInputState
     extends State<_StationExchangeFieldInput> {
   late final TextEditingController _controller;
   late final AppSettings _appSettings;
+  final _focusNode = FocusNode();
 
   @override
   void initState() {
@@ -1635,6 +1659,24 @@ class _StationExchangeFieldInputState
     final resolved =
         resolveExchangeValue(widget.field, config, callsign, dxccManager) ?? '';
     _controller = TextEditingController(text: resolved);
+    _focusNode.addListener(_uppercaseOnBlur);
+  }
+
+  /// See [_CallsignFieldState._uppercaseOnBlur]: an IME composition that is
+  /// still open when the field blurs never reaches the formatter.
+  void _uppercaseOnBlur() {
+    if (_focusNode.hasFocus || !mounted) {
+      return;
+    }
+    final normalized = uppercaseFieldOnBlur(_controller);
+    if (normalized == null) {
+      return;
+    }
+    _appSettings.setStationExchangeValue(
+      widget.definitionId,
+      widget.field.id,
+      normalized,
+    );
   }
 
   @override
@@ -1654,7 +1696,11 @@ class _StationExchangeFieldInputState
       enabled: widget.enabled,
       autofocus: issue != null && widget.enabled,
       controller: _controller,
+      focusNode: _focusNode,
       keyboardType: field.numeric ? TextInputType.number : TextInputType.text,
+      textCapitalization: field.numeric
+          ? TextCapitalization.none
+          : TextCapitalization.characters,
       inputFormatters: [
         UpperCaseTextFormatter(),
         LengthLimitingTextInputFormatter(8),
@@ -1683,6 +1729,7 @@ class _StationExchangeFieldInputState
 
   @override
   void dispose() {
+    _focusNode.dispose();
     _controller.dispose();
     super.dispose();
   }

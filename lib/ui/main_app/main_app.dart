@@ -14,6 +14,7 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
 import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
+import 'package:ssb_runner/platform/input/composition_flush.dart';
 import 'package:ssb_runner/platform/multi_tab/multi_tab_status.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
@@ -71,6 +72,9 @@ class _MainAppState extends State<MainApp> {
     _listener = AppLifecycleListener(onExitRequested: _handleExitRequest);
     widget.bootstrap.installExitHooks(onPageHide: widget.bootstrap.deinitAudio);
     widget.bootstrap.startMultiTabMonitor();
+    // The web engine drops the post-composition update, so the uppercase
+    // formatter would never run for text an IME just committed.
+    installWebCompositionFlush();
 
     storagePressureRevision.addListener(_showStoragePressureWarning);
     backupReminderRevision.addListener(_showBackupReminder);
