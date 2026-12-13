@@ -1,10 +1,12 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
+import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
+import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/ui/main_page/replay_armed_banner.dart';
 import 'package:ssb_runner/ui/share/share_poster_painter.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
@@ -49,37 +51,130 @@ void cancelChallengeWithUndo(BuildContext context, PendingChallenge pending) {
   );
 }
 
-String challengeTargetName(AppLocalizations l10n, PendingChallenge pending) =>
-    pending.target.challengerCallsign ?? l10n.challengeAnonymous;
+/// Read-only view of a challenge, whether it is still armed or already driving
+/// a live run.
+///
+/// [ChallengeDisplayInfo.fromActiveRun] deliberately drops the
+/// [PendingChallenge] reference: an active session can never offer "cancel
+/// challenge", only "end session".
+class ChallengeDisplayInfo {
+  const new({
+    required this.contestId,
+    required this.contestName,
+    required this.modeId,
+    required this.difficultyId,
+    required this.accentId,
+    required this.durationMinutes,
+    required this.target,
+    required this.isActive,
+    required this.pending,
+  });
 
-String challengeContestLabel(PendingChallenge pending) =>
-    pending.hasKnownContest ? pending.contestName : pending.contestId;
+  factory fromPending(PendingChallenge pending) =>
+      ChallengeDisplayInfo(
+        contestId: pending.contestId,
+        contestName: pending.contestName,
+        modeId: pending.modeId,
+        difficultyId: pending.difficultyId,
+        accentId: pending.accentId,
+        durationMinutes: pending.durationMinutes,
+        target: pending.target,
+        isActive: false,
+        pending: pending,
+      );
 
-String challengeModeLabel(AppLocalizations l10n, PendingChallenge pending) =>
-    pending.hasKnownMode
-    ? l10n.trainingModeLabelById(pending.modeId)
-    : pending.modeId;
+  factory fromActiveRun(TrainingRunMetadata run) {
+    final target = run.challengeTarget;
+    if (target == null) {
+      throw ArgumentError.value(
+        run.runId,
+        'run',
+        'An active challenge display requires a challenge target',
+      );
+    }
+    return ChallengeDisplayInfo(
+      contestId: run.contestId,
+      contestName: run.contestName,
+      modeId: run.modeId,
+      difficultyId: run.difficultyId,
+      accentId: run.accentId,
+      durationMinutes: run.configuredDurationMinutes ?? 0,
+      target: target,
+      isActive: true,
+      pending: null,
+    );
+  }
+
+  final String contestId;
+  final String contestName;
+  final String modeId;
+  final String difficultyId;
+  final String accentId;
+  final int durationMinutes;
+  final ChallengeTarget target;
+  final bool isActive;
+  final PendingChallenge? pending;
+
+  bool get hasKnownContest => ContestRegistry.canonicalId(contestId) != null;
+
+  bool get hasKnownMode =>
+      const {'run', 'search-and-pounce', 'pileup'}.contains(modeId);
+
+  bool get hasKnownDifficulty =>
+      const {'beginner', 'standard', 'advanced'}.contains(difficultyId);
+
+  bool get hasKnownAccent =>
+      const {'auto', 'us', 'uk', 'jp', 'ru', 'in'}.contains(accentId);
+}
+
+String challengeTargetName(AppLocalizations l10n, ChallengeDisplayInfo info) =>
+    info.target.challengerCallsign ?? l10n.challengeAnonymous;
+
+String challengeContestLabel(ChallengeDisplayInfo info) =>
+    info.hasKnownContest ? info.contestName : info.contestId;
+
+String challengeModeLabel(AppLocalizations l10n, ChallengeDisplayInfo info) =>
+    info.hasKnownMode
+    ? l10n.trainingModeLabelById(info.modeId)
+    : info.modeId;
 
 String challengeDifficultyLabel(
   AppLocalizations l10n,
-  PendingChallenge pending,
-) => pending.hasKnownDifficulty
-    ? l10n.trainingDifficultyLabelById(pending.difficultyId)
-    : pending.difficultyId;
+  ChallengeDisplayInfo info,
+) => info.hasKnownDifficulty
+    ? l10n.trainingDifficultyLabelById(info.difficultyId)
+    : info.difficultyId;
 
 String challengeTargetCapsuleText(
   AppLocalizations l10n,
-  PendingChallenge pending,
+  ChallengeDisplayInfo info,
 ) {
-  final name = pending.target.challengerCallsign ?? l10n.challengeAnonymous;
-  return '$name · ${formatShareNumber(pending.target.score)}';
+  final name = challengeTargetName(l10n, info);
+  return '$name · ${formatShareNumber(info.target.score)}';
 }
 
-/// The settings drawer banner for an armed challenge.
-class ChallengeArmedBanner extends StatelessWidget {
-  const new({super.key, required this.pending, this.showLockHint = false});
+/// Verified-score difference against the challenge target, using the same
+/// copy as the post-session VS card.
+String challengeDeltaLabel(AppLocalizations l10n, int delta) {
+  if (delta > 0) return l10n.challengeVsWin(delta);
+  if (delta < 0) return l10n.challengeVsBehind(-delta);
+  return l10n.challengeVsTie;
+}
 
-  final PendingChallenge pending;
+/// The settings drawer banner for an armed or active challenge.
+class ChallengeArmedBanner extends StatelessWidget {
+  new({
+    super.key,
+    ChallengeDisplayInfo? info,
+    PendingChallenge? pending,
+    this.showLockHint = false,
+  }) : assert(
+         info != null || pending != null,
+         'ChallengeArmedBanner needs either info or pending',
+       ),
+       info = info ?? ChallengeDisplayInfo.fromPending(pending!);
+
+  final ChallengeDisplayInfo info;
   final bool showLockHint;
 
   @override
@@ -125,7 +220,9 @@ class ChallengeArmedBanner extends StatelessWidget {
       const SizedBox(width: 8),
       Expanded(
         child: Text(
-          l10n.challengeArmedTitle,
+          info.isActive
+              ? l10n.challengeActiveTitle
+              : l10n.challengeArmedTitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.titleSmall
@@ -140,31 +237,43 @@ class ChallengeArmedBanner extends StatelessWidget {
     AppLocalizations l10n,
     ColorScheme scheme,
   ) {
-    final mode = l10n.trainingModeLabelById(pending.modeId);
-    final difficulty = l10n.trainingDifficultyLabelById(pending.difficultyId);
-    final target = challengeTargetName(l10n, pending);
+    final mode = challengeModeLabel(l10n, info);
+    final difficulty = challengeDifficultyLabel(l10n, info);
+    final target = challengeTargetName(l10n, info);
     return [
       Text(
         l10n.challengeArmedDetail(
-          pending.contestName,
+          challengeContestLabel(info),
           mode,
           difficulty,
-          pending.durationMinutes,
+          info.durationMinutes,
         ),
         style: Theme.of(context).textTheme.bodySmall,
       ),
+      // An active run also shows the locked accent, which has no field on the
+      // contest/training panels while the run is frozen.
+      if (info.isActive) ...[
+        const SizedBox(height: 2),
+        Text(
+          '${l10n.incomingAccentFieldLabel}: '
+          '${l10n.incomingAccentLabel(IncomingAccent.fromId(info.accentId))}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
       const SizedBox(height: 2),
       Text(
-        l10n.challengeTargetLine(target, pending.target.score),
+        l10n.challengeTargetLine(target, info.target.score),
         style: Theme.of(context).textTheme.bodySmall,
       ),
       const SizedBox(height: 2),
       Text(
-        l10n.challengeArmedHint,
+        info.isActive ? l10n.challengeActiveHint : l10n.challengeArmedHint,
         style: Theme.of(context).textTheme.bodySmall
             ?.copyWith(color: scheme.onSurfaceVariant),
       ),
-      if (showLockHint) ...[
+      // The active banner already carries the lock/restore semantics, so it
+      // must not stack with the generic running lock note in the drawer.
+      if (showLockHint && !info.isActive) ...[
         const SizedBox(height: 2),
         Text(
           l10n.challengeLockedHint,
@@ -179,26 +288,39 @@ class ChallengeArmedBanner extends StatelessWidget {
     BuildContext context,
     AppLocalizations l10n,
     ColorScheme scheme,
-  ) => Align(
-    alignment: Alignment.centerRight,
-    child: TextButton.icon(
-      onPressed: () => cancelChallengeWithUndo(context, pending),
-      icon: const Icon(Icons.close, size: 16),
-      label: Text(l10n.challengeCancel),
-      style: TextButton.styleFrom(
-        foregroundColor: scheme.tertiary,
-        visualDensity: VisualDensity.compact,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  ) {
+    final pending = info.pending;
+    if (info.isActive || pending == null) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerRight,
+      child: TextButton.icon(
+        onPressed: () => cancelChallengeWithUndo(context, pending),
+        icon: const Icon(Icons.close, size: 16),
+        label: Text(l10n.challengeCancel),
+        style: TextButton.styleFrom(
+          foregroundColor: scheme.tertiary,
+          visualDensity: VisualDensity.compact,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// Header capsule that opens the armed-challenge details popover.
+/// Header capsule that opens armed/active challenge details.
 class ChallengeStatusCapsule extends StatelessWidget {
-  const new({super.key, required this.pending, this.showTarget = true});
+  new({
+    super.key,
+    ChallengeDisplayInfo? info,
+    PendingChallenge? pending,
+    this.showTarget = true,
+  }) : assert(
+         info != null || pending != null,
+         'ChallengeStatusCapsule needs either info or pending',
+       ),
+       info = info ?? ChallengeDisplayInfo.fromPending(pending!);
 
-  final PendingChallenge pending;
+  final ChallengeDisplayInfo info;
   final bool showTarget;
 
   static TextStyle? labelStyleOf(BuildContext context) =>
@@ -237,7 +359,7 @@ class ChallengeStatusCapsule extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final targetSummary = showTarget
-        ? challengeTargetCapsuleText(l10n, pending)
+        ? challengeTargetCapsuleText(l10n, info)
         : null;
 
     return MenuAnchor(
@@ -258,7 +380,8 @@ class ChallengeStatusCapsule extends StatelessWidget {
     AppLocalizations l10n,
     ColorScheme scheme,
   ) {
-    final target = challengeTargetName(l10n, pending);
+    final target = challengeTargetName(l10n, info);
+    final pending = info.pending;
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
@@ -267,55 +390,62 @@ class ChallengeStatusCapsule extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              l10n.challengeArmedTitle,
+              info.isActive
+                  ? l10n.challengeActiveTitle
+                  : l10n.challengeArmedTitle,
               style: Theme.of(context).textTheme.titleSmall
                   ?.copyWith(color: scheme.tertiary),
             ),
             const SizedBox(height: 8),
             _DetailRow(
               label: l10n.settingsContest,
-              value: challengeContestLabel(pending),
+              value: challengeContestLabel(info),
             ),
             _DetailRow(
               label: l10n.replayPanelModeLabel,
-              value: challengeModeLabel(l10n, pending),
+              value: challengeModeLabel(l10n, info),
             ),
             _DetailRow(
               label: l10n.difficultyFieldLabel,
-              value: challengeDifficultyLabel(l10n, pending),
+              value: challengeDifficultyLabel(l10n, info),
             ),
             _DetailRow(
               label: l10n.incomingAccentFieldLabel,
               value: l10n.incomingAccentLabel(
-                IncomingAccent.fromId(pending.accentId),
+                IncomingAccent.fromId(info.accentId),
               ),
             ),
             _DetailRow(
               label: l10n.durationLabel,
-              value: '${pending.durationMinutes} ${l10n.durationUnit}',
+              value: '${info.durationMinutes} ${l10n.durationUnit}',
             ),
             _DetailRow(
               label: l10n.challengeVsTitle,
-              value: l10n.challengeTargetLine(target, pending.target.score),
+              value: l10n.challengeTargetLine(target, info.target.score),
             ),
             const SizedBox(height: 6),
             Text(
-              l10n.challengeLockedHint,
+              info.isActive
+                  ? l10n.challengeActiveHint
+                  : l10n.challengeLockedHint,
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
         ),
       ),
-      MenuItemButton(
-        key: const Key('challengePanelCancel'),
-        leadingIcon: Icon(Icons.close, size: 16, color: scheme.error),
-        onPressed: () => cancelChallengeWithUndo(context, pending),
-        child: Text(
-          l10n.challengeCancel,
-          style: TextStyle(color: scheme.error),
+      // Only an armed challenge can be cancelled; a live one must be ended
+      // through the session's "end training" action.
+      if (!info.isActive && pending != null)
+        MenuItemButton(
+          key: const Key('challengePanelCancel'),
+          leadingIcon: Icon(Icons.close, size: 16, color: scheme.error),
+          onPressed: () => cancelChallengeWithUndo(context, pending),
+          child: Text(
+            l10n.challengeCancel,
+            style: TextStyle(color: scheme.error),
+          ),
         ),
-      ),
       const SizedBox(height: 4),
     ];
   }
@@ -327,14 +457,16 @@ class ChallengeStatusCapsule extends StatelessWidget {
     ColorScheme scheme,
     String? targetSummary,
   ) => Tooltip(
-    message: l10n.challengeArmedTitle,
+    message: info.isActive
+        ? l10n.challengeActiveTitle
+        : l10n.challengeArmedTitle,
     child: Semantics(
       button: true,
       label: l10n.challengeArmedDetail(
-        pending.contestName,
-        l10n.trainingModeLabelById(pending.modeId),
-        l10n.trainingDifficultyLabelById(pending.difficultyId),
-        pending.durationMinutes,
+        challengeContestLabel(info),
+        challengeModeLabel(l10n, info),
+        challengeDifficultyLabel(l10n, info),
+        info.durationMinutes,
       ),
       excludeSemantics: true,
       child: SizedBox(

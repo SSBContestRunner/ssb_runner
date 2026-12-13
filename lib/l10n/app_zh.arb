@@ -431,6 +431,8 @@
   "challengeVersionMismatch": "对方版本为 v{version}，题库细节可能略有差异。",
   "challengeArmedToast": "挑战已装载 · 对手 {name}",
   "challengeArmedTitle": "挑战待命",
+  "challengeActiveTitle": "挑战进行中",
+  "challengeActiveHint": "本局按挑战锁定参数运行，结束后将恢复你的常规设置。",
   "challengeArmedDetail": "{contest} · {mode} · {difficulty} · {minutes} 分钟",
   "challengeTargetLine": "目标 {name} · {score} 分",
   "challengeArmedHint": "此刻开始将使用挑战锁定的题目与设置，下方常规设置不会被改动。",

@@ -34,25 +34,40 @@ class MainSettingsCubit extends Cubit<bool> {
 /// that bypasses the cubits bumps [AppSettings.settingsRevision], so the
 /// projection can never lag behind the value the next run will use.
 class ContestSettingCubit extends Cubit<ContestDefinition> {
-  new({required AppSettings appSettings})
+  new({required AppSettings appSettings, this.contestManager})
     : _appSettings = appSettings,
-      super(ContestRegistry.byId(appSettings.effectiveContestId)) {
+      super(_projectContest(appSettings, contestManager)) {
     _appSettings.settingsRevision.addListener(_syncFromSettings);
+    _runSubscription = contestManager?.isContestRunningStream.listen(
+      (_) => _syncFromSettings(),
+    );
   }
 
   final AppSettings _appSettings;
+  final ContestManager? contestManager;
+  StreamSubscription<bool>? _runSubscription;
+
+  static ContestDefinition _projectContest(
+    AppSettings settings,
+    ContestManager? contestManager,
+  ) {
+    final run = contestManager?.activeRun;
+    if (run != null) return ContestRegistry.byId(run.contestId);
+    return ContestRegistry.byId(settings.effectiveContestId);
+  }
 
   void _syncFromSettings() {
-    final contest = ContestRegistry.byId(_appSettings.effectiveContestId);
+    final contest = _projectContest(_appSettings, contestManager);
     if (!identical(contest, state)) emit(contest);
   }
 
   void changeContest(String contestId) {
-    // Locked while a replay is armed: the only exit is cancelling it, never
-    // changing the contest underneath the recording.
-    if (_appSettings.pendingReplay != null) {
+    // Locked while a replay or challenge is armed: the only exit is
+    // cancelling it, never changing the contest underneath that plan.
+    if (_appSettings.pendingReplay != null ||
+        _appSettings.pendingChallenge != null) {
       log.warn(
-        'contest change rejected while a replay is armed',
+        'contest change rejected while a replay or challenge is armed',
         tag: 'settings',
         fields: {'requestedContestId': contestId},
       );
@@ -65,6 +80,7 @@ class ContestSettingCubit extends Cubit<ContestDefinition> {
   @override
   Future<void> close() {
     _appSettings.settingsRevision.removeListener(_syncFromSettings);
+    unawaited(_runSubscription?.cancel());
     return super.close();
   }
 }
@@ -123,15 +139,21 @@ class TrainingOptions {
 
 /// UI state for the Training/Audio tabs and the topbar metadata.
 class TrainingOptionsCubit extends Cubit<TrainingOptions> {
-  new(this._settings) : super(_readOptions(_settings)) {
+  new(this._settings, {this.contestManager})
+    : super(_readOptions(_settings, contestManager: contestManager)) {
     _durationController = TextEditingController(
       text: state.duration.toString(),
     );
     _durationFocusNode = FocusNode()..addListener(_handleDurationFocusChange);
     _settings.settingsRevision.addListener(_syncFromSettings);
+    _runSubscription = contestManager?.isContestRunningStream.listen(
+      (_) => _syncFromSettings(),
+    );
   }
 
   final AppSettings _settings;
+  final ContestManager? contestManager;
+  StreamSubscription<bool>? _runSubscription;
 
   // Owned by the cubit so the field widget stays stateless while keeping its
   // editing state and focus stable across rebuilds. Private because a Cubit
@@ -144,17 +166,47 @@ class TrainingOptionsCubit extends Cubit<TrainingOptions> {
 
   FocusNode get durationFocusNode => _durationFocusNode;
 
-  static TrainingOptions _readOptions(AppSettings settings) => TrainingOptions(
-    mode: TrainingMode.fromId(settings.effectiveModeId),
-    duration: settings.contestDuration,
-    phonicType: settings.phonicType,
-    incomingAccent: settings.incomingAccent,
-    difficulty: TrainingDifficulty.fromId(settings.effectiveDifficultyId),
-    volume: settings.audioVolume,
-  );
+  /// Three-layer projection: live run > armed snapshot > ordinary settings.
+  /// The live run wins while it exists, even after its armed snapshot has been
+  /// consumed at start, so the whole UI keeps describing what is on the air.
+  static TrainingOptions _readOptions(
+    AppSettings settings, {
+    ContestManager? contestManager,
+  }) {
+    final run = contestManager?.activeRun;
+    if (run != null) {
+      return TrainingOptions(
+        mode: TrainingMode.fromId(run.modeId),
+        duration: run.configuredDurationMinutes ?? settings.contestDuration,
+        phonicType: settings.phonicType,
+        incomingAccent: IncomingAccent.fromId(run.accentId),
+        difficulty: TrainingDifficulty.fromId(run.difficultyId),
+        volume: settings.audioVolume,
+      );
+    }
+    final challenge = settings.pendingChallenge;
+    if (challenge != null) {
+      return TrainingOptions(
+        mode: TrainingMode.fromId(settings.effectiveModeId),
+        duration: challenge.durationMinutes,
+        phonicType: settings.phonicType,
+        incomingAccent: IncomingAccent.fromId(challenge.accentId),
+        difficulty: TrainingDifficulty.fromId(settings.effectiveDifficultyId),
+        volume: settings.audioVolume,
+      );
+    }
+    return TrainingOptions(
+      mode: TrainingMode.fromId(settings.effectiveModeId),
+      duration: settings.contestDuration,
+      phonicType: settings.phonicType,
+      incomingAccent: settings.incomingAccent,
+      difficulty: TrainingDifficulty.fromId(settings.effectiveDifficultyId),
+      volume: settings.audioVolume,
+    );
+  }
 
   void _syncFromSettings() {
-    final next = _readOptions(_settings);
+    final next = _readOptions(_settings, contestManager: contestManager);
     if (next.duration != state.duration && !_durationFocusNode.hasFocus) {
       final text = next.duration.toString();
       if (_durationController.text != text) {
@@ -172,7 +224,8 @@ class TrainingOptionsCubit extends Cubit<TrainingOptions> {
     emit(next);
   }
 
-  bool get _isReplayArmed => _settings.pendingReplay != null;
+  bool get _hasArmedPlan =>
+      _settings.pendingReplay != null || _settings.pendingChallenge != null;
 
   void _handleDurationFocusChange() {
     if (_durationFocusNode.hasFocus) return;
@@ -185,9 +238,9 @@ class TrainingOptionsCubit extends Cubit<TrainingOptions> {
 
   void setMode(TrainingMode? value) {
     if (value == null) return;
-    if (_isReplayArmed) {
+    if (_hasArmedPlan) {
       log.warn(
-        'mode change rejected while a replay is armed',
+        'mode change rejected while a replay or challenge is armed',
         tag: 'settings',
         fields: {'requestedModeId': value.id},
       );
@@ -199,9 +252,9 @@ class TrainingOptionsCubit extends Cubit<TrainingOptions> {
 
   void setDifficulty(TrainingDifficulty? value) {
     if (value == null) return;
-    if (_isReplayArmed) {
+    if (_hasArmedPlan) {
       log.warn(
-        'difficulty change rejected while a replay is armed',
+        'difficulty change rejected while a replay or challenge is armed',
         tag: 'settings',
         fields: {'requestedDifficultyId': value.id},
       );
@@ -255,6 +308,7 @@ class TrainingOptionsCubit extends Cubit<TrainingOptions> {
   @override
   Future<void> close() {
     _settings.settingsRevision.removeListener(_syncFromSettings);
+    unawaited(_runSubscription?.cancel());
     _durationFocusNode
       ..removeListener(_handleDurationFocusChange)
       ..dispose();

@@ -539,7 +539,7 @@ void main() {
               child: Scaffold(
                 body: Center(
                   child: ChallengeStatusCapsule(
-                    pending: settings.pendingChallenge!,
+                    pending: settings.pendingChallenge,
                   ),
                 ),
               ),
@@ -563,6 +563,88 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
+    });
+
+    testWidgets('active challenge capsule is read-only', (tester) async {
+      await _ensureFonts(tester);
+      final info = ChallengeDisplayInfo.fromActiveRun(
+        TrainingRunMetadata(
+          runId: 'live-challenge',
+          contestId: 'CQ-WPX',
+          contestName: 'CQ WPX',
+          modeId: 'pileup',
+          difficultyId: 'advanced',
+          accentId: 'jp',
+          questionSeed: 778899,
+          audioSeed: 112233,
+          configuredDurationMinutes: 15,
+          challengeTarget: const ChallengeTarget(
+            challengerCallsign: 'BA4YYY',
+            score: 9870,
+            qsoCount: 33,
+            correctCount: 32,
+            effectiveDurationSeconds: 900,
+          ),
+          startedAt: DateTime.utc(2026, 12, 13),
+        ),
+      );
+      expect(info.isActive, isTrue);
+      expect(info.pending, isNull);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          locale: const Locale('en'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Center(child: ChallengeStatusCapsule(info: info)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('BA4YYY · 9,870'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('challengeStatusCapsule')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Challenge active'), findsOneWidget);
+      expect(find.textContaining('locked to the challenge parameters'), findsWidgets);
+      expect(find.byKey(const Key('challengePanelCancel')), findsNothing);
+      expect(
+        find.text('Contest, mode, difficulty, accent and duration are locked by the challenge.'),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('challenge delta copy matches the VS card', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                final l10n = AppLocalizations.of(context);
+                return Column(
+                  children: [
+                    Text(challengeDeltaLabel(l10n, 320)),
+                    Text(challengeDeltaLabel(l10n, 0)),
+                    Text(challengeDeltaLabel(l10n, -150)),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Ahead by 320 pts'), findsOneWidget);
+      expect(find.text('Tie'), findsOneWidget);
+      expect(find.text('Behind by 150 pts'), findsOneWidget);
     });
   });
 }

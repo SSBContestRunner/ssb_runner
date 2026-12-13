@@ -77,6 +77,8 @@ void main() {
       final result = await manager.startContest();
       expect(result.started, isFalse);
       expect(result.notices, isNotEmpty);
+      expect(manager.activeRun, isNull);
+      expect(manager.isActiveChallenge, isFalse);
       expect(
         settings.pendingChallenge,
         isNotNull,
@@ -103,8 +105,17 @@ void main() {
     expect(result.started, isTrue);
     expect(result.source, RunPlanSource.challenge);
 
-    // Consumed upon start, while ordinary settings remain untouched.
+    // Consumed upon start, while ordinary settings remain untouched. The
+    // frozen run snapshot takes over as the live display source.
     expect(settings.pendingChallenge, isNull);
+    expect(manager.activeRun, isNotNull);
+    expect(manager.isActiveChallenge, isTrue);
+    expect(manager.activeRun!.contestId, 'CQ-WPX');
+    expect(manager.activeRun!.modeId, TrainingMode.pileup.id);
+    expect(manager.activeRun!.difficultyId, TrainingDifficulty.advanced.id);
+    expect(manager.activeRun!.accentId, IncomingAccent.japan.id);
+    expect(manager.activeRun!.configuredDurationMinutes, 15);
+    expect(manager.activeRun!.challengeTarget?.challengerCallsign, 'BA4YYY');
     expect(settings.contestId, 'CQ-WW-SSB');
     expect(settings.contestModeId, TrainingMode.run.id);
     expect(settings.difficulty, TrainingDifficulty.beginner);
@@ -115,6 +126,8 @@ void main() {
     expect(manager.contestTimer.totalDuration, const Duration(minutes: 15));
 
     manager.stopContest();
+    expect(manager.activeRun, isNull);
+    expect(manager.isActiveChallenge, isFalse);
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
     expect(reviews, hasLength(1));
@@ -128,6 +141,27 @@ void main() {
     expect(review.metadata.configuredDurationMinutes, 15);
     expect(review.metadata.challengeTarget?.challengerCallsign, 'BA4YYY');
     expect(review.metadata.challengeTarget?.score, 9870);
+  });
+
+  test('invalid challenge aborts to an ordinary run without live challenge state', () async {
+    settings
+      ..stationCallsign = 'BG1XXX'
+      ..contestId = 'CQ-WW-SSB'
+      ..contestModeId = TrainingMode.run.id
+      ..difficulty = TrainingDifficulty.beginner
+      ..incomingAccent = IncomingAccent.auto
+      ..contestDuration = 10
+      ..armChallenge(_challenge(contestId: 'FROM-THE-FUTURE'));
+
+    final result = await manager.startContest();
+
+    expect(result.started, isTrue);
+    expect(result.abortedReason, ReplayAbortReason.challengeInvalid);
+    expect(settings.pendingChallenge, isNull);
+    expect(manager.activeRun, isNotNull);
+    expect(manager.isActiveChallenge, isFalse);
+    expect(manager.activeRun!.challengeTarget, isNull);
+    expect(manager.activeRun!.contestId, 'CQ-WW-SSB');
   });
 }
 

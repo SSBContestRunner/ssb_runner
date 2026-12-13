@@ -17,8 +17,8 @@ import 'package:ssb_runner/platform/input/immersive_input.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
 import 'package:ssb_runner/settings/settings_readiness.dart';
-import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/ui/main_page/challenge_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/replay_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
@@ -61,6 +61,7 @@ class _SessionCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final settings = context.read<AppSettings>();
     final dxccManager = context.read<DxccManager>();
+    final contestManager = context.read<ContestManager>();
     final contest = context.watch<ContestSettingCubit>().state;
     final options = context.watch<TrainingOptionsCubit>().state;
 
@@ -82,9 +83,21 @@ class _SessionCard extends StatelessWidget {
                     dxccManager: dxccManager,
                   );
             final pendingReplay = isActive ? null : settings.pendingReplay;
+            // The armed snapshot only labels the idle start button. Once the
+            // run exists, its frozen metadata is the single display source.
             final pendingChallenge = isActive
                 ? null
                 : settings.pendingChallenge;
+            final activeRun = isActive ? contestManager.activeRun : null;
+            final activeChallenge =
+                activeRun != null && activeRun.challengeTarget != null
+                ? ChallengeDisplayInfo.fromActiveRun(activeRun)
+                : null;
+            final displayChallenge =
+                activeChallenge ??
+                (pendingChallenge != null
+                    ? ChallengeDisplayInfo.fromPending(pendingChallenge)
+                    : null);
             // A paused or finished run keeps its frozen duration: the live
             // setting must not re-scale the timer or the progress bar.
             final frozenTotal = context.read<ContestTimer>().totalDuration;
@@ -109,21 +122,28 @@ class _SessionCard extends StatelessWidget {
                     phase: phase,
                     issues: issues,
                     pendingReplay: pendingReplay,
-                    pendingChallenge: pendingChallenge,
+                    displayChallenge: displayChallenge,
                     contestName: contest.name,
                     duration: totalDuration.inMinutes,
                   ),
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        0,
+                        20,
+                        activeChallenge != null ? 4 : 16,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _TimerBlock(totalDuration: totalDuration),
                           const SizedBox(height: 10),
                           _ProgressBlock(totalDuration: totalDuration),
-                          const SizedBox(height: 14),
-                          const _SessionStatsBlock(),
+                          SizedBox(height: activeChallenge != null ? 8 : 14),
+                          _SessionStatsBlock(
+                            activeTarget: activeChallenge?.target,
+                          ),
                         ],
                       ),
                     ),
@@ -152,7 +172,7 @@ class _SessionHeader extends StatelessWidget {
     required this.phase,
     required this.issues,
     required this.pendingReplay,
-    required this.pendingChallenge,
+    required this.displayChallenge,
     required this.contestName,
     required this.duration,
   });
@@ -160,7 +180,7 @@ class _SessionHeader extends StatelessWidget {
   final ContestSessionPhase phase;
   final List<SettingsIssue> issues;
   final PendingReplay? pendingReplay;
-  final PendingChallenge? pendingChallenge;
+  final ChallengeDisplayInfo? displayChallenge;
   final String contestName;
   final int duration;
 
@@ -218,7 +238,7 @@ class _SessionHeader extends StatelessWidget {
     required AppLocalizations l10n,
   }) {
     final pending = pendingReplay;
-    final challenge = pendingChallenge;
+    final challenge = displayChallenge;
     if (pending == null && challenge == null) {
       return (
         showTime: false,
@@ -313,7 +333,7 @@ class _SessionHeader extends StatelessWidget {
 
   ({bool showDetail, bool compactStatus}) _fitChallengeCapsule(
     BuildContext context, {
-    required PendingChallenge challenge,
+    required ChallengeDisplayInfo challenge,
     required double budget,
     required double titleWidth,
     required double statusWidth,
@@ -368,7 +388,7 @@ class _SessionHeader extends StatelessWidget {
 
   Map<_HeaderItem, String> _buildMetadataItems(AppLocalizations l10n) {
     final pending = pendingReplay;
-    final challenge = pendingChallenge;
+    final challenge = displayChallenge;
     return <_HeaderItem, String>{
       _HeaderItem.contest: challenge != null
           ? challengeContestLabel(challenge)
@@ -412,10 +432,10 @@ class _SessionHeader extends StatelessWidget {
           showTime: showTime,
         ),
       ],
-      if (pendingChallenge != null) ...[
+      if (displayChallenge != null) ...[
         const SizedBox(width: 6),
         ChallengeStatusCapsule(
-          pending: pendingChallenge!,
+          info: displayChallenge,
           showTarget: showChallengeTarget,
         ),
       ],
@@ -854,7 +874,11 @@ class _ProgressBlock extends StatelessWidget {
 }
 
 class _SessionStatsBlock extends StatelessWidget {
-  const new();
+  const new({required this.activeTarget});
+
+  /// Opponent target of a live challenge; null for idle, ordinary and replay
+  /// sessions so those layouts stay byte-for-byte unchanged.
+  final ChallengeTarget? activeTarget;
 
   @override
   Widget build(BuildContext context) {
@@ -883,7 +907,7 @@ class _SessionStatsBlock extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: EdgeInsets.only(bottom: activeTarget != null ? 6 : 10),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -948,8 +972,10 @@ class _SessionStatsBlock extends StatelessWidget {
                 ],
               ),
             ),
+            if (activeTarget != null)
+              _ChallengeLiveTargetRow(target: activeTarget!, score: score.score),
             Container(
-              padding: const EdgeInsets.only(top: 12),
+              padding: EdgeInsets.only(top: activeTarget != null ? 8 : 12),
               decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: scheme.outlineVariant)),
               ),
@@ -1042,6 +1068,68 @@ class _SessionStatsBlock extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// One-line live opponent/target comparison for an active challenge.
+///
+/// It sits directly under the verified/raw score line and deliberately uses
+/// the verified score, matching the post-session VS card exactly. No extra
+/// stream is subscribed: the parent rebuilds on every score broadcast.
+class _ChallengeLiveTargetRow extends StatelessWidget {
+  const new({required this.target, required this.score});
+
+  final ChallengeTarget target;
+  final int score;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final delta = score - target.score;
+    final name = target.challengerCallsign ?? l10n.challengeAnonymous;
+    final style = AppDataText.style(context, fontSize: 11);
+    final deltaColor = delta > 0
+        ? context.semanticColors.onSuccessContainer
+        : delta == 0
+        ? scheme.primary
+        : scheme.onSurfaceVariant;
+
+    return Container(
+      key: const Key('challengeLiveTargetRow'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: scheme.tertiaryContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: scheme.tertiary.withValues(alpha: 0.22),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.emoji_events_outlined,
+            size: 12,
+            color: scheme.tertiary,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              l10n.challengeVsTarget(name, target.score),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            challengeDeltaLabel(l10n, delta),
+            maxLines: 1,
+            style: style.copyWith(color: deltaColor),
+          ),
+        ],
+      ),
     );
   }
 }

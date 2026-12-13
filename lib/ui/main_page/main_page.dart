@@ -71,16 +71,20 @@ class _MainPageState extends State<MainPage> {
               MainSettingsCubit(contestManager: context.read()),
         ),
         BlocProvider(
-          create: (context) =>
-              ContestSettingCubit(appSettings: context.read<AppSettings>()),
+          create: (context) => ContestSettingCubit(
+            appSettings: context.read<AppSettings>(),
+            contestManager: context.read<ContestManager>(),
+          ),
         ),
         BlocProvider(
           create: (context) =>
               StationCallsignCubit(appSettings: context.read<AppSettings>()),
         ),
         BlocProvider(
-          create: (context) =>
-              TrainingOptionsCubit(context.read<AppSettings>()),
+          create: (context) => TrainingOptionsCubit(
+            context.read<AppSettings>(),
+            contestManager: context.read<ContestManager>(),
+          ),
         ),
         BlocProvider(
           create: (context) => QsoRecordListCubit(

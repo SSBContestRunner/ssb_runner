@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -8,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
@@ -24,7 +27,10 @@ import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/app_topbar.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 import 'package:ssb_runner/ui/main_page/qso_console.dart';
@@ -809,6 +815,106 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('an active challenge keeps its context and live target at 1024x700', (
+    tester,
+  ) async {
+    late _ChallengeStateContestManager manager;
+    final settings = await _pumpMainPage(
+      tester,
+      const Size(1024, 700),
+      contestManagerBuilder: (dataManager) =>
+          manager = _ChallengeStateContestManager(
+            contestDataManager: dataManager,
+            run: _activeChallengeRun(),
+          ),
+    );
+    addTearDown(manager.dispose);
+
+    settings
+      ..contestId = 'CQ-WW-SSB'
+      ..contestModeId = TrainingMode.run.id
+      ..difficulty = TrainingDifficulty.beginner
+      ..incomingAccent = IncomingAccent.auto
+      ..contestDuration = 10
+      ..armChallenge(_armedChallenge());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('challengeStatusCapsule')), findsOneWidget);
+
+    manager.start();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('challengeStatusCapsule')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('sessionHeaderMetadata')),
+        matching: find.text('CQ WPX'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('CQ WPX'), findsWidgets);
+    expect(find.byKey(const Key('challengeLiveTargetRow')), findsOneWidget);
+    expect(find.textContaining('vs BA4YYY · 9870 pts'), findsOneWidget);
+    expect(find.text('Behind by 9870 pts'), findsOneWidget);
+    expect(_sessionBodyScroll(tester).maxScrollExtent, lessThanOrEqualTo(1));
+    expect(tester.takeException(), isNull);
+
+    // Pause keeps all the same frozen context.
+    manager.pause();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('challengeStatusCapsule')), findsOneWidget);
+    expect(find.byKey(const Key('challengeLiveTargetRow')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('challengeStatusCapsule')));
+    await tester.pumpAndSettle();
+    expect(find.text('Challenge active'), findsOneWidget);
+    expect(find.byKey(const Key('challengePanelCancel')), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    manager.stop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('challengeStatusCapsule')), findsNothing);
+    expect(find.byKey(const Key('challengeLiveTargetRow')), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('sessionHeaderMetadata')),
+        matching: find.text('CQ WW'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final locale in const [Locale('en'), Locale('zh'), Locale('ja')]) {
+    testWidgets(
+      'active challenge body never scrolls at 1024x700 (${locale.languageCode})',
+      (tester) async {
+        late _ChallengeStateContestManager manager;
+        await _pumpMainPage(
+          tester,
+          const Size(1024, 700),
+          locale: locale,
+          contestManagerBuilder: (dataManager) =>
+              manager = _ChallengeStateContestManager(
+                contestDataManager: dataManager,
+                run: _activeChallengeRun(),
+              ),
+        );
+        addTearDown(manager.dispose);
+        manager.start();
+        await tester.pumpAndSettle();
+
+        expect(
+          _sessionBodyScroll(tester).maxScrollExtent,
+          lessThanOrEqualTo(1),
+          reason: '${locale.languageCode} active challenge body scrolled',
+        );
+        _expectNoClippedText(tester, _sessionCard());
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
 
 class _ReplayHeaderCase {
@@ -885,6 +991,45 @@ PendingReplay _armedReplay() => PendingReplay(
   questionSeed: 42,
   audioSeed: 43,
   armedAtUtc: DateTime.utc(2026, 1, 1, 10, 30),
+);
+
+PendingChallenge _armedChallenge() => PendingChallenge(
+  contestId: 'CQ-WPX',
+  contestName: 'CQ WPX',
+  modeId: TrainingMode.pileup.id,
+  difficultyId: TrainingDifficulty.advanced.id,
+  accentId: IncomingAccent.japan.id,
+  durationMinutes: 15,
+  questionSeed: 778899,
+  audioSeed: 112233,
+  target: const ChallengeTarget(
+    challengerCallsign: 'BA4YYY',
+    score: 9870,
+    qsoCount: 33,
+    correctCount: 32,
+    effectiveDurationSeconds: 900,
+  ),
+  armedAtUtc: DateTime.utc(2026, 12, 13),
+);
+
+TrainingRunMetadata _activeChallengeRun() => TrainingRunMetadata(
+  runId: 'challenge-layout-run',
+  contestId: 'CQ-WPX',
+  contestName: 'CQ WPX',
+  modeId: TrainingMode.pileup.id,
+  difficultyId: TrainingDifficulty.advanced.id,
+  questionSeed: 778899,
+  audioSeed: 112233,
+  accentId: IncomingAccent.japan.id,
+  configuredDurationMinutes: 15,
+  challengeTarget: const ChallengeTarget(
+    challengerCallsign: 'BA4YYY',
+    score: 9870,
+    qsoCount: 33,
+    correctCount: 32,
+    effectiveDurationSeconds: 900,
+  ),
+  startedAt: DateTime.utc(2026, 12, 13),
 );
 
 /// Every text inside [scope] must fit on its line: no `…`, no silent clip.
@@ -1019,6 +1164,64 @@ AppDatabase _createNeverOpenedDatabase() =>
             throw StateError('The layout widgets must not touch the database.'),
       ),
     );
+
+/// Minimal phase/snapshot driver: the layout test exercises what the UI does
+/// with a live challenge, not audio capture or database persistence.
+class _ChallengeStateContestManager extends ContestManager {
+  new({
+    required super.contestDataManager,
+    required this.run,
+  });
+
+  final TrainingRunMetadata run;
+  final _running = StreamController<bool>.broadcast();
+  final _phases = StreamController<ContestSessionPhase>.broadcast();
+  ContestSessionPhase _phase = ContestSessionPhase.idle;
+  TrainingRunMetadata? _active;
+
+  @override
+  Stream<bool> get isContestRunningStream => _running.stream;
+
+  @override
+  bool get isContestRunning => _active != null;
+
+  @override
+  Stream<ContestSessionPhase> get sessionPhaseStream => _phases.stream;
+
+  @override
+  ContestSessionPhase get sessionPhase => _phase;
+
+  @override
+  TrainingRunMetadata? get activeRun => _active;
+
+  void start() {
+    // Mirror the real startContest order: freeze the run, then consume the
+    // armed snapshot so a refresh cannot re-arm it.
+    _active = run;
+    appSettings.clearPendingChallenge();
+    _running.add(true);
+    _setPhase(ContestSessionPhase.running);
+  }
+
+  void pause() => _setPhase(ContestSessionPhase.paused);
+
+  void stop() {
+    _active = null;
+    _running.add(false);
+    _setPhase(ContestSessionPhase.idle);
+  }
+
+  void _setPhase(ContestSessionPhase phase) {
+    if (_phase == phase) return;
+    _phase = phase;
+    _phases.add(phase);
+  }
+
+  Future<void> dispose() async {
+    await _running.close();
+    await _phases.close();
+  }
+}
 
 class _SpyContestManager extends ContestManager {
   new({required super.contestDataManager, required this.onPause});

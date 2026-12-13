@@ -21,6 +21,7 @@ import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
@@ -664,6 +665,47 @@ void main() {
     harness.dispose();
   });
 
+  testWidgets('an active challenge is shown read-only in the drawer', (
+    tester,
+  ) async {
+    final harness = await _pumpSheet(
+      tester,
+      running: true,
+      activeRun: _activeChallengeRun(),
+      configure: (settings) {
+        settings
+          ..contestId = 'CQ-WW-SSB'
+          ..contestModeId = TrainingMode.run.id
+          ..difficulty = TrainingDifficulty.beginner
+          ..incomingAccent = IncomingAccent.auto
+          ..contestDuration = 10;
+      },
+    );
+
+    expect(find.byKey(const Key('challengeArmedBanner')), findsOneWidget);
+    expect(find.text('Challenge active'), findsOneWidget);
+    expect(find.textContaining('CQ WPX'), findsWidgets);
+    expect(find.textContaining('Pile-up'), findsWidgets);
+    expect(find.textContaining('Advanced'), findsWidgets);
+    expect(find.textContaining('15 min'), findsWidgets);
+    expect(find.text('Incoming accent: Japan'), findsOneWidget);
+    expect(
+      find.textContaining('locked to the challenge parameters'),
+      findsWidgets,
+    );
+    expect(find.text('Cancel challenge'), findsNothing);
+    expect(find.text('Contest, mode, difficulty, accent and duration are locked by the challenge.'), findsNothing);
+
+    // The training tab carries the same read-only banner and locked values.
+    await _openTab(tester, 'Training');
+    expect(find.byKey(const Key('challengeArmedBanner')), findsOneWidget);
+    expect(harness.optionsCubit.state.mode, TrainingMode.pileup);
+    expect(harness.optionsCubit.state.duration, 15);
+
+    expect(tester.takeException(), isNull);
+    harness.dispose();
+  });
+
   testWidgets('tabs with unfinished settings are labelled for screen readers', (
     tester,
   ) async {
@@ -755,9 +797,30 @@ typedef _Harness = ({
   void Function() dispose,
 });
 
+TrainingRunMetadata _activeChallengeRun() => TrainingRunMetadata(
+  runId: 'challenge-run',
+  contestId: 'CQ-WPX',
+  contestName: 'CQ WPX',
+  modeId: TrainingMode.pileup.id,
+  difficultyId: TrainingDifficulty.advanced.id,
+  questionSeed: 778899,
+  audioSeed: 112233,
+  accentId: IncomingAccent.japan.id,
+  configuredDurationMinutes: 15,
+  challengeTarget: const ChallengeTarget(
+    challengerCallsign: 'BA4YYY',
+    score: 9870,
+    qsoCount: 33,
+    correctCount: 32,
+    effectiveDurationSeconds: 900,
+  ),
+  startedAt: DateTime.utc(2026, 12, 13),
+);
+
 Future<_Harness> _pumpSheet(
   WidgetTester tester, {
   bool running = false,
+  TrainingRunMetadata? activeRun,
   Locale locale = const Locale('en'),
   SettingsTab initialTab = SettingsTab.contestStation,
   String? focusFieldKey,
@@ -780,14 +843,24 @@ Future<_Harness> _pumpSheet(
     dxccManager: dxccManager,
     inputHandler: inputHandler,
   );
-  final manager = running
-      ? _RunningContestManager(contestDataManager: dataManager)
+  final manager =
+      running || activeRun != null
+      ? _RunningContestManager(
+          contestDataManager: dataManager,
+          activeRun: activeRun,
+        )
       : ContestManager(contestDataManager: dataManager);
 
   final runningCubit = MainSettingsCubit(contestManager: manager);
-  final contestCubit = ContestSettingCubit(appSettings: settings);
+  final contestCubit = ContestSettingCubit(
+    appSettings: settings,
+    contestManager: manager,
+  );
   final stationCubit = StationCallsignCubit(appSettings: settings);
-  final optionsCubit = TrainingOptionsCubit(settings);
+  final optionsCubit = TrainingOptionsCubit(
+    settings,
+    contestManager: manager,
+  );
 
   await tester.pumpWidget(
     ToastificationWrapper(
@@ -836,7 +909,10 @@ Future<_Harness> _pumpSheet(
 }
 
 class _RunningContestManager extends ContestManager {
-  new({required super.contestDataManager});
+  new({required super.contestDataManager, this.activeRun});
+
+  @override
+  final TrainingRunMetadata? activeRun;
 
   @override
   bool get isContestRunning => true;

@@ -72,7 +72,9 @@ class _ChallengeAcceptDialogState extends State<ChallengeAcceptDialog> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          l10n.challengeArmedToast(challengeTargetName(l10n, pending)),
+          l10n.challengeArmedToast(
+            challengeTargetName(l10n, ChallengeDisplayInfo.fromPending(pending)),
+          ),
         ),
       ),
     );

@@ -1,9 +1,23 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:ssb_runner/audio/accent_policy.dart';
+import 'package:ssb_runner/audio/audio_loader.dart';
+import 'package:ssb_runner/audio/audio_player.dart';
+import 'package:ssb_runner/callsign/callsign_loader.dart';
+import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
+import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_manager.dart';
+import 'package:ssb_runner/db/app_database.dart';
+import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 
@@ -126,6 +140,152 @@ void main() {
       expect(optionsCubit.state.difficulty, TrainingDifficulty.advanced);
     },
   );
+
+  test(
+    'challenge projection follows the live run and restores ordinary settings',
+    () async {
+      final settings = await _settings();
+      settings
+        ..contestId = 'CQ-WW-SSB'
+        ..contestModeId = TrainingMode.run.id
+        ..difficulty = TrainingDifficulty.beginner
+        ..incomingAccent = IncomingAccent.auto
+        ..contestDuration = 10;
+      final manager = _stubManager(settings);
+      final contestCubit = ContestSettingCubit(
+        appSettings: settings,
+        contestManager: manager,
+      );
+      final optionsCubit = TrainingOptionsCubit(
+        settings,
+        contestManager: manager,
+      );
+      addTearDown(() async {
+        await contestCubit.close();
+        await optionsCubit.close();
+        await manager.dispose();
+      });
+
+      final challenge = _challenge();
+      settings.armChallenge(challenge);
+
+      // Armed phase: duration and accent come from the challenge too.
+      expect(contestCubit.state.id, 'CQ-WPX');
+      expect(optionsCubit.state.mode, TrainingMode.pileup);
+      expect(optionsCubit.state.difficulty, TrainingDifficulty.advanced);
+      expect(optionsCubit.state.duration, 15);
+      expect(optionsCubit.state.incomingAccent, IncomingAccent.japan);
+
+      contestCubit.changeContest('ARRL-DX');
+      optionsCubit
+        ..setMode(TrainingMode.run)
+        ..setDifficulty(TrainingDifficulty.beginner);
+      expect(settings.contestId, 'CQ-WW-SSB');
+      expect(settings.contestModeId, TrainingMode.run.id);
+      expect(settings.difficulty, TrainingDifficulty.beginner);
+
+      // Start consumes the snapshot; the live run takes over the projection.
+      manager.start(_runFromChallenge(challenge));
+      settings.clearPendingChallenge();
+      await pumpEventQueue();
+      expect(settings.pendingChallenge, isNull);
+      expect(contestCubit.state.id, 'CQ-WPX');
+      expect(optionsCubit.state.mode, TrainingMode.pileup);
+      expect(optionsCubit.state.difficulty, TrainingDifficulty.advanced);
+      expect(optionsCubit.state.duration, 15);
+      expect(optionsCubit.state.incomingAccent, IncomingAccent.japan);
+
+      manager.stop();
+      await pumpEventQueue();
+      expect(settings.pendingChallenge, isNull);
+      expect(settings.contestId, 'CQ-WW-SSB');
+      expect(contestCubit.state.id, 'CQ-WW-SSB');
+      expect(optionsCubit.state.mode, TrainingMode.run);
+      expect(optionsCubit.state.difficulty, TrainingDifficulty.beginner);
+      expect(optionsCubit.state.duration, 10);
+      expect(optionsCubit.state.incomingAccent, IncomingAccent.auto);
+    },
+  );
+}
+
+_StubContestManager _stubManager(AppSettings settings) {
+  final database = AppDatabase(
+    LazyDatabase(
+      () async => throw StateError('The cubits must not touch the database.'),
+    ),
+  );
+  final dataManager = ContestDataManager(
+    audioLoader: AudioLoader(),
+    audioPlayer: AudioPlayer(),
+    appSettings: settings,
+    appDatabase: database,
+    callsignLoader: CallsignLoader(),
+    dxccManager: DxccManager(database: database),
+    inputHandler: ContestInputHandler(),
+  );
+  return _StubContestManager(contestDataManager: dataManager);
+}
+
+PendingChallenge _challenge() => PendingChallenge(
+  contestId: 'CQ-WPX',
+  contestName: 'CQ WPX',
+  modeId: TrainingMode.pileup.id,
+  difficultyId: TrainingDifficulty.advanced.id,
+  accentId: IncomingAccent.japan.id,
+  durationMinutes: 15,
+  questionSeed: 778899,
+  audioSeed: 112233,
+  target: const ChallengeTarget(
+    challengerCallsign: 'BA4YYY',
+    score: 9870,
+    qsoCount: 33,
+    correctCount: 32,
+    effectiveDurationSeconds: 900,
+  ),
+  armedAtUtc: DateTime.utc(2026, 12, 13),
+);
+
+TrainingRunMetadata _runFromChallenge(PendingChallenge challenge) =>
+    TrainingRunMetadata(
+      runId: 'challenge-run',
+      contestId: challenge.contestId,
+      contestName: challenge.contestName,
+      modeId: challenge.modeId,
+      difficultyId: challenge.difficultyId,
+      questionSeed: challenge.questionSeed,
+      audioSeed: challenge.audioSeed,
+      accentId: challenge.accentId,
+      configuredDurationMinutes: challenge.durationMinutes,
+      challengeTarget: challenge.target,
+      startedAt: DateTime.utc(2026, 12, 13),
+    );
+
+class _StubContestManager extends ContestManager {
+  new({required super.contestDataManager});
+
+  final _running = StreamController<bool>.broadcast();
+  TrainingRunMetadata? _run;
+
+  @override
+  Stream<bool> get isContestRunningStream => _running.stream;
+
+  @override
+  bool get isContestRunning => _run != null;
+
+  @override
+  TrainingRunMetadata? get activeRun => _run;
+
+  void start(TrainingRunMetadata run) {
+    _run = run;
+    _running.add(true);
+  }
+
+  void stop() {
+    _run = null;
+    _running.add(false);
+  }
+
+  Future<void> dispose() => _running.close();
 }
 
 Future<AppSettings> _settings() async {

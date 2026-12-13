@@ -119,6 +119,14 @@ class ContestManager {
   TrainingRunMetadata? _activeRun;
   ContestType? _activeContestType;
 
+  /// Frozen parameters of the live run. This is the single source of truth
+  /// for every UI that must keep showing the run's own settings after an
+  /// armed challenge or replay has been consumed at start.
+  TrainingRunMetadata? get activeRun => _activeRun;
+
+  /// Whether the live run answered a same-seed challenge.
+  bool get isActiveChallenge => _activeRun?.challengeTarget != null;
+
   /// Contest type of the latest run; kept after the run stops so the QSO
   /// replay can restore the serial's spoken form.
   ContestType? get contestType => _activeContestType;
@@ -265,20 +273,6 @@ class ContestManager {
       );
     }
 
-    _applyPlanOutcome(
-      settings: settings,
-      plan: plan,
-      pendingReplay: pendingReplay,
-      pendingChallenge: pendingChallenge,
-      replayLog: replayLog,
-    );
-
-    settings
-      ..pendingQuestionSeed = null
-      ..pendingAudioSeed = null
-      ..questionSeed = questionSeed
-      ..audioSeed = audioSeed;
-
     final definition = plan.definition;
     final dxccManager = _contestDataManager.dxccManager;
     final mode = TrainingMode.fromId(plan.modeId);
@@ -292,6 +286,11 @@ class ContestManager {
     // result so a replay stays traceable. A challenge locks the challenger's
     // accent; every other source uses the ordinary setting.
     final accentPolicy = AccentPolicy(IncomingAccent.fromId(plan.accentId));
+
+    // Freeze the run snapshot before consuming the armed snapshot. Clearing a
+    // challenge bumps settingsRevision synchronously, so listeners must already
+    // be able to read this run through `activeRun` to avoid a one-frame fallback
+    // to ordinary settings.
     _activeRun = TrainingRunMetadata(
       runId: runId,
       contestId: definition.id,
@@ -309,6 +308,20 @@ class ContestManager {
       startedAt: DateTime.now().toUtc(),
     );
     _activeContestType = contestType;
+
+    _applyPlanOutcome(
+      settings: settings,
+      plan: plan,
+      pendingReplay: pendingReplay,
+      pendingChallenge: pendingChallenge,
+      replayLog: replayLog,
+    );
+
+    settings
+      ..pendingQuestionSeed = null
+      ..pendingAudioSeed = null
+      ..questionSeed = questionSeed
+      ..audioSeed = audioSeed;
 
     final recording = plan.isReplay
         ? ReplayAnswerSource.fromEvents(replayAnswers)
@@ -614,6 +627,10 @@ class ContestManager {
 
     final run = _activeRun;
     final contestType = _activeContestType;
+    // Clear the live snapshot before any end-of-run event reaches listeners,
+    // so every subscriber reads `activeRun == null` on the very same frame the
+    // session goes idle and falls back to ordinary settings.
+    _activeRun = null;
     log.info(
       'Training stopped',
       tag: 'contest',

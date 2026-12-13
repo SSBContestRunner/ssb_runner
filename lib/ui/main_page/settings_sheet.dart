@@ -44,6 +44,15 @@ import 'package:toastification/toastification.dart';
 @visibleForTesting
 Future<DatabaseStorageStatus> Function()? debugReadDatabaseStorageStatus;
 
+/// Read-only view of the challenge that is driving a live session, or null
+/// when the drawer is showing standby settings.
+ChallengeDisplayInfo? _activeChallengeInfo(BuildContext context) {
+  if (!context.read<MainSettingsCubit>().state) return null;
+  final run = context.read<ContestManager>().activeRun;
+  if (run == null || run.challengeTarget == null) return null;
+  return ChallengeDisplayInfo.fromActiveRun(run);
+}
+
 Future<void> showSettingsSheet(
   BuildContext context, {
   SettingsTab initialTab = SettingsTab.contestStation,
@@ -392,6 +401,7 @@ class _ContestStationPanel extends StatelessWidget {
     final isRunning = context.watch<MainSettingsCubit>().state;
     final pendingReplay = settings.pendingReplay;
     final pendingChallenge = settings.pendingChallenge;
+    final activeChallenge = _activeChallengeInfo(context);
     final enabled = !isRunning;
     final contestLocked =
         isRunning || pendingReplay != null || pendingChallenge != null;
@@ -405,11 +415,16 @@ class _ContestStationPanel extends StatelessWidget {
             ReplayArmedBanner(pending: pendingReplay, showLockHint: true),
             const SizedBox(height: 16),
           ],
-          if (pendingChallenge != null) ...[
+          if (activeChallenge != null) ...[
+            ChallengeArmedBanner(info: activeChallenge),
+            const SizedBox(height: 16),
+          ] else if (pendingChallenge != null) ...[
             ChallengeArmedBanner(pending: pendingChallenge, showLockHint: true),
             const SizedBox(height: 16),
           ],
-          if (isRunning) ...[
+          // An active challenge banner already explains the lock and the
+          // restore-on-end behaviour, so do not stack the generic note.
+          if (isRunning && activeChallenge == null) ...[
             _PanelNote(
               icon: Icons.info_outline,
               text: l10n.settingsRunningLock,
@@ -445,6 +460,7 @@ class _TrainingPanel extends StatelessWidget {
     final cubit = context.watch<TrainingOptionsCubit>();
     final pendingReplay = settings.pendingReplay;
     final pendingChallenge = settings.pendingChallenge;
+    final activeChallenge = _activeChallengeInfo(context);
     final enabled = !context.watch<MainSettingsCubit>().state;
     final snapshotLocked = pendingReplay != null || pendingChallenge != null;
     final modeEnabled = enabled && !snapshotLocked;
@@ -459,7 +475,7 @@ class _TrainingPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ..._buildArmedBanners(pendingReplay, pendingChallenge),
+          ..._buildArmedBanners(pendingReplay, pendingChallenge, activeChallenge),
           _SectionTitle(l10n.trainingModeFieldLabel),
           const SizedBox(height: 10),
           SegmentedButton<TrainingMode>(
@@ -564,14 +580,20 @@ class _TrainingPanel extends StatelessWidget {
   List<Widget> _buildArmedBanners(
     PendingReplay? pendingReplay,
     PendingChallenge? pendingChallenge,
+    ChallengeDisplayInfo? activeChallenge,
   ) => [
-    if (pendingReplay != null) ...[
-      ReplayArmedBanner(pending: pendingReplay, showLockHint: true),
+    if (activeChallenge != null) ...[
+      ChallengeArmedBanner(info: activeChallenge),
       const SizedBox(height: 16),
-    ],
-    if (pendingChallenge != null) ...[
-      ChallengeArmedBanner(pending: pendingChallenge, showLockHint: true),
-      const SizedBox(height: 16),
+    ] else ...[
+      if (pendingReplay != null) ...[
+        ReplayArmedBanner(pending: pendingReplay, showLockHint: true),
+        const SizedBox(height: 16),
+      ],
+      if (pendingChallenge != null) ...[
+        ChallengeArmedBanner(pending: pendingChallenge, showLockHint: true),
+        const SizedBox(height: 16),
+      ],
     ],
   ];
 }
