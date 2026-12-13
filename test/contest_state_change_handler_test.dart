@@ -1286,6 +1286,143 @@ void main() {
     );
   });
 
+  group('未命中延迟重播', () {
+    test('a no-match submit replays the whole group after the pause', () async {
+      final loader = _PileupPieceLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+      expect(loader.pieces, 0);
+
+      await Future<void>.delayed(const Duration(milliseconds: 650));
+      await pumpEventQueue();
+
+      expect(loader.pieces, 4);
+    });
+
+    test('editing the callsign cancels the pending replay', () async {
+      final loader = _PileupPieceLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      rig.input.onCallEdit('ZB');
+      await Future<void>.delayed(const Duration(milliseconds: 650));
+      await pumpEventQueue();
+
+      expect(loader.pieces, 0);
+    });
+
+    test('Esc cancels the pending replay', () async {
+      final loader = _PileupPieceLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.cancel);
+      await Future<void>.delayed(const Duration(milliseconds: 650));
+      await pumpEventQueue();
+
+      expect(loader.pieces, 0);
+    });
+
+    test('pause cancels the pending replay', () async {
+      final loader = _PileupPieceLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      rig.handler.pause();
+      await Future<void>.delayed(const Duration(milliseconds: 650));
+      await pumpEventQueue();
+
+      expect(loader.pieces, 0);
+      rig.handler.resume();
+    });
+
+    test('a later matching selection wins over the pending replay', () async {
+      final loader = _PileupPieceLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      rig.input.onCallEdit('ZB');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      expect(rig.machine.currentState, isA<SendingMyReport>());
+      expect(
+        (rig.machine.currentState as SendingMyReport).currentCallAnswer,
+        '2M0NZB',
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 650));
+      await pumpEventQueue();
+
+      expect(
+        loader.pieces,
+        0,
+        reason: 'the superseded replay must not touch the stream',
+      );
+    });
+  });
+
+  group('F5 输入快照', () {
+    test('the transmitted callsign decides, not the edited draft', () async {
+      final rig = await _rig(initialState: _waitingCallCopy());
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('ZB');
+      await rig.operationHandler.handleOperationEvent(
+        OperationEvent.hisCall,
+      );
+      await pumpEventQueue();
+
+      rig.input.onCallEdit('AB4LD');
+      await rig.operationHandler.dispatch(
+        EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'ZB'),
+      );
+      await pumpEventQueue();
+
+      final state = rig.machine.currentState;
+      expect(state, isA<HeRepeatingCall>());
+      expect((state as HeRepeatingCall).currentCallAnswer, '2M0NZB');
+      expect(state.lastSentCall, 'ZB');
+    });
+  });
+
   group('下一题预取的两种题型', () {
     test('S&P prefetches the next CQ plus his call', () async {
       final loader = _CountingAudioLoader();
@@ -1651,6 +1788,24 @@ class _CountingAudioLoader extends _SilentAudioLoader {
   Future<Uint8List> loadAudio(String accentDir, AudioPayload audioPayload) {
     calls++;
     return super.loadAudio(accentDir, audioPayload);
+  }
+}
+
+/// Counts pile-up caller loads, so a delayed replay is observable without
+/// producing audio.
+class _PileupPieceLoader extends _SilentAudioLoader {
+  int pieces = 0;
+
+  @override
+  Future<List<Uint8List>> loadCallsignPieces(
+    String accentDir,
+    CallsignPayload callsignPayload,
+  ) async {
+    pieces++;
+    return List<Uint8List>.generate(
+      callsignPayload.callsign.length,
+      (_) => Uint8List(0),
+    );
   }
 }
 

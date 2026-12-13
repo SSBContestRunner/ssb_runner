@@ -437,20 +437,31 @@ void main() {
   });
 
   group('pile-up matching', () {
-    test('a submission that matches nobody still reports to the primary '
+    test('a submission that matches nobody never reports to the primary '
         'caller', () {
-      final machine = _machine(initial: _waitingCallCopy());
+      final recorder = _Recorder();
+      final machine = _machine(
+        initial: _waitingCallCopy(),
+        recorder: recorder,
+      );
 
-      final toState =
-          machine.transition(
-                CmdEnter(input: _fields('W9QQ'), myExchange: '061'),
-              )!
-              as SendingMyReport;
+      final toState = machine.transition(
+        CmdEnter(input: _fields('W9QQ'), myExchange: '061'),
+      );
 
-      expect(toState.currentCallAnswer, 'AB4LD');
-      expect(toState.currentExchangeAnswer, '208');
-      expect(toState.accentDir, 'US');
-      expect(toState.submitCall, 'W9QQ');
+      expect(toState, isA<WaitingCallCopy>());
+      expect((toState! as WaitingCallCopy).narrowedCallsigns, isNull);
+      expect(recorder.lastEffects.whereType<PlayMyAudio>(), isEmpty);
+      final replay = recorder.lastEffects
+          .whereType<DelayedRemoteAudio>()
+          .single;
+      expect(replay.delay, const Duration(milliseconds: 500));
+      expect(replay.playType, isA<PlayPileup>());
+      expect((replay.playType as PlayPileup).calls, _pileup);
+      expect(
+        recorder.lastEffects.whereType<UpdateRetryTimer>().single.policy,
+        RetryTimerPolicy.arm,
+      );
     });
 
     test('F5 with a copy matching several callers narrows the round', () {
@@ -476,7 +487,8 @@ void main() {
       expect((play.playType as PlayPileup).calls, ['K7ZZ', 'W7ZZ']);
     });
 
-    test('F5 with a copy that matches nobody replays the whole pile-up', () {
+    test('F5 with a copy that matches nobody replays the whole pile-up after '
+        'a pause', () {
       final recorder = _Recorder();
       final machine = _machine(initial: _waitingCallCopy(), recorder: recorder)
         ..transition(CmdSendHisCall(input: _fields('W9QQ')));
@@ -487,9 +499,13 @@ void main() {
 
       expect(toState, isA<WaitingCallCopy>());
       expect((toState! as WaitingCallCopy).narrowedCallsigns, isNull);
-      final play = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
-      expect(play.playType, isA<PlayPileup>());
-      expect((play.playType as PlayPileup).calls, _pileup);
+      expect(recorder.lastEffects.whereType<PlayMyAudio>(), isEmpty);
+      final replay = recorder.lastEffects
+          .whereType<DelayedRemoteAudio>()
+          .single;
+      expect(replay.delay, const Duration(milliseconds: 500));
+      expect(replay.playType, isA<PlayPileup>());
+      expect((replay.playType as PlayPileup).calls, _pileup);
       expect(
         recorder.lastEffects.whereType<UpdateRetryTimer>().single.policy,
         RetryTimerPolicy.arm,
@@ -537,6 +553,86 @@ void main() {
       expect(toState.currentCallAnswer, '2M0NZB');
       expect(toState.currentExchangeAnswer, '519');
     });
+
+    test('a single character selecting the last letter wins the round', () {
+      final machine = _machine(initial: _waitingCallCopy());
+
+      final toState =
+          machine.transition(CmdEnter(input: _fields('B'), myExchange: '061'))!
+              as SendingMyReport;
+
+      expect(toState.currentCallAnswer, '2M0NZB');
+      expect(toState.currentExchangeAnswer, '519');
+      expect(toState.accentDir, 'UK');
+      expect(toState.submitCall, 'B');
+    });
+
+    test('a narrowed subset miss falls back to the full group', () {
+      final machine = _machine(
+        initial: WaitingCallCopy(
+          currentCallAnswer: 'AB4LD',
+          currentExchangeAnswer: '208',
+          pileupCallsigns: _pileup,
+          pileupExchanges: _exchanges,
+          pileupAccents: _accents,
+          narrowedCallsigns: const ['K7ZZ', 'W7ZZ'],
+        ),
+      );
+
+      final toState =
+          machine.transition(CmdEnter(input: _fields('ZB'), myExchange: '061'))!
+              as SendingMyReport;
+
+      expect(toState.currentCallAnswer, '2M0NZB');
+      expect(toState.currentExchangeAnswer, '519');
+    });
+
+    test('an exact callsign outside the narrowed subset still wins', () {
+      final machine = _machine(
+        initial: WaitingCallCopy(
+          currentCallAnswer: 'AB4LD',
+          currentExchangeAnswer: '208',
+          pileupCallsigns: _pileup,
+          pileupExchanges: _exchanges,
+          pileupAccents: _accents,
+          narrowedCallsigns: const ['K7ZZ', 'W7ZZ'],
+        ),
+      );
+
+      final toState =
+          machine.transition(
+                CmdEnter(input: _fields('AB4LD'), myExchange: '061'),
+              )!
+              as SendingMyReport;
+
+      expect(toState.currentCallAnswer, 'AB4LD');
+    });
+
+    test('a legacy pile-up whose competitor lacks an exchange keeps the '
+        'no-match semantics', () {
+      final recorder = _Recorder();
+      final machine = _machine(
+        initial: WaitingCallCopy(
+          currentCallAnswer: 'AB4LD',
+          currentExchangeAnswer: '208',
+          pileupCallsigns: const ['AB4LD', 'K7ZZ'],
+          pileupExchanges: const {'AB4LD': '208'},
+          pileupAccents: _accents,
+        ),
+        recorder: recorder,
+      );
+
+      final toState = machine.transition(
+        CmdEnter(input: _fields('K'), myExchange: '061'),
+      );
+
+      expect(toState, isA<WaitingCallCopy>());
+      expect(recorder.lastEffects.whereType<PlayMyAudio>(), isEmpty);
+      expect(
+        recorder.lastEffects.whereType<DelayedRemoteAudio>().single.playType,
+        isA<PlayPileup>(),
+      );
+    });
   });
 
   group('HeRepeatingCall', () {
@@ -578,6 +674,71 @@ void main() {
         expect(next.currentExchangeAnswer, '519');
       },
     );
+
+    test('F5 with a copy that matches nobody leaves the repeat phase for the '
+        'original primary and a delayed replay', () {
+      final recorder = _Recorder();
+      final machine = _machine(initial: _repeating(), recorder: recorder)
+        ..transition(CmdSendHisCall(input: _fields('W9QQ')));
+
+      final toState = machine.transition(
+        EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'W9QQ'),
+      );
+
+      expect(toState, isA<WaitingCallCopy>());
+      final waiting = toState! as WaitingCallCopy;
+      expect(waiting.currentCallAnswer, 'AB4LD');
+      expect(waiting.currentExchangeAnswer, '208');
+      expect(waiting.narrowedCallsigns, isNull);
+      expect(waiting.pileupCallsigns, _pileup);
+      expect(recorder.lastEffects.whereType<PlayMyAudio>(), isEmpty);
+      final replay = recorder.lastEffects
+          .whereType<DelayedRemoteAudio>()
+          .single;
+      expect((replay.playType as PlayPileup).calls, _pileup);
+    });
+
+    test('F2 with a partial copy shares the semicolon decision', () {
+      final recorder = _Recorder();
+      final machine = _machine(initial: _repeating(), recorder: recorder);
+
+      final toState =
+          machine.transition(
+                CmdSendMyExchange(
+                  input: _fields('ZB'),
+                  myExchange: '061',
+                ),
+              )!
+              as SendingMyReport;
+
+      expect(toState.currentCallAnswer, '2M0NZB');
+      expect(toState.currentExchangeAnswer, '519');
+      expect(toState.submitCall, 'ZB');
+      expect(toState.focusOnComplete, isNull);
+      expect(
+        recorder.lastEffects.whereType<MoveFocus>(),
+        isEmpty,
+      );
+    });
+
+    test('F2 with a copy that matches nobody exits to the full group', () {
+      final recorder = _Recorder();
+      final machine = _machine(initial: _repeating(), recorder: recorder);
+
+      final toState = machine.transition(
+        CmdSendMyExchange(input: _fields('W9QQ'), myExchange: '061'),
+      );
+
+      expect(toState, isA<WaitingCallCopy>());
+      expect(
+        (toState! as WaitingCallCopy).currentCallAnswer,
+        'AB4LD',
+      );
+      expect(
+        recorder.lastEffects.whereType<DelayedRemoteAudio>(),
+        hasLength(1),
+      );
+    });
   });
 }
 

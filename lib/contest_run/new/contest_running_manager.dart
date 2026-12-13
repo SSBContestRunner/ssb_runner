@@ -92,6 +92,9 @@ class ContestRunningManager with WidgetsBindingObserver {
     scoreCalculator: _scoreCalculator,
   );
 
+  /// Question ordinal used by the `contest.match` diagnostics, starting at 1.
+  int _questionIndex = 0;
+
   late final AnswerSource _answerGenerator = RecordingAnswerSource(
     _answerSourceOverride ??
         ContestAnswerGenerator(
@@ -101,7 +104,10 @@ class ContestRunningManager with WidgetsBindingObserver {
           difficulty: _difficulty,
           random: _sessionRandom,
         ),
-    _onAnswerGenerated,
+    (answer) {
+      _questionIndex++;
+      _onAnswerGenerated?.call(answer);
+    },
   );
 
   /// Effects of the transition that ran last, so the coordinator can tell an
@@ -216,6 +222,7 @@ class ContestRunningManager with WidgetsBindingObserver {
     _stateMachine = initSingleCallRunStateMachine(
       initialState: initialState,
       transitionListener: transitionListener,
+      questionIndex: () => _questionIndex,
     );
 
     _stateStreamController.add(initialState);

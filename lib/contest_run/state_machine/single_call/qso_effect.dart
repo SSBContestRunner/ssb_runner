@@ -121,6 +121,28 @@ class PlayRemoteAudio extends QsoEffect {
   final bool resetStream;
 }
 
+/// Replay the round after [delay], unless the operator acts first.
+///
+/// A no-match submission is not our transmission, so this never fakes a
+/// completion callback. The effect runner owns the single pending request and
+/// invalidates it on a new selection, an input edit, AGN, Esc, a new question,
+/// pause or dispose.
+class DelayedRemoteAudio extends QsoEffect {
+  new({
+    required this.delay,
+    required this.playType,
+    required this.targetCall,
+    this.accentDir,
+    this.pileupAccents = const {},
+  });
+
+  final Duration delay;
+  final AudioPlayType playType;
+  final String targetCall;
+  final String? accentDir;
+  final Map<String, String> pileupAccents;
+}
+
 /// Stop all audio and invalidate every pending transmission completion.
 class StopAudio extends QsoEffect;
 
