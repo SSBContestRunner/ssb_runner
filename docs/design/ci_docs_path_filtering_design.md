@@ -370,7 +370,7 @@ gh workflow run security.yml --ref main
 |---|---|---|---|
 | 组 3 | 混合 PR 合入 `main` | `CI` run [49104412217](https://github.com/SSBContestRunner/ssb_runner/actions/runs/49104412217)、`Security` run [49104412232](https://github.com/SSBContestRunner/ssb_runner/actions/runs/49104412232)、`Deploy Web` run [49104412305](https://github.com/SSBContestRunner/ssb_runner/actions/runs/49104412305) | 三个 Workflow 均被触发（不再被任何关键字静默跳过）；`Security` 全绿；`Deploy Web` 被自身正文中的跳过标记关闭，见发现 1 |
 | 组 4 | `workflow_dispatch` 手动补跑 `ci.yml` | run [49107800930](https://github.com/SSBContestRunner/ssb_runner/actions/runs/49107800930)（`gh workflow run ci.yml --ref main`） | `Static Analysis` / `Test & Coverage` / `Code Quality` / `Web build` / `Compile (windows, linux)` 全量执行，`Compile (macos)` 按默认 `include_macos=false` 跳过 |
-| 组 1 | 纯文档 PR | 本记录所在的 PR | `Static Analysis` / `Packaging contract` 数秒内绿灯，`Test & Coverage` 仅支付一次容器拉起（数十秒）后绿灯（不跑 Flutter 测试、不生成锚点、不上传覆盖率），`Code Quality` / `Web build` / `Compile (*)` / `Validate packaging (*)` / 三个 CodeQL 分片 / `OSV-Scanner` 全部 `skipped`，`Security` 只剩约 5 秒的 `changes` 作业 |
+| 组 1 | 纯文档 PR | 本记录所在的 [PR #141](https://github.com/SSBContestRunner/ssb_runner/pull/141) 首个提交 | `Static Analysis` 8s、`Packaging contract` 5s、`Test & Coverage` 22s（仅支付一次容器拉起）、`Security` 的 `Changes` 5s；不跑 Flutter 测试、不生成锚点、不上传覆盖率。`Code Quality` / `Web build` / `Compile (*)` / `Validate packaging (*)` / 三个 CodeQL 分片 / `OSV-Scanner` 全部 `skipped` |
 | 组 2 | 纯文档 PR 合入 `main` | 本记录所在 PR 的合并提交 | `main` 上 `CI` / `Security` / `Deploy Web` 均 0 次启动（`paths-ignore` 生效） |
 
 **发现 1：`PR_BODY` 会把 PR 正文里的跳过标记带进 `main` 的提交正文。**
