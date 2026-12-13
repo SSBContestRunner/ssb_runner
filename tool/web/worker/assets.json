@@ -1,0 +1,19 @@
+{
+  "versions": {
+    "drift": "2.35.4",
+    "sqlite3": "3.9.2",
+    "stack_trace": "1.12.2"
+  },
+  "sdk": "3.14.2",
+  "flags": [
+    "-O4",
+    "--no-source-maps"
+  ],
+  "source": "bb8c2e756526dbcc5362f88393e3b050a109c5e2aefc99cc3a53176e158cd648",
+  "pubspec.lock": "791d132cee170f8533b552eea3864a9dd7a5bc5b77526d4aa6588c17cb9521ae",
+  "drift_worker.dart": "13c0f217ba9818ea7503d0fd59d80382b28d001d3b91349363641f3c88703342",
+  "scanner.inc": "ebb9833c75a375a7c925d548b136a32ef17d6619eb9e909f57c0442eb1614ab0",
+  "worker.py": "e8b2d2bdc05151d3fbbae273615906615a9e279b596f39a8f9fbc2f8f995278c",
+  "drift_worker.js": "df06d48cb5773954848f3ea32202dafc063b688eb68f93d8ac1de5a49d3bcd7b",
+  "sqlite3.wasm": "e7451780e78c56ff864fe9317a0fbcd6aeb2e8de3beba7f5efd963202f7ec3d9"
+}
