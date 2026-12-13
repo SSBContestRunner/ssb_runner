@@ -8,7 +8,11 @@ description: Repository workflow guardrails for ssb_contest_runner.
 
 - The `main` branch is protected by repository policy and can only be updated via Pull Requests.
 - **Never make code or file edits directly on `main`**, and never commit or push directly to `main`.
-- Before modifying repository files, check the current branch (`git branch --show-current`). If on `main`, create and switch to a descriptive feature/fix branch first (e.g., `feat/<topic>`, `fix/<topic>`, `perf/<topic>`, `docs/<topic>`), starting from an up-to-date `main`.
+- **Keep the primary checkout on `main`. Never switch branches or detach HEAD there.** If you find it on another branch, report the mismatch and leave it untouched.
+- **Use a dedicated linked worktree for each task.** Run `git worktree list` to identify the primary checkout (first entry) and existing worktrees. Never take over another agent's worktree or force a branch to be checked out twice.
+  - For a new branch, run `git fetch origin main` followed by `git worktree add --no-track -b <branch> <path> origin/main`. Choose a descriptive branch name and a unique path outside the primary checkout.
+  - To switch to an existing branch, move to its worktree for this task or run `git worktree add <path> <branch>` if it is free.
+  - Run all edits, tests, commits, and pushes from the task worktree. Before editing, verify the directory and branch with `git rev-parse --show-toplevel` and `git branch --show-current`.
 - Deliver changes by committing on the feature branch, pushing to `origin`, and opening a Pull Request targeting `main`.
 - **Never create a draft PR. Every PR must be ready for review from the moment it is opened.** Omit `--draft` when using `gh pr create`, explicitly set `draft: false` in API requests, and override any tool default that creates drafts. Verify that `isDraft` is `false` after creation.
 
