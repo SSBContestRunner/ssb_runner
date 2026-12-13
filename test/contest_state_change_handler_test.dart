@@ -1286,6 +1286,41 @@ void main() {
     );
   });
 
+  group('单字母选台端到端', () {
+    test('working a non-primary caller from a single-letter copy records the '
+        'target and consumes only that caller', () async {
+      final rig = await _rig(initialState: _questionFive());
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('N');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      expect(rig.machine.currentState, isA<SendingMyReport>());
+      expect(
+        (rig.machine.currentState as SendingMyReport).submitCall,
+        'N',
+      );
+
+      await _settle();
+      final waiting = rig.machine.currentState;
+      expect(waiting, isA<WaitingHisExchange>());
+      expect((waiting as WaitingHisExchange).currentCallAnswer, 'JA1DVN');
+      expect(waiting.currentExchangeAnswer, '1350');
+
+      rig.input.onExchangeEdit('1350');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await _settle();
+
+      final qsos = await rig.database.select(rig.database.qsoTable).get();
+      expect(qsos, hasLength(1));
+      expect(qsos.single.callsign, 'N');
+      expect(qsos.single.callsignCorrect, 'JA1DVN');
+      expect(qsos.single.exchange, '1350');
+      expect(qsos.single.exchangeCorrect, '1350');
+      expect(rig.answers.lastWorkedCallsign, 'JA1DVN');
+    });
+  });
+
   group('未命中延迟重播', () {
     test('a no-match submit replays the whole group after the pause', () async {
       final loader = _PileupPieceLoader();
@@ -1823,6 +1858,26 @@ WaitingCallCopy _waitingCallCopy() {
       '2M0NZB': 'UK',
       'K7ZZ': 'US',
       'WW7XX': 'US',
+    },
+  );
+}
+
+WaitingCallCopy _questionFive() {
+  return WaitingCallCopy(
+    currentCallAnswer: 'SP2BYT',
+    currentExchangeAnswer: '2718',
+    pileupCallsigns: const ['SP2BYT', 'JA1DVN', 'RZ3Z', 'BD3QA'],
+    pileupExchanges: const {
+      'SP2BYT': '2718',
+      'JA1DVN': '1350',
+      'RZ3Z': '2989',
+      'BD3QA': '323',
+    },
+    pileupAccents: const {
+      'SP2BYT': 'US',
+      'JA1DVN': 'JP',
+      'RZ3Z': 'RU',
+      'BD3QA': 'IN',
     },
   );
 }
