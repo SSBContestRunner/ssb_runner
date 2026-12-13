@@ -65,7 +65,10 @@ jobs:
         run: echo "code=true" >> "$GITHUB_OUTPUT"
 
   codeql:
-    name: CodeQL (${{ matrix.language }})
+    # GitHub appends matrix values to static job names automatically, so this
+    # stays `CodeQL (javascript-typescript)` etc. at runtime but renders cleanly
+    # when the job is skipped by `if:` (actions/runner#1215).
+    name: CodeQL
     needs: [changes]
     if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest

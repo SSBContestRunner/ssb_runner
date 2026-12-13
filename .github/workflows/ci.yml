@@ -132,6 +132,9 @@ jobs:
   test-and-coverage:
     name: Test & Coverage
     runs-on: ubuntu-latest
+    # Normal runs finish in 7-9 minutes; cap the job so an occasional
+    # flutter test --coverage hang fails fast instead of stalling for 6 hours.
+    timeout-minutes: 25
     container:
       image: ghcr.io/ssbcontestrunner/ci-linux:22.04
     permissions:
