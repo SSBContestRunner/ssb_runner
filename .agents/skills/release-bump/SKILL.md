@@ -33,20 +33,26 @@ while respecting `AGENTS.md` branch, commit, and bilingual release-note rules.
 
 ### 1. Branch Guard (`AGENTS.md`)
 
-Check the working tree and current branch before editing any file:
+Follow the worktree rules in `AGENTS.md`. Keep the primary checkout on `main`
+and never switch branches there. Check `git worktree list` for an existing
+worktree for this release. For a new release branch, choose a unique path
+outside the primary checkout and run
 
 ```bash
+git fetch origin main
+git worktree add --no-track -b chore/release-<version> <path> origin/main
+```
+
+Run all remaining steps in the release worktree. Verify the path and branch
+before editing any file.
+
+```bash
+git rev-parse --show-toplevel
 git status
 git branch --show-current
 ```
 
-- If the working tree is dirty with unrelated changes, stop and confirm with
-  the user.
-- If on `main`, create and switch to a release branch from up-to-date `main`:
-
-```bash
-git checkout -b chore/release-<version>
-```
+If the release worktree has unrelated changes, stop and confirm with the user.
 
 ### 2. Gather Release Context
 
