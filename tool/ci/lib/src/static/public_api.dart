@@ -3,8 +3,14 @@ import 'dart:io';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:glob/glob.dart';
+import 'package:path/path.dart' as p;
 import 'package:ssb_ci/src/static/findings.dart';
 import 'package:ssb_ci/src/static/repo_index.dart';
+import 'package:yaml/yaml.dart';
+
+/// Policy file whose base revision decides whether the stable core API guard
+/// was already in force.
+const String _policyPath = 'tool/ci/static_checks.yaml';
 
 /// Public-API hygiene and stability
 /// (docs/design/quality_gates_strict.md §5, §11).
@@ -24,6 +30,11 @@ class PublicSymbol {
 }
 
 /// Checks public-symbol usage, unused barrel exports and stable core APIs.
+///
+/// With [baseRef] the stable section compares each high fan-in library as a
+/// whole, following `part` and `export` chains. The comparison is skipped when
+/// the base policy does not enable the guard yet, so the PR that introduces it
+/// does not report every existing signature as a break.
 StaticCheckResult checkPublicApi({
   required RepoIndex index,
   required List<Glob> scope,
@@ -105,54 +116,24 @@ StaticCheckResult checkPublicApi({
   }
 
   if (baseRef != null && baseRef.isNotEmpty) {
-    final fanIn = _fanIn(index);
-    for (final file in index.files.values) {
-      if (!scope.any((glob) => glob.matches(file.path))) {
-        continue;
-      }
-      final incoming = fanIn[file.path] ?? 0;
-      if (incoming < policy.stableFaninThreshold) {
-        continue;
-      }
-      final baseContent = _showFile(index.repoRoot, baseRef, file.path);
-      if (baseContent == null) {
-        continue;
-      }
-      final head = _signaturesOf(file);
-      final base = _signaturesOf(parseSourceFile(file.path, baseContent));
-      for (final entry in base.entries) {
-        final headValue = head[entry.key];
-        if (headValue == null) {
-          findings.add(
-            StaticFinding(
-              check: 'public-api',
-              file: file.path,
-              message:
-                  '`${entry.key}` is part of the stable core API '
-                  '(fan-in $incoming) and was removed or renamed.',
-            ),
-          );
-          continue;
-        }
-        if (_compatible(entry.value, headValue)) {
-          continue;
-        }
-        findings.add(
-          StaticFinding(
-            check: 'public-api',
-            file: file.path,
-            message:
-                '`${entry.key}` is part of the stable core API '
-                '(fan-in $incoming) and its signature changed '
-                'incompatibly. Only additive optional parameters are allowed.',
-          ),
-        );
-      }
+    if (_stableApiGuardEnabled(index.repoRoot, baseRef)) {
+      _compareStableApi(
+        index: index,
+        scope: scope,
+        policy: policy,
+        baseRef: baseRef,
+        findings: findings,
+      );
+      notes.add(
+        'Stable core API compared against `$baseRef` '
+        '(fan-in >= ${policy.stableFaninThreshold}).',
+      );
+    } else {
+      notes.add(
+        'Stable core API guard was not enabled at `$baseRef`; comparison '
+        'skipped for the first landing PR.',
+      );
     }
-    notes.add(
-      'Stable core API compared against `$baseRef` '
-      '(fan-in >= ${policy.stableFaninThreshold}).',
-    );
   }
 
   return StaticCheckResult(
@@ -161,6 +142,88 @@ StaticCheckResult checkPublicApi({
     notes: notes,
     counts: {'files': index.files.length},
   );
+}
+
+/// Compares the stable core API of every high fan-in file against [baseRef].
+///
+/// Findings keep the HEAD file path of the compared library even when the
+/// symbol moved into a part or behind a re-export.
+void _compareStableApi({
+  required RepoIndex index,
+  required List<Glob> scope,
+  required PublicApiPolicy policy,
+  required String baseRef,
+  required List<StaticFinding> findings,
+}) {
+  final fanIn = _fanIn(index);
+  for (final file in index.files.values) {
+    if (!scope.any((glob) => glob.matches(file.path))) {
+      continue;
+    }
+    final incoming = fanIn[file.path] ?? 0;
+    if (incoming < policy.stableFaninThreshold) {
+      continue;
+    }
+    final baseContent = _showFile(index.repoRoot, baseRef, file.path);
+    if (baseContent == null) {
+      continue;
+    }
+    final head = _librarySignatures(file, index);
+    final base = _baseLibrarySignatures(
+      repoRoot: index.repoRoot,
+      baseRef: baseRef,
+      packageName: index.packageName,
+      path: file.path,
+      content: baseContent,
+    );
+    for (final entry in base.entries) {
+      final headValue = head[entry.key];
+      if (headValue == null) {
+        findings.add(
+          StaticFinding(
+            check: 'public-api',
+            file: file.path,
+            message:
+                '`${entry.key}` is part of the stable core API '
+                '(fan-in $incoming) and was removed or renamed.',
+          ),
+        );
+        continue;
+      }
+      if (_compatible(entry.value, headValue)) {
+        continue;
+      }
+      findings.add(
+        StaticFinding(
+          check: 'public-api',
+          file: file.path,
+          message:
+              '`${entry.key}` is part of the stable core API '
+              '(fan-in $incoming) and its signature changed '
+              'incompatibly. Only additive optional parameters are allowed.',
+        ),
+      );
+    }
+  }
+}
+
+/// Whether the stable core API guard was already part of the policy at
+/// [baseRef].
+///
+/// The guard lands together with the first strict policy, so comparing the very
+/// PR that introduces it against a base without `stable_fanin_threshold` would
+/// flag every pre-existing signature as a break. A repository without a policy
+/// file at [baseRef] (unit-test fixtures) keeps the comparison so the rule can
+/// be exercised on its own.
+bool _stableApiGuardEnabled(String repoRoot, String baseRef) {
+  final content = _showFile(repoRoot, baseRef, _policyPath);
+  if (content == null) {
+    return true;
+  }
+  final config = loadYaml(content);
+  final fileMetrics = config is YamlMap ? config['file_metrics'] : null;
+  return fileMetrics is YamlMap &&
+      fileMetrics.containsKey('stable_fanin_threshold');
 }
 
 /// Public top-level symbols of [file], excluding `@visibleForTesting`.
@@ -248,6 +311,125 @@ Map<String, int> _fanIn(RepoIndex index) {
     }
   }
   return fanIn;
+}
+
+/// Signatures of [file] plus every file it reaches through `part` and `export`
+/// directives, so a library split into parts or behind a re-export barrel is
+/// compared as one unit instead of losing the symbols declared elsewhere.
+///
+/// A referenced file missing from [index] is read from disk, so the closure
+/// matches the base snapshot even when the policy excludes the file from the
+/// graph checks (generated `.g.dart` parts).
+Map<String, String> _librarySignatures(SourceFile file, RepoIndex index) {
+  final signatures = <String, String>{};
+  final visited = <String>{};
+  final pending = <SourceFile>[file];
+  while (pending.isNotEmpty) {
+    final current = pending.removeLast();
+    if (!visited.add(current.path)) {
+      continue;
+    }
+    _mergeSignatures(signatures, _signaturesOf(current));
+    for (final uri in _closureUris(current.unit)) {
+      final resolved = _resolveUri(index.packageName, current.path, uri);
+      if (resolved == null) {
+        continue;
+      }
+      final indexed = index.files[resolved];
+      if (indexed != null) {
+        pending.add(indexed);
+        continue;
+      }
+      final content = _readIfExists(index.repoRoot, resolved);
+      if (content != null) {
+        pending.add(parseSourceFile(resolved, content));
+      }
+    }
+  }
+  return signatures;
+}
+
+/// [_librarySignatures] for the [baseRef] revision of [path].
+///
+/// Base files are not part of the repository index, so relative URIs are
+/// resolved against the referencing file and content is loaded from git.
+Map<String, String> _baseLibrarySignatures({
+  required String repoRoot,
+  required String baseRef,
+  required String packageName,
+  required String path,
+  required String content,
+}) {
+  final signatures = <String, String>{};
+  final visited = <String>{};
+  final pending = <(String, String)>[(path, content)];
+  while (pending.isNotEmpty) {
+    final (currentPath, source) = pending.removeLast();
+    if (!visited.add(currentPath)) {
+      continue;
+    }
+    final parsed = parseSourceFile(currentPath, source);
+    _mergeSignatures(signatures, _signaturesOf(parsed));
+    for (final uri in _closureUris(parsed.unit)) {
+      final resolved = _resolveUri(packageName, currentPath, uri);
+      if (resolved == null || visited.contains(resolved)) {
+        continue;
+      }
+      final target = _showFile(repoRoot, baseRef, resolved);
+      if (target != null) {
+        pending.add((resolved, target));
+      }
+    }
+  }
+  return signatures;
+}
+
+/// URIs that keep a library together: `part` targets and `export` targets,
+/// including the configuration branches of conditional directives.
+List<String> _closureUris(CompilationUnit unit) {
+  final uris = <String>[];
+  for (final directive in unit.directives) {
+    if (directive is PartDirective) {
+      uris.add(directive.uri.stringValue ?? '');
+    } else if (directive is ExportDirective) {
+      uris.add(directive.uri.stringValue ?? '');
+      for (final configuration in directive.configurations) {
+        uris.add(configuration.uri.stringValue ?? '');
+      }
+    }
+  }
+  uris.removeWhere((uri) => uri.isEmpty);
+  return uris;
+}
+
+/// Resolves a directive URI written in [fromPath] to a repository path.
+///
+/// Returns `null` for SDK libraries, third-party packages and URIs that cannot
+/// be mapped onto a repository path.
+String? _resolveUri(String packageName, String fromPath, String uri) {
+  if (uri.startsWith('package:$packageName/')) {
+    return 'lib/${uri.substring('package:$packageName/'.length)}';
+  }
+  if (uri.contains(':')) {
+    return null;
+  }
+  return p.posix.normalize(p.posix.join(p.posix.dirname(fromPath), uri));
+}
+
+String? _readIfExists(String repoRoot, String path) {
+  final file = File(p.join(repoRoot, path));
+  return file.existsSync() ? file.readAsStringSync() : null;
+}
+
+/// Merges [extra] into [signatures]; the first declaration wins so the
+/// canonical library file keeps precedence over its parts and barrels.
+void _mergeSignatures(
+  Map<String, String> signatures,
+  Map<String, String> extra,
+) {
+  for (final entry in extra.entries) {
+    signatures.putIfAbsent(entry.key, () => entry.value);
+  }
 }
 
 /// `name` for top-level declarations and `Class.member` for public members.
