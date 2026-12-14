@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
-import 'package:ssb_runner/ui/main_app/exit_flow.dart';
+import 'package:ssb_runner/platform/exit/exit_flow.dart';
 
 /// Answers the desktop exit request with a hard bound.
 ///

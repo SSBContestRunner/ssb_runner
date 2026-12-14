@@ -16,12 +16,13 @@ import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/exchange_manager.dart';
 import 'package:ssb_runner/contest_type/score_calculator.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
+import 'package:ssb_runner/platform/lifecycle/app_lifecycle_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
-import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/qso_console.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
 
 import '../helpers/riverpod_test_harness.dart';
 import 'qso_voice_replay_fakes.dart';
@@ -397,6 +398,23 @@ class _FakeRunningManager
 
   @override
   final String runId = 'test-run';
+
+  @override
+  ContestRunSpec get spec => ContestRunSpec(
+    runId: runId,
+    mode: TrainingMode.run,
+    difficulty: difficulty,
+    seed: 0,
+  );
+
+  @override
+  ContestEngineDeps get deps => throw UnimplementedError();
+
+  @override
+  ContestRunCallbacks get callbacks => throw UnimplementedError();
+
+  @override
+  AppLifecyclePort get lifecycle => throw UnimplementedError();
 
   @override
   final TrainingDifficulty difficulty;

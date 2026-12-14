@@ -18,10 +18,10 @@ import 'package:ssb_runner/settings/settings_issue.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/state/qso_console_providers.dart';
-import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_launcher.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 

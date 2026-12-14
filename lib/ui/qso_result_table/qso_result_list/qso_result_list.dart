@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/state/qso_log_providers.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.dart';
 import 'package:toastification/toastification.dart';
 

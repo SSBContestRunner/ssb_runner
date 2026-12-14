@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
+import 'package:ssb_runner/platform/exit/exit_flow.dart';
 import 'package:ssb_runner/platform/exit/exit_port_native.dart';
-import 'package:ssb_runner/ui/main_app/exit_flow.dart';
 
 const Map<String, String> _noEnvironment = <String, String>{};
 

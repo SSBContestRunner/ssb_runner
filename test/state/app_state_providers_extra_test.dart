@@ -6,11 +6,11 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:ssb_runner/common/constants.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/state/app_preferences_providers.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/state/qso_console_providers.dart';
 import 'package:ssb_runner/state/settings_providers.dart';
+import 'package:ssb_runner/ui/main_app/app_preferences_providers.dart';
 
 import '../helpers/riverpod_test_harness.dart';
 
@@ -97,7 +97,6 @@ void main() {
     expect(notifier.verboseLogging, isTrue);
     expect(notifier.audioPreflightLowVolumeWarning, isFalse);
     expect(notifier.language, settings.language);
-    expect(notifier.themeMode, settings.themeMode);
 
     // Snapshot identity is the revision pair, so every persisted write is a
     // new value and comparing a snapshot with itself stays stable.

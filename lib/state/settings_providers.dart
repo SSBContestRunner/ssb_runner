@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/common/constants.dart';
@@ -197,12 +196,6 @@ class SettingsNotifier extends Notifier<SettingsSnapshot> {
 
   set language(AppLanguage value) {
     _settings.language = value;
-  }
-
-  ThemeMode get themeMode => _settings.themeMode;
-
-  set themeMode(ThemeMode value) {
-    _settings.themeMode = value;
   }
 
   bool get verboseLogging => _settings.verboseLogging;

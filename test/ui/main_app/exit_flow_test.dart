@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ssb_runner/ui/main_app/exit_flow.dart';
+import 'package:ssb_runner/platform/exit/exit_flow.dart';
 
 const Duration _shortTimeout = Duration(milliseconds: 50);
 

@@ -1,65 +1,22 @@
-import 'dart:async';
-
-import 'package:catcher_2/catcher_2.dart';
-import 'package:catcher_2/model/platform_type.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/platform/crash/crash_report_mode.dart';
+import 'package:ssb_runner/platform/crash/crash_report_model.dart';
 import 'package:ssb_runner/platform/crash/crash_verification.dart';
 import 'package:ssb_runner/platform/crash/crash_verification_token.dart';
 import 'package:ssb_runner/ui/diagnostics_actions.dart';
 
-/// Release report mode that shows a full error page with recovery actions
-/// instead of Catcher2's bare default page.
-class CrashReportMode extends ReportMode {
-  new({required this.canSendReport, this.onReport});
-
-  /// Whether the build can publish the report to the issue tracker.
-  final bool canSendReport;
-
-  /// Called as soon as a report reaches the mode, before the page opens, so
-  /// the crash is persisted independently of what the user does next.
-  final void Function(Report report)? onReport;
-
-  bool _pageVisible = false;
-
-  @override
-  void requestAction(Report report, BuildContext? context) {
-    onReport?.call(report);
-
-    if (context == null || _pageVisible) {
-      return;
-    }
-
-    // Catcher2 can raise errors during a build, when pushing a route is not
-    // allowed yet.
-    _pageVisible = true;
-    unawaited(
-      Future<void>.delayed(Duration.zero, () async {
-        if (!context.mounted) {
-          _pageVisible = false;
-          return;
-        }
-
-        await Navigator.of(context, rootNavigator: true).push<void>(
-          MaterialPageRoute<void>(
-            builder: (context) => CrashReportPage(
-              report: report,
-              canSendReport: canSendReport,
-              onSendReport: () => onActionConfirmed(report),
-              onClose: () => onActionRejected(report),
-            ),
-          ),
-        );
-        _pageVisible = false;
-      }),
-    );
-  }
-
-  @override
-  bool isContextRequired() => true;
-
-  @override
-  List<PlatformType> getSupportedPlatforms() => PlatformType.values;
+/// Builds the page requested by [CrashReportMode].
+Widget buildCrashReportPage(
+  BuildContext context,
+  CrashReportPageRequest request,
+) {
+  return CrashReportPage(
+    report: request.report,
+    canSendReport: request.canSendReport,
+    onSendReport: request.onSendReport,
+    onClose: request.onClose,
+  );
 }
 
 /// Builder override for rendering the verification challenge in tests.
@@ -80,7 +37,7 @@ class CrashReportPage extends StatefulWidget {
     super.key,
   });
 
-  final Report report;
+  final CrashReportModel report;
   final bool canSendReport;
   final VoidCallback onSendReport;
   final VoidCallback onClose;
@@ -135,7 +92,7 @@ class _CrashReportPageState extends State<CrashReportPage> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final l10n = AppLocalizations.of(context);
-    final error = widget.report.error ?? widget.report.errorDetails?.exception;
+    final error = widget.report.displayError;
 
     return Scaffold(
       body: SafeArea(

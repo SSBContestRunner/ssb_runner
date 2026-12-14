@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/qso_voice_replay_service.dart';
@@ -44,9 +43,7 @@ class QsoRecordListNotifier extends Notifier<List<QsoResult>> {
       return const [];
     }
 
-    final stream =
-        (database.qsoTable.select()..where((qso) => qso.runId.equals(runId)))
-            .watch();
+    final stream = database.watchQsosForRun(runId);
     final subscription = stream.listen((rows) {
       records = rows;
       if (ref.mounted) {

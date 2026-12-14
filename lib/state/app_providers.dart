@@ -16,7 +16,7 @@ import 'package:ssb_runner/platform/database/database_health.dart';
 import 'package:ssb_runner/platform/single_instance/single_instance.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
+import 'package:ssb_runner/state/app/main_app_bootstrap.dart';
 
 /// Startup wiring; the default bundle is the production implementation.
 ///
@@ -29,32 +29,39 @@ final appBootstrapProvider = Provider<MainAppBootstrap>(
 /// One database instance for the whole app: the provider, the startup health
 /// probe and the history backup entry all share it.
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
-  final database = ref.watch(appBootstrapProvider).createDatabase();
+  final database = ref
+      .watch(appBootstrapProvider)
+      .runtime
+      .storage
+      .createDatabase();
   ref.onDispose(() => unawaited(database.close()));
   return database;
 });
 
 final audioLoaderProvider = Provider<AudioLoader>(
-  (ref) => ref.watch(appBootstrapProvider).createAudioLoader(),
+  (ref) => ref.watch(appBootstrapProvider).media.engine.createAudioLoader(),
 );
 
 final audioPlayerProvider = Provider<AudioPlayer>(
-  (ref) => ref.watch(appBootstrapProvider).createAudioPlayer(),
+  (ref) => ref.watch(appBootstrapProvider).media.engine.createAudioPlayer(),
 );
 
 final callsignLoaderProvider = Provider<CallsignLoader>(
-  (ref) => ref.watch(appBootstrapProvider).createCallsignLoader(),
+  (ref) =>
+      ref.watch(appBootstrapProvider).runtime.catalog.createCallsignLoader(),
 );
 
 final dxccManagerProvider = Provider<DxccManager>(
   (ref) => ref
       .watch(appBootstrapProvider)
+      .runtime
+      .catalog
       .createDxccManager(ref.watch(appDatabaseProvider)),
 );
 
 /// Restores the saved window size after prefs load and records later resizes.
 final windowGeometryProvider = Provider<WindowGeometryController>((ref) {
-  final geometry = ref.watch(appBootstrapProvider).createGeometry();
+  final geometry = ref.watch(appBootstrapProvider).host.window.createGeometry();
   ref.onDispose(geometry.dispose);
   return geometry;
 });
@@ -192,7 +199,7 @@ class AppBootNotifier extends Notifier<AppBootState> {
 
   Future<void> _bootstrapLogging(MainAppBootstrap bootstrap) async {
     try {
-      await bootstrap.bootstrapLogging();
+      await bootstrap.runtime.logging.bootstrapLogging();
     } on Object catch (error, stackTrace) {
       // File logging is optional; the app must start without it. This record
       // still reaches the in-memory buffer.
@@ -221,7 +228,10 @@ class AppBootNotifier extends Notifier<AppBootState> {
       return;
     }
 
-    await boot.step('worker_manager_init', bootstrap.initComputePool);
+    await boot.step(
+      'worker_manager_init',
+      bootstrap.host.process.initComputePool,
+    );
     if (_aborted) {
       return;
     }
@@ -287,7 +297,10 @@ class AppBootNotifier extends Notifier<AppBootState> {
     final database = ref.read(appDatabaseProvider);
     // Resolve the database folder before drift opens it: the result reports
     // whether the history could be carried over from older versions.
-    final result = await boot.step('db_ready', bootstrap.ensureDatabaseReady);
+    final result = await boot.step(
+      'db_ready',
+      bootstrap.runtime.storage.ensureDatabaseReady,
+    );
     if (result.warning != null) {
       warnings.add(result.warning!);
     }
@@ -335,22 +348,24 @@ class AppBootNotifier extends Notifier<AppBootState> {
   bool get _aborted => ref.read(appExitSignalProvider).requested;
 
   Future<void> _startAudio(MainAppBootstrap bootstrap) {
-    if (!bootstrap.startsAudioDuringBoot()) {
+    if (!bootstrap.media.monitor.startsAudioDuringBoot()) {
       return Future<void>.value();
     }
     return ref
         .read(audioInitTrackerProvider)
-        .start(() => boot.step('soloud_init', bootstrap.initAudio));
+        .start(
+          () => boot.step('soloud_init', bootstrap.media.engine.initAudio),
+        );
   }
 
   Future<DatabaseHealth> _health(
     MainAppBootstrap bootstrap,
     AppDatabase database,
   ) {
-    return bootstrap
+    return bootstrap.runtime.storage
         .verifyDatabaseHealth(database)
         .timeout(
-          bootstrap.databaseHealthTimeout,
+          bootstrap.runtime.catalog.databaseHealthTimeout,
           onTimeout: () => const DatabaseHealth(
             error: 'database open timed out',
             persistent: false,

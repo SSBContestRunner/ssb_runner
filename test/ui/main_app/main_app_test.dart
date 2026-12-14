@@ -29,13 +29,13 @@ import 'package:ssb_runner/platform/compute/compute_pool.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
 import 'package:ssb_runner/platform/share/web_challenge_query.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app/main_app_bootstrap.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/share_payload.dart';
 import 'package:ssb_runner/ui/main_app/deferred_ui_prefetch.dart';
 import 'package:ssb_runner/ui/main_app/main_app.dart';
-import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 import 'package:toastification/toastification.dart';
 
@@ -402,37 +402,25 @@ void main() {
     );
     addTearDown(harness.dispose);
 
+    final base = harness.bootstrap;
     final bundle = MainAppBootstrap(
-      createDatabase: harness.bootstrap.createDatabase,
-      createAudioLoader: harness.bootstrap.createAudioLoader,
-      createAudioPlayer: harness.bootstrap.createAudioPlayer,
-      createCallsignLoader: harness.bootstrap.createCallsignLoader,
-      createDxccManager: harness.bootstrap.createDxccManager,
-      createGeometry: harness.bootstrap.createGeometry,
-      bootstrapLogging: harness.bootstrap.bootstrapLogging,
-      flushLogs: harness.bootstrap.flushLogs,
-      ensureDatabaseReady: harness.bootstrap.ensureDatabaseReady,
-      verifyDatabaseHealth: harness.bootstrap.verifyDatabaseHealth,
-      initAudio: harness.bootstrap.initAudio,
-      deinitAudio: harness.bootstrap.deinitAudio,
-      startsAudioDuringBoot: harness.bootstrap.startsAudioDuringBoot,
-      revealWindow: harness.bootstrap.revealWindow,
-      installExitHooks: harness.bootstrap.installExitHooks,
-      requestAppExit: harness.bootstrap.requestAppExit,
-      scheduleTestWindowClose: () {
-        // initState has registered the listener, but the first-frame callback
-        // that flips `_uiReady` has not run yet.
-        triggeredDuringInit = true;
-        storagePressureRevision.value++;
-      },
-      startAudioMonitor: harness.bootstrap.startAudioMonitor,
-      stopAudioMonitor: harness.bootstrap.stopAudioMonitor,
-      disposeAudioMonitor: harness.bootstrap.disposeAudioMonitor,
-      restartApplication: harness.bootstrap.restartApplication,
-      loadFonts: harness.bootstrap.loadFonts,
-      initComputePool: harness.bootstrap.initComputePool,
-      disposeComputePool: harness.bootstrap.disposeComputePool,
-      prefetchDeferredUi: harness.bootstrap.prefetchDeferredUi,
+      runtime: base.runtime,
+      media: base.media,
+      host: AppHostBootstrap(
+        window: AppWindowBootstrap(
+          createGeometry: base.host.window.createGeometry,
+          revealWindow: base.host.window.revealWindow,
+          scheduleTestWindowClose: () {
+            // initState has registered the listener, but the first-frame
+            // callback that flips `_uiReady` has not run yet.
+            triggeredDuringInit = true;
+            storagePressureRevision.value++;
+          },
+        ),
+        exit: base.host.exit,
+        process: base.host.process,
+      ),
+      ui: base.ui,
     );
 
     await _pumpMainApp(tester, [
@@ -455,17 +443,23 @@ void main() {
     final harness = TestMainAppHarness();
     addTearDown(harness.dispose);
 
-    expect(bundle.createAudioLoader(), isA<AudioLoader>());
-    expect(bundle.createCallsignLoader(), isA<CallsignLoader>());
-    expect(bundle.createDxccManager(harness.database), isA<DxccManager>());
-    expect(bundle.createGeometry(), isNotNull);
-    expect(bundle.startsAudioDuringBoot(), isTrue);
-    expect(bundle.takeWebChallengeQuery().present, isFalse);
+    expect(bundle.media.engine.createAudioLoader(), isA<AudioLoader>());
+    expect(
+      bundle.runtime.catalog.createCallsignLoader(),
+      isA<CallsignLoader>(),
+    );
+    expect(
+      bundle.runtime.catalog.createDxccManager(harness.database),
+      isA<DxccManager>(),
+    );
+    expect(bundle.host.window.createGeometry(), isNotNull);
+    expect(bundle.media.monitor.startsAudioDuringBoot(), isTrue);
+    expect(bundle.host.process.takeWebChallengeQuery().present, isFalse);
   });
 
   test('MainAppBootstrap default audio player factory can be invoked', () {
     const bundle = MainAppBootstrap();
-    final player = bundle.createAudioPlayer();
+    final player = bundle.media.engine.createAudioPlayer();
     expect(player, isA<AudioPlayer>());
   });
 
@@ -512,10 +506,20 @@ void main() {
       expect(harness.logsFlushed, 1);
 
       final failing = MainAppBootstrap(
-        stopAudioMonitor: () {},
-        deinitAudio: () async {},
-        disposeComputePool: () async => throw StateError('pool boom'),
-        flushLogs: () async => throw StateError('flush boom'),
+        runtime: AppRuntimeBootstrap(
+          logging: AppLoggingBootstrap(
+            flushLogs: () async => throw StateError('flush boom'),
+          ),
+        ),
+        media: AppMediaBootstrap(
+          engine: AppAudioBootstrap(deinitAudio: () async {}),
+          monitor: AppAudioMonitorBootstrap(stopAudioMonitor: () {}),
+        ),
+        host: AppHostBootstrap(
+          process: AppProcessBootstrap(
+            disposeComputePool: () async => throw StateError('pool boom'),
+          ),
+        ),
       );
       final failingResponse = await requestAppExitWithBootstrap(
         failing,
@@ -604,34 +608,24 @@ void main() {
     MainAppBootstrap buildBundle(
       TestMainAppHarness harness,
       WebChallengeQuery query,
-    ) => MainAppBootstrap(
-      createDatabase: harness.bootstrap.createDatabase,
-      createAudioLoader: harness.bootstrap.createAudioLoader,
-      createAudioPlayer: harness.bootstrap.createAudioPlayer,
-      createCallsignLoader: harness.bootstrap.createCallsignLoader,
-      createDxccManager: harness.bootstrap.createDxccManager,
-      createGeometry: harness.bootstrap.createGeometry,
-      bootstrapLogging: harness.bootstrap.bootstrapLogging,
-      flushLogs: harness.bootstrap.flushLogs,
-      ensureDatabaseReady: harness.bootstrap.ensureDatabaseReady,
-      verifyDatabaseHealth: harness.bootstrap.verifyDatabaseHealth,
-      initAudio: harness.bootstrap.initAudio,
-      deinitAudio: harness.bootstrap.deinitAudio,
-      startsAudioDuringBoot: harness.bootstrap.startsAudioDuringBoot,
-      revealWindow: harness.bootstrap.revealWindow,
-      installExitHooks: harness.bootstrap.installExitHooks,
-      requestAppExit: harness.bootstrap.requestAppExit,
-      scheduleTestWindowClose: harness.bootstrap.scheduleTestWindowClose,
-      startAudioMonitor: harness.bootstrap.startAudioMonitor,
-      stopAudioMonitor: harness.bootstrap.stopAudioMonitor,
-      disposeAudioMonitor: harness.bootstrap.disposeAudioMonitor,
-      restartApplication: harness.bootstrap.restartApplication,
-      loadFonts: harness.bootstrap.loadFonts,
-      initComputePool: harness.bootstrap.initComputePool,
-      disposeComputePool: harness.bootstrap.disposeComputePool,
-      prefetchDeferredUi: harness.bootstrap.prefetchDeferredUi,
-      takeWebChallengeQuery: () => query,
-    );
+    ) {
+      final base = harness.bootstrap;
+      return MainAppBootstrap(
+        runtime: base.runtime,
+        media: base.media,
+        host: AppHostBootstrap(
+          window: base.host.window,
+          exit: base.host.exit,
+          process: AppProcessBootstrap(
+            restartApplication: base.host.process.restartApplication,
+            initComputePool: base.host.process.initComputePool,
+            disposeComputePool: base.host.process.disposeComputePool,
+            takeWebChallengeQuery: () => query,
+          ),
+        ),
+        ui: base.ui,
+      );
+    }
 
     final invalidHarness = TestMainAppHarness();
     addTearDown(invalidHarness.dispose);

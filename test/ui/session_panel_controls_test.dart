@@ -20,13 +20,14 @@ import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
+import 'package:ssb_runner/platform/lifecycle/app_lifecycle_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
-import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
 import 'package:ssb_runner/ui/main_page/session_panel.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
@@ -499,6 +500,23 @@ class _FakeRunning
 
   @override
   final String runId = 'run-1';
+
+  @override
+  ContestRunSpec get spec => ContestRunSpec(
+    runId: runId,
+    mode: TrainingMode.run,
+    difficulty: difficulty,
+    seed: 0,
+  );
+
+  @override
+  ContestEngineDeps get deps => throw UnimplementedError();
+
+  @override
+  ContestRunCallbacks get callbacks => throw UnimplementedError();
+
+  @override
+  AppLifecyclePort get lifecycle => throw UnimplementedError();
 
   @override
   TrainingDifficulty get difficulty => TrainingDifficulty.standard;

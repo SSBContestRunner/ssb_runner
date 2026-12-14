@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/contest_run/key_event_handler.dart';
@@ -20,46 +19,99 @@ import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/score_calculator.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/platform/lifecycle/app_lifecycle_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state_machine/state_machine.dart';
 import 'package:ssb_runner/training/replay_answer_source.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
-class ContestRunningManager with WidgetsBindingObserver {
-  new({
+/// Identity of one run: what to log under and how it was launched.
+class ContestRunSpec {
+  const new({
     required this.runId,
-    required this._contestTimer,
-    required this._contestType,
-    required this._contestDataManager,
-    required this._scoreCalculator,
-    required this._mode,
-    required this._difficulty,
-    required this._seed,
-    required this._accentPolicy,
-    AnswerSource? answerSource,
-    this._onAnswerGenerated,
-    this._onAnswersExhausted,
-  }) : _answerSourceOverride = answerSource {
-    _contestDataManager.audioLoader.setSessionRandom(_sessionRandom);
-    WidgetsBinding.instance.addObserver(this);
+    required this.mode,
+    required this.difficulty,
+    required this.seed,
+  });
+
+  final String runId;
+  final TrainingMode mode;
+  final TrainingDifficulty difficulty;
+  final int seed;
+}
+
+/// Collaborators the run drives.
+class ContestEngineDeps {
+  const new({
+    required this.contestType,
+    required this.contestTimer,
+    required this.dataManager,
+    required this.accentPolicy,
+  });
+
+  final ContestType contestType;
+  final ContestTimer contestTimer;
+  final ContestDataManager dataManager;
+  final AccentPolicy accentPolicy;
+}
+
+/// Hooks the coordinator provides to observe the generated answers.
+class ContestRunCallbacks {
+  const new({
+    this.answerSource,
+    this.onAnswerGenerated,
+    this.onAnswersExhausted,
+  });
+
+  final AnswerSource? answerSource;
+  final void Function(ContestAnswer answer)? onAnswerGenerated;
+  final void Function(String reason)? onAnswersExhausted;
+}
+
+class ContestRunningManager {
+  new({
+    required this.spec,
+    required this.deps,
+    required this.callbacks,
+    required this.lifecycle,
+  }) {
+    deps.dataManager.audioLoader.setSessionRandom(_sessionRandom);
+    lifecycle.attach(onPhase: _onLifecyclePhase, onKey: _onKeyEvent);
     _setupStateMachine();
     _setupKeyboardListener();
   }
 
-  final String runId;
-  final ContestType _contestType;
-  final ContestDataManager _contestDataManager;
-  final ContestTimer _contestTimer;
-  final ScoreCalculator _scoreCalculator;
-  final TrainingMode _mode;
-  final TrainingDifficulty _difficulty;
-  final AnswerSource? _answerSourceOverride;
-  final void Function(ContestAnswer answer)? _onAnswerGenerated;
-  final void Function(String reason)? _onAnswersExhausted;
-  final AccentPolicy _accentPolicy;
-  late final SessionRandom _sessionRandom = SessionRandom(_seed);
-  final int _seed;
+  final ContestRunSpec spec;
+  final ContestEngineDeps deps;
+  final ContestRunCallbacks callbacks;
+  final AppLifecyclePort lifecycle;
+
+  String get runId => spec.runId;
+
+  ContestType get _contestType => deps.contestType;
+
+  ContestDataManager get _contestDataManager => deps.dataManager;
+
+  ContestTimer get _contestTimer => deps.contestTimer;
+
+  ScoreCalculator get _scoreCalculator => deps.contestType.scoreCalculator;
+
+  TrainingMode get _mode => spec.mode;
+
+  TrainingDifficulty get _difficulty => spec.difficulty;
+
+  AnswerSource? get _answerSourceOverride => callbacks.answerSource;
+
+  void Function(ContestAnswer answer)? get _onAnswerGenerated =>
+      callbacks.onAnswerGenerated;
+
+  void Function(String reason)? get _onAnswersExhausted =>
+      callbacks.onAnswersExhausted;
+
+  AccentPolicy get _accentPolicy => deps.accentPolicy;
+
+  late final SessionRandom _sessionRandom = SessionRandom(spec.seed);
 
   /// Shared with [ContestStateChangeHandler] so the first question's accents
   /// are cached for playback, pre-synthesis and the QSO commit.
@@ -164,8 +216,6 @@ class ContestRunningManager with WidgetsBindingObserver {
   Stream<OperationEvent> get ignoredShortcutStream =>
       _ignoredShortcutController.stream;
 
-  late final KeyEventCallback _keyEventCallback = _onKeyEvent;
-
   bool _onKeyEvent(KeyEvent event) => _keyEventManager.onKeyEvent(event);
 
   void _setupStateMachine() {
@@ -246,20 +296,17 @@ class ContestRunningManager with WidgetsBindingObserver {
     _keyEventManager.inputAreaEventStream.listen((event) {
       _inputHandler.onSwitchCallsignAndExchange();
     });
-
-    ServicesBinding.instance.keyboard.addHandler(_keyEventCallback);
   }
 
   /// A key released while the window is inactive never reaches this run, so
   /// the held-function-key latch is dropped instead of going stale.
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void _onLifecyclePhase(AppLifecyclePhase phase) {
     log.debug(
       'app lifecycle',
       tag: 'contest',
-      fields: {'state': state.name, 'paused': _isPaused},
+      fields: {'state': phase.name, 'paused': _isPaused},
     );
-    if (state != AppLifecycleState.resumed) {
+    if (phase != AppLifecyclePhase.resumed) {
       _keyEventManager.resetPressedKeys();
     }
   }
@@ -289,12 +336,11 @@ class ContestRunningManager with WidgetsBindingObserver {
   }
 
   void stop() {
-    WidgetsBinding.instance.removeObserver(this);
+    lifecycle.detach();
     unawaited(_ignoredShortcutController.close());
     _contestStateChangeHandler.dispose();
     contestOperationEventHandler.dispose();
     _contestDataManager.audioLoader.setSessionRandom(null);
     _stateMachine.dispose();
-    ServicesBinding.instance.keyboard.removeHandler(_keyEventCallback);
   }
 }

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/error_handling.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
+import 'package:ssb_runner/platform/crash/crash_navigator_key.dart';
 import 'package:ssb_runner/platform/diagnostics/boot_diagnostics.dart';
 import 'package:ssb_runner/platform/window/window_port.dart';
 import 'package:ssb_runner/ui/main_app/main_app.dart';
@@ -43,6 +44,7 @@ void main(List<String> args) {
       // and make the web build report a "Zone mismatch" during `runApp`.
       Catcher2(
         ensureInitialized: true,
+        navigatorKey: appNavigatorKey,
         runAppFunction: () async {
           // The HTML loader (web) and the hidden native window cover this
           // download, so the splash never renders CJK with a platform font.

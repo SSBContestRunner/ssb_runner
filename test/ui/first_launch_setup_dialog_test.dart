@@ -15,8 +15,8 @@ import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app/main_app_bootstrap.dart';
 import 'package:ssb_runner/state/app_providers.dart';
-import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
@@ -317,12 +317,22 @@ Future<AppSettings> _pumpMainPage(
   final database = _createNeverOpenedDatabase();
   final dxccManager = DxccManager(database: database);
   final bootstrap = MainAppBootstrap(
-    createDatabase: () => database,
-    createAudioLoader: AudioLoader.new,
-    createAudioPlayer: AudioPlayer.new,
-    createCallsignLoader: CallsignLoader.new,
-    createDxccManager: (_) => dxccManager,
-    createGeometry: WindowGeometryController.new,
+    runtime: AppRuntimeBootstrap(
+      storage: AppStorageBootstrap(createDatabase: () => database),
+      catalog: AppCatalogBootstrap(
+        createCallsignLoader: CallsignLoader.new,
+        createDxccManager: (_) => dxccManager,
+      ),
+    ),
+    media: const AppMediaBootstrap(
+      engine: AppAudioBootstrap(
+        createAudioLoader: AudioLoader.new,
+        createAudioPlayer: AudioPlayer.new,
+      ),
+    ),
+    host: const AppHostBootstrap(
+      window: AppWindowBootstrap(createGeometry: WindowGeometryController.new),
+    ),
   );
 
   await tester.pumpWidget(

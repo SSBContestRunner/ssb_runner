@@ -23,6 +23,7 @@ import 'package:ssb_runner/contest_type/station_exchange.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/db/history_maintenance.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/platform/lifecycle/widgets_lifecycle_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
@@ -553,18 +554,24 @@ class ContestManager {
     AnswerSource? answerSource,
   }) {
     return ContestRunningManager(
-      runId: runId,
-      contestTimer: contestTimer,
-      contestType: contestType,
-      contestDataManager: _contestDataManager,
-      scoreCalculator: contestType.scoreCalculator,
-      mode: mode,
-      difficulty: difficulty,
-      seed: seed,
-      answerSource: answerSource,
-      accentPolicy: accentPolicy,
-      onAnswerGenerated: _recordAnswer,
-      onAnswersExhausted: (reason) => stopContest(reason: reason),
+      spec: ContestRunSpec(
+        runId: runId,
+        mode: mode,
+        difficulty: difficulty,
+        seed: seed,
+      ),
+      deps: ContestEngineDeps(
+        contestType: contestType,
+        contestTimer: contestTimer,
+        dataManager: _contestDataManager,
+        accentPolicy: accentPolicy,
+      ),
+      callbacks: ContestRunCallbacks(
+        answerSource: answerSource,
+        onAnswerGenerated: _recordAnswer,
+        onAnswersExhausted: (reason) => stopContest(reason: reason),
+      ),
+      lifecycle: WidgetsAppLifecyclePort(),
     );
   }
 

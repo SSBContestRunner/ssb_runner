@@ -13,7 +13,6 @@ import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/input/immersive_input.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
-import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
@@ -22,6 +21,7 @@ import 'package:ssb_runner/ui/main_page/audio_monitor_widgets.dart';
 import 'package:ssb_runner/ui/main_page/challenge_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/replay_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/settings_issues_dialog.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 

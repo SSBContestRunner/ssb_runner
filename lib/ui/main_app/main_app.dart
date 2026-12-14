@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
-import 'package:catcher_2/catcher_2.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/db/history_maintenance.dart';
@@ -11,17 +10,19 @@ import 'package:ssb_runner/l10n/locale_resolution.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
+import 'package:ssb_runner/platform/crash/crash_navigator_key.dart';
+import 'package:ssb_runner/platform/exit/exit_flow.dart';
 import 'package:ssb_runner/platform/input/composition_flush.dart';
 import 'package:ssb_runner/platform/single_instance/single_instance.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/state/app_preferences_providers.dart';
+import 'package:ssb_runner/state/app/main_app_bootstrap.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/ui/diagnostics_actions.dart';
+import 'package:ssb_runner/ui/main_app/app_preferences_providers.dart';
 import 'package:ssb_runner/ui/main_app/deferred_ui_prefetch.dart';
-import 'package:ssb_runner/ui/main_app/exit_flow.dart';
-import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
+import 'package:ssb_runner/ui/theme/app_fonts.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
@@ -46,7 +47,9 @@ class _MainAppState extends ConsumerState<MainApp> {
     super.initState();
     _listener = AppLifecycleListener(onExitRequested: _handleExitRequest);
     final bootstrap = _bootstrap;
-    bootstrap.installExitHooks(onPageHide: bootstrap.deinitAudio);
+    bootstrap.host.exit.installExitHooks(
+      onPageHide: bootstrap.media.engine.deinitAudio,
+    );
     // The web engine drops the post-composition update, so the uppercase
     // formatter would never run for text an IME just committed.
     installWebCompositionFlush();
@@ -59,7 +62,7 @@ class _MainAppState extends ConsumerState<MainApp> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       boot.markFirstFrame();
       _uiReady = true;
-      unawaited(bootstrap.revealWindow());
+      unawaited(bootstrap.host.window.revealWindow());
       log.info(
         'first frame visible',
         tag: 'boot',
@@ -71,7 +74,7 @@ class _MainAppState extends ConsumerState<MainApp> {
       unawaited(ref.read(appBootProvider.notifier).start());
     });
 
-    bootstrap.scheduleTestWindowClose();
+    bootstrap.host.window.scheduleTestWindowClose();
   }
 
   Future<void> _ensureFontsForCurrentLanguage(AppLanguage language) async {
@@ -82,7 +85,7 @@ class _MainAppState extends ConsumerState<MainApp> {
           : <Locale>[explicit],
       AppLocalizations.supportedLocales,
     );
-    await _bootstrap.loadFonts(resolved);
+    await (_bootstrap.ui?.loadFonts ?? loadAppFontsForLocale)(resolved);
   }
 
   /// Last line of defence for "the window closed but the process stays".
@@ -96,7 +99,7 @@ class _MainAppState extends ConsumerState<MainApp> {
     // A resize within the last 500ms may still be debounced.
     ref.read(windowGeometryProvider).flush();
     final bootstrap = _bootstrap;
-    return bootstrap.requestAppExit(
+    return bootstrap.host.exit.requestAppExit(
       bootstrap,
       ref.read(audioInitTrackerProvider),
     );
@@ -112,7 +115,7 @@ class _MainAppState extends ConsumerState<MainApp> {
     // A resize within the last 500ms may still be debounced.
     ref.read(windowGeometryProvider).flush();
     final bootstrap = _bootstrap;
-    return bootstrap.requestAppExit(
+    return bootstrap.host.exit.requestAppExit(
       bootstrap,
       ref.read(audioInitTrackerProvider),
     );
@@ -164,11 +167,11 @@ class _MainAppState extends ConsumerState<MainApp> {
     }
 
     final bootstrap = _bootstrap;
-    bootstrap.startAudioMonitor();
+    bootstrap.media.monitor.startAudioMonitor();
     final settings = state.deps.settings;
     _applyWebChallenge(bootstrap, settings);
     final prefetch =
-        bootstrap.prefetchDeferredUi ?? prefetchDeferredUiForSettings;
+        bootstrap.ui?.prefetchDeferredUi ?? prefetchDeferredUiForSettings;
     unawaited(prefetch(settings));
     unawaited(_ensureFontsForCurrentLanguage(ref.read(appLanguageProvider)));
 
@@ -187,7 +190,7 @@ class _MainAppState extends ConsumerState<MainApp> {
   /// Native builds return absent; the query string is consumed (and removed)
   /// before the first run so a refresh cannot re-arm it.
   void _applyWebChallenge(MainAppBootstrap bootstrap, AppSettings settings) {
-    final query = bootstrap.takeWebChallengeQuery();
+    final query = bootstrap.host.process.takeWebChallengeQuery();
     if (!query.present) {
       return;
     }
@@ -229,13 +232,13 @@ class _MainAppState extends ConsumerState<MainApp> {
       // first click anywhere unlocks the engine instead of waiting for the run
       // button to do it.
       onPointerDown: (_) {
-        if (!bootstrap.startsAudioDuringBoot()) {
-          unawaited(bootstrap.initAudio());
+        if (!bootstrap.media.monitor.startsAudioDuringBoot()) {
+          unawaited(bootstrap.media.engine.initAudio());
         }
       },
       child: ToastificationWrapper(
         child: MaterialApp(
-          navigatorKey: Catcher2.navigatorKey,
+          navigatorKey: appNavigatorKey,
           title: 'SSB Runner',
           locale: appLanguageLocale(language),
           localeListResolutionCallback: resolveAppLocale,
@@ -256,7 +259,7 @@ class _MainAppState extends ConsumerState<MainApp> {
 
   @override
   void dispose() {
-    _bootstrap.disposeAudioMonitor();
+    _bootstrap.media.monitor.disposeAudioMonitor();
     storagePressureRevision.removeListener(_showStoragePressureWarning);
     backupReminderRevision.removeListener(_showBackupReminder);
     _listener.dispose();
@@ -285,7 +288,11 @@ class _BootStateView extends ConsumerWidget {
           message: message,
           retryable: retryable,
           storage: storage,
-          onRetry: ref.read(appBootstrapProvider).restartApplication,
+          onRetry: ref
+              .read(appBootstrapProvider)
+              .host
+              .process
+              .restartApplication,
         );
     }
   }

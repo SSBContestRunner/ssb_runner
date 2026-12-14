@@ -3,10 +3,11 @@ import 'package:catcher_2/model/catcher_2_options.dart';
 import 'package:catcher_2/model/report.dart';
 import 'package:catcher_2/model/report_handler.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/crash_issue_reporter.dart';
+import 'package:ssb_runner/platform/crash/crash_report_mode.dart';
 import 'package:ssb_runner/ui/crash_report_page.dart';
 import 'package:toastification/toastification.dart';
 
@@ -43,10 +44,29 @@ Catcher2Options _buildOptions({
   required List<ReportHandler> handlers,
 }) {
   return Catcher2Options(
-    CrashReportMode(canSendReport: canSendReport, onReport: _logCrashReport),
+    CrashReportMode(
+      canSendReport: canSendReport,
+      presenter: presentCrashReportPage,
+      onReport: _logCrashReport,
+    ),
     handlers,
     handlerTimeout: 30000,
     filterFunction: _shouldReport,
+  );
+}
+
+/// Pushes the crash page on the root navigator.
+///
+/// The mode itself lives in `lib/platform/crash/`, so the material route is
+/// built here, where the UI factory is allowed to be referenced.
+Future<void> presentCrashReportPage(
+  BuildContext context,
+  CrashReportPageRequest request,
+) {
+  return Navigator.of(context, rootNavigator: true).push<void>(
+    MaterialPageRoute<void>(
+      builder: (context) => buildCrashReportPage(context, request),
+    ),
   );
 }
 

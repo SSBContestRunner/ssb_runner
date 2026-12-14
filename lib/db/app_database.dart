@@ -28,6 +28,17 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (migrator, from, to) => _upgrade(migrator, from),
   );
 
+  /// Watches every QSO of [runId].
+  ///
+  /// Owning the query here keeps the UI and the state layer free of direct
+  /// `drift` imports.
+  Stream<List<QsoTableData>> watchQsosForRun(String runId) {
+    final query = qsoTable.select()
+      ..where((qso) => qso.runId.equals(runId))
+      ..orderBy([(qso) => OrderingTerm.asc(qso.id)]);
+    return query.watch();
+  }
+
   Future<void> _upgrade(Migrator migrator, int from) async {
     // v2 added the training event log; keep existing QSO/prefix rows.
     if (from < 2) {
