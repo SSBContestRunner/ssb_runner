@@ -33,7 +33,10 @@ ISSUES_SEARCH_API_PATH = "/api/issues/search"
 POLL_INTERVAL_SECONDS = 3.0
 POLL_TIMEOUT_SECONDS = 300.0
 HTTP_TIMEOUT_SECONDS = 30
+HTTP_FORBIDDEN = 403
 MAX_ISSUES_REPORTED = 20
+
+MAIN_BRANCH = "main"
 
 KEY_PULL_REQUEST = "pullRequest"
 KEY_BRANCH = "branch"
@@ -447,6 +450,35 @@ def _write_step_summary(report: str, env: Mapping[str, str]) -> None:
         handle.write(report)
 
 
+def _is_non_main_branch_denial(
+    scope_key: str,
+    scope_val: str,
+    exc: GateError,
+) -> bool:
+    """Return True when SonarCloud denies API data for a non-main branch scope.
+
+    SonarQube Cloud organizations restrict API access to ``main``: endpoints
+    such as ``/api/qualitygates/project_status`` answer HTTP 403 with
+    "Organization is not allowed to access data from non main branches". Only
+    that specific denial on a branch scope other than ``main`` is degradable.
+    """
+    if scope_key != KEY_BRANCH or scope_val == MAIN_BRANCH:
+        return False
+    cause = exc.__cause__
+    return isinstance(cause, HTTPError) and cause.code == HTTP_FORBIDDEN
+
+
+def _build_skip_report(scope_key: str, scope_val: str) -> str:
+    return (
+        "## SonarQube Quality Gate: SKIPPED\n"
+        "\n"
+        f"- Scope: `{scope_key}={scope_val}`\n"
+        "- Reason: SonarCloud does not expose quality gate data for branches "
+        f"other than `{MAIN_BRANCH}` (HTTP {HTTP_FORBIDDEN}).\n"
+        f"- The gate stays fully enforced on `{MAIN_BRANCH}` and for pull requests.\n"
+    )
+
+
 def run_gate(
     *,
     report_task_path: Path = REPORT_TASK_PATH,
@@ -472,116 +504,128 @@ def run_gate(
     analysis_id = str(ce_task["analysisId"])
     scope_key, scope_val = resolve_scope(report_task.dashboard_url, ce_task, active_env)
 
-    gate_payload = api_get_json(
-        PROJECT_STATUS_API_PATH,
-        {"analysisId": analysis_id},
-        token,
-        opener,
-    )
-    project_status = gate_payload.get("projectStatus")
-    if not isinstance(project_status, dict):
-        raise GateError("Malformed project_status payload from SonarCloud")
+    try:
+        gate_payload = api_get_json(
+            PROJECT_STATUS_API_PATH,
+            {"analysisId": analysis_id},
+            token,
+            opener,
+        )
+        project_status = gate_payload.get("projectStatus")
+        if not isinstance(project_status, dict):
+            raise GateError("Malformed project_status payload from SonarCloud")
 
-    gate_status = str(project_status.get(KEY_STATUS, "UNKNOWN"))
-    gate_ok = gate_status in {STATUS_OK, STATUS_NONE}
-    failed_conditions = [
-        cond
-        for cond in project_status.get("conditions", [])
-        if isinstance(cond, dict) and cond.get(KEY_STATUS) in {"ERROR", "WARN"}
-    ]
+        gate_status = str(project_status.get(KEY_STATUS, "UNKNOWN"))
+        gate_ok = gate_status in {STATUS_OK, STATUS_NONE}
+        failed_conditions = [
+            cond
+            for cond in project_status.get("conditions", [])
+            if isinstance(cond, dict) and cond.get(KEY_STATUS) in {"ERROR", "WARN"}
+        ]
 
-    measures_payload = api_get_json(
-        MEASURES_API_PATH,
-        {
-            "component": report_task.project_key,
-            scope_key: scope_val,
-            "metricKeys": ",".join(ALL_METRICS),
-        },
-        token,
-        opener,
-    )
-    component = measures_payload.get("component")
-    if not isinstance(component, dict):
-        raise GateError("Malformed measures/component payload from SonarCloud")
-
-    measures_by_key = {
-        str(m["metric"]): m
-        for m in component.get("measures", [])
-        if isinstance(m, dict) and "metric" in m
-    }
-    allow_missing_new = gate_status == STATUS_NONE
-    metric_results = (
-        [
-            _parse_metric(
-                measures_by_key,
-                key,
-                is_new_code=False,
-                allow_missing_new_code=False,
-            )
-            for key in OVERALL_METRICS
-        ]
-        + [
-            _parse_metric(
-                measures_by_key,
-                key,
-                is_new_code=True,
-                allow_missing_new_code=allow_missing_new,
-            )
-            for key in NEW_CODE_METRICS
-        ]
-        + [
-            _parse_threshold_metric(
-                measures_by_key,
-                key,
-                0.0,
-                is_new_code=key.startswith("new_"),
-                allow_missing_new_code=(
-                    allow_missing_new if key.startswith("new_") else False
-                ),
-            )
-            for key in ZERO_METRICS
-        ]
-        + [
-            _parse_threshold_metric(
-                measures_by_key,
-                key,
-                max_value,
-                is_new_code=key.startswith("new_"),
-                allow_missing_new_code=allow_missing_new,
-            )
-            for key, max_value in THRESHOLD_METRICS.items()
-        ]
-    )
-
-    passed = gate_ok and all(item.passed for item in metric_results)
-    issues: list[dict[str, Any]] = []
-    if not passed:
-        issues_payload = api_get_json(
-            ISSUES_SEARCH_API_PATH,
+        measures_payload = api_get_json(
+            MEASURES_API_PATH,
             {
-                "organization": "ssbcontestrunner",
-                "componentKeys": report_task.project_key,
+                "component": report_task.project_key,
                 scope_key: scope_val,
-                "resolved": "false",
-                "ps": str(MAX_ISSUES_REPORTED),
+                "metricKeys": ",".join(ALL_METRICS),
             },
             token,
             opener,
         )
-        raw_issues = issues_payload.get("issues", [])
-        if isinstance(raw_issues, list):
-            issues = [item for item in raw_issues if isinstance(item, dict)]
+        component = measures_payload.get("component")
+        if not isinstance(component, dict):
+            raise GateError("Malformed measures/component payload from SonarCloud")
 
-    report = _build_markdown_report(
-        passed=passed,
-        scope_key=scope_key,
-        scope_val=scope_val,
-        gate_status=gate_status,
-        failed_conditions=failed_conditions,
-        metric_results=metric_results,
-        issues=issues,
-        dashboard_url=report_task.dashboard_url,
-    )
+        measures_by_key = {
+            str(m["metric"]): m
+            for m in component.get("measures", [])
+            if isinstance(m, dict) and "metric" in m
+        }
+        allow_missing_new = gate_status == STATUS_NONE
+        metric_results = (
+            [
+                _parse_metric(
+                    measures_by_key,
+                    key,
+                    is_new_code=False,
+                    allow_missing_new_code=False,
+                )
+                for key in OVERALL_METRICS
+            ]
+            + [
+                _parse_metric(
+                    measures_by_key,
+                    key,
+                    is_new_code=True,
+                    allow_missing_new_code=allow_missing_new,
+                )
+                for key in NEW_CODE_METRICS
+            ]
+            + [
+                _parse_threshold_metric(
+                    measures_by_key,
+                    key,
+                    0.0,
+                    is_new_code=key.startswith("new_"),
+                    allow_missing_new_code=(
+                        allow_missing_new if key.startswith("new_") else False
+                    ),
+                )
+                for key in ZERO_METRICS
+            ]
+            + [
+                _parse_threshold_metric(
+                    measures_by_key,
+                    key,
+                    max_value,
+                    is_new_code=key.startswith("new_"),
+                    allow_missing_new_code=allow_missing_new,
+                )
+                for key, max_value in THRESHOLD_METRICS.items()
+            ]
+        )
+
+        passed = gate_ok and all(item.passed for item in metric_results)
+        issues: list[dict[str, Any]] = []
+        if not passed:
+            issues_payload = api_get_json(
+                ISSUES_SEARCH_API_PATH,
+                {
+                    "organization": "ssbcontestrunner",
+                    "componentKeys": report_task.project_key,
+                    scope_key: scope_val,
+                    "resolved": "false",
+                    "ps": str(MAX_ISSUES_REPORTED),
+                },
+                token,
+                opener,
+            )
+            raw_issues = issues_payload.get("issues", [])
+            if isinstance(raw_issues, list):
+                issues = [item for item in raw_issues if isinstance(item, dict)]
+
+        report = _build_markdown_report(
+            passed=passed,
+            scope_key=scope_key,
+            scope_val=scope_val,
+            gate_status=gate_status,
+            failed_conditions=failed_conditions,
+            metric_results=metric_results,
+            issues=issues,
+            dashboard_url=report_task.dashboard_url,
+        )
+    except GateError as exc:
+        if not _is_non_main_branch_denial(scope_key, scope_val, exc):
+            raise
+        # Reaching this point means SonarCloud refused to serve gate data for a
+        # non-main branch, so a manual run on that branch has nothing to check.
+        report = _build_skip_report(scope_key, scope_val)
+        sys.stdout.write(report)
+        sys.stderr.write(f"WARNING: {exc}\n")
+        _write_step_summary(report, active_env)
+        return 0
+
     sys.stdout.write(report)
     _write_step_summary(report, active_env)
     return 0 if passed else 1
