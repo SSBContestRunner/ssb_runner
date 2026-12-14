@@ -11,7 +11,11 @@ enum IncomingAccent {
   uk('uk', 'UK', 'UK'),
   japan('jp', 'Japan', 'JP'),
   russia('ru', 'Russia', 'RU'),
-  india('in', 'India / SEA', 'IN');
+  india('in', 'India / SEA', 'IN'),
+  // Appended at the end: the share and challenge payloads encode the accent by
+  // its position in `values`, so inserting it anywhere else would break the
+  // existing links.
+  china('cn', 'China', 'CN');
 
   new(this.id, this.label, this.assetDir);
 
@@ -70,6 +74,12 @@ const Map<int, String> _dxccAccents = <int, String>{
   312: 'IN',
   143: 'IN',
   309: 'IN',
+
+  // Chinese: China, Hong Kong, Macau, Taiwan.
+  318: 'CN',
+  321: 'CN',
+  152: 'CN',
+  386: 'CN',
 };
 
 /// Resolves the voice directory for a session. Built when the session starts,

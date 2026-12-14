@@ -585,6 +585,7 @@ void main() {
         expect(warmUps.first.accentDirs, <String>['Global', 'UK']);
         expect(warmUps.last.concurrency, 2);
         expect(warmUps.last.accentDirs, isNot(contains('UK')));
+        expect(warmUps.last.accentDirs, contains('CN'));
         expect(beds.single.$2, 202);
         expect(beds.single.$1, TrainingDifficulty.standard);
 

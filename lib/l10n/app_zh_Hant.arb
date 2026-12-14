@@ -152,6 +152,7 @@
   "accentJapan": "日本",
   "accentRussia": "俄羅斯",
   "accentIndiaSea": "印度/東南亞",
+  "accentChina": "中國",
   "incomingAccentAutoHint": "自動：依來台的 DXCC 實體選擇口音。",
   "volumeSemantics": "來台音量",
   "volumeValue": "{percent}%",

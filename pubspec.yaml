@@ -173,6 +173,11 @@ flutter:
     - assets/voice/IN/ICAO/
     - assets/voice/IN/Location/
     - assets/voice/IN/Number/
+    - assets/voice/CN/Common/
+    - assets/voice/CN/Alphabet/
+    - assets/voice/CN/ICAO/
+    - assets/voice/CN/Location/
+    - assets/voice/CN/Number/
     # Per-language Noto Sans SC subsets (see tool/build_fonts.py). They are
     # loaded with FontLoader only when the active locale needs CJK, so an
     # English UI never downloads a CJK face. They are assets, not a font
