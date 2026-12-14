@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart' show LazyDatabase;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/contest_type/station_exchange.dart';
+import 'package:ssb_runner/contest_type/station_exchange_format.dart';
+import 'package:ssb_runner/contest_type/station_exchange_validation.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 
@@ -23,53 +25,47 @@ class _FakeDxccManager extends DxccManager {
 
 const _cqZoneField = StationExchangeField(
   id: 'cqZone',
-  label: 'CQ Zone',
-  min: 1,
-  max: 40,
-  audioDigits: 2,
+  text: StationExchangeText('CQ Zone'),
+  value: StationExchangeValue(min: 1, max: 40, audioDigits: 2),
+);
+
+/// Station inputs for [config] as `BI1QJQ`, the callsign every test uses.
+StationExchangeContext _context(
+  StationExchangeConfig config,
+  DxccManager dxccManager, {
+  String callsign = 'BI1QJQ',
+}) => StationExchangeContext(
+  config: config,
+  stationCallsign: callsign,
+  dxccManager: dxccManager,
 );
 
 void main() {
   test('explicit config wins, then derived default, then null', () {
     final dxcc = _FakeDxccManager();
     expect(
-      resolveExchangeValue(
-        _cqZoneField,
+      _context(
         const StationExchangeConfig({'cqZone': '23'}),
-        'BI1QJQ',
         dxcc,
-      ),
+      ).valueOf(_cqZoneField),
       '23',
     );
     expect(
-      resolveExchangeValue(
-        _cqZoneField,
-        StationExchangeConfig.empty,
-        'BI1QJQ',
-        dxcc,
-      ),
+      _context(StationExchangeConfig.empty, dxcc).valueOf(_cqZoneField),
       null,
       reason: 'no derive callback on this field',
     );
 
     final derived = StationExchangeField(
       id: 'cqZone',
-      label: 'CQ Zone',
-      min: 1,
-      max: 40,
-      audioDigits: 2,
-      derive: (callsign, manager) =>
-          manager.findCallsignCqZone(callsign)?.toString(),
-    );
-    expect(
-      resolveExchangeValue(
-        derived,
-        StationExchangeConfig.empty,
-        'BI1QJQ',
-        dxcc,
+      text: const StationExchangeText('CQ Zone'),
+      value: const StationExchangeValue(min: 1, max: 40, audioDigits: 2),
+      callbacks: StationExchangeCallbacks(
+        derive: (callsign, manager) =>
+            manager.findCallsignCqZone(callsign)?.toString(),
       ),
-      '24',
     );
+    expect(_context(StationExchangeConfig.empty, dxcc).valueOf(derived), '24');
   });
 
   test('validateStationExchange enforces the start gate', () {
@@ -78,18 +74,14 @@ void main() {
 
     final missing = validateStationExchange(
       plan: plan,
-      config: StationExchangeConfig.empty,
-      stationCallsign: 'BI1QJQ',
-      dxccManager: dxcc,
+      context: _context(StationExchangeConfig.empty, dxcc),
     );
     expect(missing, isA<StationExchangeMissing>());
     expect(missing!.field.id, 'cqZone');
 
     final outOfRange = validateStationExchange(
       plan: plan,
-      config: const StationExchangeConfig({'cqZone': '99'}),
-      stationCallsign: 'BI1QJQ',
-      dxccManager: dxcc,
+      context: _context(const StationExchangeConfig({'cqZone': '99'}), dxcc),
     );
     expect(outOfRange, isA<StationExchangeOutOfRange>());
     expect((outOfRange! as StationExchangeOutOfRange).min, _cqZoneField.min);
@@ -97,9 +89,7 @@ void main() {
     expect(
       validateStationExchange(
         plan: plan,
-        config: const StationExchangeConfig({'cqZone': '5'}),
-        stationCallsign: 'BI1QJQ',
-        dxccManager: dxcc,
+        context: _context(const StationExchangeConfig({'cqZone': '5'}), dxcc),
       ),
       isNull,
     );
@@ -109,9 +99,7 @@ void main() {
     expect(
       validateStationExchange(
         plan: const MyExchangePlan(fields: [], sendsSerial: true),
-        config: StationExchangeConfig.empty,
-        stationCallsign: 'BI1QJQ',
-        dxccManager: _FakeDxccManager(),
+        context: _context(StationExchangeConfig.empty, _FakeDxccManager()),
       ),
       isNull,
     );
@@ -131,9 +119,7 @@ void main() {
     expect(
       buildMyExchangeText(
         plan: const MyExchangePlan(fields: [], sendsSerial: true),
-        config: StationExchangeConfig.empty,
-        stationCallsign: '',
-        dxccManager: dxcc,
+        context: _context(StationExchangeConfig.empty, dxcc, callsign: ''),
         qsoNumber: 7,
       ),
       '007',
@@ -142,9 +128,7 @@ void main() {
     expect(
       buildMyExchangeText(
         plan: const MyExchangePlan(fields: [_cqZoneField], sendsSerial: false),
-        config: const StationExchangeConfig({'cqZone': '5'}),
-        stationCallsign: 'BI1QJQ',
-        dxccManager: dxcc,
+        context: _context(const StationExchangeConfig({'cqZone': '5'}), dxcc),
         qsoNumber: 1,
       ),
       '05',
@@ -156,17 +140,13 @@ void main() {
           fields: [
             StationExchangeField(
               id: 'ituZone',
-              label: 'ITU Zone',
-              min: 1,
-              max: 90,
-              audioDigits: 2,
+              text: StationExchangeText('ITU Zone'),
+              value: StationExchangeValue(min: 1, max: 90, audioDigits: 2),
             ),
           ],
           sendsSerial: false,
         ),
-        config: StationExchangeConfig.empty,
-        stationCallsign: 'DL1ABC',
-        dxccManager: dxcc,
+        context: _context(StationExchangeConfig.empty, dxcc),
         qsoNumber: 1,
       ),
       '',
@@ -178,16 +158,13 @@ void main() {
           fields: [
             StationExchangeField(
               id: 'power',
-              label: 'Power',
-              min: 1,
-              max: 1500,
+              text: StationExchangeText('Power'),
+              value: StationExchangeValue(min: 1, max: 1500),
             ),
           ],
           sendsSerial: false,
         ),
-        config: const StationExchangeConfig({'power': '100'}),
-        stationCallsign: 'W1ABC',
-        dxccManager: dxcc,
+        context: _context(const StationExchangeConfig({'power': '100'}), dxcc),
         qsoNumber: 1,
       ),
       '100',
@@ -199,15 +176,16 @@ void main() {
           fields: [
             StationExchangeField(
               id: 'stateProvince',
-              label: 'State/Province',
-              numeric: false,
+              text: StationExchangeText('State/Province'),
+              value: StationExchangeValue(numeric: false),
             ),
           ],
           sendsSerial: false,
         ),
-        config: const StationExchangeConfig({'stateProvince': 'TX'}),
-        stationCallsign: 'K1ABC',
-        dxccManager: dxcc,
+        context: _context(
+          const StationExchangeConfig({'stateProvince': 'TX'}),
+          dxcc,
+        ),
         qsoNumber: 1,
       ),
       'TX',
@@ -219,17 +197,16 @@ void main() {
           fields: [
             StationExchangeField(
               id: 'prefecture',
-              label: 'Prefecture',
-              min: 1,
-              max: 50,
-              audioDigits: 2,
+              text: StationExchangeText('Prefecture'),
+              value: StationExchangeValue(min: 1, max: 50, audioDigits: 2),
             ),
           ],
           sendsSerial: false,
         ),
-        config: const StationExchangeConfig({'prefecture': '10'}),
-        stationCallsign: 'JA1ABC',
-        dxccManager: dxcc,
+        context: _context(
+          const StationExchangeConfig({'prefecture': '10'}),
+          dxcc,
+        ),
         qsoNumber: 1,
       ),
       '10',
@@ -239,24 +216,19 @@ void main() {
   test('StationExchangeBuilder delegates to buildMyExchangeText', () {
     final dxcc = _FakeDxccManager();
     const plan = MyExchangePlan(fields: [_cqZoneField], sendsSerial: false);
-    const config = StationExchangeConfig({'cqZone': '5'});
+    final context = _context(
+      const StationExchangeConfig({'cqZone': '5'}),
+      dxcc,
+    );
     final builder = StationExchangeBuilder(
       plan: plan,
-      config: config,
-      stationCallsign: 'BI1QJQ',
-      dxccManager: dxcc,
+      context: context,
       exchangeAudioDigits: 2,
     );
 
     expect(
       builder.buildMyExchange(1),
-      buildMyExchangeText(
-        plan: plan,
-        config: config,
-        stationCallsign: 'BI1QJQ',
-        dxccManager: dxcc,
-        qsoNumber: 1,
-      ),
+      buildMyExchangeText(plan: plan, context: context, qsoNumber: 1),
     );
   });
 

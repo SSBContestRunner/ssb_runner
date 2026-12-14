@@ -24,6 +24,15 @@ class InputSnapshot {
   bool isCallDirty(String lastSentCall) => hasCall && call != lastSentCall;
 }
 
+/// A callsign paired with its exchange: what the operator copied, or what we
+/// transmitted for it.
+class QsoPair {
+  const new({required this.call, required this.exchange});
+
+  final String call;
+  final String exchange;
+}
+
 /// Where the caret should go after a transition.
 enum QsoFocusTarget { callSign, exchange }
 

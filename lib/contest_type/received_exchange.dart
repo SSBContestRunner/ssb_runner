@@ -11,13 +11,13 @@ typedef ReceivedExchange = String Function({
 });
 
 /// US / Canada DXCC entity ids (cty `adif`).
-const Set<int> wveDxccIds = {291, 1};
+const Set<int> _wveDxccIds = {291, 1};
 
-bool isWveDxcc(int dxccId) => wveDxccIds.contains(dxccId);
+bool isWveDxcc(int dxccId) => _wveDxccIds.contains(dxccId);
 
 /// ARRL DX multipliers for W/VE stations: the 48 contiguous US states plus DC.
 /// Alaska (KL7) and Hawaii (KH6) are DXCC entities and send power instead.
-const List<String> arrlUsStates = [
+const List<String> _arrlUsStates = [
   'AL',
   'AZ',
   'AR',
@@ -88,13 +88,13 @@ const List<String> arrlCanadaProvinces = [
 ];
 
 /// Every state/province an ARRL DX operator may send.
-final Set<String> arrlStateProvinceCodes = {
-  ...arrlUsStates,
+final Set<String> _arrlStateProvinceCodes = {
+  ..._arrlUsStates,
   ...arrlCanadaProvinces,
 };
 
 bool isValidArrlStateProvince(String value) =>
-    arrlStateProvinceCodes.contains(value.trim().toUpperCase());
+    _arrlStateProvinceCodes.contains(value.trim().toUpperCase());
 
 /// US call-area digit -> candidate states (ARRL DX multiplier set).
 const Map<String, List<String>> _usAreaStates = {
@@ -124,7 +124,7 @@ const Map<String, List<String>> _veAreaProvinces = {
 };
 
 /// JIDX prefecture numbers by JA call area (jidxmult.lst).
-const Map<String, List<int>> jidxAreaPrefectures = {
+const Map<String, List<int>> _jidxAreaPrefectures = {
   '0': [8, 9],
   '1': [10, 11, 12, 13, 14, 15, 16, 17],
   '2': [18, 19, 20, 21],
@@ -186,7 +186,7 @@ List<int> jidxPrefecturesFor(String callsign) {
   final call = callsign.toUpperCase();
   if (call.startsWith('JD1')) return _jidxJd1Prefectures;
   final digit = _firstDigit(call);
-  return jidxAreaPrefectures[digit] ??
+  return _jidxAreaPrefectures[digit] ??
       List<int>.generate(50, (index) => index + 1);
 }
 
@@ -279,7 +279,7 @@ String receivedArrlDx({
   if (dxccId == 291) {
     final states =
         _usAreaStates[_firstDigit(callerCallsign.toUpperCase())] ??
-        arrlUsStates;
+        _arrlUsStates;
     return states[_pick(random, states.length)];
   }
   if (dxccId == 1) {

@@ -204,17 +204,23 @@ class _Harness {
     required AppSettings appSettings,
   }) {
     handler = ContestOperationEventHandler(
-      runId: 'run-1',
-      dataManager: ContestDataManager(
-        audioLoader: AudioLoader(),
-        audioPlayer: AudioPlayer(engine: _SilentAudioEngine()),
-        appSettings: appSettings,
-        appDatabase: database,
-        callsignLoader: CallsignLoader(),
-        dxccManager: DxccManager(database: database),
-        inputHandler: input,
+      context: ContestOperationContext(
+        runId: 'run-1',
+        dataManager: ContestDataManager(
+          audio: ContestAudioPorts(
+            audioLoader: AudioLoader(),
+            audioPlayer: AudioPlayer(engine: _SilentAudioEngine()),
+            appSettings: appSettings,
+          ),
+          storage: ContestStoragePorts(
+            appDatabase: database,
+            callsignLoader: CallsignLoader(),
+            dxccManager: DxccManager(database: database),
+          ),
+          inputHandler: input,
+        ),
+        contestType: _FakeContestType(),
       ),
-      type: _FakeContestType(),
       input: input,
       onDispatch: (command) {
         if (failure != null) throw failure!;
@@ -307,7 +313,7 @@ class _SilentAudioEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}

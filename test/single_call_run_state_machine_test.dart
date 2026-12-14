@@ -1,13 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state_machine.dart';
-import 'package:ssb_runner/state_machine/state_machine.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 const _input = InputSnapshot(call: '', exchange: '');
@@ -641,11 +636,12 @@ void main() {
       final recorder = _Recorder();
       final machine = _runMachine(
         initial: SendingMyReport(
-          currentCallAnswer: 'SB100SSA',
-          currentExchangeAnswer: '806',
-          submitCall: 'SB100806SSA',
-          myExchange: '002',
-          includeCall: true,
+          copied: const QsoPair(call: 'SB100SSA', exchange: '806'),
+          draft: const MyReportDraft(
+            submitCall: 'SB100806SSA',
+            myExchange: '002',
+            includeCall: true,
+          ),
           returnState: _waitingHisExchangeMachine().currentState,
           accentDir: 'US',
         ),
@@ -889,11 +885,12 @@ const _accents = {'AB4LD': 'US', '2M0NZB': 'UK', 'K7ZZ': 'US', 'WW7XX': 'US'};
 
 WaitingCallCopy _waitingCallCopy() {
   return WaitingCallCopy(
-    currentCallAnswer: 'AB4LD',
-    currentExchangeAnswer: '208',
-    pileupCallsigns: _pileup,
-    pileupExchanges: _exchanges,
-    pileupAccents: _accents,
+    copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+    pileup: const PileupRound(
+      callsigns: _pileup,
+      exchanges: _exchanges,
+      accents: _accents,
+    ),
   );
 }
 
@@ -918,8 +915,7 @@ QsoStateMachine _runMachine({
     final base = wanted is SpListeningCq
         ? wanted
         : SpListeningCq(
-            currentCallAnswer: 'A1AAA',
-            currentExchangeAnswer: '007',
+            copied: const QsoPair(call: 'A1AAA', exchange: '007'),
           );
     final machine = initSearchAndPounceRunStateMachine(
       initialState: base,
@@ -938,11 +934,15 @@ QsoStateMachine _runMachine({
     initialState:
         initial ??
         WaitingCallCopy(
-          currentCallAnswer: calls.first,
-          currentExchangeAnswer: exchanges[calls.first] ?? '208',
-          pileupCallsigns: calls,
-          pileupExchanges: exchanges,
-          pileupAccents: accents,
+          copied: QsoPair(
+            call: calls.first,
+            exchange: exchanges[calls.first] ?? '208',
+          ),
+          pileup: PileupRound(
+            callsigns: calls,
+            exchanges: exchanges,
+            accents: accents,
+          ),
         ),
     transitionListener: listener,
   );
@@ -954,12 +954,13 @@ QsoStateMachine _repeatMachine({
 }) {
   return _runMachine(
     initial: HeRepeatingCall(
-      currentCallAnswer: '2M0NZB',
-      currentExchangeAnswer: '519',
+      copied: const QsoPair(call: '2M0NZB', exchange: '519'),
       lastSentCall: submitCall,
-      pileupCallsigns: _pileup,
-      pileupExchanges: _exchanges,
-      pileupAccents: _accents,
+      pileup: const PileupRound(
+        callsigns: _pileup,
+        exchanges: _exchanges,
+        accents: _accents,
+      ),
       accentDir: 'UK',
     ),
     recorder: recorder,
@@ -972,8 +973,7 @@ QsoStateMachine _askingMachine({
 }) {
   return _runMachine(
     initial: HeAskingMyExchange(
-      currentCallAnswer: 'AB4LD',
-      currentExchangeAnswer: '208',
+      copied: const QsoPair(call: 'AB4LD', exchange: '208'),
       lastSentCall: 'AB4LD',
       isPlayMyCall: isPlayMyCall,
       accentDir: 'US',
@@ -989,15 +989,16 @@ QsoStateMachine _reportingMachine({
 }) {
   return _runMachine(
     initial: SendingMyReport(
-      currentCallAnswer: 'SB100SSA',
-      currentExchangeAnswer: '806',
-      submitCall: submitCall,
-      myExchange: '002',
-      includeCall: includeCall,
+      copied: const QsoPair(call: 'SB100SSA', exchange: '806'),
+      draft: MyReportDraft(
+        submitCall: submitCall,
+        myExchange: '002',
+        includeCall: includeCall,
+        // These fixtures model a report started with ESM (`Enter`).
+        focusOnComplete: QsoFocusTarget.exchange,
+      ),
       returnState: _waitingHisExchangeMachine().currentState,
       accentDir: 'US',
-      // These fixtures model a report started with ESM (`Enter`).
-      focusOnComplete: QsoFocusTarget.exchange,
     ),
     recorder: recorder,
   );
@@ -1010,8 +1011,7 @@ QsoStateMachine _waitingCallCopyMachine({_Recorder? recorder}) {
 QsoStateMachine _waitingHisExchangeMachine({_Recorder? recorder}) {
   return _runMachine(
     initial: WaitingHisExchange(
-      currentCallAnswer: 'SB100SSA',
-      currentExchangeAnswer: '806',
+      copied: const QsoPair(call: 'SB100SSA', exchange: '806'),
       lastSentCall: 'SB100SSA',
       accentDir: 'US',
     ),
@@ -1021,26 +1021,22 @@ QsoStateMachine _waitingHisExchangeMachine({_Recorder? recorder}) {
 
 SigningOff _signingOff() {
   return SigningOff(
-    currentCallAnswer: 'SB100SSA',
-    currentExchangeAnswer: '806',
-    submitCall: 'SB100SSA',
-    submitExchange: '806',
+    copied: const QsoPair(call: 'SB100SSA', exchange: '806'),
+    submission: const QsoPair(call: 'SB100SSA', exchange: '806'),
   );
 }
 
-SpListeningCq _spListening() =>
-    SpListeningCq(currentCallAnswer: 'A1AAA', currentExchangeAnswer: '007');
+SpListeningCq _spListening() => SpListeningCq(
+  copied: const QsoPair(call: 'A1AAA', exchange: '007'),
+);
 
 SpWaitingHisExchange _spWaiting() => SpWaitingHisExchange(
-  currentCallAnswer: 'A1AAA',
-  currentExchangeAnswer: '007',
+  copied: const QsoPair(call: 'A1AAA', exchange: '007'),
 );
 
 SpSigningOff _spSigningOff() => SpSigningOff(
-  currentCallAnswer: 'A1AAA',
-  currentExchangeAnswer: '007',
-  submitCall: 'A1AAA',
-  submitExchange: '007',
+  copied: const QsoPair(call: 'A1AAA', exchange: '007'),
+  submission: const QsoPair(call: 'A1AAA', exchange: '007'),
   myExchange: '1',
 );
 
@@ -1048,7 +1044,7 @@ EvtRoundReplaced _roundReplaced() => EvtRoundReplaced(
   nextAnswer: ContestAnswer(
     callSign: 'C3CCC',
     exchange: '59 002',
-    pileupCallsigns: const ['C3CCC'],
+    pileup: const PileupRound(callsigns: ['C3CCC']),
     mode: TrainingMode.pileup,
   ),
   pileupAccents: const {'C3CCC': 'US'},

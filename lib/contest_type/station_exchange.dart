@@ -1,29 +1,26 @@
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 
 /// DXCC entity ids that JIDX treats as "JA" (Japan, Ogasawara, Minami Torishima).
-const Set<int> japanDxccIds = {339, 192, 177};
+const Set<int> _japanDxccIds = {339, 192, 177};
 
-bool isJapanDxcc(int dxccId) => japanDxccIds.contains(dxccId);
+bool isJapanDxcc(int dxccId) => _japanDxccIds.contains(dxccId);
 
-/// One station-configured component of the operator's own (sent) exchange.
-class StationExchangeField {
-  const new({
-    required this.id,
-    required this.label,
-    this.numeric = true,
-    this.min,
-    this.max,
-    this.audioDigits = 0,
-    this.helperText,
-    this.derive,
-    this.validator,
-  });
-
-  /// Stable persistence key, e.g. `cqZone` / `ituZone` / `power` / `prefecture`.
-  final String id;
+/// Display text for one station-configured exchange field.
+class StationExchangeText {
+  const new(this.label, {this.helperText});
 
   /// UI label, e.g. `CQ Zone`.
   final String label;
+
+  /// Optional one-line hint shown under the input.
+  final String? helperText;
+}
+
+/// Value constraints and over-the-air width of one exchange field.
+class StationExchangeValue {
+  const new({this.numeric = true, this.min, this.max, this.audioDigits = 0});
+
+  /// False for fields the operator types as letters (state/province).
   final bool numeric;
   final int? min;
   final int? max;
@@ -31,7 +28,11 @@ class StationExchangeField {
   /// Leading-zero width used when reading the value over the air.
   /// 0 = read as entered; 2 = CQ/ITU zone and JIDX prefecture; 3 = serial.
   final int audioDigits;
-  final String? helperText;
+}
+
+/// Callbacks that resolve a default and validate a non-numeric value.
+class StationExchangeCallbacks {
+  const new({this.derive, this.validator});
 
   /// Optional default derived from the station callsign + DXCC data.
   final String? Function(String stationCallsign, DxccManager dxccManager)?
@@ -39,6 +40,36 @@ class StationExchangeField {
 
   /// Optional extra validation for non-numeric fields.
   final bool Function(String value)? validator;
+}
+
+/// One station-configured component of the operator's own (sent) exchange.
+///
+/// The constructor is grouped into cohesive value objects because the strict
+/// quality gates cap every constructor at four parameters
+/// (docs/design/quality_gates_strict.md §3).
+class StationExchangeField {
+  const new({
+    required this.id,
+    required this.text,
+    this.value = const StationExchangeValue(),
+    this.callbacks = const StationExchangeCallbacks(),
+  });
+
+  /// Stable persistence key, e.g. `cqZone` / `ituZone` / `power` / `prefecture`.
+  final String id;
+  final StationExchangeText text;
+  final StationExchangeValue value;
+  final StationExchangeCallbacks callbacks;
+
+  String get label => text.label;
+  String? get helperText => text.helperText;
+  bool get numeric => value.numeric;
+  int? get min => value.min;
+  int? get max => value.max;
+  int get audioDigits => value.audioDigits;
+  String? Function(String stationCallsign, DxccManager dxccManager)?
+  get derive => callbacks.derive;
+  bool Function(String value)? get validator => callbacks.validator;
 }
 
 /// Declarative description of what the operator's station sends for a contest,
@@ -92,187 +123,22 @@ class StationExchangeConfig {
   Map<String, Object> toJson() => {'values': values};
 }
 
-/// Explicit configuration wins; otherwise fall back to the derived default.
-String? resolveExchangeValue(
-  StationExchangeField field,
-  StationExchangeConfig config,
-  String stationCallsign,
-  DxccManager dxccManager,
-) {
-  final explicit = config[field.id]?.trim();
-  if (explicit != null && explicit.isNotEmpty) return explicit;
-  return field.derive?.call(stationCallsign, dxccManager);
-}
-
-/// Strips leading zeros and pads to [digits] (digits <= 0 keeps the value).
-String formatExchangeNumber(String value, int digits) {
-  final trimmed = value.trim();
-  if (trimmed.isEmpty) return trimmed;
-  final stripped = trimmed.replaceFirst(RegExp('^0+(?=.)'), '');
-  if (digits <= 0 || stripped.length >= digits) return stripped;
-  return stripped.padLeft(digits, '0');
-}
-
-/// Structured validation result so the UI can format the message in the
-/// active language instead of this domain layer carrying English text.
-sealed class StationExchangeValidationError {
-  const new(this.field);
-
-  final StationExchangeField field;
-}
-
-final class StationExchangeMissing extends StationExchangeValidationError {
-  const new(super.field);
-}
-
-final class StationExchangeInvalid extends StationExchangeValidationError {
-  const new(super.field);
-}
-
-final class StationExchangeOutOfRange extends StationExchangeValidationError {
-  const new(super.field, {required this.min, required this.max});
-
-  final int min;
-  final int max;
-}
-
-/// Returns the first problem with a required plan field, or null when valid.
-StationExchangeValidationError? validateStationExchange({
-  required MyExchangePlan plan,
-  required StationExchangeConfig config,
-  required String stationCallsign,
-  required DxccManager dxccManager,
-}) {
-  final errors = validateStationExchangeAll(
-    plan: plan,
-    config: config,
-    stationCallsign: stationCallsign,
-    dxccManager: dxccManager,
-  );
-  return errors.isEmpty ? null : errors.first;
-}
-
-/// Returns every problem with a required plan field, so the settings UI can
-/// show all incomplete items at once instead of one per start attempt.
-List<StationExchangeValidationError> validateStationExchangeAll({
-  required MyExchangePlan plan,
-  required StationExchangeConfig config,
-  required String stationCallsign,
-  required DxccManager dxccManager,
-}) {
-  if (plan.sendsSerial) return const [];
-  final errors = <StationExchangeValidationError>[];
-  for (final field in plan.fields) {
-    final error = _validateField(field, config, stationCallsign, dxccManager);
-    if (error != null) errors.add(error);
-  }
-  return errors;
-}
-
-StationExchangeValidationError? _validateField(
-  StationExchangeField field,
-  StationExchangeConfig config,
-  String stationCallsign,
-  DxccManager dxccManager,
-) {
-  final value = resolveExchangeValue(
-    field,
-    config,
-    stationCallsign,
-    dxccManager,
-  );
-  if (value == null || value.isEmpty) return StationExchangeMissing(field);
-  if (field.numeric) return _validateNumericField(field, value);
-  if (field.validator != null && !field.validator!(value)) {
-    return StationExchangeInvalid(field);
-  }
-  return null;
-}
-
-StationExchangeValidationError? _validateNumericField(
-  StationExchangeField field,
-  String value,
-) {
-  final parsed = int.tryParse(value);
-  if (parsed == null) return StationExchangeInvalid(field);
-  final min = field.min;
-  final max = field.max;
-  if (min != null && parsed < min) {
-    return StationExchangeOutOfRange(field, min: min, max: max!);
-  }
-  if (max != null && parsed > max) {
-    return StationExchangeOutOfRange(field, min: min!, max: max);
-  }
-  return null;
-}
-
-/// The exchange the operator transmits for the 1-based [qsoNumber], after the
-/// RST and already normalised to the spoken form (leading zeros included).
-///
-/// Shared by [StationExchangeBuilder] and the console's read-only preview so
-/// the displayed value and the transmitted value can never drift apart.
-String buildMyExchangeText({
-  required MyExchangePlan plan,
-  required StationExchangeConfig config,
-  required String stationCallsign,
-  required DxccManager dxccManager,
-  required int qsoNumber,
-}) {
-  if (plan.sendsSerial) {
-    return formatExchangeNumber(qsoNumber.toString(), plan.serialDigits);
-  }
-  final parts = <String>[];
-  for (final field in plan.fields) {
-    final value = resolveExchangeValue(
-      field,
-      config,
-      stationCallsign,
-      dxccManager,
-    );
-    if (value == null || value.isEmpty) continue;
-    parts.add(
-      field.numeric ? formatExchangeNumber(value, field.audioDigits) : value,
-    );
-  }
-  return parts.join(' ');
-}
-
-/// Builds the operator's own exchange and normalises the received exchange for
-/// over-the-air playback (per-contest leading-zero policy).
-class StationExchangeBuilder {
+/// Station-specific inputs every exchange helper resolves values from.
+class StationExchangeContext {
   const new({
-    required this.plan,
     required this.config,
     required this.stationCallsign,
     required this.dxccManager,
-    required this.exchangeAudioDigits,
   });
 
-  final MyExchangePlan plan;
   final StationExchangeConfig config;
   final String stationCallsign;
   final DxccManager dxccManager;
 
-  /// Digits used when reading the *received* exchange over the air.
-  final int exchangeAudioDigits;
-
-  /// The exchange the operator transmits for the 1-based [qsoNumber].
-  String buildMyExchange(int qsoNumber) => buildMyExchangeText(
-    plan: plan,
-    config: config,
-    stationCallsign: stationCallsign,
-    dxccManager: dxccManager,
-    qsoNumber: qsoNumber,
-  );
-
-  /// Received exchange -> spoken form. Letters pass through untouched.
-  String formatExchangeForAudio(String exchange) {
-    final trimmed = exchange.trim();
-    if (trimmed.isEmpty) return trimmed;
-    final isNumeric = trimmed.codeUnits.every(
-      (unit) => unit >= 0x30 && unit <= 0x39,
-    );
-    if (!isNumeric) return trimmed;
-    return formatExchangeNumber(trimmed, exchangeAudioDigits);
+  /// Explicit configuration wins; otherwise fall back to the derived default.
+  String? valueOf(StationExchangeField field) {
+    final explicit = config[field.id]?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    return field.derive?.call(stationCallsign, dxccManager);
   }
 }

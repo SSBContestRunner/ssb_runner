@@ -24,11 +24,7 @@ import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart'
 import 'package:ssb_runner/contest_run/new/contest_state_change_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state_machine.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/exchange_manager.dart';
@@ -37,10 +33,10 @@ import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/state_machine/state_machine.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 const _reportPause = Duration(milliseconds: 650);
 
@@ -76,12 +72,13 @@ void main() {
         data.appSettings.armReplay(
           PendingReplay(
             runId: 'recorded-run',
-            contestId: 'CQ-WPX',
-            contestName: 'CQ WPX',
-            modeId: TrainingMode.searchAndPounce.id,
-            difficultyId: TrainingDifficulty.beginner.id,
-            questionSeed: 42,
-            audioSeed: 43,
+            session: TrainingSession(
+              contestId: 'CQ-WPX',
+              contestName: 'CQ WPX',
+              modeId: TrainingMode.searchAndPounce.id,
+              difficultyId: TrainingDifficulty.beginner.id,
+            ),
+            seeds: const TrainingSeeds(questionSeed: 42, audioSeed: 43),
             armedAtUtc: DateTime.now().toUtc(),
           ),
         );
@@ -651,16 +648,17 @@ void main() {
       final loader = _RecordingAccentLoader();
       final rig = await _rig(
         initialState: WaitingCallCopy(
-          currentCallAnswer: 'AB4LD',
-          currentExchangeAnswer: '208',
-          pileupCallsigns: const ['AB4LD', 'K7ZZ', 'WW7XX', 'JA1AAA'],
-          pileupExchanges: const {
-            'AB4LD': '208',
-            'K7ZZ': '104',
-            'WW7XX': '882',
-            'JA1AAA': '519',
-          },
-          pileupAccents: const {'AB4LD': 'US', 'K7ZZ': 'US', 'WW7XX': 'US'},
+          copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+          pileup: const PileupRound(
+            callsigns: ['AB4LD', 'K7ZZ', 'WW7XX', 'JA1AAA'],
+            exchanges: {
+              'AB4LD': '208',
+              'K7ZZ': '104',
+              'WW7XX': '882',
+              'JA1AAA': '519',
+            },
+            accents: {'AB4LD': 'US', 'K7ZZ': 'US', 'WW7XX': 'US'},
+          ),
         ),
         audioLoader: loader,
         accentResolver: resolver,
@@ -698,8 +696,7 @@ void main() {
       await player.startPlay();
       final rig = await _rig(
         initialState: WaitingHisExchange(
-          currentCallAnswer: 'B100IARU',
-          currentExchangeAnswer: '59 001',
+          copied: const QsoPair(call: 'B100IARU', exchange: '59 001'),
           lastSentCall: 'B100IARU',
           accentDir: 'US',
         ),
@@ -710,8 +707,10 @@ void main() {
           ContestAnswer(
             callSign: 'G3AB',
             exchange: '59 002',
-            pileupCallsigns: const ['G3AB', 'JA1AAA'],
-            pileupExchanges: const {'G3AB': '59 002', 'JA1AAA': '59 003'},
+            pileup: const PileupRound(
+              callsigns: ['G3AB', 'JA1AAA'],
+              exchanges: {'G3AB': '59 002', 'JA1AAA': '59 003'},
+            ),
             mode: TrainingMode.pileup,
           ),
         ),
@@ -818,8 +817,7 @@ void main() {
       final rig = await _rig(
         searchAndPounce: true,
         initialState: SpListeningCq(
-          currentCallAnswer: 'JA1AAA',
-          currentExchangeAnswer: '007',
+          copied: const QsoPair(call: 'JA1AAA', exchange: '007'),
           accentDir: 'JP',
         ),
         accentResolver: resolver,
@@ -1090,10 +1088,8 @@ void main() {
 
       await rig.handler.runEffects([
         CommitQso(
-          correctCall: 'K7ZZ',
-          correctExchange: '59 001',
-          submitCall: '',
-          submitExchange: '59 001',
+          correct: const QsoPair(call: 'K7ZZ', exchange: '59 001'),
+          submitted: const QsoPair(call: '', exchange: '59 001'),
         ),
       ]);
 
@@ -1110,10 +1106,8 @@ void main() {
 
       await rig.handler.runEffects([
         CommitQso(
-          correctCall: 'K7ZZ',
-          correctExchange: '59 001',
-          submitCall: 'K7ZZ',
-          submitExchange: '59 001',
+          correct: const QsoPair(call: 'K7ZZ', exchange: '59 001'),
+          submitted: const QsoPair(call: 'K7ZZ', exchange: '59 001'),
         ),
         ClearInput(),
       ]);
@@ -1214,10 +1208,8 @@ void main() {
 
         await rig.handler.runEffects([
           CommitQso(
-            correctCall: 'K7ZZ',
-            correctExchange: '59 001',
-            submitCall: 'K7ZZ',
-            submitExchange: '59 001',
+            correct: const QsoPair(call: 'K7ZZ', exchange: '59 001'),
+            submitted: const QsoPair(call: 'K7ZZ', exchange: '59 001'),
           ),
           ClearInput(),
         ]);
@@ -1446,8 +1438,10 @@ void main() {
           nextAnswer: ContestAnswer(
             callSign: 'C3CCC',
             exchange: '59 002',
-            pileupCallsigns: const ['C3CCC'],
-            pileupExchanges: const {'C3CCC': '59 002'},
+            pileup: const PileupRound(
+              callsigns: ['C3CCC'],
+              exchanges: {'C3CCC': '59 002'},
+            ),
             mode: TrainingMode.pileup,
           ),
           pileupAccents: const {'C3CCC': 'US'},
@@ -1611,7 +1605,7 @@ void main() {
           ContestAnswer(
             callSign: 'DL1ABC',
             exchange: '001',
-            pileupCallsigns: const ['DL1ABC'],
+            pileup: const PileupRound(callsigns: ['DL1ABC']),
             mode: TrainingMode.searchAndPounce,
           ),
         ),
@@ -1639,8 +1633,10 @@ void main() {
           ContestAnswer(
             callSign: 'B100IARU',
             exchange: '59 001',
-            pileupCallsigns: const ['B100IARU', 'C3CCC'],
-            pileupExchanges: const {'B100IARU': '59 001', 'C3CCC': '59 002'},
+            pileup: const PileupRound(
+              callsigns: ['B100IARU', 'C3CCC'],
+              exchanges: {'B100IARU': '59 001', 'C3CCC': '59 002'},
+            ),
             mode: TrainingMode.pileup,
           ),
         ),
@@ -1761,12 +1757,16 @@ Future<_Rig> _rig({
   final answers = _FixedAnswerSource(_answers());
   final player = audioPlayer ?? AudioPlayer(engine: _SilentAudioEngine());
   final dataManager = ContestDataManager(
-    audioLoader: audioLoader ?? _SilentAudioLoader(),
-    audioPlayer: player,
-    appSettings: settings,
-    appDatabase: db,
-    callsignLoader: callsignLoader ?? CallsignLoader(),
-    dxccManager: DxccManager(database: db),
+    audio: ContestAudioPorts(
+      audioLoader: audioLoader ?? _SilentAudioLoader(),
+      audioPlayer: player,
+      appSettings: settings,
+    ),
+    storage: ContestStoragePorts(
+      appDatabase: db,
+      callsignLoader: callsignLoader ?? CallsignLoader(),
+      dxccManager: DxccManager(database: db),
+    ),
     inputHandler: input,
   );
   final timer = ContestTimer(onContestEnd: () {});
@@ -1774,12 +1774,14 @@ Future<_Rig> _rig({
   machine = searchAndPounce
       ? initSearchAndPounceRunStateMachine(
           initialState: SpListeningCq(
-            currentCallAnswer: initialState is SpListeningCq
-                ? initialState.currentCallAnswer
-                : 'A1AAA',
-            currentExchangeAnswer: initialState is SpListeningCq
-                ? initialState.currentExchangeAnswer
-                : '007',
+            copied: QsoPair(
+              call: initialState is SpListeningCq
+                  ? initialState.currentCallAnswer
+                  : 'A1AAA',
+              exchange: initialState is SpListeningCq
+                  ? initialState.currentExchangeAnswer
+                  : '007',
+            ),
             accentDir: initialState is SpListeningCq
                 ? initialState.accentDir
                 : null,
@@ -1792,28 +1794,40 @@ Future<_Rig> _rig({
         );
 
   handler = ContestStateChangeHandler(
-    runId: 'run-1',
-    timer: timer,
-    type: contestType,
-    dataManager: dataManager,
-    scores: ScoreManager(
-      contestId: 'run-1',
-      stationCallsign: 'A1AAA',
-      scoreCalculator: _FixedScoreCalculator(),
+    core: ContestHandlerCore(
+      runId: 'run-1',
+      timer: timer,
+      type: contestType,
+      dataManager: dataManager,
     ),
-    answerSource: answerSource ?? answers,
-    answersExhausted: onAnswersExhausted,
-    accent: const AccentPolicy(IncomingAccent.auto),
-    resolver: accentResolver,
-    dispatchCommand: (command) => operationHandler.dispatch(command),
-    retryDelay: retryTimeout ?? const Duration(seconds: 10),
-    replayTimerFactory: delayedReplayTimerFactory,
+    ports: ContestHandlerPorts(
+      scores: ScoreManager(
+        contestId: 'run-1',
+        stationCallsign: 'A1AAA',
+        scoreCalculator: _FixedScoreCalculator(),
+      ),
+      answerSource: answerSource ?? answers,
+      accents:
+          accentResolver ??
+          AccentResolver(
+            policy: const AccentPolicy(IncomingAccent.auto),
+            lookupDxccId: dataManager.dxccManager.findCallsignDxccId,
+          ),
+      dispatch: (command) => operationHandler.dispatch(command),
+    ),
+    options: ContestHandlerOptions(
+      answersExhausted: onAnswersExhausted,
+      retryDelay: retryTimeout ?? const Duration(seconds: 10),
+      replayTimerFactory: delayedReplayTimerFactory,
+    ),
   );
 
   operationHandler = ContestOperationEventHandler(
-    runId: 'run-1',
-    dataManager: dataManager,
-    type: contestType,
+    context: ContestOperationContext(
+      runId: 'run-1',
+      dataManager: dataManager,
+      contestType: contestType,
+    ),
     input: input,
     onDispatch: (command) =>
         machine.transition(command) == null ? null : transitions.last.effects,
@@ -1843,48 +1857,39 @@ Future<_Rig> _rig({
 
 WaitingCallCopy _waitingCallCopy() {
   return WaitingCallCopy(
-    currentCallAnswer: 'AB4LD',
-    currentExchangeAnswer: '208',
-    pileupCallsigns: const ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'],
-    pileupExchanges: const {
-      'AB4LD': '208',
-      '2M0NZB': '519',
-      'K7ZZ': '104',
-      'WW7XX': '882',
-    },
-    pileupAccents: const {
-      'AB4LD': 'US',
-      '2M0NZB': 'UK',
-      'K7ZZ': 'US',
-      'WW7XX': 'US',
-    },
+    copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+    pileup: const PileupRound(
+      callsigns: ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'],
+      exchanges: {
+        'AB4LD': '208',
+        '2M0NZB': '519',
+        'K7ZZ': '104',
+        'WW7XX': '882',
+      },
+      accents: {'AB4LD': 'US', '2M0NZB': 'UK', 'K7ZZ': 'US', 'WW7XX': 'US'},
+    ),
   );
 }
 
 WaitingCallCopy _questionFive() {
   return WaitingCallCopy(
-    currentCallAnswer: 'SP2BYT',
-    currentExchangeAnswer: '2718',
-    pileupCallsigns: const ['SP2BYT', 'JA1DVN', 'RZ3Z', 'BD3QA'],
-    pileupExchanges: const {
-      'SP2BYT': '2718',
-      'JA1DVN': '1350',
-      'RZ3Z': '2989',
-      'BD3QA': '323',
-    },
-    pileupAccents: const {
-      'SP2BYT': 'US',
-      'JA1DVN': 'JP',
-      'RZ3Z': 'RU',
-      'BD3QA': 'IN',
-    },
+    copied: const QsoPair(call: 'SP2BYT', exchange: '2718'),
+    pileup: const PileupRound(
+      callsigns: ['SP2BYT', 'JA1DVN', 'RZ3Z', 'BD3QA'],
+      exchanges: {
+        'SP2BYT': '2718',
+        'JA1DVN': '1350',
+        'RZ3Z': '2989',
+        'BD3QA': '323',
+      },
+      accents: {'SP2BYT': 'US', 'JA1DVN': 'JP', 'RZ3Z': 'RU', 'BD3QA': 'IN'},
+    ),
   );
 }
 
 WaitingCallCopy _waitingCallCopySingle() {
   return WaitingCallCopy(
-    currentCallAnswer: 'YH7BAR',
-    currentExchangeAnswer: '59 001',
+    copied: const QsoPair(call: 'YH7BAR', exchange: '59 001'),
   );
 }
 
@@ -1892,15 +1897,16 @@ WaitingCallCopy _waitingCallCopySingle() {
 /// the injected resolver for each caller.
 WaitingCallCopy _waitingCallCopyNoAccents() {
   return WaitingCallCopy(
-    currentCallAnswer: 'AB4LD',
-    currentExchangeAnswer: '208',
-    pileupCallsigns: const ['AB4LD', 'K7ZZ', 'WW7XX', 'JA1AAA'],
-    pileupExchanges: const {
-      'AB4LD': '208',
-      'K7ZZ': '104',
-      'WW7XX': '882',
-      'JA1AAA': '519',
-    },
+    copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+    pileup: const PileupRound(
+      callsigns: ['AB4LD', 'K7ZZ', 'WW7XX', 'JA1AAA'],
+      exchanges: {
+        'AB4LD': '208',
+        'K7ZZ': '104',
+        'WW7XX': '882',
+        'JA1AAA': '519',
+      },
+    ),
   );
 }
 
@@ -1909,40 +1915,38 @@ WaitingHisExchange _waitingHisExchange({
   String exchange = '59 001',
 }) {
   return WaitingHisExchange(
-    currentCallAnswer: call,
-    currentExchangeAnswer: exchange,
+    copied: QsoPair(call: call, exchange: exchange),
     lastSentCall: call,
   );
 }
 
 HeAskingMyExchange _askingMyExchange() {
   return HeAskingMyExchange(
-    currentCallAnswer: 'B100IARU',
-    currentExchangeAnswer: '59 001',
+    copied: const QsoPair(call: 'B100IARU', exchange: '59 001'),
     lastSentCall: 'B100IARU',
     isPlayMyCall: false,
   );
 }
 
-SpListeningCq _spListening() =>
-    SpListeningCq(currentCallAnswer: 'A1AAA', currentExchangeAnswer: '007');
+SpListeningCq _spListening() => SpListeningCq(
+  copied: const QsoPair(call: 'A1AAA', exchange: '007'),
+);
 
 SpWaitingHisExchange _spWaitingHisExchange() => SpWaitingHisExchange(
-  currentCallAnswer: 'A1AAA',
-  currentExchangeAnswer: '007',
+  copied: const QsoPair(call: 'A1AAA', exchange: '007'),
 );
 
 List<ContestAnswer> _answers() => [
   ContestAnswer(
     callSign: 'B100IARU',
     exchange: '59 001',
-    pileupCallsigns: const ['B100IARU'],
+    pileup: const PileupRound(callsigns: ['B100IARU']),
     mode: TrainingMode.pileup,
   ),
   ContestAnswer(
     callSign: 'C3CCC',
     exchange: '59 002',
-    pileupCallsigns: const ['C3CCC'],
+    pileup: const PileupRound(callsigns: ['C3CCC']),
     mode: TrainingMode.pileup,
   ),
 ];
@@ -2201,7 +2205,7 @@ class _ControllableAudioEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}
@@ -2273,7 +2277,7 @@ class _SilentAudioEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}

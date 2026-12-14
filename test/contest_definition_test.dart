@@ -6,6 +6,7 @@ import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/received_exchange.dart';
 import 'package:ssb_runner/contest_type/score_calculator.dart';
 import 'package:ssb_runner/contest_type/station_exchange.dart';
+import 'package:ssb_runner/contest_type/station_exchange_validation.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/training/session_random.dart';
@@ -45,6 +46,21 @@ ContestType _type(
   stationCallsign: stationCallsign,
   dxccManager: dxccManager ?? _FakeDxccManager(),
   stationExchange: config,
+);
+
+/// Runs the start gate for [plan] with [config] as [callsign].
+StationExchangeValidationError? _validate(
+  MyExchangePlan plan, {
+  required StationExchangeConfig config,
+  required String callsign,
+  required DxccManager dxccManager,
+}) => validateStationExchange(
+  plan: plan,
+  context: StationExchangeContext(
+    config: config,
+    stationCallsign: callsign,
+    dxccManager: dxccManager,
+  ),
 );
 
 /// None of these tests touch the database, so a lazy executor keeps them free
@@ -351,28 +367,28 @@ void main() {
     expect(wvePlan.fields.single.id, 'stateProvince');
     // RUN gate: a W/VE operator must configure a valid state/province.
     expect(
-      validateStationExchange(
-        plan: wvePlan,
+      _validate(
+        wvePlan,
         config: StationExchangeConfig.empty,
-        stationCallsign: 'W1ABC',
+        callsign: 'W1ABC',
         dxccManager: wve,
       ),
       isNotNull,
     );
     expect(
-      validateStationExchange(
-        plan: wvePlan,
+      _validate(
+        wvePlan,
         config: const StationExchangeConfig({'stateProvince': 'ZZ'}),
-        stationCallsign: 'W1ABC',
+        callsign: 'W1ABC',
         dxccManager: wve,
       ),
       isNotNull,
     );
     expect(
-      validateStationExchange(
-        plan: wvePlan,
+      _validate(
+        wvePlan,
         config: const StationExchangeConfig({'stateProvince': 'CT'}),
-        stationCallsign: 'W1ABC',
+        callsign: 'W1ABC',
         dxccManager: wve,
       ),
       isNull,
@@ -396,19 +412,19 @@ void main() {
         .myExchangePlan(stationCallsign: 'BI1QJQ', dxccManager: dx);
     expect(dxPlan.fields.single.id, 'power');
     expect(
-      validateStationExchange(
-        plan: dxPlan,
+      _validate(
+        dxPlan,
         config: StationExchangeConfig.empty,
-        stationCallsign: 'BI1QJQ',
+        callsign: 'BI1QJQ',
         dxccManager: dx,
       ),
       isNotNull,
     );
     expect(
-      validateStationExchange(
-        plan: dxPlan,
+      _validate(
+        dxPlan,
         config: const StationExchangeConfig({'power': '100'}),
-        stationCallsign: 'BI1QJQ',
+        callsign: 'BI1QJQ',
         dxccManager: dx,
       ),
       isNull,
@@ -427,19 +443,19 @@ void main() {
     expect(plan.fields.single.min, 10);
     expect(plan.fields.single.max, 17);
     expect(
-      validateStationExchange(
-        plan: plan,
+      _validate(
+        plan,
         config: const StationExchangeConfig({'prefecture': '40'}),
-        stationCallsign: 'JA1ABC',
+        callsign: 'JA1ABC',
         dxccManager: ja,
       ),
       isNotNull,
     );
     expect(
-      validateStationExchange(
-        plan: plan,
+      _validate(
+        plan,
         config: const StationExchangeConfig({'prefecture': '12'}),
-        stationCallsign: 'JA1ABC',
+        callsign: 'JA1ABC',
         dxccManager: ja,
       ),
       isNull,
