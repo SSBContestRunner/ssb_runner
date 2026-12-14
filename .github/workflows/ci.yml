@@ -85,7 +85,7 @@ jobs:
       - name: Filter changed paths
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           predicate-quantifier: 'some-with-excludes'
           filters: |
@@ -121,7 +121,7 @@ jobs:
 
       - name: Checkout
         if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run static analysis
         if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
@@ -151,7 +151,7 @@ jobs:
       - name: Filter changed paths
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           predicate-quantifier: 'some-with-excludes'
           filters: |
@@ -164,7 +164,7 @@ jobs:
 
       - name: Checkout
         if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run the coverage gate
         if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
@@ -197,7 +197,7 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history for accurate git blame and New Code attribution.
           fetch-depth: 0
@@ -208,14 +208,14 @@ jobs:
         uses: ./.github/actions/setup-flutter
 
       - name: Download coverage report
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: coverage-report
           path: coverage
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
@@ -242,14 +242,14 @@ jobs:
       - name: Authenticate with SonarQube Cloud (OIDC)
         id: sonar-auth
         continue-on-error: true
-        uses: SonarSource/sonarqube-auth-action@v1
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
         with:
           project-key: SSBContestRunner_ssb_runner
 
       - name: Scan with SonarQube Cloud
         id: sonar-scan
         if: steps.sonar-auth.outcome == 'success'
-        uses: SonarSource/sonarqube-scan-action@v8.5.1
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
 
       - name: Enforce SonarQube Quality Gate (0 issues / 0 security issues)
         if: steps.sonar-auth.outcome == 'success' && steps.sonar-scan.outcome == 'success'
@@ -270,7 +270,7 @@ jobs:
     steps:
       # assets/ is a submodule; the web bundle contains the voice library.
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
 
@@ -322,7 +322,7 @@ jobs:
           npm run dry-run:share
 
       - name: Upload the deployable bundle
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ssb-runner-web
           path: build/web/**
@@ -348,7 +348,7 @@ jobs:
     if: github.event_name != 'pull_request' || needs.static-analysis.outputs.code == 'true'
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Flutter
         uses: ./.github/actions/setup-flutter
@@ -378,7 +378,7 @@ jobs:
       image: ghcr.io/ssbcontestrunner/ci-linux:22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Flutter
         uses: ./.github/actions/setup-flutter
@@ -406,7 +406,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Flutter
         uses: ./.github/actions/setup-flutter
