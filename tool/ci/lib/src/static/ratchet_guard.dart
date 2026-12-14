@@ -92,8 +92,8 @@ StaticCheckResult checkRatchet({
 
   for (final section in const ['complexity', 'file_metrics']) {
     _compareMaxThresholds(
-      base: baseStatic[section] as YamlNode?,
-      current: currentStatic[section] as YamlNode?,
+      base: baseStatic.nodes[section],
+      current: currentStatic.nodes[section],
       file: staticConfigPath,
       section: section,
       findings: findings,
@@ -212,18 +212,21 @@ Map<String, double> _minPercents(YamlMap yaml) {
   final values = <String, double>{};
   void visit(YamlNode node, String path) {
     if (node is YamlMap) {
-      for (final entry in node.entries) {
-        final key = entry.key as String;
+      // `nodes` keeps the values as [YamlNode]s; the map's own `[]` unwraps
+      // scalars to plain Dart values.
+      for (final entry in node.nodes.entries) {
+        final key = '${(entry.key as YamlNode).value}';
         final childPath = path.isEmpty ? key : '$path.$key';
-        if (key == 'min_percent' && entry.value is num) {
-          values[path] = (entry.value as num).toDouble();
+        final value = entry.value;
+        if (key == 'min_percent' && value is YamlScalar && value.value is num) {
+          values[path] = (value.value as num).toDouble();
         } else {
-          visit(entry.value as YamlNode, childPath);
+          visit(value, childPath);
         }
       }
     } else if (node is YamlList) {
-      for (var index = 0; index < node.length; index++) {
-        visit(node[index] as YamlNode, '$path[$index]');
+      for (var index = 0; index < node.nodes.length; index++) {
+        visit(node.nodes[index], '$path[$index]');
       }
     }
   }
@@ -259,27 +262,30 @@ List<YamlNode> _listAt(YamlMap yaml, List<String> path) {
     if (node is! YamlMap) {
       return const [];
     }
-    node = node[segment] as YamlNode?;
+    node = node.nodes[segment];
   }
   if (node is! YamlList) {
     return const [];
   }
-  return [for (final entry in node) entry as YamlNode];
+  return node.nodes;
 }
 
 String _canonical(YamlNode node) => jsonEncode(_plain(node));
 
-Object? _plain(YamlNode node) {
+Object? _plain(Object? node) {
   if (node is YamlMap) {
     return {
-      for (final entry in node.entries)
-        '${entry.key}': _plain(entry.value as YamlNode),
+      for (final entry in node.nodes.entries)
+        '${(entry.key as YamlNode).value}': _plain(entry.value),
     };
   }
   if (node is YamlList) {
-    return [for (final entry in node) _plain(entry as YamlNode)];
+    return [for (final child in node.nodes) _plain(child)];
   }
-  return (node as YamlScalar).value;
+  if (node is YamlScalar) {
+    return node.value;
+  }
+  return node;
 }
 
 YamlMap? _load(String repoRoot, String ref, String path) {

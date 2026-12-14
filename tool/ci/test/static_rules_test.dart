@@ -6,6 +6,7 @@ import 'package:ssb_ci/src/static/file_metrics.dart';
 import 'package:ssb_ci/src/static/findings.dart';
 import 'package:ssb_ci/src/static/hygiene.dart';
 import 'package:ssb_ci/src/static/public_api.dart';
+import 'package:ssb_ci/src/static/repo_index.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -187,6 +188,54 @@ void f(bool flag, dynamic value) {}
       expect(
         result.findings.map((finding) => finding.message).join(),
         contains('Export of `Foo`'),
+      );
+    });
+
+    test('compares stable signatures without reading the body', () async {
+      final repo = await GitRepo.create();
+      addTearDown(repo.delete);
+      const api = '''
+/// A dialog.
+class Dialog {
+  /// Builds the body.
+  String build(String title) {
+    return title;
+  }
+}
+''';
+      final baseRef = repo.commit({
+        'lib/api.dart': api,
+        'lib/user.dart': "import 'api.dart';\nfinal dialog = Dialog();\n",
+      });
+
+      StaticCheckResult compare() => checkPublicApi(
+        index: RepoIndex.load(
+          repoRoot: repo.root,
+          roots: const ['lib'],
+          excludePatterns: const [],
+        ),
+        scope: [Glob('lib/**')],
+        policy: PublicApiPolicy(minUsagePercent: 0, stableFaninThreshold: 1),
+        baseRef: baseRef,
+      );
+
+      repo.write({
+        'lib/api.dart': api.replaceFirst(
+          'return title;',
+          'return title.trim();',
+        ),
+      });
+      expect(compare().findings.map((finding) => finding.message), isEmpty);
+
+      repo.write({
+        'lib/api.dart': api.replaceFirst(
+          'String build(String title)',
+          'String build(String title, int depth)',
+        ),
+      });
+      expect(
+        compare().findings.map((finding) => finding.message).join(),
+        contains('signature changed'),
       );
     });
   });

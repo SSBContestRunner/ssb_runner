@@ -280,7 +280,13 @@ Map<String, String> _signaturesOf(SourceFile file) {
 }
 
 int _headerEnd(AstNode declaration) {
-  var token = declaration.beginToken;
+  // Doc comments are not part of the main token chain (`beginToken` points at
+  // the first comment), so start after them; otherwise the scan falls back to
+  // the whole declaration and every body edit would look like a signature
+  // change.
+  var token = declaration is Declaration
+      ? declaration.firstTokenAfterCommentAndMetadata
+      : declaration.beginToken;
   while (!token.isEof) {
     if (token.lexeme == '{' || token.lexeme == '=>') {
       return token.offset;
@@ -288,7 +294,11 @@ int _headerEnd(AstNode declaration) {
     if (token.offset >= declaration.end) {
       break;
     }
-    token = token.next!;
+    final next = token.next;
+    if (next == null) {
+      break;
+    }
+    token = next;
   }
   return declaration.end;
 }
