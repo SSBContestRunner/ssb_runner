@@ -73,7 +73,9 @@ jobs:
     # path filters read the PR file list straight from the API.
     permissions:
       contents: read
-      pull-requests: read
+      # Only the sticky PR comment needs write access; everything else stays
+      # read-only. Fork PRs are auto-downgraded and simply skip the comment.
+      pull-requests: write
     outputs:
       # A skipped step contributes an empty string, so the merge_group fallback
       # is the operand that answers on that event.
@@ -138,6 +140,11 @@ jobs:
       - name: Run static analysis
         if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         uses: ./.github/actions/run-static-analysis
+        with:
+          publish-comment: >-
+            ${{ github.event_name == 'pull_request' &&
+                steps.filter.outputs.code == 'true' &&
+                github.event.pull_request.head.repo.full_name == github.repository }}
 
   # Runs the suite exactly once and reports real, non-inflated coverage
   # (docs/design/ci_coverage_and_static_analysis_design.md §3-§4.3).
