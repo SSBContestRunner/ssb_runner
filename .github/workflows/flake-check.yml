@@ -41,7 +41,7 @@ jobs:
           set -euo pipefail
           suites=(
             test/audio
-            test/contest_run/state_machine
+            test/state_machine
             test/contest_run
             test/state
           )
