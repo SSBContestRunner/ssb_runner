@@ -1,9 +1,10 @@
 # 严格质量门禁单 PR 全量归零实现方案（Strict Quality Gates Implementation Design）
 
-> 状态：已与 Riverpod 3 迁移方案对齐定稿（**未编写代码**）。本文档仅固化统筹重构 **PR 2**（在 PR 1 合入 `main` 后实施）的技术设计、重构蓝图与验收口径，**不修改任何代码、配置或工作流**。
-> 统筹定位：共享总跟踪 Issue 下的 **PR 2**（基于合入 [riverpod_3_migration_design.md](./riverpod_3_migration_design.md) PR 1 后的最新 `main` 一次性将全量存量债务归零并上线严格门禁）。
-> 分支：`docs/quality-gates-strict-implementation-design`（原基线 `origin/main@e82d9e4`，Flutter `3.50.2` / Dart `3.14.2`）
-> 日期：`2026-12-14`
+> 状态：**已实现**。本文档固化的统筹重构 **PR 2** 已落地在 `feat/quality-gates-strict-impl`（[PR #166](https://github.com/SSBContestRunner/ssb_runner/pull/166)，目标分支 `release/v0.5.0`，关联 `Part of #160`；共享总跟踪 Issue 在 `release/v0.5.0` 合入 `main` 后关闭）。门禁阈值、验收标准与 §4 目标配置 Schema 均按本文档原样执行，**未做任何放宽**；实施期的事实修正与交付形态偏差见 **§9 实施状态与交付说明**。
+> 统筹定位：共享总跟踪 Issue（#160）下的 **PR 2**（基于合入 [riverpod_3_migration_design.md](./riverpod_3_migration_design.md) PR 1 之后的代码一次性将全量存量债务归零并上线严格门禁）。
+> 设计分支：`docs/quality-gates-strict-implementation-design`（原基线 `origin/main@e82d9e4`，Flutter `3.50.2` / Dart `3.14.2`）
+> 实施分支：`feat/quality-gates-strict-impl`（交付基线 `release/v0.5.0`，即 PR 1 合入后的 `main@2348d0c`）
+> 日期：`2026-12-14`（设计定稿）/ `2026-12-15`（实施状态更新）
 > 关联标准：[PR #156: docs(quality): define strict quality gate standards](https://github.com/SSBContestRunner/ssb_runner/pull/156)（已合入 `main@9513313`，`docs/design/quality_gates_strict.md`）
 > 关联文档：[riverpod_3_migration_design.md](./riverpod_3_migration_design.md)、[ci_coverage_and_static_analysis_design.md](./ci_coverage_and_static_analysis_design.md)、[ci_code_quality_report_design.md](./ci_code_quality_report_design.md)、[test_coverage_95_design.md](./test_coverage_95_design.md)
 > 关联实现：[static_checks.yaml](../../tool/ci/static_checks.yaml)、[coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml)、[complexity.dart](../../tool/ci/lib/src/static/complexity.dart)、[quality_report.dart](../../tool/ci/lib/src/static/quality_report.dart)、[ci.yml](../../.github/workflows/ci.yml)、[security.yml](../../.github/workflows/security.yml)
@@ -445,6 +446,22 @@ total:
 
 ---
 
-## 9. 未实施说明
+## 9. 实施状态与交付说明
 
-本文档仅记录经确认的最终实现方案，**尚未执行任何代码重构、配置修改、工作流调整、Issue 创建或 PR #156 状态变更**。
+本文档的设计与验收口径已全部落地在 `feat/quality-gates-strict-impl`（[PR #166](https://github.com/SSBContestRunner/ssb_runner/pull/166)）上：§4 的目标配置 Schema、§7.2 的验收命令与通过标准均按本文档执行，**门禁阈值未放宽、验收标准未降低**。本节记录实施期的事实修正与已获批准的交付形态偏差。
+
+### 9.1 实施期事实修正（已随实现提交）
+
+1. **§3.6 SonarCloud 指标键**：设计稿原写的 `security_hotspots_to_review` / `new_security_hotspots_to_review` 在 SonarCloud 上并不存在（请求返回 HTTP 404），实现改用 `security_hotspots` / `new_security_hotspots`，其余三项（重复率、新代码重复率、技术债）口径不变。
+2. **§3.5 覆盖率门禁与防 Flake 复跑的顺序**：覆盖率门禁（`coverage.dart report`）紧接单次全量测试执行，必须排在 5 轮防 Flake 复跑**之前**，使偶发红无法连带吞掉覆盖率报告与产物；5 轮复跑以 `always() && github.event_name == 'pull_request'` 保底继续执行，两者互不遮蔽。
+3. **冷启动基线按平台分键**：`tool/ci/cold_start_baseline.json` 的键由指标名改为 `平台:指标名`（如 `macos:main_to_first_frame_ms`），避免三个 smoke job 互相覆盖同一键；同时 macOS/Linux 也输出纯 Dart 的 `boot timeline`（记录 `main_to_first_frame_ms`，仅原生专有字段缺失），使 10% 冷启动预算在 Windows 之外的平台同样可判定。
+
+### 9.2 与 §0 决策的交付形态偏差（已获批准）
+
+| 决策 | 设计稿约定 | 实际交付 | 影响 |
+|---|---|---|---|
+| **#1 交付形态与基础分支** | PR 2 基于 PR 1 合入后的最新 `main`，单 PR 清零并上线全部严格门禁 | PR 2（PR #166）基于发布分支 `release/v0.5.0`（PR 1 合入后的 `main@2348d0c` 之后），由发布分支再合入 `main` | 仅改变集成时序，门禁范围、阈值与验收口径不变 |
+| **#5 共享总跟踪 Issue 的关闭方式** | PR 2 正文使用 `Closes #<issue>`，合并即关账 | PR #166 正文使用 `Part of #160`；Issue 在 `release/v0.5.0` 合入 `main` 后关闭 | 追踪链不变，Issue 保持开启至发布集成完成 |
+| **§7.1 Commit 编排** | 单个 PR 内 7 个逻辑 Commit | 交付为同一改动范围下更细粒度的提交序列（> 50 个提交），仍按 §7.1 的 7 个逻辑批次划分，另含实施期文档与基线修正提交 | 提交粒度更细便于审阅与单独回滚，改动范围与验收标准不变 |
+
+除上表三项之外，§0 其余决策、§1–§6 的阈值与蓝图、§4 的配置 Schema 均按本文档实现，未作调整。共享总跟踪 Issue #160 保持开启，直至 `release/v0.5.0` 合入 `main`。
