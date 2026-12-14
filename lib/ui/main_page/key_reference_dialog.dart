@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/ui/main_page/key_bindings_dialog.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 
 Future<void> showKeyReferenceDialog(
@@ -26,7 +27,6 @@ class KeyReferenceDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
 
     return CallbackShortcuts(
       bindings: {
@@ -45,108 +45,109 @@ class KeyReferenceDialog extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    l10n.keyReferenceFunctions,
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  ValueListenableBuilder<int>(
-                    valueListenable: settings.functionKeysRevision,
-                    builder: (context, _, _) => Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final binding in functionKeysFromSettings(
-                          settings,
-                        ))
-                          SizedBox(
-                            width: 172,
-                            child: _FunctionKeyItem(
-                              keyLabel: binding.key.label,
-                              actionLabel:
-                                  binding.action?.label ??
-                                  l10n.keyReferenceSpare,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                  _buildFunctionKeys(context, l10n),
                   const SizedBox(height: 20),
-                  Text(
-                    l10n.keyReferenceShortcuts,
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                  const SizedBox(height: 4),
-                  _ShortcutRow(
-                    description: l10n.keyTipNextInput,
-                    keys: const ['Tab'],
-                  ),
-                  _ShortcutRow(
-                    description: l10n.keyTipPreviousInput,
-                    keys: const ['Shift', 'Tab'],
-                  ),
-                  _ShortcutRow(
-                    description: l10n.keyTipToggleCallExchange,
-                    keys: const ['Space'],
-                  ),
-                  _ShortcutRow(
-                    description: l10n.keyTipSendCallExchange,
-                    keys: const [';'],
-                  ),
-                  _ShortcutRow(
-                    description: l10n.keyTipSubmit,
-                    keys: const ['Enter'],
-                  ),
-                  _ShortcutRow(
-                    description: l10n.keyTipStopSending,
-                    keys: const ['Esc'],
-                  ),
-                  if (!canCustomize) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.info_outline,
-                            size: 16,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              l10n.functionKeysRunningLock,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ..._buildShortcuts(context, l10n),
+                  if (!canCustomize) ..._buildLockNote(context, l10n),
                 ],
               ),
             ),
           ),
-          actions: [
-            if (canCustomize)
-              TextButton.icon(
-                onPressed: () => _openCustomize(context),
-                icon: const Icon(Icons.keyboard_outlined, size: 18),
-                label: Text(l10n.customizeFunctionKeys),
-              ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(l10n.close),
-            ),
-          ],
+          actions: _buildActions(context, l10n),
         ),
       ),
     );
   }
+
+  /// The F1–F12 bindings, refreshed whenever the operator rebinds one.
+  Widget _buildFunctionKeys(BuildContext context, AppLocalizations l10n) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.keyReferenceFunctions,
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+          const SizedBox(height: 8),
+          ValueListenableBuilder<int>(
+            valueListenable: settings.functionKeysRevision,
+            builder: (context, _, _) => Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final binding in functionKeysFromSettings(settings))
+                  SizedBox(
+                    width: 172,
+                    child: _FunctionKeyItem(
+                      keyLabel: binding.key.label,
+                      actionLabel:
+                          binding.action?.label ?? l10n.keyReferenceSpare,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+
+  List<Widget> _buildShortcuts(BuildContext context, AppLocalizations l10n) => [
+    Text(
+      l10n.keyReferenceShortcuts,
+      style: Theme.of(context).textTheme.labelSmall,
+    ),
+    const SizedBox(height: 4),
+    _ShortcutRow(description: l10n.keyTipNextInput, keys: const ['Tab']),
+    _ShortcutRow(
+      description: l10n.keyTipPreviousInput,
+      keys: const ['Shift', 'Tab'],
+    ),
+    _ShortcutRow(
+      description: l10n.keyTipToggleCallExchange,
+      keys: const ['Space'],
+    ),
+    _ShortcutRow(description: l10n.keyTipSendCallExchange, keys: const [';']),
+    _ShortcutRow(description: l10n.keyTipSubmit, keys: const ['Enter']),
+    _ShortcutRow(description: l10n.keyTipStopSending, keys: const ['Esc']),
+  ];
+
+  List<Widget> _buildLockNote(BuildContext context, AppLocalizations l10n) {
+    final scheme = Theme.of(context).colorScheme;
+    return [
+      const SizedBox(height: 12),
+      Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.info_outline, size: 16, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                l10n.functionKeysRunningLock,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildActions(BuildContext context, AppLocalizations l10n) => [
+    if (canCustomize)
+      TextButton.icon(
+        onPressed: () => _openCustomize(context),
+        icon: const Icon(Icons.keyboard_outlined, size: 18),
+        label: Text(l10n.customizeFunctionKeys),
+      ),
+    FilledButton(
+      onPressed: () => Navigator.of(context).pop(),
+      child: Text(l10n.close),
+    ),
+  ];
 
   Future<void> _openCustomize(BuildContext context) {
     return showDialog<void>(
@@ -262,182 +263,13 @@ class _Kbd extends StatelessWidget {
         style: AppDataText.style(
           context,
           fontSize: 11,
-          fontWeight: FontWeight.w500,
           color: scheme.onSurfaceVariant,
-          letterSpacing: 0.2,
+          metrics: const AppDataTextMetrics(
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0.2,
+          ),
         ),
       ),
     );
   }
 }
-
-/// Edits the F1–F12 bindings. Kept from the previous settings panel; saving
-/// writes through [AppSettings] so the console and reference refresh together.
-class KeyBindingsDialog extends StatefulWidget {
-  const new({super.key, required this.settings});
-
-  final AppSettings settings;
-
-  @override
-  State<KeyBindingsDialog> createState() => _KeyBindingsDialogState();
-}
-
-class _KeyBindingsDialogState extends State<KeyBindingsDialog> {
-  late final Map<FunctionKey, String> bindings;
-
-  @override
-  void initState() {
-    super.initState();
-    bindings = {
-      for (final binding in widget.settings.functionKeyBindings)
-        binding.key: binding.action?.id ?? _spareBindingValue,
-    };
-  }
-
-  /// The editor draft in [FunctionKey.values] order, resolved through the same
-  /// normalizer the loader uses so the inline hint and the save guard can
-  /// never disagree.
-  List<FunctionKeyBinding> get _draft => [
-    for (final key in FunctionKey.values)
-      FunctionKeyBinding(key, OperationAction.fromId(bindings[key])),
-  ];
-
-  List<FunctionKeyIssue> get _issues =>
-      normalizeFunctionKeyBindings(_draft).issues;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final issues = _issues;
-
-    return AlertDialog(
-      scrollable: true,
-      title: Text(l10n.functionKeysTitle),
-      content: SizedBox(
-        width: 360,
-        child: Column(
-          children: [
-            if (issues.isNotEmpty)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: scheme.errorContainer,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final issue in issues)
-                      Text(
-                        l10n.functionKeysConflict(
-                          issue.action!.label,
-                          issue.winner!.label,
-                          issue.key.label,
-                        ),
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: scheme.onErrorContainer),
-                      ),
-                  ],
-                ),
-              ),
-            for (final key in FunctionKey.values)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: DropdownButtonFormField<String>(
-                  initialValue: bindings[key],
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: key.label),
-                  items: [
-                    DropdownMenuItem(
-                      value: _spareBindingValue,
-                      child: Text(l10n.keyReferenceSpare),
-                    ),
-                    for (final action in OperationAction.values)
-                      _actionItem(key, action, l10n, scheme),
-                  ],
-                  onChanged: (id) {
-                    if (id != null) setState(() => bindings[key] = id);
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: () async {
-            if (_issues.isNotEmpty) {
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(l10n.functionKeysUnique)));
-              return;
-            }
-            final saved = await widget.settings.setFunctionKeyBindings([
-              for (final key in FunctionKey.values)
-                FunctionKeyBinding(key, OperationAction.fromId(bindings[key])),
-            ]);
-            if (!saved) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(l10n.functionKeysUnique)),
-                );
-              }
-              return;
-            }
-            if (context.mounted) Navigator.pop(context);
-          },
-          child: Text(l10n.save),
-        ),
-      ],
-    );
-  }
-
-  /// A disabled option carries its owner in the item text, so tapping it does
-  /// nothing visible only because the reason is already right there. The text
-  /// is the semantic label too, which a hover-only tooltip could never be.
-  DropdownMenuItem<String> _actionItem(
-    FunctionKey key,
-    OperationAction action,
-    AppLocalizations l10n,
-    ColorScheme scheme,
-  ) {
-    final owner = _ownerOf(key, action);
-    return DropdownMenuItem(
-      value: action.id,
-      enabled: owner == null,
-      child: Text.rich(
-        TextSpan(
-          text: action.label,
-          children: [
-            if (owner != null)
-              TextSpan(
-                text: '  ${l10n.functionKeysUsedByKey(owner.label)}',
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-          ],
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
-  }
-
-  /// The key that currently owns [action] other than [key], so the editor can
-  /// name the owner instead of just greying the option out.
-  FunctionKey? _ownerOf(FunctionKey key, OperationAction action) {
-    for (final entry in bindings.entries) {
-      if (entry.key != key && entry.value == action.id) return entry.key;
-    }
-    return null;
-  }
-}
-
-const _spareBindingValue = 'spare';

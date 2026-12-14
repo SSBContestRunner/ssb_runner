@@ -15,9 +15,13 @@ import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_run_spec.dart';
 import 'package:ssb_runner/contest_run/new/contest_running_manager.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_round.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/platform/lifecycle/app_lifecycle_port.dart';
@@ -30,6 +34,7 @@ import 'package:ssb_runner/ui/main_page/qso_console.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 
+import '../helpers/qso_result_fixture.dart';
 import '../helpers/riverpod_test_harness.dart';
 import 'qso_voice_replay_fakes.dart';
 import 'test_fonts.dart';
@@ -521,6 +526,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a run-state transition refreshes the phase hint', (
+    tester,
+  ) async {
+    final harness = await _createHarness();
+    final runningManager = _FakeRunningManager();
+    final manager = _RunningContestManager(
+      contestDataManager: harness.dataManager,
+      runningManager: runningManager,
+    );
+    await _pumpConsole(tester, harness, manager: manager, consoleWidth: 668);
+    await tester.pump();
+
+    expect(runningManager.hasStateListener, isTrue);
+    expect(find.text('Listening — copy his call, then Enter'), findsOneWidget);
+
+    runningManager.emitState(
+      SigningOff(
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
+        submission: const QsoPair(call: 'A1AAA', exchange: '59 001'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('QSO complete — starting the next one'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('分号键在该阶段无效时给出一条轻提示', (tester) async {
     final harness = await _createHarness();
     final ignoredController = StreamController<OperationEvent>.broadcast();
@@ -696,8 +729,7 @@ void main() {
     final harness = await _createHarness();
     final running = _FakeRunningManager(
       state: WaitingCallCopy(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
     );
     await _pumpConsole(
@@ -734,8 +766,7 @@ void main() {
       final harness = await _createHarness();
       final running = _FakeRunningManager(
         state: WaitingCallCopy(
-          currentCallAnswer: 'A1AAA',
-          currentExchangeAnswer: '59 001',
+          copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         ),
         difficulty: difficulty,
       );
@@ -772,55 +803,45 @@ void main() {
     ];
     final states = <SingleCallRunState>[
       WaitingCallCopy(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
       HeRepeatingCall(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         lastSentCall: 'A1AAA',
       ),
       HeAskingMyExchange(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         lastSentCall: 'A1AAA',
         isPlayMyCall: false,
       ),
       WaitingHisExchange(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         lastSentCall: 'A1AAA',
       ),
       SendingMyReport(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
-        submitCall: 'A1AAA',
-        myExchange: '59 001',
-        includeCall: false,
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
+        draft: const MyReportDraft(
+          submitCall: 'A1AAA',
+          myExchange: '59 001',
+          includeCall: false,
+        ),
         returnState: WaitingCallCopy(
-          currentCallAnswer: 'A1AAA',
-          currentExchangeAnswer: '59 001',
+          copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         ),
       ),
       SigningOff(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
-        submitCall: 'A1AAA',
-        submitExchange: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
+        submission: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
       SpListeningCq(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
       SpWaitingHisExchange(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
       SpSigningOff(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
-        submitCall: 'A1AAA',
-        submitExchange: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
+        submission: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         myExchange: '59 001',
       ),
     ];
@@ -991,15 +1012,7 @@ Future<void> _ensureAppFonts(WidgetTester tester) async {
 
 /// Two logged rows and one DUPE-free row, enough for the sent-serial preview.
 List<QsoResult> _loggedRows(int count) {
-  return [
-    for (var index = 0; index < count; index++)
-      QsoResult(
-        call: QsoResultField(data: 'A1AAA', isCorrect: true),
-        exchange: QsoResultField(data: '001', isCorrect: true),
-        utc: '00:00',
-        corrections: '',
-      ),
-  ];
+  return [for (var index = 0; index < count; index++) qsoResultFixture()];
 }
 
 /// Boots straight into the ready state so the console sees the settings and the
@@ -1075,8 +1088,7 @@ class _FakeRunningManager
        _state =
            state ??
            WaitingCallCopy(
-             currentCallAnswer: 'A1AAA',
-             currentExchangeAnswer: '59 001',
+             copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
            );
 
   final Stream<OperationEvent> _ignoredShortcutStream;
@@ -1084,6 +1096,8 @@ class _FakeRunningManager
   final _stateController = StreamController<SingleCallRunState>.broadcast();
 
   bool get hasStateListener => _stateController.hasListener;
+
+  void emitState(SingleCallRunState state) => _stateController.add(state);
 
   @override
   final String runId = 'test-run';
@@ -1145,6 +1159,16 @@ class _FakeRunningManager
 
 class _FakeOperationHandler implements ContestOperationEventHandler {
   final List<OperationEvent> events = <OperationEvent>[];
+
+  @override
+  ContestOperationContext get context => throw UnimplementedError();
+
+  @override
+  ContestInputHandler get input => throw UnimplementedError();
+
+  @override
+  List<QsoEffect>? Function(QsoCommand command) get onDispatch =>
+      throw UnimplementedError();
 
   @override
   Future<bool> handleOperationEvent(OperationEvent event) async {
@@ -1241,12 +1265,16 @@ Future<_Harness> _createHarness() async {
   final database = neverOpenedDatabase;
   final inputHandler = ContestInputHandler();
   final dataManager = ContestDataManager(
-    audioLoader: AudioLoader(),
-    audioPlayer: AudioPlayer(),
-    appSettings: settings,
-    appDatabase: database,
-    callsignLoader: CallsignLoader(),
-    dxccManager: DxccManager(database: database),
+    audio: ContestAudioPorts(
+      audioLoader: AudioLoader(),
+      audioPlayer: AudioPlayer(),
+      appSettings: settings,
+    ),
+    storage: ContestStoragePorts(
+      appDatabase: database,
+      callsignLoader: CallsignLoader(),
+      dxccManager: DxccManager(database: database),
+    ),
     inputHandler: inputHandler,
   );
   return (

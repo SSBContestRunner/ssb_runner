@@ -29,9 +29,8 @@ void main() {
 
     await harness.pump(tester);
     harness.monitor.snapshot.value = const AudioMonitorSnapshot(
+      output: AudioOutputStatus(muted: true, volume: 0.8),
       reason: AudioAlertReason.muted,
-      muted: true,
-      volume: 0.8,
     );
     await tester.pump();
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
@@ -43,8 +42,8 @@ void main() {
 
     // The same fault repeated must not stack a second toast.
     harness.monitor.snapshot.value = const AudioMonitorSnapshot(
+      output: AudioOutputStatus(muted: true),
       reason: AudioAlertReason.muted,
-      muted: true,
     );
     await tester.pump();
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
@@ -70,8 +69,8 @@ void main() {
 
     await harness.pump(tester);
     harness.monitor.snapshot.value = const AudioMonitorSnapshot(
+      output: AudioOutputStatus(volume: 0.04),
       reason: AudioAlertReason.low,
-      volume: 0.04,
     );
     await tester.pump();
     await tester.pumpAndSettle(const Duration(milliseconds: 50));

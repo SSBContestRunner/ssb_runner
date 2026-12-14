@@ -5,7 +5,6 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
-import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/db/app_database.dart';
@@ -77,9 +76,10 @@ class TestMainAppHarness {
           ensureDatabaseReady:
               ensureDatabaseReady ??
               () async => const DatabaseBootstrap(
-                directory: '/tmp/test',
-                path: '/tmp/test/history.sqlite',
-                fallbackIndex: 0,
+                location: DatabaseLocation(
+                  directory: '/tmp/test',
+                  path: '/tmp/test/history.sqlite',
+                ),
               ),
           verifyDatabaseHealth:
               verifyDatabaseHealth ?? (_) async => const DatabaseHealth(),
@@ -101,7 +101,6 @@ class TestMainAppHarness {
       ),
       media: AppMediaBootstrap(
         engine: AppAudioBootstrap(
-          createAudioLoader: AudioLoader.new,
           createAudioPlayer: AudioPlayer.new,
           initAudio: () async {
             audioInitCalls++;

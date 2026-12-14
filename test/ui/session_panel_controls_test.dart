@@ -10,10 +10,12 @@ import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_run_spec.dart';
 import 'package:ssb_runner/contest_run/new/contest_running_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_run/new/run_plan.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_type/score_calculator.dart';
 import 'package:ssb_runner/db/app_database.dart';
@@ -32,6 +34,7 @@ import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
+import '../helpers/qso_result_fixture.dart';
 import 'qso_voice_replay_fakes.dart';
 
 void main() {
@@ -359,9 +362,11 @@ class _PanelManager extends ContestManager {
     startCalls++;
     return const RunStartResult(
       started: true,
-      source: RunPlanSource.settings,
-      abortedReason: ReplayAbortReason.eventsMissing,
-      replayContestName: 'CQ WPX',
+      outcome: RunStartOutcome(
+        source: RunPlanSource.settings,
+        abortedReason: ReplayAbortReason.eventsMissing,
+        replayContestName: 'CQ WPX',
+      ),
     );
   }
 
@@ -382,15 +387,7 @@ class _FakeRecordNotifier extends QsoRecordListNotifier {
   List<QsoResult> build() => _rows;
 
   void setRows(int count) {
-    _rows = [
-      for (var index = 0; index < count; index++)
-        QsoResult(
-          call: QsoResultField(data: 'A1AAA', isCorrect: true),
-          exchange: QsoResultField(data: '001', isCorrect: true),
-          utc: '00:00',
-          corrections: '',
-        ),
-    ];
+    _rows = [for (var index = 0; index < count; index++) qsoResultFixture()];
     state = _rows;
   }
 }
@@ -523,8 +520,7 @@ class _FakeRunning
 
   @override
   SingleCallRunState get currentState => WaitingCallCopy(
-    currentCallAnswer: 'A1AAA',
-    currentExchangeAnswer: '59 001',
+    copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
   );
 
   @override

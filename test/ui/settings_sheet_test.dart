@@ -24,6 +24,8 @@ import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
@@ -415,12 +417,13 @@ void main() {
             ..armReplay(
               PendingReplay(
                 runId: 'wpx-run',
-                contestId: 'CQ-WPX',
-                contestName: 'CQ WPX',
-                modeId: 'run',
-                difficultyId: 'standard',
-                questionSeed: 42,
-                audioSeed: 43,
+                session: const TrainingSession(
+                  contestId: 'CQ-WPX',
+                  contestName: 'CQ WPX',
+                  modeId: 'run',
+                  difficultyId: 'standard',
+                ),
+                seeds: const TrainingSeeds(questionSeed: 42, audioSeed: 43),
                 armedAtUtc: DateTime.utc(2026, 1, 1, 10, 30),
               ),
             );
@@ -825,23 +828,26 @@ String _durationText(WidgetTester tester) {
 typedef _Harness = ({AppSettings settings, ProviderContainer container});
 
 TrainingRunMetadata _activeChallengeRun() => TrainingRunMetadata(
-  runId: 'challenge-run',
-  contestId: 'CQ-WPX',
-  contestName: 'CQ WPX',
-  modeId: TrainingMode.pileup.id,
-  difficultyId: TrainingDifficulty.advanced.id,
-  questionSeed: 778899,
-  audioSeed: 112233,
-  accentId: IncomingAccent.japan.id,
-  configuredDurationMinutes: 15,
-  challengeTarget: const ChallengeTarget(
-    challengerCallsign: 'BA4YYY',
-    score: 9870,
-    qsoCount: 33,
-    correctCount: 32,
-    effectiveDurationSeconds: 900,
+  session: TrainingSession(
+    contestId: 'CQ-WPX',
+    contestName: 'CQ WPX',
+    modeId: TrainingMode.pileup.id,
+    difficultyId: TrainingDifficulty.advanced.id,
   ),
-  startedAt: DateTime.utc(2026, 12, 13),
+  environment: TrainingRunEnvironment(
+    seeds: const TrainingSeeds(questionSeed: 778899, audioSeed: 112233),
+    accentId: IncomingAccent.japan.id,
+    configuredDurationMinutes: 15,
+  ),
+  start: TrainingRunStart(
+    runId: 'challenge-run',
+    startedAt: DateTime.utc(2026, 12, 13),
+  ),
+  challengeTarget: const ChallengeTarget(
+    result: TrainingRunScore(score: 9870, qsoCount: 33, correctCount: 32),
+    effectiveDurationSeconds: 900,
+    challengerCallsign: 'BA4YYY',
+  ),
 );
 
 Future<_Harness> _pumpSheet(
@@ -861,12 +867,16 @@ Future<_Harness> _pumpSheet(
   final database = _createNeverOpenedDatabase();
   final dxccManager = DxccManager(database: database);
   final dataManager = ContestDataManager(
-    audioLoader: AudioLoader(),
-    audioPlayer: AudioPlayer(),
-    appSettings: settings,
-    appDatabase: database,
-    callsignLoader: CallsignLoader(),
-    dxccManager: dxccManager,
+    audio: ContestAudioPorts(
+      audioLoader: AudioLoader(),
+      audioPlayer: AudioPlayer(),
+      appSettings: settings,
+    ),
+    storage: ContestStoragePorts(
+      appDatabase: database,
+      callsignLoader: CallsignLoader(),
+      dxccManager: dxccManager,
+    ),
     inputHandler: ContestInputHandler(),
   );
   final manager = running || activeRun != null

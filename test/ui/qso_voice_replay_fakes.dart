@@ -63,12 +63,16 @@ ContestDataManager buildTestDataManager(
   ContestInputHandler? inputHandler,
 }) {
   return ContestDataManager(
-    audioLoader: audioLoader ?? AudioLoader(),
-    audioPlayer: audioPlayer ?? AudioPlayer(),
-    appSettings: settings,
-    appDatabase: database ?? neverOpenedDatabase,
-    callsignLoader: CallsignLoader(),
-    dxccManager: DxccManager(database: database ?? neverOpenedDatabase),
+    audio: ContestAudioPorts(
+      audioLoader: audioLoader ?? AudioLoader(),
+      audioPlayer: audioPlayer ?? AudioPlayer(),
+      appSettings: settings,
+    ),
+    storage: ContestStoragePorts(
+      appDatabase: database ?? neverOpenedDatabase,
+      callsignLoader: CallsignLoader(),
+      dxccManager: DxccManager(database: database ?? neverOpenedDatabase),
+    ),
     inputHandler: inputHandler ?? ContestInputHandler(),
   );
 }
@@ -196,9 +200,7 @@ class FakeReplayAudioPlayer extends AudioPlayer {
   void addAudioData(
     Uint8List pcmData, {
     bool isResetCurrentStream = false,
-    bool isMyAudio = false,
-    bool isLevelNormalized = false,
-    bool isQsbApplied = false,
+    AudioClipOptions clip = const AudioClipOptions(),
     int? loadMs,
   }) {
     played.add(pcmData);

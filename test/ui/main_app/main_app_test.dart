@@ -34,6 +34,8 @@ import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/share_payload.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_app/deferred_ui_prefetch.dart';
 import 'package:ssb_runner/ui/main_app/main_app.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
@@ -162,9 +164,10 @@ void main() {
       final harness = TestMainAppHarness(
         bootstrapLogging: () => throw StateError('log dir read-only'),
         ensureDatabaseReady: () async => const DatabaseBootstrap(
-          directory: '/tmp/test',
-          path: '/tmp/test/history.sqlite',
-          fallbackIndex: 0,
+          location: DatabaseLocation(
+            directory: '/tmp/test',
+            path: '/tmp/test/history.sqlite',
+          ),
           warning: 'Using fallback storage location',
         ),
       );
@@ -294,9 +297,10 @@ void main() {
 
       final harness = TestMainAppHarness(
         ensureDatabaseReady: () async => const DatabaseBootstrap(
-          directory: '/tmp/test',
-          path: '/tmp/test/history.sqlite',
-          fallbackIndex: 0,
+          location: DatabaseLocation(
+            directory: '/tmp/test',
+            path: '/tmp/test/history.sqlite',
+          ),
         ),
       );
       addTearDown(harness.dispose);
@@ -395,9 +399,10 @@ void main() {
     late final TestMainAppHarness harness;
     harness = TestMainAppHarness(
       ensureDatabaseReady: () async => const DatabaseBootstrap(
-        directory: '/tmp/test',
-        path: '/tmp/test/history.sqlite',
-        fallbackIndex: 0,
+        location: DatabaseLocation(
+          directory: '/tmp/test',
+          path: '/tmp/test/history.sqlite',
+        ),
       ),
     );
     addTearDown(harness.dispose);
@@ -539,6 +544,11 @@ void main() {
       );
       final settings = AppSettings(prefs: prefs)
         ..incomingAccent = IncomingAccent.uk;
+      final warmUps = <AudioWarmUpRequest>[];
+      Future<void> prefetch() => prefetchDeferredUiForSettings(
+        settings,
+        audioLoader: () => _RecordingAudioLoader(warmUps),
+      );
 
       await tester.runAsync(() async {
         // Null settings skips audio/bed warmup.
@@ -548,23 +558,33 @@ void main() {
         settings.armReplay(
           PendingReplay(
             runId: 'r-1',
-            contestId: 'CQ-WW-SSB',
-            contestName: 'CQ WW SSB',
-            modeId: 'run',
-            difficultyId: 'standard',
-            questionSeed: 101,
-            audioSeed: 202,
+            session: const TrainingSession(
+              contestId: 'CQ-WW-SSB',
+              contestName: 'CQ WW SSB',
+              modeId: 'run',
+              difficultyId: 'standard',
+            ),
+            seeds: const TrainingSeeds(questionSeed: 101, audioSeed: 202),
             armedAtUtc: DateTime.utc(2026, 12),
           ),
         );
-        await prefetchDeferredUiForSettings(settings);
+        await prefetch();
+        // The second stage is chained on the first one, so it only starts once
+        // the default-accent warm-up has finished.
+        expect(warmUps.map((request) => request.progress.stage), <String>[
+          'idle_primary',
+          'idle_secondary',
+        ]);
+        expect(warmUps.first.accentDirs, <String>['Global', 'UK']);
+        expect(warmUps.last.concurrency, 2);
+        expect(warmUps.last.accentDirs, isNot(contains('UK')));
         noiseBedPrewarmer.cancel();
 
         // Pending one-shot audio seed branch.
         settings
           ..clearPendingReplay()
           ..pendingAudioSeed = 303;
-        await prefetchDeferredUiForSettings(settings);
+        await prefetch();
         noiseBedPrewarmer.cancel();
 
         // Locked audio seed fallback branch (both audioSeed set and null).
@@ -573,14 +593,22 @@ void main() {
           ..lockAudioSeed = true
           ..audioSeed = null
           ..questionSeed = 404;
-        await prefetchDeferredUiForSettings(settings);
+        await prefetch();
+        noiseBedPrewarmer.cancel();
+
+        // A locked seed with no pinned value leaves nothing to warm up.
+        settings.questionSeed = null;
+        await prefetch();
         noiseBedPrewarmer.cancel();
 
         // Unlocked default random seed branch.
         settings.lockAudioSeed = false;
-        await prefetchDeferredUiForSettings(settings);
+        await prefetch();
         await Future<void>.delayed(const Duration(milliseconds: 50));
       });
+
+      // Every seed mode resolves a warm-up without surfacing an error.
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -589,20 +617,25 @@ void main() {
   ) async {
     await _configureViewportAndFonts(tester);
     final payload = SharePayload(
-      contestId: 'CQ-WPX',
-      modeId: 'pileup',
-      difficultyId: 'advanced',
-      accentId: 'jp',
-      questionSeed: 42,
-      audioSeed: 4242,
-      durationMinutes: 15,
-      score: 9870,
-      qsoCount: 33,
-      correctCount: 32,
-      callsignErrors: 1,
-      exchangeErrors: 0,
-      effectiveDurationSeconds: 900,
-      endedAtUtc: DateTime.utc(2026, 12, 10, 12),
+      session: const ShareSession(
+        contestId: 'CQ-WPX',
+        modeId: 'pileup',
+        difficultyId: 'advanced',
+      ),
+      setup: const TrainingSetup(
+        seeds: TrainingSeeds(questionSeed: 42, audioSeed: 4242),
+        accentId: 'jp',
+        durationMinutes: 15,
+      ),
+      result: ShareResult(
+        tally: const TrainingRunTally(
+          score: TrainingRunScore(score: 9870, qsoCount: 33, correctCount: 32),
+          errors: TrainingRunErrors(callsignErrors: 1, exchangeErrors: 0),
+        ),
+        effectiveDurationSeconds: 900,
+        timing: ShareTiming(endedAtUtc: DateTime.utc(2026, 12, 10, 12)),
+      ),
+      origin: const ShareOrigin(presentation: SharePresentation()),
     );
 
     MainAppBootstrap buildBundle(
@@ -664,4 +697,17 @@ void main() {
     await tester.pump(const Duration(seconds: 12));
     await tester.pump();
   });
+}
+
+/// Records warm-up requests instead of decoding real clips, so the two-stage
+/// idle warm-up is observable without touching the asset bundle.
+class _RecordingAudioLoader extends AudioLoader {
+  new(this.requests);
+
+  final List<AudioWarmUpRequest> requests;
+
+  @override
+  Future<void> warmUp(AudioWarmUpRequest request) async {
+    requests.add(request);
+  }
 }

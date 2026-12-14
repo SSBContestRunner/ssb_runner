@@ -290,11 +290,15 @@ Future<void> _openPage(
                 MaterialPageRoute(
                   builder: (context) => CrashReportPage(
                     report: _report(),
-                    canSendReport: canSendReport,
-                    verificationRequired: verificationRequired,
-                    verificationBuilder: verificationBuilder,
-                    onSendReport: onSendReport ?? () {},
-                    onClose: onClose ?? () {},
+                    actions: CrashReportActions(
+                      onSendReport: onSendReport ?? () {},
+                      onClose: onClose ?? () {},
+                    ),
+                    options: CrashReportPageOptions(
+                      canSendReport: canSendReport,
+                      verificationRequired: verificationRequired,
+                      verificationBuilder: verificationBuilder,
+                    ),
                   ),
                 ),
               ),

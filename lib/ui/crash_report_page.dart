@@ -13,9 +13,11 @@ Widget buildCrashReportPage(
 ) {
   return CrashReportPage(
     report: request.report,
-    canSendReport: request.canSendReport,
-    onSendReport: request.onSendReport,
-    onClose: request.onClose,
+    actions: CrashReportActions(
+      onSendReport: request.onSendReport,
+      onClose: request.onClose,
+    ),
+    options: CrashReportPageOptions(canSendReport: request.canSendReport),
   );
 }
 
@@ -25,28 +27,47 @@ typedef CrashVerificationBuilder = Widget Function(
   ValueChanged<String?> onTokenChanged,
 );
 
-/// Full-screen error page shown when an unhandled error reaches Catcher2.
-class CrashReportPage extends StatefulWidget {
+/// What the two closing buttons of [CrashReportPage] do.
+class CrashReportActions {
+  const new({required this.onSendReport, required this.onClose});
+
+  /// Publishes the report as a GitHub issue.
+  final VoidCallback onSendReport;
+
+  /// Dismisses the page without publishing.
+  final VoidCallback onClose;
+}
+
+/// Deployment switches and test overrides of [CrashReportPage].
+class CrashReportPageOptions {
   const new({
-    required this.report,
     required this.canSendReport,
-    required this.onSendReport,
-    required this.onClose,
     this.verificationRequired,
     this.verificationBuilder,
-    super.key,
   });
 
-  final CrashReportModel report;
+  /// Whether this build may publish the report at all.
   final bool canSendReport;
-  final VoidCallback onSendReport;
-  final VoidCallback onClose;
 
   /// Overrides [crashVerificationRequired] in tests.
   final bool? verificationRequired;
 
   /// Overrides [CrashVerificationWidget] in tests.
   final CrashVerificationBuilder? verificationBuilder;
+}
+
+/// Full-screen error page shown when an unhandled error reaches Catcher2.
+class CrashReportPage extends StatefulWidget {
+  const new({
+    required this.report,
+    required this.actions,
+    required this.options,
+    super.key,
+  });
+
+  final CrashReportModel report;
+  final CrashReportActions actions;
+  final CrashReportPageOptions options;
 
   @override
   State<CrashReportPage> createState() => _CrashReportPageState();
@@ -56,12 +77,14 @@ class _CrashReportPageState extends State<CrashReportPage> {
   String? _verificationToken;
   bool _submitted = false;
 
+  CrashReportPageOptions get _options => widget.options;
+
   bool get _requiresVerification =>
-      widget.canSendReport &&
-      (widget.verificationRequired ?? crashVerificationRequired);
+      _options.canSendReport &&
+      (_options.verificationRequired ?? crashVerificationRequired);
 
   bool get _canSubmit {
-    if (!widget.canSendReport) {
+    if (!_options.canSendReport) {
       return false;
     }
     if (!_requiresVerification) {
@@ -90,9 +113,7 @@ class _CrashReportPageState extends State<CrashReportPage> {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final l10n = AppLocalizations.of(context);
-    final error = widget.report.displayError;
 
     return Scaffold(
       body: SafeArea(
@@ -104,70 +125,22 @@ class _CrashReportPageState extends State<CrashReportPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.error_outline, size: 48),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.crashTitle,
-                    style: textTheme.titleLarge,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l10n.crashDescription,
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodyMedium,
-                  ),
+                  const _CrashHeader(),
                   const SizedBox(height: 24),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: SelectableText(
-                      error?.toString() ?? l10n.unknownError,
-                      style: textTheme.bodySmall,
-                    ),
+                  _CrashErrorCard(
+                    message:
+                        widget.report.displayError?.toString() ??
+                        l10n.unknownError,
                   ),
                   if (_requiresVerification) ...[
                     const SizedBox(height: 20),
-                    if (widget.verificationBuilder != null)
-                      widget.verificationBuilder!(context, _onTokenChanged)
-                    else
-                      CrashVerificationWidget(onTokenChanged: _onTokenChanged),
+                    _buildVerification(context),
                   ],
                   const SizedBox(height: 24),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      if (widget.canSendReport)
-                        FilledButton.icon(
-                          onPressed: _canSubmit
-                              ? () => _sendReport(context)
-                              : null,
-                          icon: const Icon(Icons.upload_file),
-                          label: Text(l10n.sendReport),
-                        ),
-                      FilledButton.tonalIcon(
-                        onPressed: () => exportDiagnosticArchive(context),
-                        icon: const Icon(Icons.download),
-                        label: Text(l10n.exportLogs),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => copyDiagnosticSummary(context),
-                        icon: const Icon(Icons.copy),
-                        label: Text(l10n.copyDiagnostics),
-                      ),
-                      TextButton(
-                        onPressed: () => _close(context),
-                        child: Text(l10n.close),
-                      ),
-                    ],
+                  _CrashActionBar(
+                    canSendReport: _options.canSendReport,
+                    onSend: _canSubmit ? () => _sendReport(context) : null,
+                    onClose: () => _close(context),
                   ),
                 ],
               ),
@@ -178,6 +151,14 @@ class _CrashReportPageState extends State<CrashReportPage> {
     );
   }
 
+  Widget _buildVerification(BuildContext context) {
+    final builder = _options.verificationBuilder;
+    if (builder != null) {
+      return builder(context, _onTokenChanged);
+    }
+    return CrashVerificationWidget(onTokenChanged: _onTokenChanged);
+  }
+
   void _sendReport(BuildContext context) {
     if (!_canSubmit) {
       return;
@@ -185,14 +166,109 @@ class _CrashReportPageState extends State<CrashReportPage> {
     _submitted = true;
     setPendingCrashVerificationToken(_verificationToken);
     _verificationToken = null;
-    widget.onSendReport();
+    widget.actions.onSendReport();
     Navigator.of(context, rootNavigator: true).pop();
   }
 
   void _close(BuildContext context) {
     _verificationToken = null;
     clearPendingCrashVerificationToken();
-    widget.onClose();
+    widget.actions.onClose();
     Navigator.of(context, rootNavigator: true).pop();
+  }
+}
+
+/// Title block of [CrashReportPage].
+class _CrashHeader extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final l10n = AppLocalizations.of(context);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.error_outline, size: 48),
+        const SizedBox(height: 16),
+        Text(
+          l10n.crashTitle,
+          style: textTheme.titleLarge,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          l10n.crashDescription,
+          textAlign: TextAlign.center,
+          style: textTheme.bodyMedium,
+        ),
+      ],
+    );
+  }
+}
+
+/// Monospace card with the readable form of the caught error.
+class _CrashErrorCard extends StatelessWidget {
+  const new({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: SelectableText(message, style: theme.textTheme.bodySmall),
+    );
+  }
+}
+
+/// Send, export, copy and close buttons of [CrashReportPage].
+class _CrashActionBar extends StatelessWidget {
+  const new({
+    required this.canSendReport,
+    required this.onSend,
+    required this.onClose,
+  });
+
+  final bool canSendReport;
+  final VoidCallback? onSend;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      alignment: WrapAlignment.center,
+      children: [
+        if (canSendReport)
+          FilledButton.icon(
+            onPressed: onSend,
+            icon: const Icon(Icons.upload_file),
+            label: Text(l10n.sendReport),
+          ),
+        FilledButton.tonalIcon(
+          onPressed: () => exportDiagnosticArchive(context),
+          icon: const Icon(Icons.download),
+          label: Text(l10n.exportLogs),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => copyDiagnosticSummary(context),
+          icon: const Icon(Icons.copy),
+          label: Text(l10n.copyDiagnostics),
+        ),
+        TextButton(onPressed: onClose, child: Text(l10n.close)),
+      ],
+    );
   }
 }

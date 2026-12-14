@@ -56,16 +56,20 @@ class QsoLogPanel extends ConsumerWidget {
                     ),
                   ),
                   _LogChip(
-                    label: l10n.logCount(qsos.length),
-                    background: scheme.secondaryContainer,
-                    foreground: scheme.onSecondaryContainer,
+                    chip: (
+                      label: l10n.logCount(qsos.length),
+                      background: scheme.secondaryContainer,
+                      foreground: scheme.onSecondaryContainer,
+                    ),
                   ),
                   if (corrections > 0) ...[
                     const SizedBox(width: 6),
                     _LogChip(
-                      label: l10n.logCorrections(corrections),
-                      background: scheme.errorContainer,
-                      foreground: scheme.onErrorContainer,
+                      chip: (
+                        label: l10n.logCorrections(corrections),
+                        background: scheme.errorContainer,
+                        foreground: scheme.onErrorContainer,
+                      ),
                       icon: Icons.error_outline,
                       onTap: () =>
                           showQsoVoiceReplayDialog(context, correctionRows),
@@ -85,52 +89,45 @@ class QsoLogPanel extends ConsumerWidget {
 }
 
 class _LogChip extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.background,
-    required this.foreground,
-    this.icon,
-    this.onTap,
-  });
+  const new({required this.chip, this.icon, this.onTap});
 
-  final String label;
-  final Color background;
-  final Color foreground;
+  /// Label plus the two colours the chip is painted with.
+  final ({String label, Color background, Color foreground}) chip;
   final IconData? icon;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final chip = Container(
+    final content = Container(
       height: 26,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: background,
+        color: chip.background,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 14, color: foreground),
+            Icon(icon, size: 14, color: chip.foreground),
             const SizedBox(width: 4),
           ],
           Text(
-            label,
+            chip.label,
             style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(color: foreground),
+                ?.copyWith(color: chip.foreground),
           ),
         ],
       ),
     );
 
     if (onTap == null) {
-      return chip;
+      return content;
     }
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: Semantics(button: true, child: chip),
+      child: Semantics(button: true, child: content),
     );
   }
 }

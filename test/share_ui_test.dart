@@ -1,13 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:ssb_runner/common/constants.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
@@ -18,11 +19,18 @@ import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/challenge_accept_dialog.dart';
 import 'package:ssb_runner/ui/main_page/challenge_armed_banner.dart';
+import 'package:ssb_runner/ui/main_page/challenge_display_info.dart';
+import 'package:ssb_runner/ui/main_page/challenge_status_capsule.dart';
 import 'package:ssb_runner/ui/main_page/training_review_overlay.dart';
+import 'package:ssb_runner/ui/share/share_poster_formatters.dart';
 import 'package:ssb_runner/ui/share/share_poster_painter.dart';
+import 'package:ssb_runner/ui/share/share_poster_strings.dart';
 import 'package:ssb_runner/ui/share/share_session_dialog.dart';
+import 'package:ssb_runner/ui/share/share_session_types.dart';
 import 'package:ssb_runner/ui/share/share_text_report.dart';
 import 'package:ssb_runner/ui/theme/app_fonts.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
@@ -58,10 +66,12 @@ void main() {
       for (final entry in locales.entries) {
         final payload = SharePayload.fromReview(
           _sampleReview(withTarget: true),
-          languageId: entry.key,
-          themeId: 'l',
-          includeCallsign: true,
-          includeChallengeTarget: true,
+          preferences: SharePreferences(
+            languageId: entry.key,
+            themeId: 'l',
+            includeCallsign: true,
+            includeChallengeTarget: true,
+          ),
           stationCallsign: 'BG1XXX',
         );
         final l10n = lookupAppLocalizations(entry.value);
@@ -69,14 +79,12 @@ void main() {
 
         for (final theme in SharePosterTheme.values) {
           final painter = SharePosterPainter(
-            payload: payload,
-            strings: SharePosterStrings.from(l10n),
-            theme: theme,
-            showChallenge: true,
-            fontScript: fontScript,
-            modeLabels: shareModeLabels(l10n),
-            difficultyLabels: shareDifficultyLabels(l10n),
-            accentLabels: shareAccentLabels(l10n),
+            model: SharePosterModel(
+              payload: payload,
+              strings: SharePosterStrings(l10n: l10n, fontScript: fontScript),
+              showChallenge: true,
+            ),
+            style: SharePosterStyle(theme: theme),
           );
           final bytes = await painter.renderPng();
           // PNG magic signature + IHDR width (1080) & height (1440).
@@ -134,18 +142,22 @@ void main() {
         final l10n = lookupAppLocalizations(const Locale('en'));
         final withVs = SharePayload.fromReview(
           _sampleReview(withTarget: true),
-          languageId: 'en',
-          themeId: 'l',
-          includeCallsign: true,
-          includeChallengeTarget: true,
+          preferences: const SharePreferences(
+            languageId: 'en',
+            themeId: 'l',
+            includeCallsign: true,
+            includeChallengeTarget: true,
+          ),
           stationCallsign: 'BG1XXX',
         );
         final withoutVs = SharePayload.fromReview(
           _sampleReview(withTarget: true),
-          languageId: 'en',
-          themeId: 'l',
-          includeCallsign: false,
-          includeChallengeTarget: false,
+          preferences: const SharePreferences(
+            languageId: 'en',
+            themeId: 'l',
+            includeCallsign: false,
+            includeChallengeTarget: false,
+          ),
           stationCallsign: 'BG1XXX',
         );
 
@@ -159,6 +171,83 @@ void main() {
         expect(reportNoVs, isNot(contains('BG1XXX')));
       },
     );
+  });
+
+  group('Share formatters and defaults', () {
+    test('formatShareDuration switches to h:mm:ss above one hour', () {
+      expect(formatShareDuration(65), '01:05');
+      expect(formatShareDuration(3725), '1:02:05');
+      expect(formatShareDuration(-1), '00:00');
+      expect(formatShareNumber(-1234567), '-1,234,567');
+      expect(formatShareNumber(0), '0');
+    });
+
+    test('SharePosterLanguage maps every Chinese script to a payload id', () {
+      const traditional = Locale.fromSubtags(
+        languageCode: 'zh',
+        scriptCode: 'Hant',
+      );
+      expect(
+        SharePosterLanguage.fromLocale(traditional),
+        SharePosterLanguage.traditionalChinese,
+      );
+      expect(
+        SharePosterLanguage.fromLocale(
+          const Locale.fromSubtags(languageCode: 'zh', countryCode: 'TW'),
+        ),
+        SharePosterLanguage.traditionalChinese,
+      );
+      expect(
+        SharePosterLanguage.fromLocale(
+          const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+        ),
+        SharePosterLanguage.simplifiedChinese,
+      );
+      expect(
+        SharePosterLanguage.fromLocale(const Locale('ja')),
+        SharePosterLanguage.japanese,
+      );
+      expect(
+        SharePosterLanguage.fromLocale(const Locale('de')),
+        SharePosterLanguage.english,
+      );
+    });
+
+    test('SharePosterStrings resolves the CJK family from the font script', () {
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      final latin = SharePosterStrings(
+        l10n: l10n,
+        fontScript: AppFontScript.latin,
+      );
+      expect(latin.needsCjk, isFalse);
+      expect(latin.cjkFamily, qsoFontFamily);
+
+      final japanese = SharePosterStrings(
+        l10n: l10n,
+        fontScript: AppFontScript.japanese,
+      );
+      expect(japanese.needsCjk, isTrue);
+      expect(japanese.cjkFamily, japaneseCjkFontFamily);
+    });
+
+    test('the default share actions copy text through the clipboard', () async {
+      final calls = <MethodCall>[];
+      void setClipboardHandler(Future<Object?> Function(MethodCall)? handler) {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, handler);
+      }
+
+      setClipboardHandler((call) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => setClipboardHandler(null));
+
+      await const ShareSessionActions().copyText('battle report');
+
+      expect(calls.single.method, 'Clipboard.setData');
+      expect(calls.single.arguments, containsPair('text', 'battle report'));
+    });
   });
 
   group('ShareSessionDialog', () {
@@ -184,18 +273,22 @@ void main() {
             supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
               body: ShareSessionDialog(
-                review: _sampleReview(withTarget: true),
-                stationCallsign: 'BG1XXX',
-                shareBaseUrl: 'https://s.ssbrunner.com',
-                onCopyPng: (bytes) async {
-                  copiedPng = bytes;
-                  return ShareCopyStatus.copied;
-                },
-                onSavePng: ({required suggestedName, required bytes}) async {
-                  savedName = suggestedName;
-                  return ShareSaveResult(displayName: suggestedName);
-                },
-                onCopyText: (text) async => copiedTexts.add(text),
+                session: ShareSessionInfo(
+                  review: _sampleReview(withTarget: true),
+                  stationCallsign: 'BG1XXX',
+                  shareBaseUrl: 'https://s.ssbrunner.com',
+                ),
+                actions: ShareSessionActions(
+                  copyPng: (bytes) async {
+                    copiedPng = bytes;
+                    return ShareCopyStatus.copied;
+                  },
+                  savePng: ({required suggestedName, required bytes}) async {
+                    savedName = suggestedName;
+                    return ShareSaveResult(displayName: suggestedName);
+                  },
+                  copyText: (text) async => copiedTexts.add(text),
+                ),
               ),
             ),
           ),
@@ -336,10 +429,12 @@ void main() {
 
       final payload = SharePayload.fromReview(
         _sampleReview(withTarget: false),
-        languageId: 'en',
-        themeId: 'l',
-        includeCallsign: true,
-        includeChallengeTarget: false,
+        preferences: const SharePreferences(
+          languageId: 'en',
+          themeId: 'l',
+          includeCallsign: true,
+          includeChallengeTarget: false,
+        ),
         stationCallsign: 'BA4YYY',
       );
       final battleReport =
@@ -434,10 +529,14 @@ void main() {
               supportedLocales: AppLocalizations.supportedLocales,
               home: Scaffold(
                 body: ShareSessionDialog(
-                  review: _sampleReview(withTarget: false),
-                  stationCallsign: 'BG1XXX',
-                  onCopyPng: (_) async => ShareCopyStatus.unsupported,
-                  onCopyText: (t) async => copiedTexts.add(t),
+                  session: ShareSessionInfo(
+                    review: _sampleReview(withTarget: false),
+                    stationCallsign: 'BG1XXX',
+                  ),
+                  actions: ShareSessionActions(
+                    copyPng: (_) async => ShareCopyStatus.unsupported,
+                    copyText: (t) async => copiedTexts.add(t),
+                  ),
                 ),
               ),
             ),
@@ -487,6 +586,53 @@ void main() {
       },
     );
 
+    testWidgets('a narrow window stacks the actions pane below the preview', (
+      tester,
+    ) async {
+      await _ensureFonts(tester);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(520, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ToastificationWrapper(
+          child: MaterialApp(
+            theme: AppTheme.light,
+            locale: const Locale('en'),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: ShareSessionDialog(
+                session: ShareSessionInfo(
+                  review: _sampleReview(withTarget: false),
+                  stationCallsign: 'BG1XXX',
+                ),
+                actions: ShareSessionActions(copyText: (_) async {}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final previewTop = tester
+          .getTopLeft(find.byKey(const Key('shareThemeSegmented')))
+          .dy;
+      final actionsTop = tester
+          .getTopLeft(find.byKey(const Key('shareWeChatQrCode')))
+          .dy;
+      expect(
+        actionsTop,
+        greaterThan(previewTop),
+        reason: 'below 660px the actions stack under the preview',
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     testWidgets('ChallengeStatusCapsule opens details popover and cancels', (
       tester,
     ) async {
@@ -497,10 +643,12 @@ void main() {
       final settings = AppSettings(prefs: prefs);
       final payload = SharePayload.fromReview(
         _sampleReview(withTarget: false),
-        languageId: 'en',
-        themeId: 'l',
-        includeCallsign: true,
-        includeChallengeTarget: false,
+        preferences: const SharePreferences(
+          languageId: 'en',
+          themeId: 'l',
+          includeCallsign: true,
+          includeChallengeTarget: false,
+        ),
         stationCallsign: 'BA4YYY',
       );
       settings.armChallenge(PendingChallenge.fromPayload(payload));
@@ -548,23 +696,30 @@ void main() {
       await _ensureFonts(tester);
       final info = ChallengeDisplayInfo.fromActiveRun(
         TrainingRunMetadata(
-          runId: 'live-challenge',
-          contestId: 'CQ-WPX',
-          contestName: 'CQ WPX',
-          modeId: 'pileup',
-          difficultyId: 'advanced',
-          accentId: 'jp',
-          questionSeed: 778899,
-          audioSeed: 112233,
-          configuredDurationMinutes: 15,
-          challengeTarget: const ChallengeTarget(
-            challengerCallsign: 'BA4YYY',
-            score: 9870,
-            qsoCount: 33,
-            correctCount: 32,
-            effectiveDurationSeconds: 900,
+          session: const TrainingSession(
+            contestId: 'CQ-WPX',
+            contestName: 'CQ WPX',
+            modeId: 'pileup',
+            difficultyId: 'advanced',
           ),
-          startedAt: DateTime.utc(2026, 12, 13),
+          environment: const TrainingRunEnvironment(
+            seeds: TrainingSeeds(questionSeed: 778899, audioSeed: 112233),
+            accentId: 'jp',
+            configuredDurationMinutes: 15,
+          ),
+          start: TrainingRunStart(
+            runId: 'live-challenge',
+            startedAt: DateTime.utc(2026, 12, 13),
+          ),
+          challengeTarget: const ChallengeTarget(
+            result: TrainingRunScore(
+              score: 9870,
+              qsoCount: 33,
+              correctCount: 32,
+            ),
+            effectiveDurationSeconds: 900,
+            challengerCallsign: 'BA4YYY',
+          ),
         ),
       );
       expect(info.isActive, isTrue);
@@ -646,37 +801,52 @@ TrainingRunReview _sampleReview({
   int score = 14280,
 }) => TrainingRunReview(
   metadata: TrainingRunMetadata(
-    runId: 'run-share-1',
-    contestId: 'CQ-WW-SSB',
-    contestName: 'CQ WW',
-    modeId: 'run',
-    difficultyId: 'standard',
-    questionSeed: 123456,
-    audioSeed: 654321,
-    startedAt: DateTime.utc(2026, 12, 10, 14, 15),
-    appVersion: '0.4.0',
-    configuredDurationMinutes: 10,
+    session: const TrainingSession(
+      contestId: 'CQ-WW-SSB',
+      contestName: 'CQ WW',
+      modeId: 'run',
+      difficultyId: 'standard',
+    ),
+    environment: const TrainingRunEnvironment(
+      seeds: TrainingSeeds(questionSeed: 123456, audioSeed: 654321),
+      configuredDurationMinutes: 10,
+    ),
+    start: TrainingRunStart(
+      runId: 'run-share-1',
+      startedAt: DateTime.utc(2026, 12, 10, 14, 15),
+      appVersion: '0.4.0',
+    ),
     challengeTarget: withTarget
         ? const ChallengeTarget(
-            challengerCallsign: 'BA4YYY',
-            score: 13960,
-            qsoCount: 46,
-            correctCount: 44,
+            result: TrainingRunScore(
+              score: 13960,
+              qsoCount: 46,
+              correctCount: 44,
+            ),
             effectiveDurationSeconds: 600,
+            challengerCallsign: 'BA4YYY',
             sourceAppVersion: '0.4.0',
           )
         : null,
   ),
-  endedAt: DateTime.utc(2026, 12, 10, 14, 25),
-  qsoCount: qsoCount,
-  correctCount: qsoCount > 3 ? qsoCount - 3 : qsoCount,
-  callsignErrors: qsoCount > 0 ? 2 : 0,
-  exchangeErrors: qsoCount > 0 ? 1 : 0,
-  score: score,
-  duplicateCount: qsoCount > 0 ? 1 : 0,
-  endReason: 'duration_elapsed',
-  pauseCount: 1,
-  pausedDuration: const Duration(seconds: 24),
+  tally: TrainingRunTally(
+    score: TrainingRunScore(
+      score: score,
+      qsoCount: qsoCount,
+      correctCount: qsoCount > 3 ? qsoCount - 3 : qsoCount,
+    ),
+    errors: TrainingRunErrors(
+      callsignErrors: qsoCount > 0 ? 2 : 0,
+      exchangeErrors: qsoCount > 0 ? 1 : 0,
+    ),
+    duplicateCount: qsoCount > 0 ? 1 : 0,
+  ),
+  timing: TrainingRunTiming(
+    endedAt: DateTime.utc(2026, 12, 10, 14, 25),
+    endReason: 'duration_elapsed',
+    pauseCount: 1,
+    pausedDuration: const Duration(seconds: 24),
+  ),
 );
 
 /// Idle manager: the challenge dialog only asks whether a run is live.

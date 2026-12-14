@@ -21,6 +21,9 @@ void openBuildCommitUrl(Uri url) => debugOpenExternalUrl(url);
 
 enum _ChannelMenuAction { openCommit, switchChannel }
 
+/// The three colours one channel pill is painted with.
+typedef _ChannelColors = ({Color background, Color foreground, Color border});
+
 /// Switches to [targetUri], asking for confirmation when a practice run is active.
 Future<void> confirmAndSwitchChannel(
   BuildContext context, {
@@ -28,30 +31,34 @@ Future<void> confirmAndSwitchChannel(
 }) async {
   final isRunning = _isContestRunning(context);
   if (isRunning) {
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.channelSwitchRunningTitle),
-        content: Text(l10n.channelSwitchRunningBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.channelSwitchConfirm),
-          ),
-        ],
-      ),
-    );
+    final confirmed = await _confirmRunningSwitch(context);
     if (confirmed != true) {
       return;
     }
   }
 
   debugNavigateToUrl(targetUri);
+}
+
+Future<bool?> _confirmRunningSwitch(BuildContext context) {
+  final l10n = AppLocalizations.of(context);
+  return showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(l10n.channelSwitchRunningTitle),
+      content: Text(l10n.channelSwitchRunningBody),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(l10n.channelSwitchConfirm),
+        ),
+      ],
+    ),
+  );
 }
 
 bool _isContestRunning(BuildContext context) {
@@ -80,125 +87,177 @@ class ReleaseChannelBadge extends ConsumerWidget {
     }
 
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final Color bgColor;
-    final Color fgColor;
-    final Color borderColor;
-    if (isNightly) {
-      bgColor = isDark ? const Color(0xFF4A3100) : const Color(0xFFFFF3CD);
-      fgColor = isDark ? const Color(0xFFFFD08A) : const Color(0xFF7A4F01);
-      borderColor = isDark ? const Color(0xFF8C5F00) : const Color(0xFFE0B454);
-    } else {
-      bgColor = scheme.surfaceContainerHighest;
-      fgColor = scheme.onSurfaceVariant;
-      borderColor = scheme.outlineVariant;
-    }
-
-    final badgeLabel = isNightly
-        ? l10n.releaseChannelNightly.toUpperCase()
-        : l10n.releaseChannelStable;
-
-    final pill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: borderColor, width: 0.8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            badgeLabel,
-            style: AppDataText.style(
-              context,
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: fgColor,
-              letterSpacing: 0.6,
-            ),
-          ),
-          if (switchUri != null || commitUri != null) ...[
-            const SizedBox(width: 2),
-            Icon(Icons.arrow_drop_down, size: 13, color: fgColor),
-          ],
-        ],
-      ),
+    final pill = _ChannelPill(
+      label: _badgeLabel(l10n, isNightly: isNightly),
+      colors: _badgeColors(context, isNightly: isNightly),
+      showMenuArrow: switchUri != null || commitUri != null,
     );
 
     if (switchUri == null && commitUri == null) {
       return pill;
     }
 
-    final switchLabel = isNightly ? l10n.switchToStable : l10n.switchToNightly;
-    final shortCommit = AppInfo.gitCommitShort;
-
     return PopupMenuButton<_ChannelMenuAction>(
       key: const Key('channelSwitchTrigger'),
-      tooltip: switchUri != null ? switchLabel : null,
+      tooltip: switchUri == null
+          ? null
+          : _switchLabel(l10n, isNightly: isNightly),
       padding: EdgeInsets.zero,
       position: PopupMenuPosition.under,
-      onSelected: (action) {
-        switch (action) {
-          case _ChannelMenuAction.openCommit:
-            if (commitUri != null) {
-              debugOpenExternalUrl(commitUri);
-            }
-          case _ChannelMenuAction.switchChannel:
-            if (switchUri != null) {
-              unawaited(confirmAndSwitchChannel(context, targetUri: switchUri));
-            }
-        }
-      },
-      itemBuilder: (menuContext) {
-        final items = <PopupMenuEntry<_ChannelMenuAction>>[];
-        if (commitUri != null && shortCommit != null) {
-          items.add(
-            PopupMenuItem<_ChannelMenuAction>(
-              key: const Key('channelMenuCommitItem'),
-              value: _ChannelMenuAction.openCommit,
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.commit, size: 18),
-                title: Text(l10n.openCommitOnGitHubTooltip(shortCommit)),
-                subtitle: Text(
-                  AppInfo.display,
-                  style: AppDataText.style(menuContext, fontSize: 11),
-                ),
-              ),
-            ),
-          );
-        }
-        if (switchUri != null) {
-          if (items.isNotEmpty) {
-            items.add(const PopupMenuDivider());
-          }
-          items.add(
-            PopupMenuItem<_ChannelMenuAction>(
-              key: const Key('channelMenuSwitchItem'),
-              value: _ChannelMenuAction.switchChannel,
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  isNightly ? Icons.verified_outlined : Icons.science_outlined,
-                  size: 18,
-                ),
-                title: Text(switchLabel),
-                subtitle: Text(
-                  '${switchUri.host}\n${l10n.channelSwitchOriginNote}',
-                  style: Theme.of(menuContext).textTheme.bodySmall,
-                ),
-              ),
-            ),
-          );
-        }
-        return items;
-      },
+      onSelected: (action) => _onSelected(context, action),
+      itemBuilder: (menuContext) =>
+          _menuItems(menuContext, isNightly: isNightly),
       child: MouseRegion(cursor: SystemMouseCursors.click, child: pill),
+    );
+  }
+
+  String _badgeLabel(AppLocalizations l10n, {required bool isNightly}) =>
+      isNightly
+      ? l10n.releaseChannelNightly.toUpperCase()
+      : l10n.releaseChannelStable;
+
+  String _switchLabel(AppLocalizations l10n, {required bool isNightly}) =>
+      isNightly ? l10n.switchToStable : l10n.switchToNightly;
+
+  /// Amber for the nightly channel, the neutral surface colours otherwise.
+  _ChannelColors _badgeColors(BuildContext context, {required bool isNightly}) {
+    final scheme = Theme.of(context).colorScheme;
+    if (!isNightly) {
+      return (
+        background: scheme.surfaceContainerHighest,
+        foreground: scheme.onSurfaceVariant,
+        border: scheme.outlineVariant,
+      );
+    }
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return (
+      background: isDark ? const Color(0xFF4A3100) : const Color(0xFFFFF3CD),
+      foreground: isDark ? const Color(0xFFFFD08A) : const Color(0xFF7A4F01),
+      border: isDark ? const Color(0xFF8C5F00) : const Color(0xFFE0B454),
+    );
+  }
+
+  void _onSelected(BuildContext context, _ChannelMenuAction action) {
+    switch (action) {
+      case _ChannelMenuAction.openCommit:
+        final commitUri = AppInfo.commitUri;
+        if (commitUri != null) {
+          debugOpenExternalUrl(commitUri);
+        }
+      case _ChannelMenuAction.switchChannel:
+        final switchUri = AppInfo.channelSwitchUri;
+        if (switchUri != null) {
+          unawaited(confirmAndSwitchChannel(context, targetUri: switchUri));
+        }
+    }
+  }
+
+  List<PopupMenuEntry<_ChannelMenuAction>> _menuItems(
+    BuildContext menuContext, {
+    required bool isNightly,
+  }) {
+    final l10n = AppLocalizations.of(menuContext);
+    final shortCommit = AppInfo.gitCommitShort;
+    final commitUri = AppInfo.commitUri;
+    final switchUri = AppInfo.channelSwitchUri;
+    final items = <PopupMenuEntry<_ChannelMenuAction>>[];
+
+    if (commitUri != null && shortCommit != null) {
+      items.add(
+        PopupMenuItem<_ChannelMenuAction>(
+          key: const Key('channelMenuCommitItem'),
+          value: _ChannelMenuAction.openCommit,
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.commit, size: 18),
+            title: Text(l10n.openCommitOnGitHubTooltip(shortCommit)),
+            subtitle: Text(
+              AppInfo.display,
+              style: AppDataText.style(menuContext, fontSize: 11),
+            ),
+          ),
+        ),
+      );
+    }
+    if (switchUri == null) {
+      return items;
+    }
+    if (items.isNotEmpty) {
+      items.add(const PopupMenuDivider());
+    }
+    items.add(_switchMenuItem(menuContext, switchUri, isNightly: isNightly));
+    return items;
+  }
+
+  PopupMenuItem<_ChannelMenuAction> _switchMenuItem(
+    BuildContext menuContext,
+    Uri switchUri, {
+    required bool isNightly,
+  }) {
+    final l10n = AppLocalizations.of(menuContext);
+    return PopupMenuItem<_ChannelMenuAction>(
+      key: const Key('channelMenuSwitchItem'),
+      value: _ChannelMenuAction.switchChannel,
+      child: ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(
+          isNightly ? Icons.verified_outlined : Icons.science_outlined,
+          size: 18,
+        ),
+        title: Text(_switchLabel(l10n, isNightly: isNightly)),
+        subtitle: Text(
+          '${switchUri.host}\n${l10n.channelSwitchOriginNote}',
+          style: Theme.of(menuContext).textTheme.bodySmall,
+        ),
+      ),
+    );
+  }
+}
+
+/// The pill itself: the channel name and an optional menu arrow.
+class _ChannelPill extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.colors,
+    required this.showMenuArrow,
+  });
+
+  final String label;
+  final _ChannelColors colors;
+  final bool showMenuArrow;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: colors.background,
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: colors.border, width: 0.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: AppDataText.style(
+              context,
+              fontSize: 10,
+              color: colors.foreground,
+              metrics: const AppDataTextMetrics(
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+              ),
+            ),
+          ),
+          if (showMenuArrow) ...[
+            const SizedBox(width: 2),
+            Icon(Icons.arrow_drop_down, size: 13, color: colors.foreground),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -220,7 +279,7 @@ class AppVersionLabel extends StatelessWidget {
       context,
       fontSize: 12,
       color: scheme.onSurfaceVariant,
-      letterSpacing: 0.4,
+      metrics: const AppDataTextMetrics(letterSpacing: 0.4),
     );
 
     if (shortCommit == null || commitUri == null) {

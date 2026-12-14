@@ -6,14 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
-import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
-import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app/main_app_bootstrap.dart';
 import 'package:ssb_runner/state/app_providers.dart';
@@ -319,19 +316,10 @@ Future<AppSettings> _pumpMainPage(
   final bootstrap = MainAppBootstrap(
     runtime: AppRuntimeBootstrap(
       storage: AppStorageBootstrap(createDatabase: () => database),
-      catalog: AppCatalogBootstrap(
-        createCallsignLoader: CallsignLoader.new,
-        createDxccManager: (_) => dxccManager,
-      ),
+      catalog: AppCatalogBootstrap(createDxccManager: (_) => dxccManager),
     ),
     media: const AppMediaBootstrap(
-      engine: AppAudioBootstrap(
-        createAudioLoader: AudioLoader.new,
-        createAudioPlayer: AudioPlayer.new,
-      ),
-    ),
-    host: const AppHostBootstrap(
-      window: AppWindowBootstrap(createGeometry: WindowGeometryController.new),
+      engine: AppAudioBootstrap(createAudioPlayer: AudioPlayer.new),
     ),
   );
 

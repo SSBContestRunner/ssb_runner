@@ -4,11 +4,11 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 
 /// Language selected in the settings drawer and used by `MaterialApp.locale`.
-final appLanguageProvider = NotifierProvider<AppLanguageNotifier, AppLanguage>(
-  AppLanguageNotifier.new,
+final appLanguageProvider = NotifierProvider<_AppLanguageNotifier, AppLanguage>(
+  _AppLanguageNotifier.new,
 );
 
-class AppLanguageNotifier extends Notifier<AppLanguage> {
+class _AppLanguageNotifier extends Notifier<AppLanguage> {
   @override
   AppLanguage build() {
     final settings = ref.watch(appSettingsOrNullProvider);
@@ -37,11 +37,11 @@ class AppLanguageNotifier extends Notifier<AppLanguage> {
 }
 
 /// Theme mode selected in the topbar and used by `MaterialApp.themeMode`.
-final appThemeModeProvider = NotifierProvider<AppThemeModeNotifier, ThemeMode>(
-  AppThemeModeNotifier.new,
+final appThemeModeProvider = NotifierProvider<_AppThemeModeNotifier, ThemeMode>(
+  _AppThemeModeNotifier.new,
 );
 
-class AppThemeModeNotifier extends Notifier<ThemeMode> {
+class _AppThemeModeNotifier extends Notifier<ThemeMode> {
   @override
   ThemeMode build() {
     final settings = ref.watch(appSettingsOrNullProvider);

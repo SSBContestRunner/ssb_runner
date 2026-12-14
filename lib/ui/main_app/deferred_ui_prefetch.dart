@@ -13,7 +13,12 @@ import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 ///
 /// They are only needed after a user action, but fetching them once the app is
 /// interactive removes the first-open delay without delaying the first frame.
-Future<void> prefetchDeferredUiForSettings(AppSettings? settings) {
+/// [audioLoader] is a test seam so the two-stage warm-up can be observed
+/// without decoding real clips.
+Future<void> prefetchDeferredUiForSettings(
+  AppSettings? settings, {
+  AudioLoader Function() audioLoader = AudioLoader.new,
+}) {
   return SchedulerBinding.instance.scheduleTask(
     () {
       unawaited(prefetchSettingsSheet());
@@ -22,7 +27,7 @@ Future<void> prefetchDeferredUiForSettings(AppSettings? settings) {
       // so a later RUN starts with zero network RTT.
       unawaited(voicePackRepository.prefetch());
       if (settings != null) {
-        _warmUpVoices(settings);
+        _warmUpVoices(settings, audioLoader);
         unawaited(_warmNoiseBedForNextRun(settings));
       }
     },
@@ -34,27 +39,35 @@ Future<void> prefetchDeferredUiForSettings(AppSettings? settings) {
 /// Two-stage silent warm-up (design §2.3.2): the pinned/default accent first,
 /// then the remaining voices at low concurrency. Neither stage shows the
 /// loading chip, so the standby screen stays quiet.
-void _warmUpVoices(AppSettings settings) {
+void _warmUpVoices(AppSettings settings, AudioLoader Function() audioLoader) {
   final defaultAccent = settings.incomingAccent.assetDir ?? 'US';
   final remainingAccents = <String>[
     for (final accent in const <String>['US', 'UK', 'JP', 'IN', 'RU'])
       if (accent != defaultAccent) accent,
   ];
   unawaited(
-    AudioLoader()
+    audioLoader()
         .warmUp(
-          accentDirs: <String>['Global', defaultAccent],
-          phonicType: settings.phonicType,
-          stage: 'idle_primary',
-          reportProgress: false,
+          AudioWarmUpRequest(
+            accentDirs: <String>['Global', defaultAccent],
+            phonicType: settings.phonicType,
+            progress: const AudioWarmUpProgress(
+              stage: 'idle_primary',
+              reportProgress: false,
+            ),
+          ),
         )
         .then((_) {
-          return AudioLoader().warmUp(
-            accentDirs: remainingAccents,
-            phonicType: settings.phonicType,
-            stage: 'idle_secondary',
-            reportProgress: false,
-            concurrency: 2,
+          return audioLoader().warmUp(
+            AudioWarmUpRequest(
+              accentDirs: remainingAccents,
+              phonicType: settings.phonicType,
+              progress: const AudioWarmUpProgress(
+                stage: 'idle_secondary',
+                reportProgress: false,
+              ),
+              concurrency: 2,
+            ),
           );
         }),
   );

@@ -11,8 +11,10 @@ void main() {
       final steps = <String>[];
 
       final disposed = await runBoundedExitCleanup(
-        deinitAudio: () async => steps.add('audio'),
-        flushLogs: () async => steps.add('logs'),
+        plan: ExitCleanupPlan(
+          deinitAudio: () async => steps.add('audio'),
+          flushLogs: () async => steps.add('logs'),
+        ),
       );
 
       expect(steps, <String>['audio', 'logs']);
@@ -23,9 +25,11 @@ void main() {
       final steps = <String>[];
 
       final disposed = await runBoundedExitCleanup(
-        deinitAudio: () async => steps.add('audio'),
-        disposeWorkers: () async => steps.add('workers'),
-        flushLogs: () async => steps.add('logs'),
+        plan: ExitCleanupPlan(
+          deinitAudio: () async => steps.add('audio'),
+          disposeWorkers: () async => steps.add('workers'),
+          flushLogs: () async => steps.add('logs'),
+        ),
       );
 
       expect(steps, <String>['audio', 'workers', 'logs']);
@@ -36,14 +40,18 @@ void main() {
       final steps = <String>[];
 
       final disposed = await runBoundedExitCleanup(
-        deinitAudio: () async {
-          steps.add('audio');
-          await Completer<void>().future;
-        },
-        flushLogs: () async => steps.add('logs'),
-        deinitTimeout: _shortTimeout,
-        flushTimeout: _shortTimeout,
-        onError: (step, error, stackTrace) => steps.add('error:$step'),
+        plan: ExitCleanupPlan(
+          deinitAudio: () async {
+            steps.add('audio');
+            await Completer<void>().future;
+          },
+          flushLogs: () async => steps.add('logs'),
+          onError: (step, error, stackTrace) => steps.add('error:$step'),
+        ),
+        timeouts: const ExitCleanupTimeouts(
+          deinit: _shortTimeout,
+          flush: _shortTimeout,
+        ),
       );
 
       expect(steps, <String>['audio', 'error:audio deinit', 'logs']);
@@ -55,14 +63,18 @@ void main() {
       final steps = <String>[];
 
       await runBoundedExitCleanup(
-        deinitAudio: () async => steps.add('audio'),
-        flushLogs: () async {
-          steps.add('logs');
-          await Completer<void>().future;
-        },
-        deinitTimeout: _shortTimeout,
-        flushTimeout: _shortTimeout,
-        onError: (step, error, stackTrace) => steps.add('error:$step'),
+        plan: ExitCleanupPlan(
+          deinitAudio: () async => steps.add('audio'),
+          flushLogs: () async {
+            steps.add('logs');
+            await Completer<void>().future;
+          },
+          onError: (step, error, stackTrace) => steps.add('error:$step'),
+        ),
+        timeouts: const ExitCleanupTimeouts(
+          deinit: _shortTimeout,
+          flush: _shortTimeout,
+        ),
       );
 
       expect(steps, <String>['audio', 'logs', 'error:log flush']);
@@ -72,11 +84,15 @@ void main() {
       final steps = <String>[];
 
       final disposed = await runBoundedExitCleanup(
-        deinitAudio: () async => throw StateError('boom'),
-        flushLogs: () async => steps.add('logs'),
-        deinitTimeout: _shortTimeout,
-        flushTimeout: _shortTimeout,
-        onError: (step, error, stackTrace) => steps.add('error:$step'),
+        plan: ExitCleanupPlan(
+          deinitAudio: () async => throw StateError('boom'),
+          flushLogs: () async => steps.add('logs'),
+          onError: (step, error, stackTrace) => steps.add('error:$step'),
+        ),
+        timeouts: const ExitCleanupTimeouts(
+          deinit: _shortTimeout,
+          flush: _shortTimeout,
+        ),
       );
 
       expect(steps, <String>['error:audio deinit', 'logs']);

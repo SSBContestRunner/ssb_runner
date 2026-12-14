@@ -8,9 +8,13 @@ import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_run_spec.dart';
 import 'package:ssb_runner/contest_run/new/contest_running_manager.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_round.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/exchange_manager.dart';
@@ -38,16 +42,14 @@ void main() {
   final hints = <(SingleCallRunState, String, bool)>[
     (
       WaitingCallCopy(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
       'Listening — copy his call, then Enter',
       true,
     ),
     (
       HeRepeatingCall(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         lastSentCall: 'A1AAA',
       ),
       'Call not copied — press Enter to submit, or AGN to repeat',
@@ -55,8 +57,7 @@ void main() {
     ),
     (
       HeAskingMyExchange(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         lastSentCall: 'A1AAA',
         isPlayMyCall: false,
       ),
@@ -65,8 +66,7 @@ void main() {
     ),
     (
       WaitingHisExchange(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         lastSentCall: 'A1AAA',
       ),
       'Report sent — type his serial, then Enter; AGN repeats',
@@ -74,14 +74,14 @@ void main() {
     ),
     (
       SendingMyReport(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
-        submitCall: 'A1AAA',
-        myExchange: '59 001',
-        includeCall: false,
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
+        draft: const MyReportDraft(
+          submitCall: 'A1AAA',
+          myExchange: '59 001',
+          includeCall: false,
+        ),
         returnState: WaitingCallCopy(
-          currentCallAnswer: 'A1AAA',
-          currentExchangeAnswer: '59 001',
+          copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         ),
       ),
       'Sending your report…',
@@ -89,36 +89,30 @@ void main() {
     ),
     (
       SigningOff(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
-        submitCall: 'A1AAA',
-        submitExchange: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
+        submission: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
       'QSO complete — starting the next one',
       false,
     ),
     (
       SpListeningCq(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
       'Listening — Enter to pounce, CQ for another CQ',
       false,
     ),
     (
       SpWaitingHisExchange(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
       'He answered — copy his serial, then Enter; AGN repeats',
       false,
     ),
     (
       SpSigningOff(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
-        submitCall: 'A1AAA',
-        submitExchange: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
+        submission: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         myExchange: '59 001',
       ),
       'Signing off — the next CQ follows',
@@ -165,6 +159,7 @@ void main() {
     await harness.pump(tester);
 
     await _expectSpaceSwitches(tester, harness);
+    expect(tester.takeException(), isNull);
   });
 
   // The input-control bridge lives in `qsoInputControlProvider`, outside the
@@ -175,6 +170,7 @@ void main() {
     await harness.pump(tester, startRunning: false);
 
     await _expectSpaceSwitches(tester, harness);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the contest type decides which received characters are kept', (
@@ -390,8 +386,7 @@ class _FakeRunningManager
   }) : _state =
            state ??
            WaitingCallCopy(
-             currentCallAnswer: 'A1AAA',
-             currentExchangeAnswer: '59 001',
+             copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
            );
 
   final SingleCallRunState _state;
@@ -451,6 +446,16 @@ class _FakeRunningManager
 
 class _FakeOperationHandler implements ContestOperationEventHandler {
   final List<OperationEvent> events = <OperationEvent>[];
+
+  @override
+  ContestOperationContext get context => throw UnimplementedError();
+
+  @override
+  ContestInputHandler get input => throw UnimplementedError();
+
+  @override
+  List<QsoEffect>? Function(QsoCommand command) get onDispatch =>
+      throw UnimplementedError();
 
   @override
   Future<bool> handleOperationEvent(OperationEvent event) async {

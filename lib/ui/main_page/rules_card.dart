@@ -68,9 +68,11 @@ class RulesCard extends ConsumerWidget {
                       style: AppDataText.style(
                         context,
                         fontSize: 13,
-                        height: 19 / 13,
                         color: scheme.onSurface,
-                        letterSpacing: 0.1,
+                        metrics: const AppDataTextMetrics(
+                          height: 19 / 13,
+                          letterSpacing: 0.1,
+                        ),
                       ),
                     ),
                   ),
