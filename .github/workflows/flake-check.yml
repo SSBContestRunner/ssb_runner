@@ -39,13 +39,18 @@ permissions:
 
 concurrency:
   group: flake-check-${{ github.ref }}
-  cancel-in-progress: true
+  # A 100-round run takes about 85 minutes. Cancelling it on every push means
+  # the pre-merge proof never finishes while a PR is being iterated on, so a
+  # new run queues behind the one in flight instead of replacing it.
+  cancel-in-progress: false
 
 jobs:
   flake:
     name: Flake check (100 rounds)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # 100 rounds measured at ~50 s each; the extra headroom keeps a slower
+    # round from turning the proof into a timeout.
+    timeout-minutes: 120
     container:
       image: ghcr.io/ssbcontestrunner/ci-linux:22.04
     steps:
