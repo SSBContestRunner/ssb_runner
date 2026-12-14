@@ -114,6 +114,81 @@ int f(bool flag) {
       expect(metrics.guardClauseViolations, greaterThan(0));
     });
 
+    test('flags a nested tail if that buries control flow', () async {
+      final index = await indexFor({
+        'lib/a.dart': '''
+void f(int n) {
+  for (var i = 0; i < n; i++) {
+    if (i > 1) {
+      if (i > 2) {
+        if (i > 3) {
+          n--;
+        }
+      }
+    }
+  }
+}
+''',
+      });
+      final metrics = metricsOf(index, 'lib/a.dart', 'f', strictPolicy());
+      expect(metrics.guardClauseViolations, greaterThan(0));
+    });
+
+    test('ignores a nested tail if followed by another statement', () async {
+      final index = await indexFor({
+        'lib/a.dart': '''
+void f(int n) {
+  for (var i = 0; i < n; i++) {
+    if (i > 1) {
+      if (i > 2) {
+        if (i > 3) {
+          n--;
+        }
+      }
+      n--;
+    }
+  }
+}
+''',
+      });
+      final metrics = metricsOf(index, 'lib/a.dart', 'f', strictPolicy());
+      expect(metrics.guardClauseViolations, 0);
+    });
+
+    test('ignores a top-level if at the end of the body', () async {
+      final index = await indexFor({
+        'lib/a.dart': '''
+void f(bool flag) {
+  if (flag) {
+    for (var i = 0; i < 2; i++) {
+      i--;
+    }
+  }
+}
+''',
+      });
+      final metrics = metricsOf(index, 'lib/a.dart', 'f', strictPolicy());
+      expect(metrics.guardClauseViolations, 0);
+    });
+
+    test('ignores a nested tail if without nested control flow', () async {
+      final index = await indexFor({
+        'lib/a.dart': '''
+void f(int n) {
+  for (var i = 0; i < n; i++) {
+    if (i > 1) {
+      if (i > 2) {
+        n--;
+      }
+    }
+  }
+}
+''',
+      });
+      final metrics = metricsOf(index, 'lib/a.dart', 'f', strictPolicy());
+      expect(metrics.guardClauseViolations, 0);
+    });
+
     test('Widget build keeps the 80-line limit', () async {
       final index = await indexFor({
         'lib/a.dart': '''
