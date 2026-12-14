@@ -1,7 +1,7 @@
 # 严格质量门禁单 PR 全量归零实现方案（Strict Quality Gates Implementation Design）
 
-> 状态：已与 Riverpod 3 迁移方案对齐定稿（**未编写代码**）。本文档仅固化统筹重构 **PR 2**（在 PR 1 合入 `main` 后实施）的技术设计、重构蓝图与验收口径，**不修改任何代码、配置或工作流**。
-> 统筹定位：共享总跟踪 Issue 下的 **PR 2**（基于合入 [riverpod_3_migration_design.md](./riverpod_3_migration_design.md) PR 1 后的最新 `main` 一次性将全量存量债务归零并上线严格门禁）。
+> 状态：**已实施落地**。本方案已在分支 `feat/quality-gates-strict-impl` 完成实现，并通过 [PR #166: feat(quality): land the strict quality gates](https://github.com/SSBContestRunner/ssb_runner/pull/166)（目标分支 `release/v0.5.0`，关联 `Part of #160`）交付；剩余事项均为运行态运维项，详见 §9。
+> 统筹定位：共享总跟踪 Issue（`#160`）下的 **PR 2**（即 PR #166），基于合入 [riverpod_3_migration_design.md](./riverpod_3_migration_design.md) PR 1 后的最新 `main` 一次性将全量存量债务归零并上线严格门禁；因目标分支为发布分支 `release/v0.5.0` 而非 `main`，PR 正文在发布分支合回 `main` 前保持 `Part of #160`。
 > 分支：`docs/quality-gates-strict-implementation-design`（原基线 `origin/main@e82d9e4`，Flutter `3.50.2` / Dart `3.14.2`）
 > 日期：`2026-12-14`
 > 关联标准：[PR #156: docs(quality): define strict quality gate standards](https://github.com/SSBContestRunner/ssb_runner/pull/156)（已合入 `main@9513313`，`docs/design/quality_gates_strict.md`）
@@ -444,6 +444,25 @@ total:
 
 ---
 
-## 9. 未实施说明
+## 9. 已实施说明与剩余事项
 
-本文档仅记录经确认的最终实现方案，**尚未执行任何代码重构、配置修改、工作流调整、Issue 创建或 PR #156 状态变更**。
+### 9.1 已落地内容
+
+1. **门禁引擎**：`tool/ci/lib/src/static/` 下已实现并接入 [complexity.dart](../../tool/ci/lib/src/static/complexity.dart)（CC 含 `??`/`??=`、认知复杂度、嵌套深度、逻辑行、参数个数、单表达式逻辑符、`switch` 分支、返回点、卫语句）、`aggregates.dart`（Avg/P95/P99 与模块均值和超标率）、[file_metrics.dart](../../tool/ci/lib/src/static/file_metrics.dart)（逻辑行 / fan-out / 顶层公开 API / 函数数，并启用 stale 即 FAIL 的 `frozen` 台账）、[public_api.dart](../../tool/ci/lib/src/static/public_api.dart)（外部使用率与 `fan-in ≥ 20` 稳定签名守卫）、[architecture.dart](../../tool/ci/lib/src/static/architecture.dart) 与 [cycles.dart](../../tool/ci/lib/src/static/cycles.dart)（`allow`/`allowed` 清零、`state_*`/`ui_*`/`module_internal_globs` 边界）、`hygiene.dart`、[ignores.dart](../../tool/ci/lib/src/static/ignores.dart)、`expiry.dart`、`ratchet_guard.dart`、`test_quality.dart`，以及升级后的 [quality_report.dart](../../tool/ci/lib/src/static/quality_report.dart)；对应自测位于 `tool/ci/test/`。
+2. **复杂度、文件度量、公开 API 与覆盖率门禁**：分支覆盖率经 `flutter test --coverage --branch-coverage` 接入并硬达标 `branch.min_percent: 90.0`、`new_files.min_percent: 100.0`、结构化 `exclude` 三要素校验（见 [coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml)）；[lcov.dart](../../tool/ci/lib/src/lcov.dart) / [git_diff.dart](../../tool/ci/lib/src/git_diff.dart) 已完整支持 `BRDA:`/`BRF:`/`BRH:` 与新增文件识别。
+3. **CI 接线**：[run-static-analysis/action.yml](../../.github/actions/run-static-analysis/action.yml) 调用 `dart run bin/static_checks.dart`（PR 下传 `--base-ref`）并执行 `tool/ci` 自测；[run-test-coverage/action.yml](../../.github/actions/run-test-coverage/action.yml) 落地 300s 单次全量计时阻断与变更测试分片并行复跑；新增 [flake-check.yml](../../.github/workflows/flake-check.yml)（100 轮随机序）、`security.yml` OSV High/Critical 阻断与 `check_outdated_deps.py`、`check_binary_size.py` / `check_cold_start.py`（已接入 [ci.yml](../../.github/workflows/ci.yml) 的构建产物比对步骤）。
+4. **零基线策略**：[static_checks.yaml](../../tool/ci/static_checks.yaml) 的 `architecture.allow`、`cycles.allowed`、`complexity.frozen`、`file_metrics.frozen`、`ignores.frozen` 全部为 `[]`，[coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml) 为 `mode: enforce`；配套的 `expiry.dart` + `ratchet_guard.dart` 禁止后续新增、放宽或续期任何例外。
+
+### 9.2 剩余事项（均为运行态运维项）
+
+1. **首个体积与冷启动基线尚待实测**：`tool/ci/binary_size_baseline.json` 与 `tool/ci/cold_start_baseline.json` 目前为空载荷 `{}`，首个基线（二进制体积增幅 > 3% 阻断、冷启动增幅 > 10% 阻断）需先在真实的分平台 CI 构建中采集到实际数值后再提交锁定；在此之前基线**未锁定**。
+2. **100 轮 Flake 预跑尚未执行**：[flake-check.yml](../../.github/workflows/flake-check.yml) 工作流已就绪，但 PR #166 合入前手动跑绿 1 次的预跑仍在待办，尚未执行。
+3. **PR 元数据维持 `Part of`**：PR #166 目标分支为 `release/v0.5.0`，正文在发布分支合回 `main` 之前保持 `Part of #160`；待发布分支合回 `main` 后再改为 `Closes #160` 关账。
+
+### 9.3 验证命令
+
+```bash
+cd tool/ci && dart test
+cd tool/ci && dart run bin/static_checks.dart --repo ../..
+```
+
