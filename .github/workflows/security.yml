@@ -240,7 +240,8 @@ jobs:
             echo "::warning::osv.sarif is missing; severity gate skipped"
             exit 0
           fi
-          python3 tool/ci/check_osv_severity.py osv.sarif             --summary "$GITHUB_STEP_SUMMARY"
+          python3 tool/ci/check_osv_severity.py osv.sarif \
+            --summary "$GITHUB_STEP_SUMMARY"
 
   dependency-freshness:
     name: Dependency freshness
@@ -262,4 +263,5 @@ jobs:
         # (docs/design/quality_gates_strict.md §10).
         run: |
           set -euo pipefail
-          python3 tool/ci/check_outdated_deps.py --repo .             --summary "$GITHUB_STEP_SUMMARY"
+          python3 tool/ci/check_outdated_deps.py --repo . \
+            --summary "$GITHUB_STEP_SUMMARY"

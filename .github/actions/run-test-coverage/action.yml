@@ -61,16 +61,22 @@ runs:
       # it (docs/design/quality_gates_strict.md §6). The 300-second budget
       # applies to this single full-suite run only; the changed-test flake
       # reruns below run in a separate step so they cannot crowd it out.
+      #
+      # package:test defaults to `numberOfProcessors ~/ 2` concurrent suites,
+      # which leaves half of a 4-vCPU runner idle and pushed this suite past
+      # the budget. Use every core instead (implementation design §6.4).
       shell: bash
       run: |
         set -euo pipefail
         start=$(date +%s)
-        flutter test --coverage --branch-coverage --test-randomize-ordering-seed random
+        flutter test --coverage --branch-coverage \
+          --test-randomize-ordering-seed random \
+          --concurrency "$(nproc)"
         end=$(date +%s)
         elapsed=$((end - start))
         echo "### Full suite duration: ${elapsed}s (budget: 300s)" >> "$GITHUB_STEP_SUMMARY"
         if [ "$elapsed" -gt 300 ]; then
-          echo "::error::Full `flutter test` run took ${elapsed}s, over the 300s budget"
+          echo "::error::Full suite run took ${elapsed}s, over the 300s budget"
           exit 1
         fi
 
