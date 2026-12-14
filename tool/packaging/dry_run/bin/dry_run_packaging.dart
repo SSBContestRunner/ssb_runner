@@ -19,6 +19,10 @@
 //   dart run bin/dry_run_packaging.dart --platform=linux --target=appimage
 //   dart run bin/dry_run_packaging.dart --platform=macos              (dmg)
 //
+// Pass `--keep-artifact` to keep the produced artifact instead of deleting the
+// work directory: packaging.yml measures it against the binary-size baseline
+// and then removes the directory itself.
+//
 // The script changes the process CWD to the repository root before doing
 // anything else: the makers resolve make_config.yaml, icons and CMakeLists.txt
 // relative to the CWD.
@@ -100,7 +104,11 @@ Future<void> main(List<String> argv) async {
     stdout.writeln(
       'dry run: OK -> ${artifact.path} (${artifact.lengthSync()} bytes)',
     );
-    work.deleteSync(recursive: true);
+    if (options.keepArtifact) {
+      stdout.writeln('dry run: artifact kept for the size gate');
+    } else {
+      work.deleteSync(recursive: true);
+    }
   } on Object catch (error, stackTrace) {
     stderr
       ..writeln('::error::packaging dry run (${options.slug}) failed: $error')
@@ -135,16 +143,19 @@ void _enterRepoRoot() {
 }
 
 class _Options {
-  const new(this.platform, this.target);
+  const new(this.platform, this.target, {this.keepArtifact = false});
 
   factory parse(List<String> argv) {
     String? platform;
     String? target;
+    var keepArtifact = false;
     for (final argument in argv) {
       if (argument.startsWith('--platform=')) {
         platform = argument.substring('--platform='.length);
       } else if (argument.startsWith('--target=')) {
         target = argument.substring('--target='.length);
+      } else if (argument == '--keep-artifact') {
+        keepArtifact = true;
       } else {
         stderr.writeln('::error::unknown argument "$argument"');
         exit(2);
@@ -163,11 +174,12 @@ class _Options {
       );
       exit(2);
     }
-    return _Options(platform, resolvedTarget);
+    return _Options(platform, resolvedTarget, keepArtifact: keepArtifact);
   }
 
   final String platform;
   final String target;
+  final bool keepArtifact;
 
   static const Map<String, String> _defaultTarget = <String, String>{
     'windows': 'exe',
