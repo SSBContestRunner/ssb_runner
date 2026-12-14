@@ -119,7 +119,9 @@ class NoiseBedPrewarmer {
   /// Renders and stores the bed for [difficulty] / [audioSeed].
   ///
   /// A repeated request for the current slot is a no-op. A newer request
-  /// supersedes an in-flight render; the stale result is discarded.
+  /// supersedes an in-flight render: the stale render is discarded instead of
+  /// silently swallowing the new seed, which would leave the slot holding a
+  /// floor the next run cannot use.
   Future<void> prepare({
     required TrainingDifficulty difficulty,
     required int audioSeed,
@@ -133,7 +135,9 @@ class NoiseBedPrewarmer {
     }
     final existing = _inFlight;
     if (existing != null) {
-      return existing.future;
+      // Release the waiters of the superseded slot before replacing it; its
+      // result is dropped by the generation check in [_renderPrepared].
+      _complete(existing);
     }
 
     final generation = ++_generation;
