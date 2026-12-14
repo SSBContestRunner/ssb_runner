@@ -734,6 +734,65 @@ void main() {
     });
   });
 
+  group('single-caller rounds', () {
+    test('a submit that matches nobody keeps the original correction path', () {
+      final recorder = _Recorder();
+      final machine = _machine(initial: _singleCaller(), recorder: recorder);
+
+      final toState =
+          machine.transition(
+                CmdEnter(input: _fields('W9QQ'), myExchange: '061'),
+              )!
+              as SendingMyReport;
+
+      expect(toState.currentCallAnswer, 'AB4LD');
+      expect(toState.currentExchangeAnswer, '208');
+      expect(toState.submitCall, 'W9QQ');
+      expect(toState.includeCall, isTrue);
+      expect(toState.accentDir, 'US');
+      expect(recorder.lastEffects.whereType<DelayedRemoteAudio>(), isEmpty);
+    });
+
+    test('F5 with a copy that matches nobody replays instead of advancing', () {
+      final recorder = _Recorder();
+      final machine = _machine(initial: _singleCaller(), recorder: recorder)
+        ..transition(CmdSendHisCall(input: _fields('W9QQ')));
+
+      final toState = machine.transition(
+        EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'W9QQ'),
+      );
+
+      expect(toState, isA<WaitingCallCopy>());
+      expect((toState! as WaitingCallCopy).currentCallAnswer, 'AB4LD');
+      final play = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
+      expect(play.playType, isA<PlayCall>());
+      expect(
+        recorder.lastEffects.whereType<UpdateRetryTimer>().single.policy,
+        RetryTimerPolicy.arm,
+      );
+    });
+
+    test('F2 with a copy that matches nobody reports to the only caller', () {
+      final recorder = _Recorder();
+      final machine = _machine(
+        initial: _repeatingSingleCaller(),
+        recorder: recorder,
+      );
+
+      final toState =
+          machine.transition(
+                CmdSendMyExchange(input: _fields('W9QQ'), myExchange: '061'),
+              )!
+              as SendingMyReport;
+
+      expect(toState.currentCallAnswer, '2M0NZB');
+      expect(toState.currentExchangeAnswer, '519');
+      expect(toState.submitCall, 'W9QQ');
+      expect(toState.includeCall, isTrue);
+      expect(toState.accentDir, 'UK');
+    });
+  });
+
   group('diagnostic samples and acceptance matrix', () {
     test('T selects SP2BYT for Enter, semicolon and F5', () {
       for (final command in <QsoCommand>[
@@ -1108,6 +1167,26 @@ HeRepeatingCall _repeating() => HeRepeatingCall(
     callsigns: _pileup,
     exchanges: _exchanges,
     accents: _accents,
+  ),
+  accentDir: 'UK',
+);
+
+WaitingCallCopy _singleCaller() => WaitingCallCopy(
+  copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+  pileup: const PileupRound(
+    callsigns: ['AB4LD'],
+    exchanges: {'AB4LD': '208'},
+    accents: {'AB4LD': 'US'},
+  ),
+);
+
+HeRepeatingCall _repeatingSingleCaller() => HeRepeatingCall(
+  copied: const QsoPair(call: '2M0NZB', exchange: '519'),
+  lastSentCall: '2M0NZB',
+  pileup: const PileupRound(
+    callsigns: ['2M0NZB'],
+    exchanges: {'2M0NZB': '519'},
+    accents: {'2M0NZB': 'UK'},
   ),
   accentDir: 'UK',
 );
