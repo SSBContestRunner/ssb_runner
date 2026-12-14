@@ -7,6 +7,7 @@ import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/single_instance/single_instance.dart';
+import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/first_launch_setup.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
