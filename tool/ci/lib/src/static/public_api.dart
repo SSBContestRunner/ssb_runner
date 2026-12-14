@@ -170,6 +170,11 @@ List<PublicSymbol> publicSymbolsOf(SourceFile file) {
     if (_visibleForTesting(declaration)) {
       continue;
     }
+    // Extensions are applied implicitly; their name never appears at a call
+    // site, so a name-based usage scan would always report them as unused.
+    if (declaration is ExtensionDeclaration) {
+      continue;
+    }
     final name = _declaredName(declaration);
     if (name == null || name.startsWith('_')) {
       continue;

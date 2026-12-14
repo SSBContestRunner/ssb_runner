@@ -76,8 +76,7 @@ class DxccManager {
             call: row.call,
             dxccId: row.dxccId,
             continent: row.continent,
-            cqz: row.cqz,
-            ituz: row.ituz,
+            zones: (cqz: row.cqz, ituz: row.ituz),
           ),
       ];
     } on Object catch (error, stackTrace) {

@@ -155,6 +155,25 @@ void f(bool flag, dynamic value) {}
   });
 
   group('public api', () {
+    test(
+      'treats an extension as used because call sites never name it',
+      () async {
+        final index = await indexFor({
+          'lib/a.dart':
+              'extension Text on String { String shout() => this; }\n',
+        });
+        final result = checkPublicApi(
+          index: index,
+          scope: [Glob('lib/**')],
+          policy: PublicApiPolicy(
+            minUsagePercent: 80,
+            stableFaninThreshold: 20,
+          ),
+        );
+        expect(result.findings, isEmpty);
+      },
+    );
+
     test('reports an unused barrel export', () async {
       final index = await indexFor({
         'lib/a.dart': 'class Foo {}\n',

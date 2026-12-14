@@ -12,14 +12,20 @@ int calculateLcsLength({required String answer, required String submit}) {
   final dp = List.generate(m + 1, (_) => List.filled(n + 1, 0));
   for (var i = 1; i <= m; i++) {
     for (var j = 1; j <= n; j++) {
-      if (answer[i - 1] == submit[j - 1]) {
-        dp[i][j] = dp[i - 1][j - 1] + 1;
-      } else {
-        dp[i][j] = dp[i - 1][j] > dp[i][j - 1] ? dp[i - 1][j] : dp[i][j - 1];
-      }
+      dp[i][j] = _lcsCell(dp, answer, submit, (i, j));
     }
   }
   return dp[m][n];
+}
+
+int _lcsCell(List<List<int>> dp, String answer, String submit, (int, int) at) {
+  final (i, j) = at;
+  if (answer[i - 1] == submit[j - 1]) {
+    return dp[i - 1][j - 1] + 1;
+  }
+  final above = dp[i - 1][j];
+  final left = dp[i][j - 1];
+  return above > left ? above : left;
 }
 
 /// 计算去除 LCS 之后的最大差异，即为不匹配度

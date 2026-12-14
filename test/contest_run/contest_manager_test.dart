@@ -50,8 +50,18 @@ void main() {
       ..callSigns.addAll(const ['K1ABC', 'DL1ABC']);
     dxccManager = DxccManager(database: database)
       ..reload(const [
-        PrefixRow(call: 'K', dxccId: 291, continent: 'NA', cqz: 5, ituz: 8),
-        PrefixRow(call: 'DL', dxccId: 230, continent: 'EU', cqz: 14, ituz: 28),
+        PrefixRow(
+          call: 'K',
+          dxccId: 291,
+          continent: 'NA',
+          zones: (cqz: 5, ituz: 8),
+        ),
+        PrefixRow(
+          call: 'DL',
+          dxccId: 230,
+          continent: 'EU',
+          zones: (cqz: 14, ituz: 28),
+        ),
       ]);
     manager = ContestManager(
       contestDataManager: ContestDataManager(

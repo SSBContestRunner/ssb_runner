@@ -35,10 +35,7 @@ String _extractBaseCallsign(String full) {
     return full;
   }
 
-  final segments = [
-    for (final raw in full.split('/'))
-      if (raw.isNotEmpty) raw,
-  ];
+  final segments = _nonEmptySegments(full);
   if (segments.isEmpty) {
     return full;
   }
@@ -46,34 +43,33 @@ String _extractBaseCallsign(String full) {
     return segments.single;
   }
 
-  // Prefer segments shaped like a complete callsign (contains a digit followed
-  // by one or more trailing letters). Portable/area modifiers such as `/P`,
-  // `/M`, `/MM`, `/QRP`, `/1` and prefix tags such as `9A/`, `CE3/` do not
-  // match this shape.
   final callsignSegments = [
     for (final segment in segments)
       if (_callsignSegmentPattern.hasMatch(segment)) segment,
   ];
   if (callsignSegments.isNotEmpty) {
-    // If multiple segments look like callsigns (e.g. `3W2LI/PD9DX`), pick the
-    // longest (breaking ties toward the last segment).
-    var best = callsignSegments.first;
-    for (final segment in callsignSegments.skip(1)) {
-      if (segment.length >= best.length) {
-        best = segment;
-      }
-    }
-    return best;
+    return _longestSegment(callsignSegments, tiesToLast: true);
   }
+  return _longestSegment(segments);
+}
 
-  // Fallback for exotic callsigns without trailing letters after a digit.
-  var longest = segments.first;
+List<String> _nonEmptySegments(String full) => [
+  for (final raw in full.split('/'))
+    if (raw.isNotEmpty) raw,
+];
+
+/// Longest segment; [tiesToLast] lets `3W2LI/PD9DX` prefer the trailing one.
+String _longestSegment(List<String> segments, {bool tiesToLast = false}) {
+  var best = segments.first;
   for (final segment in segments.skip(1)) {
-    if (segment.length > longest.length) {
-      longest = segment;
+    final replaces = tiesToLast
+        ? segment.length >= best.length
+        : segment.length > best.length;
+    if (replaces) {
+      best = segment;
     }
   }
-  return longest;
+  return best;
 }
 
 String _extractSuffix(String base) {

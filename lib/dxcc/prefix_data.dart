@@ -32,8 +32,7 @@ List<PrefixRow> parsePrefixRows(String tsv) {
         call: fields[0],
         dxccId: int.parse(fields[1]),
         continent: fields[2],
-        cqz: int.tryParse(fields[3]),
-        ituz: int.tryParse(fields[4]),
+        zones: (cqz: int.tryParse(fields[3]), ituz: int.tryParse(fields[4])),
       ),
     );
   }
@@ -71,10 +70,6 @@ PrefixRow? lookupCallsignPrefix(
   Map<String, PrefixRow> byCall,
   String callsign,
 ) {
-  // A call that is itself a table token is that token, full stop: bare `PY0F`
-  // is Fernando de Noronha, not the `PY0` regex match (Brazil). This is the
-  // only exact-equality shortcut; shorter tokens still never override a
-  // regex match, which would move hundred-odd calls.
   final whole = byCall[callsign];
   if (whole != null) {
     return whole;
@@ -82,35 +77,13 @@ PrefixRow? lookupCallsignPrefix(
 
   final slash = callsign.indexOf('/');
   if (slash > 0) {
-    final main = callsign.substring(0, slash);
-    final suffix = callsign.substring(slash + 1);
-
-    final exact = byCall[main];
-    if (exact != null) {
-      return exact;
-    }
-
-    // Letter-only segments such as `RA` or `F` carry no digit for the regex,
-    // so walk the segment itself.
-    if (!_hasDigit(main)) {
-      final prefixMatch = _walkBack(byCall, main);
-      if (prefixMatch != null) {
-        return prefixMatch;
-      }
-    }
-
-    // A call-area digit is not a country hint on its own, but it does select
-    // the area token (R9XC/1 -> R9X -> European Russia).
-    if (_areaDigit.hasMatch(suffix)) {
-      final areaMatch = _walkBack(byCall, main);
-      if (areaMatch != null) {
-        return areaMatch;
-      }
-    }
-
-    final mainMatch = _walkBack(byCall, extractPrefix(main));
-    if (mainMatch != null) {
-      return mainMatch;
+    final match = _lookupSlashPart(
+      byCall,
+      callsign.substring(0, slash),
+      callsign.substring(slash + 1),
+    );
+    if (match != null) {
+      return match;
     }
   }
 
@@ -118,11 +91,31 @@ PrefixRow? lookupCallsignPrefix(
   if (legacy != null) {
     return legacy;
   }
-
-  // Last resort: the longest table token that prefixes the whole call. Tokens
-  // shorter than three characters are too coarse to identify a call area
-  // (`4G` would swallow `4GRID`, `7Q` would swallow `7QAA`).
   return _walkBack(byCall, callsign, minLength: 3);
+}
+
+PrefixRow? _lookupSlashPart(
+  Map<String, PrefixRow> byCall,
+  String main,
+  String suffix,
+) {
+  final exact = byCall[main];
+  if (exact != null) {
+    return exact;
+  }
+  if (!_hasDigit(main)) {
+    final match = _walkBack(byCall, main);
+    if (match != null) {
+      return match;
+    }
+  }
+  if (_areaDigit.hasMatch(suffix)) {
+    final match = _walkBack(byCall, main);
+    if (match != null) {
+      return match;
+    }
+  }
+  return _walkBack(byCall, extractPrefix(main));
 }
 
 final RegExp _areaDigit = RegExp(r'^[0-9]$');
