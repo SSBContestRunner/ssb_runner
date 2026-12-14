@@ -152,7 +152,7 @@
 ### 3.6 SonarQube Cloud、安全、依赖与工程门禁
 
 1. **[check_sonar_gate.py](../../tool/ci/check_sonar_gate.py)**（同步更新 `test_check_sonar_gate.py`）：
-   - 新增 5 项强门禁指标：`security_hotspots_to_review == 0`、`new_security_hotspots_to_review == 0`、`duplicated_lines_density <= 1.0`、`new_duplicated_lines_density <= 1.0`、`sqale_debt_ratio <= 5.0`。
+   - 新增 5 项强门禁指标：`security_hotspots == 0`、`new_security_hotspots == 0`、`duplicated_lines_density <= 1.0`、`new_duplicated_lines_density <= 1.0`、`sqale_debt_ratio <= 5.0`。
 2. **[security.yml](../../.github/workflows/security.yml)**：
    - OSV-Scanner：解析漏洞严重级别，凡存在 `HIGH` / `CRITICAL`（或 CVSS ≥ 7.0）漏洞，在写完摘要与上传 SARIF 后直接 `exit 1` 阻断；
    - 新增 `dependency-freshness` job 与 `tool/ci/check_outdated_deps.py`（含单元测试）：执行 `flutter pub outdated --json`，对所有 `direct` 依赖校验 `latest.major - current.major < 2`。

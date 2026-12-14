@@ -29,6 +29,7 @@ CE_TASK_URL_PREFIX = f"{SONARCLOUD_ORIGIN}{CE_TASK_API_PATH}?id="
 PROJECT_STATUS_API_PATH = "/api/qualitygates/project_status"
 MEASURES_API_PATH = "/api/measures/component"
 ISSUES_SEARCH_API_PATH = "/api/issues/search"
+METRICS_SEARCH_URL = f"{SONARCLOUD_ORIGIN}/api/metrics/search"
 
 POLL_INTERVAL_SECONDS = 3.0
 POLL_TIMEOUT_SECONDS = 300.0
@@ -49,8 +50,12 @@ METRIC_VIOLATIONS = "violations"
 METRIC_SECURITY_ISSUES = "software_quality_security_issues"
 METRIC_NEW_VIOLATIONS = "new_violations"
 METRIC_NEW_SECURITY_ISSUES = "new_software_quality_security_issues"
-METRIC_SECURITY_HOTSPOTS = "security_hotspots_to_review"
-METRIC_NEW_SECURITY_HOTSPOTS = "new_security_hotspots_to_review"
+# SonarCloud only exposes ``security_hotspots`` / ``new_security_hotspots``;
+# ``security_hotspots_to_review`` is not a valid API metric key and makes
+# ``/api/measures/component`` fail with HTTP 404. See
+# https://sonarcloud.io/api/metrics/search.
+METRIC_SECURITY_HOTSPOTS = "security_hotspots"
+METRIC_NEW_SECURITY_HOTSPOTS = "new_security_hotspots"
 METRIC_DUPLICATED_LINES = "duplicated_lines_density"
 METRIC_NEW_DUPLICATED_LINES = "new_duplicated_lines_density"
 METRIC_DEBT_RATIO = "sqale_debt_ratio"
@@ -318,7 +323,10 @@ def _parse_metric(
     if raw is None:
         if is_new_code and allow_missing_new_code:
             return MetricResult(metric_key, scope_label, None, True)
-        raise GateError(f"Missing SonarCloud metric value for {metric_key!r}")
+        raise GateError(
+            f"Missing SonarCloud metric value for {metric_key!r}; "
+            f"confirm the key is supported at {METRICS_SEARCH_URL}"
+        )
 
     try:
         parsed_val = int(raw)
@@ -347,7 +355,10 @@ def _parse_threshold_metric(
     if raw is None:
         if is_new_code and allow_missing_new_code:
             return MetricResult(metric_key, scope_label, None, True, f"<={max_value}")
-        raise GateError(f"Missing SonarCloud metric value for {metric_key!r}")
+        raise GateError(
+            f"Missing SonarCloud metric value for {metric_key!r}; "
+            f"confirm the key is supported at {METRICS_SEARCH_URL}"
+        )
 
     try:
         parsed_val = float(raw)
@@ -490,16 +501,23 @@ def run_gate(
         if isinstance(cond, dict) and cond.get(KEY_STATUS) in {"ERROR", "WARN"}
     ]
 
-    measures_payload = api_get_json(
-        MEASURES_API_PATH,
-        {
-            "component": report_task.project_key,
-            scope_key: scope_val,
-            "metricKeys": ",".join(ALL_METRICS),
-        },
-        token,
-        opener,
-    )
+    try:
+        measures_payload = api_get_json(
+            MEASURES_API_PATH,
+            {
+                "component": report_task.project_key,
+                scope_key: scope_val,
+                "metricKeys": ",".join(ALL_METRICS),
+            },
+            token,
+            opener,
+        )
+    except GateError as exc:
+        raise GateError(
+            f"Unable to read SonarCloud metrics for component "
+            f"{report_task.project_key!r}: {exc}. Requested metric keys: "
+            f"{', '.join(ALL_METRICS)}. Confirm them at {METRICS_SEARCH_URL}"
+        ) from exc
     component = measures_payload.get("component")
     if not isinstance(component, dict):
         raise GateError("Malformed measures/component payload from SonarCloud")

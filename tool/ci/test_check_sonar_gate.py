@@ -23,6 +23,20 @@ TASK_URL = f"{SONAR_ORIGIN}/api/ce/task?id={TASK_ID}"
 DASHBOARD_MAIN = f"{SONAR_ORIGIN}/dashboard?id={PROJECT_KEY}&branch=main"
 DASHBOARD_PR = f"{SONAR_ORIGIN}/dashboard?id={PROJECT_KEY}&pullRequest=125"
 TEST_TOKEN = "oidc-short-lived-token"
+# The metric keys SonarCloud actually accepts (verified against
+# /api/metrics/search). The historical `security_hotspots_to_review` and
+# `new_security_hotspots_to_review` keys are rejected with HTTP 404.
+EXPECTED_METRIC_KEYS = [
+    "violations",
+    "software_quality_security_issues",
+    "new_violations",
+    "new_software_quality_security_issues",
+    "security_hotspots",
+    "new_security_hotspots",
+    "duplicated_lines_density",
+    "new_duplicated_lines_density",
+    "sqale_debt_ratio",
+]
 
 
 class _FakeResponse:
@@ -160,6 +174,35 @@ def _build_opener(
         raise AssertionError(f"Unexpected API path requested: {parsed.path}")
 
     return opener, calls
+
+
+def _build_measures_error_opener(*, status_code: int = 404):
+    """Opener that rejects the measures call the way an unknown metric key does."""
+    opener, calls = _build_opener()
+
+    def failing(req: Any, timeout: float = 30) -> _FakeResponse:
+        parsed = urlparse(req.full_url)
+        if parsed.path == csg.MEASURES_API_PATH:
+            calls.append(
+                (
+                    parsed.path,
+                    parse_qs(parsed.query),
+                    req.headers.get("Authorization", ""),
+                )
+            )
+            raise HTTPError(
+                req.full_url,
+                status_code,
+                "Not Found",
+                {},
+                io.BytesIO(
+                    b'{"errors": [{"msg": "The following metric keys are not '
+                    b'found: security_hotspots_to_review"}]}'
+                ),
+            )
+        return opener(req, timeout)
+
+    return failing, calls
 
 
 def _build_forbidden_opener(*, status_code: int = 403):
@@ -302,6 +345,66 @@ class CheckSonarGateTests(unittest.TestCase):
                 self.assertIn("Path Traversal \\| detail", out)
                 self.assertEqual(summary_path.read_text(encoding="utf-8"), out)
                 self.assertTrue(any(c[0] == csg.ISSUES_SEARCH_API_PATH for c in calls))
+
+    def test_requested_metric_keys_are_the_sonarcloud_valid_set(self) -> None:
+        report_path = _write_report_task(self.root, dashboard_url=DASHBOARD_MAIN)
+        opener, calls = _build_opener()
+
+        code, _ = self._invoke(report_path, opener)
+
+        self.assertEqual(code, 0)
+        measure_call = next(c for c in calls if c[0] == csg.MEASURES_API_PATH)
+        requested = measure_call[1]["metricKeys"][0].split(",")
+        self.assertEqual(requested, EXPECTED_METRIC_KEYS)
+        self.assertEqual(len(requested), len(set(requested)))
+        self.assertNotIn("security_hotspots_to_review", requested)
+        self.assertNotIn("new_security_hotspots_to_review", requested)
+
+    def test_pull_request_scope_requests_the_same_metric_keys(self) -> None:
+        report_path = _write_report_task(self.root, dashboard_url=DASHBOARD_PR)
+        opener, calls = _build_opener()
+
+        code, _ = self._invoke(report_path, opener)
+
+        self.assertEqual(code, 0)
+        measure_call = next(c for c in calls if c[0] == csg.MEASURES_API_PATH)
+        self.assertEqual(
+            measure_call[1]["metricKeys"][0].split(","), EXPECTED_METRIC_KEYS
+        )
+
+    def test_unknown_metric_error_is_a_hard_failure_with_actionable_message(
+        self,
+    ) -> None:
+        report_path = _write_report_task(self.root, dashboard_url=DASHBOARD_MAIN)
+        opener, calls = _build_measures_error_opener()
+
+        with self.assertRaises(csg.GateError) as ctx:
+            self._invoke(report_path, opener)
+
+        message = str(ctx.exception)
+        self.assertIn("HTTP 404", message)
+        self.assertIn(csg.MEASURES_API_PATH, message)
+        self.assertIn("Requested metric keys", message)
+        self.assertIn(csg.METRICS_SEARCH_URL, message)
+        self.assertTrue(any(c[0] == csg.MEASURES_API_PATH for c in calls))
+        self.assertFalse(any(c[0] == csg.ISSUES_SEARCH_API_PATH for c in calls))
+
+    def test_missing_hotspot_measure_fails_instead_of_skipping(self) -> None:
+        report_path = _write_report_task(self.root, dashboard_url=DASHBOARD_MAIN)
+        payload = _measures_payload()
+        payload["component"]["measures"] = [
+            measure
+            for measure in payload["component"]["measures"]
+            if measure["metric"] != csg.METRIC_SECURITY_HOTSPOTS
+        ]
+        opener, _ = _build_opener(measures=payload)
+
+        with self.assertRaises(csg.GateError) as ctx:
+            self._invoke(report_path, opener)
+
+        message = str(ctx.exception)
+        self.assertIn(csg.METRIC_SECURITY_HOTSPOTS, message)
+        self.assertIn(csg.METRICS_SEARCH_URL, message)
 
     def test_builtin_sonar_way_error_fails_even_with_zero_issues(self) -> None:
         report_path = _write_report_task(self.root)
