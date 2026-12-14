@@ -8,7 +8,7 @@ import 'package:ssb_runner/training/training_profile.dart';
 
 /// Immutable projection of the console: the current run state plus whether the
 /// Beginner-only phase hint is shown.
-class QsoConsoleSnapshot {
+class _QsoConsoleSnapshot {
   const new({this.state, this.showPhaseHint = false});
 
   final SingleCallRunState? state;
@@ -18,7 +18,7 @@ class QsoConsoleSnapshot {
 }
 
 /// One ignored key press, numbered so repeated presses still notify listeners.
-class IgnoredShortcutState {
+class _IgnoredShortcutState {
   const new({this.seq = 0, this.event});
 
   final int seq;
@@ -33,21 +33,21 @@ final allowedExchangeRegexProvider = Provider<RegExp?>((ref) {
 /// Key presses that were recognised but had nothing to do in the current phase
 /// (today only `;`); the input area turns them into a short hint.
 final ignoredShortcutProvider =
-    NotifierProvider<IgnoredShortcutNotifier, IgnoredShortcutState>(
-      IgnoredShortcutNotifier.new,
+    NotifierProvider<_IgnoredShortcutNotifier, _IgnoredShortcutState>(
+      _IgnoredShortcutNotifier.new,
     );
 
-class IgnoredShortcutNotifier extends Notifier<IgnoredShortcutState> {
+class _IgnoredShortcutNotifier extends Notifier<_IgnoredShortcutState> {
   int _seq = 0;
 
   @override
-  IgnoredShortcutState build() {
+  _IgnoredShortcutState build() {
     final isRunning = ref.watch(isContestRunningProvider);
     final runningManager = isRunning
         ? ref.watch(contestManagerProvider).contestRunningManager
         : null;
     if (runningManager == null) {
-      return const IgnoredShortcutState();
+      return const _IgnoredShortcutState();
     }
 
     final subscription = runningManager.ignoredShortcutStream.listen((event) {
@@ -55,24 +55,24 @@ class IgnoredShortcutNotifier extends Notifier<IgnoredShortcutState> {
         return;
       }
       _seq++;
-      state = IgnoredShortcutState(seq: _seq, event: event);
+      state = _IgnoredShortcutState(seq: _seq, event: event);
     });
     ref.onDispose(() => unawaited(subscription.cancel()));
-    return const IgnoredShortcutState();
+    return const _IgnoredShortcutState();
   }
 }
 
 /// App-lifetime bridge between `ContestInputHandler.inputControlStream` and the
 /// mounted console.
 ///
-/// Kept outside [QsoConsoleNotifier] because that notifier rebuilds when a run
-/// starts; cancelling the subscription there would silently break Space/F2/clear
-/// while the run is active.
-final qsoInputControlProvider = NotifierProvider<QsoInputControlNotifier, int>(
-  QsoInputControlNotifier.new,
+/// Kept outside `qsoConsoleStateProvider`'s notifier because that notifier
+/// rebuilds when a run starts; cancelling the subscription there would silently
+/// break Space/F2/clear while the run is active.
+final qsoInputControlProvider = NotifierProvider<_QsoInputControlNotifier, int>(
+  _QsoInputControlNotifier.new,
 );
 
-class QsoInputControlNotifier extends Notifier<int> {
+class _QsoInputControlNotifier extends Notifier<int> {
   /// Set by the mounted console; null while no input area is listening.
   void Function(int)? callback;
 
@@ -89,19 +89,19 @@ class QsoInputControlNotifier extends Notifier<int> {
 
 /// Console state and operations, replacing the former `QsoConsoleCubit`.
 final qsoConsoleStateProvider =
-    NotifierProvider<QsoConsoleNotifier, QsoConsoleSnapshot>(
-      QsoConsoleNotifier.new,
+    NotifierProvider<_QsoConsoleNotifier, _QsoConsoleSnapshot>(
+      _QsoConsoleNotifier.new,
     );
 
-class QsoConsoleNotifier extends Notifier<QsoConsoleSnapshot> {
+class _QsoConsoleNotifier extends Notifier<_QsoConsoleSnapshot> {
   @override
-  QsoConsoleSnapshot build() {
+  _QsoConsoleSnapshot build() {
     final isRunning = ref.watch(isContestRunningProvider);
     final runningManager = isRunning
         ? ref.watch(contestManagerProvider).contestRunningManager
         : null;
     if (runningManager == null) {
-      return const QsoConsoleSnapshot();
+      return const _QsoConsoleSnapshot();
     }
 
     // Phase guidance is a Beginner-only crutch: at higher difficulties the
@@ -109,16 +109,18 @@ class QsoConsoleNotifier extends Notifier<QsoConsoleSnapshot> {
     final showPhaseHint =
         runningManager.difficulty == TrainingDifficulty.beginner;
     final subscription = runningManager.stateStream.listen((runState) {
-      if (!ref.mounted) {
-        return;
+      if (ref.mounted) {
+        state = _QsoConsoleSnapshot(
+          state: runState,
+          showPhaseHint: showPhaseHint,
+        );
       }
-      state = QsoConsoleSnapshot(state: runState, showPhaseHint: showPhaseHint);
     });
     ref.onDispose(() => unawaited(subscription.cancel()));
 
     // The stream only carries later transitions; seed the hint with the phase
     // the round started in.
-    return QsoConsoleSnapshot(
+    return _QsoConsoleSnapshot(
       state: runningManager.currentState,
       showPhaseHint: showPhaseHint,
     );

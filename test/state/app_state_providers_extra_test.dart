@@ -6,6 +6,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:ssb_runner/common/constants.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app/main_app_bootstrap.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/state/qso_console_providers.dart';
@@ -38,6 +39,13 @@ void main() {
         InMemorySharedPreferencesAsync.empty();
   });
 
+  test('appBootstrapProvider defaults to the production bundle', () {
+    final container = createTestContainer();
+    addTearDown(container.dispose);
+
+    expect(container.read(appBootstrapProvider), isA<MainAppBootstrap>());
+  });
+
   test('appSettingsProvider is unavailable until boot is ready', () async {
     final loading = createTestContainer();
     expect(() => loading.read(appSettingsProvider), throwsA(anything));
@@ -62,6 +70,10 @@ void main() {
         AppLanguage.japanese;
     expect(settings.language, AppLanguage.japanese);
     expect(container.read(appLanguageProvider), AppLanguage.japanese);
+    expect(
+      container.read(appLanguageProvider.notifier).language,
+      AppLanguage.japanese,
+    );
 
     expect(container.read(appThemeModeProvider), ThemeMode.light);
     final theme = container.read(appThemeModeProvider.notifier)

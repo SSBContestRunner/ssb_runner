@@ -90,12 +90,13 @@ extension AppSettingsReplay on AppSettings {
     // every UI rebuild because the snapshot is read during layout.
     return PendingReplay(
       runId: runId,
-      contestId: unknownReplayField,
-      contestName: unknownReplayField,
-      modeId: unknownReplayField,
-      difficultyId: unknownReplayField,
-      questionSeed: 0,
-      audioSeed: 0,
+      session: const TrainingSession(
+        contestId: unknownReplayField,
+        contestName: unknownReplayField,
+        modeId: unknownReplayField,
+        difficultyId: unknownReplayField,
+      ),
+      seeds: const TrainingSeeds(questionSeed: 0, audioSeed: 0),
       armedAtUtc: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
     );
   }
@@ -230,9 +231,11 @@ extension AppSettingsReplay on AppSettings {
   /// while a run is live.
   String get effectiveContestId {
     final challenge = pendingChallenge;
-    if (challenge != null && challenge.hasKnownContest) {
-      return ContestRegistry.canonicalId(challenge.contestId) ??
-          challenge.contestId;
+    if (challenge != null) {
+      final canonical = ContestRegistry.canonicalId(challenge.contestId);
+      if (canonical != null) {
+        return canonical;
+      }
     }
     final replay = pendingReplay;
     if (replay != null && replay.hasKnownContest) {

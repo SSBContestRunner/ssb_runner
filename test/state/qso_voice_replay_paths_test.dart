@@ -130,8 +130,7 @@ void main() {
     final renderer = _SlowBedRenderer();
     final player = AudioPlayer(
       engine: engine,
-      noiseBedRenderer: renderer,
-      gateFirstSegmentOnBed: true,
+      bed: AudioBedSetup(renderer: renderer, gateFirstSegmentOnBed: true),
     );
     addTearDown(player.stopPlay);
 
@@ -273,7 +272,7 @@ class _RecordingEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}

@@ -1,5 +1,6 @@
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/contest_type/station_exchange.dart';
+import 'package:ssb_runner/contest_type/station_exchange_validation.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
@@ -65,7 +66,11 @@ List<SettingsIssue> _exchangeIssues(
   // The readiness gate follows the effective contest so an armed replay
   // validates the station fields of the session that is about to run.
   final definition = ContestRegistry.byId(settings.effectiveContestId);
-  final config = settings.stationExchangeConfig(definition.id);
+  final context = StationExchangeContext(
+    config: settings.stationExchangeConfig(definition.id),
+    stationCallsign: callsign,
+    dxccManager: dxccManager,
+  );
   final plan = definition.myExchangePlan(
     stationCallsign: callsign,
     dxccManager: dxccManager,
@@ -74,19 +79,15 @@ List<SettingsIssue> _exchangeIssues(
   return [
     for (final error in validateStationExchangeAll(
       plan: plan,
-      config: config,
-      stationCallsign: callsign,
-      dxccManager: dxccManager,
+      context: context,
     ))
-      _issueForError(error, config, callsign, dxccManager),
+      _issueForError(error, context),
   ];
 }
 
 SettingsIssue _issueForError(
   StationExchangeValidationError error,
-  StationExchangeConfig config,
-  String callsign,
-  DxccManager dxccManager,
+  StationExchangeContext context,
 ) {
   final field = error.field;
   return SettingsIssue(
@@ -105,7 +106,7 @@ SettingsIssue _issueForError(
     value: (
       min: error is StationExchangeOutOfRange ? error.min : null,
       max: error is StationExchangeOutOfRange ? error.max : null,
-      current: resolveExchangeValue(field, config, callsign, dxccManager),
+      current: context.valueOf(field),
     ),
   );
 }

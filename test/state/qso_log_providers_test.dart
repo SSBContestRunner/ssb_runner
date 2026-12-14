@@ -11,6 +11,8 @@ import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 
+import '../helpers/qso_result_fixture.dart';
+
 import '../helpers/riverpod_test_harness.dart';
 import '../ui/qso_voice_replay_fakes.dart';
 
@@ -117,10 +119,11 @@ void main() {
     // The row claims to be replayable but the legacy export lost the phonic
     // directories, so the request cannot be built.
     session.notifier.play(
-      QsoResult(
+      qsoResultFixture(
         id: 9,
-        call: QsoResultField(data: 'K1ABD', isCorrect: false),
-        exchange: QsoResultField(data: '002', isCorrect: true),
+        call: 'K1ABD',
+        callCorrect: false,
+        exchange: '002',
         utc: '00:00:10',
         corrections: 'K1ABC',
         correctCall: 'K1ABC',
