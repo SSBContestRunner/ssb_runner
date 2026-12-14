@@ -214,6 +214,9 @@ if [[ "${1:-}" == "--in-container" ]]; then
   # (docs/design/quality_gates_strict.md §10). The log lives in the container's
   # HOME, so the comparison runs here rather than on the host.
   #
+  # --platform scopes the baseline key to `linux:<metric>`, so a macOS or
+  # Windows sample is neither read nor overwritten here.
+  #
   # SSB_SMOKE_WRITE_BASELINE=1 records this run's measurement as the baseline
   # instead of comparing it; the runner side then mounts /tool-ci writable so the
   # seeded file lands in the host workspace. Only the dispatched release workflow
@@ -227,7 +230,7 @@ if [[ "${1:-}" == "--in-container" ]]; then
   cold_start_flags=''
   if [[ "${SSB_SMOKE_WRITE_BASELINE:-}" == 1 ]]; then cold_start_flags='--write-baseline'; fi
   # shellcheck disable=SC2086 # $cold_start_flags is empty or exactly one word.
-  python3 /tool-ci/check_cold_start.py \
+  python3 /tool-ci/check_cold_start.py --platform linux \
     --log "$cold_start_log" --baseline /tool-ci/cold_start_baseline.json $cold_start_flags
 
   exit 0

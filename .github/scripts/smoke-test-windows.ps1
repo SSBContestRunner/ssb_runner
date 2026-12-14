@@ -259,6 +259,9 @@ for ($round = 1; $round -le $startupCloseRounds; $round++) {
 # (docs/design/quality_gates_strict.md §10). The file sink is authoritative
 # because a release build has no console.
 #
+# --platform scopes the baseline key to `windows:<metric>`, so a macOS or Linux
+# sample is neither read nor overwritten here.
+#
 # SSB_SMOKE_WRITE_BASELINE=1 records this run's measurement as the baseline
 # instead of comparing it. Only the dispatched release workflow sets it, to seed
 # a platform that has no baseline yet; a normal run always compares.
@@ -272,7 +275,7 @@ if (-not $coldStartLogs) {
 $coldStartFlags = @()
 if ($env:SSB_SMOKE_WRITE_BASELINE -eq '1') { $coldStartFlags += '--write-baseline' }
 python (Join-Path $repoRoot 'tool\ci\check_cold_start.py') `
-  --log $coldStartLogs[0] `
+  --log $coldStartLogs[0] --platform windows `
   --baseline (Join-Path $repoRoot 'tool\ci\cold_start_baseline.json') @coldStartFlags
 if ($LASTEXITCODE -ne 0) { Fail 'cold start exceeded the 10% budget' }
 

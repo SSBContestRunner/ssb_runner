@@ -6,8 +6,11 @@ record the native timeline, `process_to_first_frame_ms` (process start to the
 first frame). The strict release gate blocks a regression above 10%
 (docs/design/quality_gates_strict.md §10).
 
-The baseline is a small JSON object keyed by metric name; pass
-``--write-baseline`` to refresh it from a measured log.
+The baseline is a small JSON object keyed by ``<platform>:<metric>`` when
+``--platform`` is given, so a Windows run cannot overwrite the macOS value it
+never measured; without ``--platform`` the bare metric name is used, which keeps
+a baseline seeded before the scoping readable. Pass ``--write-baseline`` to
+refresh the entry from a measured log.
 """
 
 from __future__ import annotations
@@ -22,6 +25,19 @@ MAX_INCREASE_PERCENT = 10.0
 
 _TIMELINE = re.compile(r'msg="boot timeline"')
 _FIELD = re.compile(r"\b(process_to_first_frame_ms|main_to_first_frame_ms)=(\d+)")
+
+
+def baseline_key(metric: str, platform: str | None = None) -> str:
+    """Baseline key for ``metric`` on ``platform``.
+
+    Each platform reports its own metric on its own hardware: Windows logs the
+    process-wide ``process_to_first_frame_ms``, macOS and Linux the Dart-only
+    ``main_to_first_frame_ms``. Scoping the key keeps those samples apart, so
+    seeding one platform in CI never replaces another.
+    """
+    if platform is None or not platform.strip():
+        return metric
+    return f"{platform.strip()}:{metric}"
 
 
 def parse_boot_ms(text: str) -> tuple[str, int] | None:
@@ -70,7 +86,7 @@ def load_baseline(path: Path) -> dict[str, int]:
 
 
 def render(
-    metric: str,
+    key: str,
     current_ms: int,
     baseline_ms: int,
     increase: float | None,
@@ -87,7 +103,7 @@ def render(
         "| :--- | ---: | ---: | ---: |",
     ]
     growth = "n/a" if increase is None else f"{increase:+.2f}%"
-    lines.append(f"| `{metric}` | {baseline_ms} | {current_ms} | {growth} |")
+    lines.append(f"| `{key}` | {baseline_ms} | {current_ms} | {growth} |")
     lines.append("")
     if increase is not None:
         lines.append(f"**Cold start exceeded the {max_increase_percent:.1f}% budget.**")
@@ -108,7 +124,14 @@ def main(argv: list[str] | None = None) -> int:
         "--baseline",
         type=Path,
         required=True,
-        help="JSON baseline keyed by metric name.",
+        help="JSON baseline keyed by <platform>:<metric> or by bare metric.",
+    )
+    parser.add_argument(
+        "--platform",
+        help=(
+            "Scope the baseline key to this platform (macos, linux, windows); "
+            "omit it to read the legacy bare-metric key."
+        ),
     )
     parser.add_argument(
         "--max-increase-percent",
@@ -141,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
     metric, current_ms = sample
+    key = baseline_key(metric, args.platform)
 
     if args.write_baseline:
         try:
@@ -148,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 1
-        baseline[metric] = current_ms
+        baseline[key] = current_ms
         args.baseline.write_text(
             json.dumps(baseline, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
@@ -162,10 +186,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
-    recorded = baseline.get(metric)
+    recorded = baseline.get(key)
     if recorded is None:
         print(
-            f"::notice::No {metric} baseline yet; run check_cold_start.py "
+            f"::notice::No {key} baseline yet; run check_cold_start.py "
             "--write-baseline once to record it."
         )
         return 0
@@ -176,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         max_increase_percent=args.max_increase_percent,
     )
     report = render(
-        metric,
+        key,
         current_ms,
         recorded,
         increase,
