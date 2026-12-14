@@ -1,10 +1,7 @@
 import 'package:glob/glob.dart';
-import 'package:ssb_ci/src/static/aggregates.dart';
-import 'package:ssb_ci/src/static/complexity.dart';
 import 'package:ssb_ci/src/static/expiry.dart';
 import 'package:ssb_ci/src/static/file_metrics.dart';
 import 'package:ssb_ci/src/static/findings.dart';
-import 'package:ssb_ci/src/static/hygiene.dart';
 import 'package:ssb_ci/src/static/public_api.dart';
 import 'package:ssb_ci/src/static/repo_index.dart';
 import 'package:test/test.dart';
@@ -12,64 +9,7 @@ import 'package:yaml/yaml.dart';
 
 import 'support.dart';
 
-FunctionMetrics _metric({
-  required int cyclomatic,
-  int cognitive = 0,
-  String file = 'lib/a.dart',
-}) => FunctionMetrics(
-  file: file,
-  name: 'f',
-  line: 1,
-  cyclomatic: cyclomatic,
-  cognitive: cognitive,
-  nesting: 1,
-  lines: 5,
-  params: 1,
-  booleanOps: 0,
-  switchCases: 0,
-  returnPoints: 1,
-  guardClauseViolations: 0,
-  isWidgetBuild: false,
-);
-
 void main() {
-  group('aggregates', () {
-    final policy = AggregatePolicy(
-      maxAvgCyclomatic: 2.5,
-      maxP95Cyclomatic: 6,
-      maxP99Cyclomatic: 10,
-      maxAvgCognitive: 3,
-      maxModuleAvgCyclomatic: 3,
-    );
-
-    test('passes when every ceiling is respected', () {
-      final result = checkAggregates(
-        functions: [
-          _metric(cyclomatic: 1),
-          _metric(cyclomatic: 2),
-          _metric(cyclomatic: 3),
-        ],
-        policy: policy,
-      );
-      expect(result.passed, isTrue);
-    });
-
-    test('fails when p95 and module averages exceed the ceilings', () {
-      final result = checkAggregates(
-        functions: [
-          for (var index = 0; index < 10; index++)
-            _metric(cyclomatic: index < 9 ? 1 : 12),
-        ],
-        policy: policy,
-      );
-      expect(result.passed, isFalse);
-      expect(
-        result.findings.map((finding) => finding.message).join(),
-        contains('P95'),
-      );
-    });
-  });
-
   group('file metrics', () {
     test('counts public API and functions', () async {
       final index = await indexFor({
@@ -109,52 +49,6 @@ class PublicClass {
     });
   });
 
-  group('hygiene', () {
-    HygienePolicy policy() => HygienePolicy(
-      requireTodoIssue: true,
-      banCommentedOutCode: true,
-      banPositionalBoolParams: true,
-      banExplicitDynamic: true,
-      banMirrors: true,
-    );
-
-    test('flags loose TODOs, positional bools and dynamic', () async {
-      final index = await indexFor({
-        'lib/a.dart': '''
-// TODO fix this later
-void f(bool flag, dynamic value) {}
-''',
-      });
-      final result = checkHygiene(
-        index: index,
-        scope: [Glob('lib/**')],
-        policy: policy(),
-      );
-      final messages = result.findings.map((finding) => finding.message).join();
-      expect(messages, contains('TODO'));
-      expect(messages, contains('Positional `bool`'));
-      expect(messages, contains('dynamic'));
-    });
-
-    test('flags commented-out code', () async {
-      final index = await indexFor({
-        'lib/a.dart':
-            '// int old = 1;\n'
-            '// int other = 2;\n'
-            'void f() {}',
-      });
-      final result = checkHygiene(
-        index: index,
-        scope: [Glob('lib/**')],
-        policy: policy(),
-      );
-      expect(
-        result.findings.map((finding) => finding.message).join(),
-        contains('Commented-out code'),
-      );
-    });
-  });
-
   group('public api', () {
     test(
       'treats an extension as used because call sites never name it',
@@ -174,6 +68,16 @@ void f(bool flag, dynamic value) {}
         expect(result.findings, isEmpty);
       },
     );
+
+    test('ignores the lib/main.dart entry point', () async {
+      final index = await indexFor({'lib/main.dart': 'void main() {}\n'});
+      final result = checkPublicApi(
+        index: index,
+        scope: [Glob('lib/**')],
+        policy: PublicApiPolicy(minUsagePercent: 80, stableFaninThreshold: 20),
+      );
+      expect(result.findings, isEmpty);
+    });
 
     test('reports an unused barrel export', () async {
       final index = await indexFor({

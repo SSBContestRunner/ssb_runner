@@ -1,3 +1,5 @@
+import 'package:glob/glob.dart';
+import 'package:ssb_ci/src/static/complexity.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -187,6 +189,56 @@ void f(int n) {
       });
       final metrics = metricsOf(index, 'lib/a.dart', 'f', strictPolicy());
       expect(metrics.guardClauseViolations, 0);
+    });
+
+    test('flags a stale baseline entry that is under its ceiling', () async {
+      final index = await indexFor({'lib/a.dart': 'int f() => 1;\n'});
+      final result = checkComplexity(
+        index: index,
+        scope: [Glob('**')],
+        policy: strictPolicy(
+          baseline: {
+            'lib/a.dart|f': FunctionLimit(
+              file: 'lib/a.dart',
+              name: 'f',
+              cyclomatic: 5,
+              nesting: 1,
+              lines: 5,
+            ),
+          },
+        ),
+        onMeasured: (_) {},
+      );
+      expect(result.passed, isFalse);
+      expect(
+        result.findings.map((finding) => finding.message).join(),
+        contains('Stale `baseline` entry'),
+      );
+    });
+
+    test('flags a baseline entry for a deleted function', () async {
+      final index = await indexFor({'lib/a.dart': 'int f() => 1;\n'});
+      final result = checkComplexity(
+        index: index,
+        scope: [Glob('**')],
+        policy: strictPolicy(
+          baseline: {
+            'lib/a.dart|gone': FunctionLimit(
+              file: 'lib/a.dart',
+              name: 'gone',
+              cyclomatic: 5,
+              nesting: 1,
+              lines: 5,
+            ),
+          },
+        ),
+        onMeasured: (_) {},
+      );
+      expect(result.passed, isFalse);
+      expect(
+        result.findings.map((finding) => finding.message).join(),
+        contains('no such function any more'),
+      );
     });
 
     test('Widget build keeps the 80-line limit', () async {

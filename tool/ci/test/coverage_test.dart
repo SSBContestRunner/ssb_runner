@@ -96,11 +96,14 @@ total:
   });
 
   group('new file coverage', () {
-    test('flags uncovered lines and missing records', () {
+    test('flags uncovered lines and missing records', () async {
+      final dir = await Directory.systemTemp.createTemp('new_files_test_');
+      addTearDown(() => dir.delete(recursive: true));
       final lcov = LcovFile([
         LcovRecord('lib/new.dart', {1: 1, 2: 0}, const []),
       ]);
       final result = newFileCoverage(
+        repoRoot: dir.path,
         addedFiles: {'lib/new.dart', 'lib/missing.dart'},
         filteredLcov: lcov,
         excludes: const [],
@@ -108,6 +111,83 @@ total:
       expect(result.files.single.uncoveredLines, [2]);
       expect(result.missing, ['lib/missing.dart']);
       expect(result.stats.percent, 50);
+    });
+
+    test('skips an added library that only declares types', () async {
+      final dir = await Directory.systemTemp.createTemp('new_files_test_');
+      addTearDown(() => dir.delete(recursive: true));
+      final source = File(p.join(dir.path, 'lib', 'ports.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('''
+typedef RawKeyHandler = bool Function(Object event);
+
+enum Phase { resumed, paused }
+
+abstract interface class Port {
+  void attach();
+}
+
+const int limit = 1;
+''');
+      expect(source.existsSync(), isTrue);
+      final result = newFileCoverage(
+        repoRoot: dir.path,
+        addedFiles: {'lib/ports.dart'},
+        filteredLcov: LcovFile(const []),
+        excludes: const [],
+      );
+      expect(result.missing, isEmpty);
+    });
+
+    test('skips an export-only barrel', () async {
+      final dir = await Directory.systemTemp.createTemp('new_files_test_');
+      addTearDown(() => dir.delete(recursive: true));
+      File(p.join(dir.path, 'lib', 'barrel.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync("export 'ports.dart';\n");
+      final result = newFileCoverage(
+        repoRoot: dir.path,
+        addedFiles: {'lib/barrel.dart'},
+        filteredLcov: LcovFile(const []),
+        excludes: const [],
+      );
+      expect(result.missing, isEmpty);
+    });
+
+    test('skips a part of an excluded web-only library', () async {
+      final dir = await Directory.systemTemp.createTemp('new_files_test_');
+      addTearDown(() => dir.delete(recursive: true));
+      File(p.join(dir.path, 'lib', 'crash_web_widget.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('''
+part of 'crash_web.dart';
+
+class CrashWidget {
+  void build() {}
+}
+''');
+      final result = newFileCoverage(
+        repoRoot: dir.path,
+        addedFiles: {'lib/crash_web_widget.dart'},
+        filteredLcov: LcovFile(const []),
+        excludes: [Glob('lib/**/*_web.dart')],
+      );
+      expect(result.missing, isEmpty);
+    });
+
+    test('still flags an executable file without a record', () async {
+      final dir = await Directory.systemTemp.createTemp('new_files_test_');
+      addTearDown(() => dir.delete(recursive: true));
+      File(p.join(dir.path, 'lib', 'impl.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('int answer() => 42;\n');
+      final result = newFileCoverage(
+        repoRoot: dir.path,
+        addedFiles: {'lib/impl.dart'},
+        filteredLcov: LcovFile(const []),
+        excludes: const [],
+      );
+      expect(result.missing, ['lib/impl.dart']);
     });
   });
 

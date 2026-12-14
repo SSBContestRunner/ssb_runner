@@ -100,7 +100,9 @@ FunctionMetrics metricsOf(
 }
 
 /// A policy with every strict dimension enabled.
-ComplexityPolicy strictPolicy() => ComplexityPolicy(
+ComplexityPolicy strictPolicy({
+  Map<String, FunctionLimit> baseline = const {},
+}) => ComplexityPolicy(
   maxCyclomatic: 10,
   maxCognitive: 10,
   maxNesting: 3,
@@ -111,5 +113,5 @@ ComplexityPolicy strictPolicy() => ComplexityPolicy(
   maxSwitchCases: 8,
   maxReturns: 5,
   enforceGuardClauses: true,
-  baseline: const {},
+  baseline: baseline,
 );
