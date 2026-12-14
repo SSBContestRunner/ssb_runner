@@ -61,7 +61,7 @@ class MyExchangePlan {
 /// Derived defaults are deliberately not persisted (see design 3.3).
 class StationExchangeConfig {
   const new(this.values);
-  factory fromJson(Map<String, dynamic> json) {
+  factory fromJson(Map<String, Object?> json) {
     final raw = json['values'];
     final map = <String, String>{};
     if (raw is Map) {
@@ -182,17 +182,26 @@ StationExchangeValidationError? _validateField(
     dxccManager,
   );
   if (value == null || value.isEmpty) return StationExchangeMissing(field);
-  if (field.numeric) {
-    final parsed = int.tryParse(value);
-    if (parsed == null) return StationExchangeInvalid(field);
-    if (field.min != null && parsed < field.min!) {
-      return StationExchangeOutOfRange(field, min: field.min!, max: field.max!);
-    }
-    if (field.max != null && parsed > field.max!) {
-      return StationExchangeOutOfRange(field, min: field.min!, max: field.max!);
-    }
-  } else if (field.validator != null && !field.validator!(value)) {
+  if (field.numeric) return _validateNumericField(field, value);
+  if (field.validator != null && !field.validator!(value)) {
     return StationExchangeInvalid(field);
+  }
+  return null;
+}
+
+StationExchangeValidationError? _validateNumericField(
+  StationExchangeField field,
+  String value,
+) {
+  final parsed = int.tryParse(value);
+  if (parsed == null) return StationExchangeInvalid(field);
+  final min = field.min;
+  final max = field.max;
+  if (min != null && parsed < min) {
+    return StationExchangeOutOfRange(field, min: min, max: max!);
+  }
+  if (max != null && parsed > max) {
+    return StationExchangeOutOfRange(field, min: min!, max: max);
   }
   return null;
 }

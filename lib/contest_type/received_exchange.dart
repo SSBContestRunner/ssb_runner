@@ -215,13 +215,19 @@ String _cqZoneExchange(
       random.nextExchange(fallbackMax).toString();
 }
 
+const Map<String, String> _canadaPrefixProvinces = <String, String>{
+  'VO1': 'NF',
+  'VO2': 'LB',
+  'VY1': 'YT',
+  'VY2': 'PE',
+  'VY0': 'NU',
+};
+
 String _canadaProvince(SessionRandom random, String callsign) {
   final call = callsign.toUpperCase();
-  if (call.startsWith('VO1')) return 'NF';
-  if (call.startsWith('VO2')) return 'LB';
-  if (call.startsWith('VY1')) return 'YT';
-  if (call.startsWith('VY2')) return 'PE';
-  if (call.startsWith('VY0')) return 'NU';
+  final prefix = call.length >= 3 ? call.substring(0, 3) : call;
+  final direct = _canadaPrefixProvinces[prefix];
+  if (direct != null) return direct;
   final provinces = _veAreaProvinces[_firstDigit(call)];
   if (provinces != null) return provinces[_pick(random, provinces.length)];
   return arrlCanadaProvinces[_pick(random, arrlCanadaProvinces.length)];
