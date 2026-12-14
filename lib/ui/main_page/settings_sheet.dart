@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_check_service.dart';
@@ -10,7 +10,6 @@ import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/common/app_info.dart';
 import 'package:ssb_runner/common/constants.dart';
 import 'package:ssb_runner/common/upper_case_formatter.dart';
-import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/contest_type/station_exchange.dart';
 import 'package:ssb_runner/db/app_database.dart';
@@ -26,6 +25,10 @@ import 'package:ssb_runner/platform/single_instance/single_instance.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
 import 'package:ssb_runner/settings/settings_readiness.dart';
+import 'package:ssb_runner/state/app_preferences_providers.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
@@ -35,7 +38,6 @@ import 'package:ssb_runner/ui/main_page/challenge_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_dialog.dart';
 import 'package:ssb_runner/ui/main_page/release_channel_controls.dart';
 import 'package:ssb_runner/ui/main_page/replay_armed_banner.dart';
-import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_page/settings_select_field.dart';
 import 'package:ssb_runner/ui/main_settings/contest_rules_dialog.dart';
 import 'package:ssb_runner/ui/share/share_session_dialog.dart';
@@ -51,41 +53,27 @@ Future<DatabaseStorageStatus> Function()? debugReadDatabaseStorageStatus;
 
 /// Read-only view of the challenge that is driving a live session, or null
 /// when the drawer is showing standby settings.
-ChallengeDisplayInfo? _activeChallengeInfo(BuildContext context) {
-  if (!context.read<MainSettingsCubit>().state) return null;
-  final run = context.read<ContestManager>().activeRun;
+ChallengeDisplayInfo? _activeChallengeInfo(WidgetRef ref) {
+  if (!ref.read(isContestRunningProvider)) return null;
+  final run = ref.read(contestManagerProvider).activeRun;
   if (run == null || run.challengeTarget == null) return null;
   return ChallengeDisplayInfo.fromActiveRun(run);
 }
 
 /// The page's single-instance tracker.
-///
-/// Only the real app provides it; embedded uses and widget tests run without
-/// one, so a history restore there simply skips the busy marker.
-SingleInstanceStateTracker? _singleInstanceOf(BuildContext context) {
-  try {
-    return context.read<SingleInstanceStateTracker>();
-  } on ProviderNotFoundException {
-    return null;
-  }
-}
+SingleInstanceStateTracker _singleInstanceOf(WidgetRef ref) =>
+    ref.read(singleInstanceStateTrackerProvider);
 
 Future<void> showSettingsSheet(
   BuildContext context, {
   SettingsTab initialTab = SettingsTab.contestStation,
   String? focusFieldKey,
 }) {
-  final settings = context.read<AppSettings>();
-  final contestCubit = context.read<ContestSettingCubit>();
-  final stationCubit = context.read<StationCallsignCubit>();
-  final optionsCubit = context.read<TrainingOptionsCubit>();
-  final runningCubit = context.read<MainSettingsCubit>();
-  final dxccManager = context.read<DxccManager>();
-  final contestManager = context.read<ContestManager>();
-  final singleInstance = _singleInstanceOf(context);
   final barrierLabel = MaterialLocalizations.of(context)
       .modalBarrierDismissLabel;
 
+  // No dependency plumbing: the dialog lives in the Navigator overlay, which
+  // sits under the root ProviderScope, so every provider is already visible.
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -93,28 +81,9 @@ Future<void> showSettingsSheet(
     barrierColor: Theme.of(context).colorScheme.scrim,
     transitionDuration: const Duration(milliseconds: 240),
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
-      return MultiRepositoryProvider(
-        providers: [
-          RepositoryProvider<AppSettings>.value(value: settings),
-          RepositoryProvider<DxccManager>.value(value: dxccManager),
-          RepositoryProvider<ContestManager>.value(value: contestManager),
-          if (singleInstance != null)
-            RepositoryProvider<SingleInstanceStateTracker>.value(
-              value: singleInstance,
-            ),
-        ],
-        child: MultiBlocProvider(
-          providers: [
-            BlocProvider<MainSettingsCubit>.value(value: runningCubit),
-            BlocProvider<ContestSettingCubit>.value(value: contestCubit),
-            BlocProvider<StationCallsignCubit>.value(value: stationCubit),
-            BlocProvider<TrainingOptionsCubit>.value(value: optionsCubit),
-          ],
-          child: SettingsSheet(
-            initialTab: initialTab,
-            focusFieldKey: focusFieldKey,
-          ),
-        ),
+      return SettingsSheet(
+        initialTab: initialTab,
+        focusFieldKey: focusFieldKey,
       );
     },
     transitionBuilder: (context, animation, secondaryAnimation, child) {
@@ -136,7 +105,7 @@ Future<void> showSettingsSheet(
   );
 }
 
-class SettingsSheet extends StatefulWidget {
+class SettingsSheet extends ConsumerStatefulWidget {
   const new({
     super.key,
     this.initialTab = SettingsTab.contestStation,
@@ -151,10 +120,10 @@ class SettingsSheet extends StatefulWidget {
   final String? focusFieldKey;
 
   @override
-  State<SettingsSheet> createState() => _SettingsSheetState();
+  ConsumerState<SettingsSheet> createState() => _SettingsSheetState();
 }
 
-class _SettingsSheetState extends State<SettingsSheet>
+class _SettingsSheetState extends ConsumerState<SettingsSheet>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
 
@@ -215,8 +184,9 @@ class _SettingsSheetState extends State<SettingsSheet>
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final size = MediaQuery.sizeOf(context);
-    final settings = context.read<AppSettings>();
-    final dxccManager = context.read<DxccManager>();
+    final issues = ref.watch(settingsReadinessProvider);
+    final counts = settingsIssueCountsByTab(issues);
+    final focusedIssue = _focusedIssue(issues);
 
     return CallbackShortcuts(
       bindings: {
@@ -244,53 +214,34 @@ class _SettingsSheetState extends State<SettingsSheet>
               child: SizedBox(
                 width: min(480, size.width * 0.94),
                 height: size.height,
-                // Exchange values are written straight to storage, so the
-                // revision notifier is the single signal that keeps both the
-                // tab badges and the focused-field error in sync.
-                child: ValueListenableBuilder<int>(
-                  valueListenable: settings.settingsRevision,
-                  builder: (context, _, _) {
-                    final issues = checkSettingsReadiness(
-                      settings: settings,
-                      dxccManager: dxccManager,
-                    );
-                    final counts = settingsIssueCountsByTab(issues);
-                    final focusedIssue = _focusedIssue(issues);
-
-                    return Column(
-                      children: [
-                        _SheetHeader(
-                          onClose: () => Navigator.of(context).pop(),
-                        ),
-                        TabBar(
-                          controller: _tabController,
-                          tabs: [
-                            for (final tab in SettingsTab.values)
-                              _SettingsTab(
-                                label: l10n.settingsTabLabel(tab),
-                                issueCount: counts[tab] ?? 0,
-                              ),
+                child: Column(
+                  children: [
+                    _SheetHeader(onClose: () => Navigator.of(context).pop()),
+                    TabBar(
+                      controller: _tabController,
+                      tabs: [
+                        for (final tab in SettingsTab.values)
+                          _SettingsTab(
+                            label: l10n.settingsTabLabel(tab),
+                            issueCount: counts[tab] ?? 0,
+                          ),
+                      ],
+                    ),
+                    Expanded(
+                      child: _SettingsFocusRegistry(
+                        keyFor: _keyFor,
+                        child: IndexedStack(
+                          index: _tabController.index,
+                          children: [
+                            _ContestStationPanel(focusedIssue: focusedIssue),
+                            _TrainingPanel(focusedIssue: focusedIssue),
+                            const _AudioPanel(),
+                            const _SystemPanel(),
                           ],
                         ),
-                        Expanded(
-                          child: _SettingsFocusRegistry(
-                            keyFor: _keyFor,
-                            child: IndexedStack(
-                              index: _tabController.index,
-                              children: [
-                                _ContestStationPanel(
-                                  focusedIssue: focusedIssue,
-                                ),
-                                _TrainingPanel(focusedIssue: focusedIssue),
-                                const _AudioPanel(),
-                                const _SystemPanel(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -411,19 +362,19 @@ class _SheetHeader extends StatelessWidget {
   }
 }
 
-class _ContestStationPanel extends StatelessWidget {
+class _ContestStationPanel extends ConsumerWidget {
   const new({required this.focusedIssue});
 
   final SettingsIssue? focusedIssue;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final settings = context.read<AppSettings>();
-    final isRunning = context.watch<MainSettingsCubit>().state;
+    final settings = ref.watch(settingsStateProvider);
+    final isRunning = ref.watch(isContestRunningProvider);
     final pendingReplay = settings.pendingReplay;
     final pendingChallenge = settings.pendingChallenge;
-    final activeChallenge = _activeChallengeInfo(context);
+    final activeChallenge = _activeChallengeInfo(ref);
     final enabled = !isRunning;
     final contestLocked =
         isRunning || pendingReplay != null || pendingChallenge != null;
@@ -470,20 +421,21 @@ class _ContestStationPanel extends StatelessWidget {
   }
 }
 
-class _TrainingPanel extends StatelessWidget {
+class _TrainingPanel extends ConsumerWidget {
   const new({required this.focusedIssue});
 
   final SettingsIssue? focusedIssue;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final settings = context.read<AppSettings>();
-    final cubit = context.watch<TrainingOptionsCubit>();
-    final pendingReplay = settings.pendingReplay;
-    final pendingChallenge = settings.pendingChallenge;
-    final activeChallenge = _activeChallengeInfo(context);
-    final enabled = !context.watch<MainSettingsCubit>().state;
+    final appSettings = ref.watch(appSettingsProvider);
+    final snapshot = ref.watch(settingsStateProvider);
+    final options = ref.watch(trainingOptionsProvider);
+    final pendingReplay = snapshot.pendingReplay;
+    final pendingChallenge = snapshot.pendingChallenge;
+    final activeChallenge = _activeChallengeInfo(ref);
+    final enabled = !ref.watch(isContestRunningProvider);
     final snapshotLocked = pendingReplay != null || pendingChallenge != null;
     final modeEnabled = enabled && !snapshotLocked;
     final scheme = Theme.of(context).colorScheme;
@@ -513,9 +465,11 @@ class _TrainingPanel extends StatelessWidget {
                   label: Text(l10n.trainingModeLabel(mode)),
                 ),
             ],
-            selected: {cubit.state.mode},
+            selected: {options.mode},
             onSelectionChanged: modeEnabled
-                ? (selection) => cubit.setMode(selection.first)
+                ? (selection) => ref
+                      .read(settingsStateProvider.notifier)
+                      .setMode(selection.first)
                 : null,
             style: SegmentedButton.styleFrom(
               backgroundColor: scheme.surfaceContainer,
@@ -531,7 +485,7 @@ class _TrainingPanel extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            l10n.trainingModeDescription(cubit.state.mode),
+            l10n.trainingModeDescription(options.mode),
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: scheme.onSurfaceVariant),
           ),
@@ -544,14 +498,14 @@ class _TrainingPanel extends StatelessWidget {
           _ListRow(
             icon: Icons.casino_outlined,
             title: l10n.practiceSeed,
-            subtitle: settings.practiceSeedSummary.isEmpty
+            subtitle: appSettings.practiceSeedSummary.isEmpty
                 ? l10n.practiceSeed
-                : l10n.practiceSeedWithSummary(settings.practiceSeedSummary),
+                : l10n.practiceSeedWithSummary(appSettings.practiceSeedSummary),
             enabled: modeEnabled,
             onTap: modeEnabled
                 ? () => showDialog<void>(
                     context: context,
-                    builder: (_) => _PracticeSeedDialog(settings: settings),
+                    builder: (_) => _PracticeSeedDialog(settings: appSettings),
                   )
                 : null,
           ),
@@ -581,17 +535,96 @@ class _TrainingPanel extends StatelessWidget {
   ];
 }
 
-class _DurationDifficultyFields extends StatelessWidget {
+class _DurationDifficultyFields extends ConsumerStatefulWidget {
   const new({required this.enabled, required this.durationIssue});
 
   final bool enabled;
   final SettingsIssue? durationIssue;
 
   @override
+  ConsumerState<_DurationDifficultyFields> createState() =>
+      _DurationDifficultyFieldsState();
+}
+
+class _DurationDifficultyFieldsState
+    extends ConsumerState<_DurationDifficultyFields> {
+  late final TextEditingController _controller;
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: ref.read(trainingOptionsProvider).duration.toString(),
+    );
+    _focusNode.addListener(_restoreOnBlur);
+  }
+
+  /// An empty box stays empty while it has focus; only fall back to the stored
+  /// value once focus leaves, so the field never displays a blank duration.
+  void _restoreOnBlur() {
+    if (_focusNode.hasFocus || !mounted) {
+      return;
+    }
+    if (_controller.text.isEmpty) {
+      final duration = ref.read(trainingOptionsProvider).duration;
+      _controller.text = duration.toString();
+    }
+  }
+
+  void _onChanged(String input) {
+    final parsed = int.tryParse(input);
+    final result = ref
+        .read(settingsStateProvider.notifier)
+        .setDuration(parsed ?? 0);
+
+    // Show the clamped value immediately, e.g. typing 999 becomes 120.
+    if (result.clamped) {
+      final text = result.value.toString();
+      _controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      final l10n = AppLocalizations.of(context);
+      toastification.show(
+        title: Text(l10n.maxDurationWarning(maxDurationInMinutesPerRun)),
+        autoCloseDuration: const Duration(seconds: 2),
+        type: ToastificationType.warning,
+        style: ToastificationStyle.fillColored,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode
+      ..removeListener(_restoreOnBlur)
+      ..dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final cubit = context.watch<TrainingOptionsCubit>();
-    final issue = durationIssue;
+    final options = ref.watch(trainingOptionsProvider);
+    final issue = widget.durationIssue;
+
+    // Keep the field in step with an external change (replay armed, run start)
+    // without fighting the operator while they are typing.
+    ref.listen(trainingOptionsProvider.select((value) => value.duration), (
+      previous,
+      next,
+    ) {
+      if (_focusNode.hasFocus || _controller.text == next.toString()) {
+        return;
+      }
+      final text = next.toString();
+      _controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    });
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -602,13 +635,13 @@ class _DurationDifficultyFields extends StatelessWidget {
             child: Semantics(
               label: l10n.practiceDurationSemantics,
               child: TextFormField(
-                enabled: enabled,
+                enabled: widget.enabled,
                 autofocus: issue != null,
-                controller: cubit.durationController,
-                focusNode: cubit.durationFocusNode,
+                controller: _controller,
+                focusNode: _focusNode,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 keyboardType: TextInputType.number,
-                onChanged: (value) => cubit.setDuration(value, l10n),
+                onChanged: _onChanged,
                 decoration: InputDecoration(
                   labelText: l10n.durationLabel,
                   suffixText: l10n.durationUnit,
@@ -623,9 +656,9 @@ class _DurationDifficultyFields extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: _menu<TrainingDifficulty>(
-            enabled: enabled,
+            enabled: widget.enabled,
             label: l10n.difficultyFieldLabel,
-            value: cubit.state.difficulty,
+            value: options.difficulty,
             options: TrainingDifficulty.values
                 .map(
                   (it) => SettingsSelectOption<TrainingDifficulty>(
@@ -634,7 +667,8 @@ class _DurationDifficultyFields extends StatelessWidget {
                   ),
                 )
                 .toList(),
-            onSelected: cubit.setDifficulty,
+            onSelected: (value) =>
+                ref.read(settingsStateProvider.notifier).setDifficulty(value),
           ),
         ),
       ],
@@ -642,16 +676,16 @@ class _DurationDifficultyFields extends StatelessWidget {
   }
 }
 
-class _AudioPanel extends StatelessWidget {
+class _AudioPanel extends ConsumerWidget {
   const new();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final cubit = context.watch<TrainingOptionsCubit>();
-    final settings = context.read<AppSettings>();
-    final enabled = !context.watch<MainSettingsCubit>().state;
-    final percent = (cubit.state.volume * 100).round();
+    final options = ref.watch(trainingOptionsProvider);
+    final snapshot = ref.watch(settingsStateProvider);
+    final enabled = !ref.watch(isContestRunningProvider);
+    final percent = (options.volume * 100).round();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
@@ -673,12 +707,16 @@ class _AudioPanel extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Slider(
-                    value: cubit.state.volume,
+                    value: options.volume,
                     min: 0.2,
                     max: 1.2,
                     divisions: 10,
                     label: l10n.volumeLabel(percent),
-                    onChanged: enabled ? cubit.setVolume : null,
+                    onChanged: enabled
+                        ? (value) =>
+                              ref.read(settingsStateProvider.notifier).volume =
+                                  value
+                        : null,
                   ),
                 ),
               ],
@@ -691,14 +729,14 @@ class _AudioPanel extends StatelessWidget {
             _LowVolumeWarningSwitch(enabled: enabled),
           ],
           const SizedBox(height: 16),
-          _buildAccentMenu(context, l10n, cubit, settings, enabled),
+          _buildAccentMenu(context, ref, l10n, options, snapshot, enabled),
           const SizedBox(height: 4),
           Text(
             l10n.incomingAccentAutoHint,
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
-          _buildPhonicMenu(context, l10n, cubit, enabled),
+          _buildPhonicMenu(context, ref, l10n, options, enabled),
         ],
       ),
     );
@@ -706,17 +744,18 @@ class _AudioPanel extends StatelessWidget {
 
   Widget _buildAccentMenu(
     BuildContext context,
+    WidgetRef ref,
     AppLocalizations l10n,
-    TrainingOptionsCubit cubit,
-    AppSettings settings,
+    TrainingOptions options,
+    SettingsSnapshot snapshot,
     bool enabled,
   ) {
     final accentLocked =
-        settings.pendingReplay != null || settings.pendingChallenge != null;
+        snapshot.pendingReplay != null || snapshot.pendingChallenge != null;
     return _menu<IncomingAccent>(
       enabled: enabled && !accentLocked,
       label: l10n.incomingAccentFieldLabel,
-      value: cubit.state.incomingAccent,
+      value: options.incomingAccent,
       options: IncomingAccent.values
           .map(
             (it) => SettingsSelectOption<IncomingAccent>(
@@ -725,19 +764,21 @@ class _AudioPanel extends StatelessWidget {
             ),
           )
           .toList(),
-      onSelected: cubit.setIncomingAccent,
+      onSelected: (value) =>
+          ref.read(settingsStateProvider.notifier).setIncomingAccent(value),
     );
   }
 
   Widget _buildPhonicMenu(
     BuildContext context,
+    WidgetRef ref,
     AppLocalizations l10n,
-    TrainingOptionsCubit cubit,
+    TrainingOptions options,
     bool enabled,
   ) => _menu<PhonicType>(
     enabled: enabled,
     label: l10n.phonicTypeFieldLabel,
-    value: cubit.state.phonicType,
+    value: options.phonicType,
     options: [
       SettingsSelectOption(
         value: PhonicType.standard,
@@ -749,7 +790,8 @@ class _AudioPanel extends StatelessWidget {
       ),
       SettingsSelectOption(value: PhonicType.mixed, label: l10n.phonicMixed),
     ],
-    onSelected: cubit.setPhonic,
+    onSelected: (value) =>
+        ref.read(settingsStateProvider.notifier).setPhonic(value),
   );
 }
 
@@ -803,23 +845,25 @@ class _AudioTestToneRowState extends State<_AudioTestToneRow> {
   }
 }
 
-class _LowVolumeWarningSwitch extends StatefulWidget {
+class _LowVolumeWarningSwitch extends ConsumerStatefulWidget {
   const new({required this.enabled});
 
   final bool enabled;
 
   @override
-  State<_LowVolumeWarningSwitch> createState() =>
+  ConsumerState<_LowVolumeWarningSwitch> createState() =>
       _LowVolumeWarningSwitchState();
 }
 
-class _LowVolumeWarningSwitchState extends State<_LowVolumeWarningSwitch> {
-  late bool _value = context.read<AppSettings>().audioPreflightLowVolumeWarning;
+class _LowVolumeWarningSwitchState
+    extends ConsumerState<_LowVolumeWarningSwitch> {
+  late bool _value = ref
+      .read(settingsStateProvider.notifier)
+      .audioPreflightLowVolumeWarning;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final settings = context.read<AppSettings>();
 
     return Opacity(
       opacity: widget.enabled ? 1 : 0.38,
@@ -833,7 +877,10 @@ class _LowVolumeWarningSwitchState extends State<_LowVolumeWarningSwitch> {
         subtitle: Text(l10n.audioPreflightLowVolumeWarningHint),
         onChanged: widget.enabled
             ? (value) {
-                settings.audioPreflightLowVolumeWarning = value;
+                ref
+                        .read(settingsStateProvider.notifier)
+                        .audioPreflightLowVolumeWarning =
+                    value;
                 setState(() => _value = value);
               }
             : null,
@@ -842,21 +889,21 @@ class _LowVolumeWarningSwitchState extends State<_LowVolumeWarningSwitch> {
   }
 }
 
-class _SystemPanel extends StatefulWidget {
+class _SystemPanel extends ConsumerStatefulWidget {
   const new();
 
   @override
-  State<_SystemPanel> createState() => _SystemPanelState();
+  ConsumerState<_SystemPanel> createState() => _SystemPanelState();
 }
 
-class _SystemPanelState extends State<_SystemPanel> {
+class _SystemPanelState extends ConsumerState<_SystemPanel> {
   late bool _verbose;
   DatabaseStorageStatus? _storageStatus;
 
   @override
   void initState() {
     super.initState();
-    _verbose = context.read<AppSettings>().verboseLogging;
+    _verbose = ref.read(appSettingsProvider).verboseLogging;
     unawaited(_loadStorageStatus());
   }
 
@@ -872,8 +919,8 @@ class _SystemPanelState extends State<_SystemPanel> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final settings = context.read<AppSettings>();
-    final isRunning = context.watch<MainSettingsCubit>().state;
+    final settings = ref.watch(appSettingsProvider);
+    final isRunning = ref.watch(isContestRunningProvider);
     final scheme = Theme.of(context).colorScheme;
 
     return SingleChildScrollView(
@@ -881,7 +928,7 @@ class _SystemPanelState extends State<_SystemPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildLanguageSelector(l10n, settings),
+          _buildLanguageSelector(l10n),
           const SizedBox(height: 16),
           _buildShortcutsSection(context, l10n, settings, isRunning),
           _buildDiagnosticsSection(context, l10n, settings, scheme),
@@ -897,38 +944,38 @@ class _SystemPanelState extends State<_SystemPanel> {
     );
   }
 
-  Widget _buildLanguageSelector(AppLocalizations l10n, AppSettings settings) {
-    return ValueListenableBuilder<AppLanguage>(
-      valueListenable: settings.languageNotifier,
-      builder: (context, language, _) => SettingsSelectField<AppLanguage>(
-        label: l10n.language,
-        value: language,
-        options: [
-          SettingsSelectOption(
-            value: AppLanguage.auto,
-            label: l10n.languageAuto,
-          ),
-          SettingsSelectOption(
-            value: AppLanguage.english,
-            label: l10n.languageEnglish,
-          ),
-          SettingsSelectOption(
-            value: AppLanguage.simplifiedChinese,
-            label: l10n.languageSimplifiedChinese,
-          ),
-          SettingsSelectOption(
-            value: AppLanguage.traditionalChinese,
-            label: l10n.languageTraditionalChinese,
-          ),
-          SettingsSelectOption(
-            value: AppLanguage.japanese,
-            label: l10n.languageJapanese,
-          ),
-        ],
-        onSelected: (value) {
-          if (value != null) settings.language = value;
-        },
-      ),
+  Widget _buildLanguageSelector(AppLocalizations l10n) {
+    final language = ref.watch(appLanguageProvider);
+    return SettingsSelectField<AppLanguage>(
+      label: l10n.language,
+      value: language,
+      options: [
+        SettingsSelectOption(
+          value: AppLanguage.auto,
+          label: l10n.languageAuto,
+        ),
+        SettingsSelectOption(
+          value: AppLanguage.english,
+          label: l10n.languageEnglish,
+        ),
+        SettingsSelectOption(
+          value: AppLanguage.simplifiedChinese,
+          label: l10n.languageSimplifiedChinese,
+        ),
+        SettingsSelectOption(
+          value: AppLanguage.traditionalChinese,
+          label: l10n.languageTraditionalChinese,
+        ),
+        SettingsSelectOption(
+          value: AppLanguage.japanese,
+          label: l10n.languageJapanese,
+        ),
+      ],
+      onSelected: (value) {
+        if (value != null) {
+          ref.read(appLanguageProvider.notifier).language = value;
+        }
+      },
     );
   }
 
@@ -993,7 +1040,7 @@ class _SystemPanelState extends State<_SystemPanel> {
           ),
           subtitle: Text(l10n.verboseLoggingSubtitle),
           onChanged: (value) {
-            settings.verboseLogging = value;
+            ref.read(settingsStateProvider.notifier).verboseLogging = value;
             setState(() => _verbose = value);
           },
         ),
@@ -1114,8 +1161,8 @@ class _SystemPanelState extends State<_SystemPanel> {
   /// Exports the QSO/event rows plus the session list as one zip.
   Future<void> _backupHistory() async {
     final l10n = AppLocalizations.of(context);
-    final database = context.read<ContestManager>().database;
-    final settings = context.read<AppSettings>();
+    final database = ref.read(appDatabaseProvider);
+    final settings = ref.read(appSettingsProvider);
 
     try {
       final backup = await createHistoryBackup(
@@ -1162,8 +1209,8 @@ class _SystemPanelState extends State<_SystemPanel> {
   /// Validates the picked file, asks for confirmation, then replaces history.
   Future<void> _restoreHistory() async {
     final l10n = AppLocalizations.of(context);
-    final database = context.read<ContestManager>().database;
-    final settings = context.read<AppSettings>();
+    final database = ref.read(appDatabaseProvider);
+    final settings = ref.read(appSettingsProvider);
 
     try {
       final picked = await pickFile(
@@ -1277,8 +1324,7 @@ class _SystemPanelState extends State<_SystemPanel> {
     required HistoryBackup backup,
     required AppSettings settings,
   }) async {
-    final singleInstance = _singleInstanceOf(context);
-    singleInstance?.markImporting();
+    final singleInstance = _singleInstanceOf(ref)..markImporting();
     try {
       await restoreHistoryBackup(
         database,
@@ -1286,7 +1332,7 @@ class _SystemPanelState extends State<_SystemPanel> {
         replaceSessionHistory: settings.replaceSessionHistory,
       );
     } finally {
-      singleInstance?.markImportFinished();
+      singleInstance.markImportFinished();
     }
   }
 
@@ -1337,16 +1383,17 @@ class _SystemPanelState extends State<_SystemPanel> {
   }
 }
 
-class _ContestFields extends StatelessWidget {
+class _ContestFields extends ConsumerWidget {
   const new({required this.enabled});
 
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final contest = context.watch<ContestSettingCubit>().state;
+    final contest = ref.watch(effectiveContestProvider);
     final scheme = Theme.of(context).colorScheme;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
@@ -1363,7 +1410,7 @@ class _ContestFields extends StatelessWidget {
               .toList(),
           onSelected: (id) {
             if (id != null) {
-              context.read<ContestSettingCubit>().changeContest(id);
+              ref.read(settingsStateProvider.notifier).contestId = id;
             }
           },
         ),
@@ -1389,15 +1436,15 @@ class _ContestFields extends StatelessWidget {
   }
 }
 
-class _ContestRulesRow extends StatelessWidget {
+class _ContestRulesRow extends ConsumerWidget {
   const new({required this.enabled});
 
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final contest = context.watch<ContestSettingCubit>().state;
+    final contest = ref.watch(effectiveContestProvider);
     final firstLine = l10n
         .contestRulesSummary(contest.id, contest.rulesSummary)
         .split('\n')
@@ -1416,18 +1463,18 @@ class _ContestRulesRow extends StatelessWidget {
   }
 }
 
-class _StationFields extends StatelessWidget {
+class _StationFields extends ConsumerWidget {
   const new({required this.enabled, required this.focusedIssue});
 
   final bool enabled;
   final SettingsIssue? focusedIssue;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final definition = context.watch<ContestSettingCubit>().state;
-    final callsign = context.watch<StationCallsignCubit>().state;
-    final dxccManager = context.read<DxccManager>();
+    final definition = ref.watch(effectiveContestProvider);
+    final callsign = ref.watch(stationCallsignProvider);
+    final dxccManager = ref.read(dxccManagerProvider);
 
     // The plan depends on the station callsign, so this rebuilds when the
     // callsign changes (ARRL/JIDX switch on DXCC).
@@ -1490,7 +1537,7 @@ class _StationFields extends StatelessWidget {
 }
 
 /// Read-only "Sending: 59 05" preview under the station fields (D4).
-class _StationSentPreview extends StatelessWidget {
+class _StationSentPreview extends ConsumerWidget {
   const new({
     required this.definitionId,
     required this.plan,
@@ -1504,117 +1551,103 @@ class _StationSentPreview extends StatelessWidget {
   final DxccManager dxccManager;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final settings = context.read<AppSettings>();
+    // Station values are written straight to storage; subscribing to the
+    // snapshot keeps the preview in step while the operator types.
+    ref.watch(settingsStateProvider);
+    final settings = ref.read(appSettingsProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final exchange = buildMyExchangeText(
+      plan: plan,
+      config: settings.stationExchangeConfig(definitionId),
+      stationCallsign: callsign,
+      dxccManager: dxccManager,
+      qsoNumber: 1,
+    );
+    final fieldLabel = plan.fields.isEmpty
+        ? ''
+        : l10n.stationFieldLabel(plan.fields.first.id, plan.fields.first.label);
 
-    return ValueListenableBuilder<int>(
-      // Station values are written straight to storage; this keeps the preview
-      // in step while the operator types.
-      valueListenable: settings.settingsRevision,
-      builder: (context, _, _) {
-        final scheme = Theme.of(context).colorScheme;
-        final exchange = buildMyExchangeText(
-          plan: plan,
-          config: settings.stationExchangeConfig(definitionId),
-          stationCallsign: callsign,
-          dxccManager: dxccManager,
-          qsoNumber: 1,
-        );
-        final fieldLabel = plan.fields.isEmpty
-            ? ''
-            : l10n.stationFieldLabel(
-                plan.fields.first.id,
-                plan.fields.first.label,
-              );
+    final hasExchange = exchange.isNotEmpty;
+    final value = hasExchange ? '59 $exchange' : l10n.stationSentPreviewNotSet;
+    final sub = !hasExchange
+        ? l10n.stationSentPreviewNotSetHint(fieldLabel)
+        : plan.sendsSerial
+        ? l10n.stationSentPreviewSerialHint
+        : l10n.stationSentPreviewHint(exchange, fieldLabel);
 
-        final hasExchange = exchange.isNotEmpty;
-        final value = hasExchange
-            ? '59 $exchange'
-            : l10n.stationSentPreviewNotSet;
-        final sub = !hasExchange
-            ? l10n.stationSentPreviewNotSetHint(fieldLabel)
-            : plan.sendsSerial
-            ? l10n.stationSentPreviewSerialHint
-            : l10n.stationSentPreviewHint(exchange, fieldLabel);
-
-        return Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          decoration: BoxDecoration(
-            // The prototype's primary-tinted "what goes out" card.
-            color: Color.alphaBlend(
-              scheme.primaryContainer.withValues(alpha: 0.42),
-              scheme.surface,
-            ),
-            border: Border.all(
-              color: Color.alphaBlend(
-                scheme.primary.withValues(alpha: 0.26),
-                scheme.outlineVariant,
-              ),
-            ),
-            borderRadius: BorderRadius.circular(13),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        // The prototype's primary-tinted "what goes out" card.
+        color: Color.alphaBlend(
+          scheme.primaryContainer.withValues(alpha: 0.42),
+          scheme.surface,
+        ),
+        border: Border.all(
+          color: Color.alphaBlend(
+            scheme.primary.withValues(alpha: 0.26),
+            scheme.outlineVariant,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        ),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.stationSentPreviewTitle,
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: scheme.onSurfaceVariant, letterSpacing: 0.7),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
-                l10n.stationSentPreviewTitle,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  letterSpacing: 0.7,
+                value,
+                style: AppDataText.style(
+                  context,
+                  fontSize: 24,
+                  letterSpacing: 1.4,
+                  color: hasExchange ? scheme.primary : scheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 4),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    value,
-                    style: AppDataText.style(
-                      context,
-                      fontSize: 24,
-                      letterSpacing: 1.4,
-                      color: hasExchange
-                          ? scheme.primary
-                          : scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  if (hasExchange) ...[
-                    const SizedBox(width: 9),
-                    Text(
-                      l10n.stationSentPreviewRstHint,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 5),
-              Text(
-                sub,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
+              if (hasExchange) ...[
+                const SizedBox(width: 9),
+                Text(
+                  l10n.stationSentPreviewRstHint,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ],
             ],
           ),
-        );
-      },
+          const SizedBox(height: 5),
+          Text(
+            sub,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _CallsignField extends StatefulWidget {
+class _CallsignField extends ConsumerStatefulWidget {
   const new({required this.enabled, this.focusedIssue});
 
   final bool enabled;
   final SettingsIssue? focusedIssue;
 
   @override
-  State<_CallsignField> createState() => _CallsignFieldState();
+  ConsumerState<_CallsignField> createState() => _CallsignFieldState();
 }
 
-class _CallsignFieldState extends State<_CallsignField> {
+class _CallsignFieldState extends ConsumerState<_CallsignField> {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
 
@@ -1634,14 +1667,14 @@ class _CallsignFieldState extends State<_CallsignField> {
     if (normalized == null) {
       return;
     }
-    context.read<StationCallsignCubit>().onCallSignChange(normalized);
+    ref.read(settingsStateProvider.notifier).stationCallsign = normalized;
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final issue = widget.focusedIssue;
-    final callsign = context.watch<StationCallsignCubit>().state;
+    final callsign = ref.watch(stationCallsignProvider);
     if (_controller.text != callsign) {
       _controller.text = callsign;
     }
@@ -1663,7 +1696,7 @@ class _CallsignFieldState extends State<_CallsignField> {
         errorText: issue == null ? null : l10n.settingsIssueMessage(issue),
       ),
       onChanged: (value) {
-        context.read<StationCallsignCubit>().onCallSignChange(value);
+        ref.read(settingsStateProvider.notifier).stationCallsign = value;
       },
     );
   }
@@ -1678,7 +1711,7 @@ class _CallsignFieldState extends State<_CallsignField> {
 
 /// One station-configured exchange field. Shows the explicit value when set,
 /// otherwise the value derived from the callsign; editing stores it explicitly.
-class _StationExchangeFieldInput extends StatefulWidget {
+class _StationExchangeFieldInput extends ConsumerStatefulWidget {
   const new({
     super.key,
     required this.definitionId,
@@ -1693,12 +1726,12 @@ class _StationExchangeFieldInput extends StatefulWidget {
   final SettingsIssue? focusedIssue;
 
   @override
-  State<_StationExchangeFieldInput> createState() =>
+  ConsumerState<_StationExchangeFieldInput> createState() =>
       _StationExchangeFieldInputState();
 }
 
 class _StationExchangeFieldInputState
-    extends State<_StationExchangeFieldInput> {
+    extends ConsumerState<_StationExchangeFieldInput> {
   late final TextEditingController _controller;
   late final AppSettings _appSettings;
   final _focusNode = FocusNode();
@@ -1706,9 +1739,9 @@ class _StationExchangeFieldInputState
   @override
   void initState() {
     super.initState();
-    _appSettings = context.read<AppSettings>();
-    final dxccManager = context.read<DxccManager>();
-    final callsign = context.read<StationCallsignCubit>().state;
+    _appSettings = ref.read(appSettingsProvider);
+    final dxccManager = ref.read(dxccManagerProvider);
+    final callsign = ref.read(stationCallsignProvider);
     final config = _appSettings.stationExchangeConfig(widget.definitionId);
     final resolved =
         resolveExchangeValue(widget.field, config, callsign, dxccManager) ?? '';
@@ -1726,11 +1759,13 @@ class _StationExchangeFieldInputState
     if (normalized == null) {
       return;
     }
-    _appSettings.setStationExchangeValue(
-      widget.definitionId,
-      widget.field.id,
-      normalized,
-    );
+    ref
+        .read(settingsStateProvider.notifier)
+        .setStationExchangeValue(
+          widget.definitionId,
+          widget.field.id,
+          normalized,
+        );
   }
 
   @override
@@ -1772,11 +1807,9 @@ class _StationExchangeFieldInputState
         errorText: issue == null ? null : l10n.settingsIssueMessage(issue),
       ),
       onChanged: (value) {
-        _appSettings.setStationExchangeValue(
-          widget.definitionId,
-          field.id,
-          value,
-        );
+        ref
+            .read(settingsStateProvider.notifier)
+            .setStationExchangeValue(widget.definitionId, field.id, value);
       },
     );
   }

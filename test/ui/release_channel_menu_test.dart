@@ -1,17 +1,15 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/common/app_info.dart';
-import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/navigation/external_link.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/ui/main_page/release_channel_controls.dart';
-
-import 'qso_voice_replay_fakes.dart';
 
 const _channelUrl = 'https://app.ssbrunner.com';
 const _repoUrl = 'https://github.com/SSBContestRunner/ssb_runner/';
@@ -159,21 +157,17 @@ void _applyBuild({required String releaseChannel, required String gitCommit}) {
 }
 
 Future<void> _pump(WidgetTester tester, {required bool running}) async {
-  final settings = await createTestSettings();
-  final manager = ReplayTestManager(
-    contestDataManager: buildTestDataManager(settings),
-    initialRunning: running,
-  );
-  addTearDown(manager.dispose);
-
   await tester.pumpWidget(
-    MaterialApp(
-      locale: const Locale('en'),
-      localizationsDelegates: appLocalizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: RepositoryProvider<ContestManager>.value(
-        value: manager,
-        child: const Scaffold(body: Center(child: ReleaseChannelBadge())),
+    ProviderScope(
+      retry: (_, _) => null,
+      // The switch confirmation is gated on the live-run provider; the badge is
+      // otherwise independent of the session wiring.
+      overrides: [isContestRunningProvider.overrideWithValue(running)],
+      child: const MaterialApp(
+        locale: Locale('en'),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: Center(child: ReleaseChannelBadge())),
       ),
     ),
   );

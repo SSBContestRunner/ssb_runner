@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -18,14 +17,15 @@ import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/exchange_manager.dart';
 import 'package:ssb_runner/contest_type/score_calculator.dart';
-import 'package:ssb_runner/l10n/app_l10n.dart';
-import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/qso_console.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
-import 'package:ssb_runner/ui/theme/app_theme.dart';
 
+import '../helpers/riverpod_test_harness.dart';
 import 'qso_voice_replay_fakes.dart';
 
 void main() {
@@ -785,11 +785,23 @@ class _DotFriendlyContestType implements ContestType {
   String formatExchangeForAudio(String exchange) => exchange;
 }
 
+/// Boots straight into the ready state so the console sees the same settings
+/// and session gates a running app has.
+class _ReadyAppBootNotifier extends AppBootNotifier {
+  new(this._settings);
+
+  final AppSettings _settings;
+
+  @override
+  AppBootState build() => AppBootReady(AppBootDeps(settings: _settings));
+}
+
 class _Harness {
   new({
     required this.manager,
     required this.running,
     required this.inputHandler,
+    required this.settings,
   });
 
   static Future<_Harness> create({
@@ -803,12 +815,14 @@ class _Harness {
       manager: manager,
       running: _FakeRunningManager(state: state, difficulty: difficulty),
       inputHandler: dataManager.inputHandler,
+      settings: settings,
     );
   }
 
   final _ConsoleManager manager;
   final _FakeRunningManager running;
   final ContestInputHandler inputHandler;
+  final AppSettings settings;
 
   Future<void> pump(WidgetTester tester, {Widget? companion}) async {
     tester.view.devicePixelRatio = 1;
@@ -818,35 +832,29 @@ class _Harness {
 
     manager.contestRunningManager = running;
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        locale: const Locale('en'),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: MultiRepositoryProvider(
-          providers: [
-            RepositoryProvider<ContestManager>.value(value: manager),
-            RepositoryProvider<AppSettings>.value(value: manager.appSettings),
-            RepositoryProvider<ContestInputHandler>.value(value: inputHandler),
+    await pumpScopedApp(
+      tester,
+      Scaffold(
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(width: 668, child: QsoConsole()),
+            if (companion != null) Expanded(child: companion),
           ],
-          child: BlocProvider(
-            create: (_) => QsoRecordListCubit(
-              appDatabase: neverOpenedDatabase,
-              contestManager: manager,
-            ),
-            child: Scaffold(
-              body: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(width: 668, child: QsoConsole()),
-                  if (companion != null) Expanded(child: companion),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
+      overrides: [
+        appBootProvider.overrideWith(() => _ReadyAppBootNotifier(settings)),
+        appDatabaseProvider.overrideWithValue(neverOpenedDatabase),
+        dxccManagerProvider.overrideWithValue(
+          DxccManager(database: neverOpenedDatabase),
+        ),
+        contestManagerProvider.overrideWithValue(manager),
+        contestInputHandlerProvider.overrideWithValue(inputHandler),
+        qsoRecordListProvider.overrideWith(
+          () => FakeQsoRecordListNotifier(const []),
+        ),
+      ],
     );
     await tester.pump();
     // The running session arrives through the broadcast stream.
@@ -913,6 +921,7 @@ class _ConsoleManager extends ContestManager {
 
   void pushContestType(ContestType type) => _contestTypes.add(type);
 
+  @override
   void dispose() {
     unawaited(_running.close());
     unawaited(_contestTypes.close());

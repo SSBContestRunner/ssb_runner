@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/common/app_info.dart';
-import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/navigation/external_link.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 
 /// Test seam for verifying external links and channel navigation in widget tests.
@@ -55,11 +55,10 @@ Future<void> confirmAndSwitchChannel(
 }
 
 bool _isContestRunning(BuildContext context) {
-  try {
-    return context.read<ContestManager>().isContestRunning;
-  } on ProviderNotFoundException {
-    return false;
-  }
+  return ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(isContestRunningProvider);
 }
 
 /// Compact channel pill rendered next to the app title on deployed web builds.
@@ -67,11 +66,11 @@ bool _isContestRunning(BuildContext context) {
 /// On nightly builds this highlights the non-stable channel in amber; on both
 /// stable and nightly builds it opens a small menu with the GitHub commit link
 /// and a one-click jump to the counterpart channel.
-class ReleaseChannelBadge extends StatelessWidget {
+class ReleaseChannelBadge extends ConsumerWidget {
   const new({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final switchUri = AppInfo.channelSwitchUri;
     final commitUri = AppInfo.commitUri;
     final isNightly = AppInfo.isNightly;

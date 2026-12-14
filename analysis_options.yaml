@@ -105,17 +105,3 @@ linter:
     # Keep these three exemptions tied to the formatter instead of re-enabling:
     # the tall-style formatter owns line breaks and trailing commas.
 
-# Bloc/Cubit rules enforced by `bloc lint lib` (package:bloc_lint, read from
-# this file's `bloc:` section). CI runs the CLI from bloc_tools, so the gate
-# needs no analyzer plugin (docs/design/ci_coverage_and_static_analysis_design.md
-# §2.3).
-bloc:
-  rules:
-    # A Cubit/Bloc must not expose business methods: state changes go through
-    # events or public cubit methods only where the framework expects them.
-    avoid_public_bloc_methods: error
-    # No public mutable fields on a Cubit/Bloc; keep state in the emitted state.
-    avoid_public_fields: error
-    # State management stays decoupled from Flutter widget code.
-    avoid_flutter_imports: error
-

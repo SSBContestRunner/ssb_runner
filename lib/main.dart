@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:catcher_2/catcher_2.dart';
 import 'package:flutter/foundation.dart' show BindingBase;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/error_handling.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
@@ -51,7 +52,14 @@ void main(List<String> args) {
           // than from the constructor path. The browser owns its window, so the
           // port is a no-op there.
           unawaited(hideWindowUntilFirstFrame());
-          runApp(const MainApp());
+          runApp(
+            ProviderScope(
+              // Riverpod 3 retries failed async providers by default; boot
+              // failures must reach the failure page immediately instead.
+              retry: (_, _) => null,
+              child: const MainApp(),
+            ),
+          );
         },
         debugConfig: debugOptions,
         releaseConfig: releaseOptions,

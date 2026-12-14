@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,14 +15,16 @@ import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
-import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/single_instance/single_instance.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
@@ -92,10 +94,19 @@ class _FakeContestManager extends ContestManager {
 }
 
 class _Wiring {
-  new({required this.settings, required this.manager});
+  new({
+    required this.settings,
+    required this.manager,
+    required this.published,
+    required this.tracker,
+  });
 
   final AppSettings settings;
   final _FakeContestManager manager;
+
+  /// Every state the page published to the waiting tab.
+  final List<SingleInstanceState> published;
+  final SingleInstanceStateTracker tracker;
 
   int installs = 0;
   int handovers = 0;
@@ -135,7 +146,16 @@ Future<_Wiring> _pumpMainPage(
   final manager = _FakeContestManager(contestDataManager: dataManager);
   addTearDown(manager.close);
 
-  final wiring = _Wiring(settings: settings, manager: manager);
+  final published = <SingleInstanceState>[];
+  final tracker = SingleInstanceStateTracker(publish: published.add);
+  addTearDown(tracker.dispose);
+
+  final wiring = _Wiring(
+    settings: settings,
+    manager: manager,
+    published: published,
+    tracker: tracker,
+  );
 
   final page = MainPage(
     onHandover: withHandover ? () async => wiring.handovers++ : null,
@@ -143,28 +163,28 @@ Future<_Wiring> _pumpMainPage(
   );
 
   await tester.pumpWidget(
-    ToastificationWrapper(
-      child: MaterialApp(
-        theme: AppTheme.light,
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context, child) {
-          AppL10n.current = AppLocalizations.of(context);
-          return child ?? const SizedBox.shrink();
-        },
-        home: MultiRepositoryProvider(
-          providers: [
-            RepositoryProvider<AppSettings>.value(value: settings),
-            RepositoryProvider<AppDatabase>.value(value: database),
-            RepositoryProvider<DxccManager>.value(value: dxccManager),
-            RepositoryProvider<ContestManager>.value(value: manager),
-            RepositoryProvider<ContestTimer>.value(value: manager.contestTimer),
-            RepositoryProvider<ContestInputHandler>.value(value: inputHandler),
-            RepositoryProvider<AudioLoader>.value(
-              value: dataManager.audioLoader,
-            ),
-          ],
-          child: Scaffold(body: page),
+    ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        appSettingsProvider.overrideWithValue(settings),
+        appDatabaseProvider.overrideWithValue(database),
+        dxccManagerProvider.overrideWithValue(dxccManager),
+        audioLoaderProvider.overrideWithValue(dataManager.audioLoader),
+        audioOutputMonitorProvider.overrideWithValue(null),
+        contestManagerProvider.overrideWithValue(manager),
+        contestTimerProvider.overrideWithValue(manager.contestTimer),
+        singleInstanceStateTrackerProvider.overrideWithValue(tracker),
+      ],
+      child: ToastificationWrapper(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) {
+            AppL10n.current = AppLocalizations.of(context);
+            return child ?? const SizedBox.shrink();
+          },
+          home: Scaffold(body: page),
         ),
       ),
     ),
@@ -221,14 +241,33 @@ void main() {
     wiring.manager.running = true;
     expect(offerChallenge(token), isFalse);
 
+    // The page publishes what it is doing so a waiting tab can decide whether
+    // a takeover is safe.
+    expect(wiring.tracker.state, SingleInstanceState.idle);
+
     // Phase and review events reach the tracker without errors.
     wiring.manager
       ..emitPhase(ContestSessionPhase.running)
       ..emitPhase(ContestSessionPhase.paused)
       ..emitPhase(ContestSessionPhase.resuming)
-      ..emitPhase(ContestSessionPhase.idle)
-      ..emitReview();
+      ..emitPhase(ContestSessionPhase.idle);
     await tester.pump();
+    expect(wiring.tracker.state, SingleInstanceState.saving);
+
+    wiring.manager.emitReview();
+    await tester.pump();
+    expect(
+      wiring.tracker.state,
+      SingleInstanceState.idle,
+      reason: 'the review event closes the saving window',
+    );
+    expect(wiring.published, <SingleInstanceState>[
+      SingleInstanceState.idle,
+      SingleInstanceState.training,
+      SingleInstanceState.paused,
+      SingleInstanceState.saving,
+      SingleInstanceState.idle,
+    ]);
     expect(tester.takeException(), isNull);
 
     await shutdown!();

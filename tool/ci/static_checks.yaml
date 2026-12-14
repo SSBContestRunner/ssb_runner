@@ -22,10 +22,13 @@ architecture:
     - "lib/dxcc/**"
   domain_forbidden:
     - "lib/ui/**"
+    - "lib/state/**"
     - "package:material_ui/**"
     - "package:flutter/widgets.dart"
     - "package:flutter/material.dart"
     - "package:flutter/cupertino.dart"
+    - "package:flutter_riverpod/**"
+    - "package:riverpod/**"
 
   # 2. Browser and desktop-window APIs stay inside the platform layer. Web
   # conditional implementations (`*_web.dart`, `**/web/**`) are the one place
@@ -81,226 +84,171 @@ complexity:
   # within the limits above.
   # Regenerate with `dart run bin/static_checks.dart --print-baseline`.
   baseline:
-  - file: lib/audio/audio_loader.dart
-    name: AudioLoader.warmUp
-    cyclomatic: 23
-    nesting: 4
-    lines: 88
-  - file: lib/audio/audio_player.dart
-    name: AudioPlayer._startNoiseBed
-    cyclomatic: 18
-    nesting: 5
-    lines: 70
-  - file: lib/audio/channel_sim/app_integration.dart
-    name: SsbChannelSession.processIncoming
-    cyclomatic: 24
-    nesting: 3
-    lines: 92
-  - file: lib/audio/ssb_baseband_sim.dart
-    name: SsbBasebandSimulator
-    cyclomatic: 15
-    nesting: 2
-    lines: 85
-  - file: lib/audio/ssb_baseband_sim.dart
-    name: SsbBasebandSimulator.generateBlock
-    cyclomatic: 19
-    nesting: 3
-    lines: 57
-  - file: lib/audio/ssb_baseband_sim.dart
-    name: _VoiceSynthSource.process
-    cyclomatic: 20
-    nesting: 4
-    lines: 124
-  - file: lib/audio/ssb_baseband_sim.dart
-    name: _limitPeaksLookAheadAsync
-    cyclomatic: 18
-    nesting: 3
-    lines: 59
-  - file: lib/audio/ssb_if_filter.dart
-    name: designEllipticBandpassSos
-    cyclomatic: 21
-    nesting: 3
-    lines: 106
-  - file: lib/contest_run/new/contest_answer_generator.dart
-    name: ContestAnswerGenerator._generatePileupAnswer
-    cyclomatic: 19
-    nesting: 4
-    lines: 80
-  - file: lib/contest_run/new/contest_manager.dart
-    name: ContestManager.startContest
-    cyclomatic: 21
-    nesting: 3
-    lines: 250
-  - file: lib/contest_run/new/contest_operation_event_handler.dart
-    name: ContestOperationEventHandler._handleOperationEvent
-    cyclomatic: 17
-    nesting: 2
-    lines: 46
-  - file: lib/contest_run/new/contest_state_change_handler.dart
-    name: ContestStateChangeHandler._commitQso
-    cyclomatic: 5
-    nesting: 4
-    lines: 82
-  - file: lib/contest_run/new/contest_state_change_handler.dart
-    name: ContestStateChangeHandler._playAudioByPlayType
-    cyclomatic: 18
-    nesting: 3
-    lines: 186
-  - file: lib/contest_run/new/run_plan_resolver.dart
-    name: RunPlanResolver.resolve
-    cyclomatic: 21
-    nesting: 2
-    lines: 143
-  - file: lib/contest_run/pileup_matcher.dart
-    name: matchPileupCallsign
-    cyclomatic: 44
-    nesting: 4
-    lines: 102
-  - file: lib/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart
-    name: initSearchAndPounceRunStateMachine
-    cyclomatic: 10
-    nesting: 4
-    lines: 255
-  - file: lib/contest_run/state_machine/single_call/single_call_run_state_machine.dart
-    name: initSingleCallRunStateMachine
-    cyclomatic: 33
-    nesting: 6
-    lines: 600
-  - file: lib/logging/crash_payload.dart
-    name: buildCrashIssuePayload
-    cyclomatic: 6
-    nesting: 1
-    lines: 81
-  - file: lib/platform/compute/compute_pool_native.dart
-    name: _workerMain
-    cyclomatic: 5
-    nesting: 5
-    lines: 25
-  - file: lib/platform/crash/crash_verification_web.dart
-    name: _CrashVerificationWidgetState._mountTurnstile
-    cyclomatic: 25
-    nesting: 4
-    lines: 101
-  - file: lib/ui/crash_report_page.dart
-    name: _CrashReportPageState.build
-    cyclomatic: 5
-    nesting: 2
-    lines: 87
-  - file: lib/ui/main_page/app_topbar.dart
-    name: AppTopbar.build
-    cyclomatic: 5
-    nesting: 2
-    lines: 116
-  - file: lib/ui/main_page/first_launch_setup_dialog.dart
-    name: _FirstLaunchSetupDialogState.build
-    cyclomatic: 2
-    nesting: 2
-    lines: 80
-  - file: lib/ui/main_page/key_reference_dialog.dart
-    name: KeyReferenceDialog.build
-    cyclomatic: 4
-    nesting: 2
-    lines: 122
-  - file: lib/ui/main_page/key_reference_dialog.dart
-    name: _KeyBindingsDialogState.build
-    cyclomatic: 11
-    nesting: 4
-    lines: 91
-  - file: lib/ui/main_page/qso_console.dart
-    name: _ActionRow.build
-    cyclomatic: 5
-    nesting: 5
-    lines: 56
-  - file: lib/ui/main_page/qso_console.dart
-    name: _QsoField.build
-    cyclomatic: 4
-    nesting: 1
-    lines: 29
-  - file: lib/ui/main_page/release_channel_controls.dart
-    name: ReleaseChannelBadge.build
-    cyclomatic: 23
-    nesting: 4
-    lines: 123
-  - file: lib/ui/main_page/replay_armed_banner.dart
-    name: ReplayArmedBanner.build
-    cyclomatic: 2
-    nesting: 1
-    lines: 82
-  - file: lib/ui/main_page/replay_armed_banner.dart
-    name: _ReplayDetailsPanel.build
-    cyclomatic: 1
-    nesting: 1
-    lines: 212
-  - file: lib/ui/main_page/replay_armed_banner.dart
-    name: _ReplayStatusCapsuleState.build
-    cyclomatic: 8
-    nesting: 3
-    lines: 113
-  - file: lib/ui/main_page/session_panel.dart
-    name: _RunButtonState._onPressed
-    cyclomatic: 16
-    nesting: 2
-    lines: 50
-  - file: lib/ui/main_page/session_panel.dart
-    name: _SessionHeader.build
-    cyclomatic: 9
-    nesting: 4
-    lines: 118
-  - file: lib/ui/main_page/session_panel.dart
-    name: _StatusChip.build
-    cyclomatic: 14
-    nesting: 1
-    lines: 92
-  - file: lib/ui/main_page/settings_sheet.dart
-    name: _AudioPanel.build
-    cyclomatic: 3
-    nesting: 1
-    lines: 89
-  - file: lib/ui/main_page/settings_sheet.dart
-    name: _PracticeSeedDialogState.build
-    cyclomatic: 2
-    nesting: 2
-    lines: 87
-  - file: lib/ui/main_page/settings_sheet.dart
-    name: _SettingsSheetState.build
-    cyclomatic: 2
-    nesting: 2
-    lines: 83
-  - file: lib/ui/main_page/settings_sheet.dart
-    name: _StationSentPreview.build
-    cyclomatic: 7
-    nesting: 2
-    lines: 92
-  - file: lib/ui/main_page/settings_sheet.dart
-    name: _SystemPanelState._restoreHistory
-    cyclomatic: 12
-    nesting: 3
-    lines: 98
-  - file: lib/ui/main_page/settings_sheet.dart
-    name: _TrainingPanel.build
-    cyclomatic: 9
-    nesting: 2
-    lines: 122
-  - file: lib/ui/main_page/training_review_overlay.dart
-    name: _TrainingReviewOverlayState.build
-    cyclomatic: 6
-    nesting: 2
-    lines: 109
-  - file: lib/ui/qso_result_table/qso_result_list/qso_result_row.dart
-    name: QsoRecordRow._buildRow
-    cyclomatic: 10
-    nesting: 1
-    lines: 108
-  - file: lib/ui/qso_result_table/qso_voice_replay_dialog.dart
-    name: QsoVoiceReplayDialog.build
-    cyclomatic: 2
-    nesting: 2
-    lines: 84
-  - file: lib/ui/theme/app_theme.dart
-    name: AppTheme._build
-    cyclomatic: 4
-    nesting: 1
-    lines: 344
+    - file: lib/audio/audio_loader.dart
+      name: AudioLoader.warmUp
+      cyclomatic: 23
+      nesting: 4
+      lines: 88
+    - file: lib/audio/audio_player.dart
+      name: AudioPlayer._startNoiseBed
+      cyclomatic: 18
+      nesting: 5
+      lines: 70
+    - file: lib/audio/channel_sim/app_integration.dart
+      name: SsbChannelSession.processIncoming
+      cyclomatic: 24
+      nesting: 3
+      lines: 92
+    - file: lib/audio/ssb_baseband_sim.dart
+      name: SsbBasebandSimulator
+      cyclomatic: 15
+      nesting: 2
+      lines: 85
+    - file: lib/audio/ssb_baseband_sim.dart
+      name: SsbBasebandSimulator.generateBlock
+      cyclomatic: 19
+      nesting: 3
+      lines: 57
+    - file: lib/audio/ssb_baseband_sim.dart
+      name: _VoiceSynthSource.process
+      cyclomatic: 20
+      nesting: 4
+      lines: 124
+    - file: lib/audio/ssb_baseband_sim.dart
+      name: _limitPeaksLookAheadAsync
+      cyclomatic: 18
+      nesting: 3
+      lines: 59
+    - file: lib/audio/ssb_if_filter.dart
+      name: designEllipticBandpassSos
+      cyclomatic: 21
+      nesting: 3
+      lines: 106
+    - file: lib/contest_run/new/contest_answer_generator.dart
+      name: ContestAnswerGenerator._generatePileupAnswer
+      cyclomatic: 19
+      nesting: 4
+      lines: 80
+    - file: lib/contest_run/new/contest_manager.dart
+      name: ContestManager.startContest
+      cyclomatic: 21
+      nesting: 3
+      lines: 250
+    - file: lib/contest_run/new/contest_operation_event_handler.dart
+      name: ContestOperationEventHandler._handleOperationEvent
+      cyclomatic: 17
+      nesting: 2
+      lines: 49
+    - file: lib/contest_run/new/contest_state_change_handler.dart
+      name: ContestStateChangeHandler._composePileupPcm
+      cyclomatic: 12
+      nesting: 3
+      lines: 112
+    - file: lib/contest_run/new/contest_state_change_handler.dart
+      name: ContestStateChangeHandler._playAudioByPlayType
+      cyclomatic: 25
+      nesting: 3
+      lines: 190
+    - file: lib/contest_run/pileup_matcher.dart
+      name: matchPileupCallsign
+      cyclomatic: 44
+      nesting: 4
+      lines: 102
+    - file: lib/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart
+      name: initSearchAndPounceRunStateMachine
+      cyclomatic: 10
+      nesting: 4
+      lines: 255
+    - file: lib/contest_run/state_machine/single_call/single_call_run_state_machine.dart
+      name: initSingleCallRunStateMachine
+      cyclomatic: 33
+      nesting: 6
+      lines: 600
+    - file: lib/logging/crash_payload.dart
+      name: buildCrashIssuePayload
+      cyclomatic: 6
+      nesting: 1
+      lines: 81
+    - file: lib/platform/compute/compute_pool_native.dart
+      name: _workerMain
+      cyclomatic: 5
+      nesting: 5
+      lines: 25
+    - file: lib/platform/crash/crash_verification_web.dart
+      name: _CrashVerificationWidgetState._mountTurnstile
+      cyclomatic: 25
+      nesting: 4
+      lines: 101
+    - file: lib/ui/crash_report_page.dart
+      name: _CrashReportPageState.build
+      cyclomatic: 5
+      nesting: 2
+      lines: 87
+    - file: lib/ui/main_page/key_reference_dialog.dart
+      name: KeyReferenceDialog.build
+      cyclomatic: 4
+      nesting: 2
+      lines: 122
+    - file: lib/ui/main_page/key_reference_dialog.dart
+      name: _KeyBindingsDialogState.build
+      cyclomatic: 11
+      nesting: 4
+      lines: 91
+    - file: lib/ui/main_page/release_channel_controls.dart
+      name: ReleaseChannelBadge.build
+      cyclomatic: 23
+      nesting: 4
+      lines: 123
+    - file: lib/ui/main_page/replay_armed_banner.dart
+      name: ReplayArmedBanner.build
+      cyclomatic: 2
+      nesting: 1
+      lines: 82
+    - file: lib/ui/main_page/replay_armed_banner.dart
+      name: _ReplayDetailsPanel.build
+      cyclomatic: 1
+      nesting: 1
+      lines: 212
+    - file: lib/ui/main_page/replay_armed_banner.dart
+      name: _ReplayStatusCapsuleState.build
+      cyclomatic: 8
+      nesting: 3
+      lines: 113
+    - file: lib/ui/main_page/session_panel.dart
+      name: _RunButtonState._onPressed
+      cyclomatic: 16
+      nesting: 2
+      lines: 50
+    - file: lib/ui/main_page/session_panel.dart
+      name: _StatusChip.build
+      cyclomatic: 14
+      nesting: 1
+      lines: 92
+    - file: lib/ui/main_page/settings_sheet.dart
+      name: _PracticeSeedDialogState.build
+      cyclomatic: 2
+      nesting: 2
+      lines: 87
+    - file: lib/ui/main_page/settings_sheet.dart
+      name: _SystemPanelState._restoreHistory
+      cyclomatic: 12
+      nesting: 3
+      lines: 98
+    - file: lib/ui/main_page/settings_sheet.dart
+      name: _TrainingPanel.build
+      cyclomatic: 9
+      nesting: 2
+      lines: 122
+    - file: lib/ui/qso_result_table/qso_result_list/qso_result_row.dart
+      name: QsoRecordRow._buildRow
+      cyclomatic: 10
+      nesting: 1
+      lines: 108
+    - file: lib/ui/theme/app_theme.dart
+      name: AppTheme._build
+      cyclomatic: 4
+      nesting: 1
+      lines: 344
 
 dead_files:
   # Everything under `lib/` must be reachable from the app entry point, a

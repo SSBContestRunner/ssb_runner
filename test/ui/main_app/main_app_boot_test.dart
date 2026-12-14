@@ -1,10 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
-import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/db/database_bootstrap.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
@@ -12,10 +13,31 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
+import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/ui/main_app/main_app_boot.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:window_manager/window_manager.dart' show Window;
 
 import '../../helpers/main_app_harness.dart';
+
+/// Replaces the desktop window controller: a test process has no native window,
+/// so the real controller would always report a degraded capability.
+class _StubGeometry extends WindowGeometryController {
+  new({this.attaches = true, this.onAttach});
+
+  final bool attaches;
+  final void Function()? onAttach;
+
+  @override
+  bool attach(
+    AppSettings settings, {
+    Window? Function()? resolve,
+    Size? Function()? primaryWorkArea,
+  }) {
+    onAttach?.call();
+    return attaches;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -32,21 +54,28 @@ void main() {
     log.setVerbose(false);
   });
 
-  MainAppBootCubit createCubit(
+  ProviderContainer createContainer(
     TestMainAppHarness harness, {
     MainAppExitSignal? exitSignal,
+    WindowGeometryController? geometry,
   }) {
-    final language = ValueNotifier(AppLanguage.auto);
-    final themeMode = ValueNotifier(ThemeMode.light);
-    addTearDown(language.dispose);
-    addTearDown(themeMode.dispose);
-    return MainAppBootCubit(
-      language: language,
-      themeMode: themeMode,
-      audio: AudioInitTracker(),
-      exitSignal: exitSignal ?? MainAppExitSignal(),
-      bootstrap: harness.bootstrap,
+    return ProviderContainer.test(
+      retry: (_, _) => null,
+      overrides: <Override>[
+        appBootstrapProvider.overrideWithValue(harness.bootstrap),
+        windowGeometryProvider.overrideWithValue(geometry ?? _StubGeometry()),
+        if (exitSignal != null)
+          appExitSignalProvider.overrideWithValue(exitSignal),
+      ],
     );
+  }
+
+  /// Runs the startup sequence and returns the state it settled on.
+  Future<AppBootState> load(ProviderContainer container) async {
+    final notifier = container.read(appBootProvider.notifier);
+    await notifier.start();
+    final state = container.read(appBootProvider);
+    return state;
   }
 
   test(
@@ -58,19 +87,11 @@ void main() {
           });
       final harness = TestMainAppHarness();
       addTearDown(harness.dispose);
-      final cubit = createCubit(harness);
-      addTearDown(cubit.close);
+      final container = createContainer(harness);
 
-      expect(cubit.state, isA<MainAppBootLoading>());
+      expect(container.read(appBootProvider), isA<AppBootLoading>());
 
-      await cubit.load(
-        database: harness.database,
-        dxccManager: harness.dxccManager,
-        callsignLoader: harness.callsignLoader,
-        onSettingsReady: (_) => true,
-      );
-
-      final state = cubit.state as MainAppBootReady;
+      final state = await load(container) as AppBootReady;
       expect(state.deps.warning, isNull);
       expect(state.deps.settings.verboseLogging, isTrue);
       expect(harness.audioInitCalls, 1);
@@ -87,16 +108,9 @@ void main() {
     () async {
       final harness = TestMainAppHarness(startsAudioDuringBoot: () => false);
       addTearDown(harness.dispose);
-      final cubit = createCubit(harness);
-      addTearDown(cubit.close);
+      final container = createContainer(harness);
 
-      await cubit.load(
-        database: harness.database,
-        dxccManager: harness.dxccManager,
-        callsignLoader: harness.callsignLoader,
-      );
-
-      expect(cubit.state, isA<MainAppBootReady>());
+      expect(await load(container), isA<AppBootReady>());
       expect(harness.audioInitCalls, 0);
     },
   );
@@ -114,17 +128,12 @@ void main() {
         dxccOnLoad: () => throw StateError('corrupt prefix table'),
       );
       addTearDown(harness.dispose);
-      final cubit = createCubit(harness);
-      addTearDown(cubit.close);
-
-      await cubit.load(
-        database: harness.database,
-        dxccManager: harness.dxccManager,
-        callsignLoader: harness.callsignLoader,
-        onSettingsReady: (_) => false,
+      final container = createContainer(
+        harness,
+        geometry: _StubGeometry(attaches: false),
       );
 
-      final state = cubit.state as MainAppBootReady;
+      final state = await load(container) as AppBootReady;
       expect(
         state.deps.warning,
         '${AppL10n.current.windowGeometryUnavailable}\n'
@@ -144,16 +153,9 @@ void main() {
       ),
     );
     addTearDown(desktopHarness.dispose);
-    final desktopCubit = createCubit(desktopHarness);
-    addTearDown(desktopCubit.close);
+    final desktopContainer = createContainer(desktopHarness);
 
-    await desktopCubit.load(
-      database: desktopHarness.database,
-      dxccManager: desktopHarness.dxccManager,
-      callsignLoader: desktopHarness.callsignLoader,
-    );
-
-    final desktopFailed = desktopCubit.state as MainAppBootFailed;
+    final desktopFailed = await load(desktopContainer) as AppBootFailed;
     expect(desktopFailed.message, 'sqlite locked');
     expect(desktopFailed.storage, isTrue);
     expect(desktopFailed.retryable, isFalse);
@@ -167,16 +169,9 @@ void main() {
       ),
     );
     addTearDown(webHarness.dispose);
-    final webCubit = createCubit(webHarness);
-    addTearDown(webCubit.close);
+    final webContainer = createContainer(webHarness);
 
-    await webCubit.load(
-      database: webHarness.database,
-      dxccManager: webHarness.dxccManager,
-      callsignLoader: webHarness.callsignLoader,
-    );
-
-    final webFailed = webCubit.state as MainAppBootFailed;
+    final webFailed = await load(webContainer) as AppBootFailed;
     expect(webFailed.message, 'opfs unavailable');
     expect(webFailed.storage, isTrue);
     expect(webFailed.retryable, isTrue);
@@ -188,35 +183,21 @@ void main() {
       databaseHealthTimeout: const Duration(milliseconds: 10),
     );
     addTearDown(harness.dispose);
-    final cubit = createCubit(harness);
-    addTearDown(cubit.close);
+    final container = createContainer(harness);
 
-    await cubit.load(
-      database: harness.database,
-      dxccManager: harness.dxccManager,
-      callsignLoader: harness.callsignLoader,
-    );
-
-    final failed = cubit.state as MainAppBootFailed;
+    final failed = await load(container) as AppBootFailed;
     expect(failed.message, 'database open timed out');
     expect(failed.storage, isTrue);
   });
 
-  test('emits generic MainAppBootFailed when a required step throws', () async {
+  test('emits generic AppBootFailed when a required step throws', () async {
     final harness = TestMainAppHarness(
       initComputePool: () => throw StateError('worker isolate boom'),
     );
     addTearDown(harness.dispose);
-    final cubit = createCubit(harness);
-    addTearDown(cubit.close);
+    final container = createContainer(harness);
 
-    await cubit.load(
-      database: harness.database,
-      dxccManager: harness.dxccManager,
-      callsignLoader: harness.callsignLoader,
-    );
-
-    final failed = cubit.state as MainAppBootFailed;
+    final failed = await load(container) as AppBootFailed;
     expect(failed.message, contains('worker isolate boom'));
     expect(failed.storage, isFalse);
     expect(failed.retryable, isFalse);
@@ -239,18 +220,13 @@ void main() {
           },
         );
         addTearDown(harness.dispose);
-        final cubit = createCubit(harness);
-        addTearDown(cubit.close);
+        final container = createContainer(harness);
 
-        final loadFuture = cubit.load(
-          database: harness.database,
-          dxccManager: harness.dxccManager,
-          callsignLoader: harness.callsignLoader,
-        );
+        final loadFuture = load(container);
 
         // The boot state stays in loading while the font download is gated.
         await fontLoadStarted.future;
-        expect(cubit.state, isA<MainAppBootLoading>());
+        expect(container.read(appBootProvider), isA<AppBootLoading>());
         expect(
           harness.loadedFontLocales,
           contains(
@@ -259,24 +235,16 @@ void main() {
         );
 
         fontGate.complete();
-        await loadFuture;
-        expect(cubit.state, isA<MainAppBootReady>());
+        expect(await loadFuture, isA<AppBootReady>());
       },
     );
 
     test('auto language does not preload any fonts', () async {
       final harness = TestMainAppHarness();
       addTearDown(harness.dispose);
-      final cubit = createCubit(harness);
-      addTearDown(cubit.close);
+      final container = createContainer(harness);
 
-      await cubit.load(
-        database: harness.database,
-        dxccManager: harness.dxccManager,
-        callsignLoader: harness.callsignLoader,
-      );
-
-      expect(cubit.state, isA<MainAppBootReady>());
+      expect(await load(container), isA<AppBootReady>());
       expect(harness.loadedFontLocales, isEmpty);
     });
   });
@@ -286,16 +254,9 @@ void main() {
       final signal = MainAppExitSignal()..requested = true;
       final harness = TestMainAppHarness();
       addTearDown(harness.dispose);
-      final cubit = createCubit(harness, exitSignal: signal);
-      addTearDown(cubit.close);
+      final container = createContainer(harness, exitSignal: signal);
 
-      await cubit.load(
-        database: harness.database,
-        dxccManager: harness.dxccManager,
-        callsignLoader: harness.callsignLoader,
-      );
-
-      expect(cubit.state, isA<MainAppBootLoading>());
+      expect(await load(container), isA<AppBootLoading>());
       expect(harness.computePoolInits, 0);
     });
 
@@ -305,20 +266,15 @@ void main() {
         final signal = MainAppExitSignal();
         final harness = TestMainAppHarness();
         addTearDown(harness.dispose);
-        final cubit = createCubit(harness, exitSignal: signal);
-        addTearDown(cubit.close);
-
-        await cubit.load(
-          database: harness.database,
-          dxccManager: harness.dxccManager,
-          callsignLoader: harness.callsignLoader,
-          onSettingsReady: (_) {
-            signal.requested = true;
-            return true;
-          },
+        final container = createContainer(
+          harness,
+          exitSignal: signal,
+          // Window geometry is restored while the settings are being applied,
+          // which is the last step before the worker pool starts.
+          geometry: _StubGeometry(onAttach: () => signal.requested = true),
         );
 
-        expect(cubit.state, isA<MainAppBootLoading>());
+        expect(await load(container), isA<AppBootLoading>());
         expect(harness.computePoolInits, 0);
       },
     );
@@ -329,16 +285,9 @@ void main() {
         initComputePool: () async => signal.requested = true,
       );
       addTearDown(harness.dispose);
-      final cubit = createCubit(harness, exitSignal: signal);
-      addTearDown(cubit.close);
+      final container = createContainer(harness, exitSignal: signal);
 
-      await cubit.load(
-        database: harness.database,
-        dxccManager: harness.dxccManager,
-        callsignLoader: harness.callsignLoader,
-      );
-
-      expect(cubit.state, isA<MainAppBootLoading>());
+      expect(await load(container), isA<AppBootLoading>());
       expect(harness.dxccManager.loadCalls, 0);
     });
 
@@ -351,16 +300,9 @@ void main() {
         },
       );
       addTearDown(harness.dispose);
-      final cubit = createCubit(harness, exitSignal: signal);
-      addTearDown(cubit.close);
+      final container = createContainer(harness, exitSignal: signal);
 
-      await cubit.load(
-        database: harness.database,
-        dxccManager: harness.dxccManager,
-        callsignLoader: harness.callsignLoader,
-      );
-
-      expect(cubit.state, isA<MainAppBootLoading>());
+      expect(await load(container), isA<AppBootLoading>());
       expect(harness.dxccManager.loadCalls, 0);
     });
 
@@ -370,16 +312,9 @@ void main() {
         dxccOnLoad: () async => signal.requested = true,
       );
       addTearDown(harness.dispose);
-      final cubit = createCubit(harness, exitSignal: signal);
-      addTearDown(cubit.close);
+      final container = createContainer(harness, exitSignal: signal);
 
-      await cubit.load(
-        database: harness.database,
-        dxccManager: harness.dxccManager,
-        callsignLoader: harness.callsignLoader,
-      );
-
-      expect(cubit.state, isA<MainAppBootLoading>());
+      expect(await load(container), isA<AppBootLoading>());
       expect(harness.callsignLoader.loadCalls, 0);
     });
 
@@ -389,16 +324,9 @@ void main() {
         callsignOnLoad: () async => signal.requested = true,
       );
       addTearDown(harness.dispose);
-      final cubit = createCubit(harness, exitSignal: signal);
-      addTearDown(cubit.close);
+      final container = createContainer(harness, exitSignal: signal);
 
-      await cubit.load(
-        database: harness.database,
-        dxccManager: harness.dxccManager,
-        callsignLoader: harness.callsignLoader,
-      );
-
-      expect(cubit.state, isA<MainAppBootLoading>());
+      expect(await load(container), isA<AppBootLoading>());
     });
 
     test('aborts while awaiting audio init', () async {
@@ -412,16 +340,9 @@ void main() {
         },
       );
       addTearDown(harness.dispose);
-      final cubit = createCubit(harness, exitSignal: signal);
-      addTearDown(cubit.close);
+      final container = createContainer(harness, exitSignal: signal);
 
-      await cubit.load(
-        database: harness.database,
-        dxccManager: harness.dxccManager,
-        callsignLoader: harness.callsignLoader,
-      );
-
-      expect(cubit.state, isA<MainAppBootLoading>());
+      expect(await load(container), isA<AppBootLoading>());
     });
   });
 }
