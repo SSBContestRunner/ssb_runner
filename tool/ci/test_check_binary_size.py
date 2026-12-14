@@ -2,12 +2,25 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
 import check_binary_size as gate
+
+
+def _outside_path(name: str) -> Path:
+    """An absolute path outside every trusted root on any platform."""
+    return Path(os.sep) / "ssb-outside" / name
+
+
+def _traversal_path(name: str) -> str:
+    """A relative path with enough `..` segments to leave any root."""
+    return os.sep.join([".."] * 12 + [name])
 
 
 class CheckBinarySizeTest(unittest.TestCase):
@@ -78,6 +91,104 @@ class CheckBinarySizeTest(unittest.TestCase):
             )
             self.assertEqual(code, 1)
             self.assertIn("app", summary.read_text(encoding="utf-8"))
+
+
+class PathGuardTest(unittest.TestCase):
+    """Every CLI path is guarded before it reaches a file sink."""
+
+    def setUp(self) -> None:
+        self._directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self._directory.cleanup)
+        self.root = Path(self._directory.name)
+        self.artifact = self.root / "app.bin"
+        self.artifact.write_bytes(b"x" * 16)
+        self.baseline = self.root / "baseline.json"
+        self.baseline.write_text("{}", encoding="utf-8")
+
+    def _run(self, argv: list[str]) -> tuple[int, str]:
+        stderr = io.StringIO()
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = gate.main(argv)
+        return code, stderr.getvalue()
+
+    def test_rejects_a_traversal_artifact(self) -> None:
+        code, err = self._run(
+            [
+                "--artifact",
+                f"app={_traversal_path('app.bin')}",
+                "--baseline",
+                str(self.baseline),
+            ]
+        )
+
+        self.assertEqual(code, 1)
+        self.assertIn("--artifact app", err)
+        self.assertIn("trusted roots", err)
+
+    def test_rejects_an_artifact_outside_the_roots(self) -> None:
+        code, err = self._run(
+            [
+                "--artifact",
+                f"app={_outside_path('app.bin')}",
+                "--baseline",
+                str(self.baseline),
+            ]
+        )
+
+        self.assertEqual(code, 1)
+        self.assertIn("--artifact app", err)
+
+    def test_rejects_a_baseline_outside_the_roots(self) -> None:
+        code, err = self._run(
+            [
+                "--artifact",
+                f"app={self.artifact}",
+                "--baseline",
+                str(_outside_path("baseline.json")),
+            ]
+        )
+
+        self.assertEqual(code, 1)
+        self.assertIn("--baseline", err)
+
+    def test_rejects_a_summary_outside_the_roots(self) -> None:
+        code, err = self._run(
+            [
+                "--artifact",
+                f"app={self.artifact}",
+                "--baseline",
+                str(self.baseline),
+                "--summary",
+                str(_outside_path("summary.md")),
+            ]
+        )
+
+        self.assertEqual(code, 1)
+        self.assertIn("--summary", err)
+
+    def test_accepts_an_artifact_directory_under_a_trusted_root(self) -> None:
+        directory = self.root / "bundle"
+        (directory / "nested").mkdir(parents=True)
+        (directory / "nested" / "a.bin").write_bytes(b"a" * 4)
+        baseline = self.root / "sizes.json"
+
+        code, err = self._run(
+            [
+                "--artifact",
+                f"bundle={directory}",
+                "--baseline",
+                str(baseline),
+                "--write-baseline",
+            ]
+        )
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            json.loads(baseline.read_text(encoding="utf-8")), {"bundle": 4}
+        )
 
 
 if __name__ == "__main__":

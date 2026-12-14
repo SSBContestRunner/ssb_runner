@@ -2,13 +2,27 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 
 import check_outdated_deps as gate
+import path_guard
+
+
+def _outside_path(name: str) -> Path:
+    """An absolute path outside every trusted root on any platform."""
+    return Path(os.sep) / "ssb-outside" / name
+
+
+def _traversal_path(name: str) -> str:
+    """A relative path with enough `..` segments to leave any root."""
+    return os.sep.join([".."] * 12 + [name])
 
 
 def _package(
@@ -78,6 +92,71 @@ class CheckOutdatedDepsTest(unittest.TestCase):
             code = gate.main(["--input", str(payload_path), "--summary", str(summary)])
             self.assertEqual(code, 1)
             self.assertIn("old", summary.read_text(encoding="utf-8"))
+
+
+class PathGuardTest(unittest.TestCase):
+    """The saved payload, the repo used as cwd and the summary are guarded."""
+
+    def setUp(self) -> None:
+        self._directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self._directory.cleanup)
+        self.root = Path(self._directory.name)
+        self.payload = self.root / "outdated.json"
+        self.payload.write_text(
+            json.dumps({"packages": []}),
+            encoding="utf-8",
+        )
+
+    def _run(self, argv: list[str]) -> tuple[int, str]:
+        stderr = io.StringIO()
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = gate.main(argv)
+        return code, stderr.getvalue()
+
+    def test_rejects_a_traversal_input(self) -> None:
+        code, err = self._run(["--input", _traversal_path("outdated.json")])
+
+        self.assertEqual(code, 1)
+        self.assertIn("--input", err)
+        self.assertIn("trusted roots", err)
+
+    def test_rejects_an_input_outside_the_roots(self) -> None:
+        code, err = self._run(["--input", str(_outside_path("outdated.json"))])
+
+        self.assertEqual(code, 1)
+        self.assertIn("--input", err)
+
+    def test_rejects_a_repo_outside_the_roots_before_running_flutter(self) -> None:
+        code, err = self._run(["--repo", str(_outside_path("repo"))])
+
+        self.assertEqual(code, 1)
+        self.assertIn("--repo", err)
+        self.assertNotIn("flutter pub outdated failed", err)
+
+    def test_rejects_a_summary_outside_the_roots(self) -> None:
+        code, err = self._run(
+            ["--input", str(self.payload), "--summary", str(_outside_path("s.md"))]
+        )
+
+        self.assertEqual(code, 1)
+        self.assertIn("--summary", err)
+
+    def test_accepts_the_working_directory_as_the_repo(self) -> None:
+        self.assertEqual(
+            path_guard.resolve_trusted_path(".", flag="--repo", allow_root=True),
+            os.path.realpath(os.getcwd()),
+        )
+
+    def test_accepts_an_input_and_summary_under_a_trusted_root(self) -> None:
+        summary = self.root / "summary.md"
+
+        code, err = self._run(["--input", str(self.payload), "--summary", str(summary)])
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("Dependency freshness", summary.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

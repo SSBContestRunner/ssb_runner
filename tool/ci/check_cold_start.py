@@ -21,6 +21,8 @@ import re
 import sys
 from pathlib import Path
 
+import path_guard
+
 MAX_INCREASE_PERCENT = 10.0
 
 _TIMELINE = re.compile(r'msg="boot timeline"')
@@ -151,7 +153,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        text = args.log.read_text(encoding="utf-8", errors="replace")
+        log_path = Path(path_guard.resolve_trusted_path(args.log, flag="--log"))
+        baseline_path = Path(
+            path_guard.resolve_trusted_path(args.baseline, flag="--baseline")
+        )
+        summary_path = (
+            None
+            if args.summary is None
+            else Path(path_guard.resolve_trusted_path(args.summary, flag="--summary"))
+        )
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    try:
+        text = log_path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -168,20 +184,20 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.write_baseline:
         try:
-            baseline = load_baseline(args.baseline) if args.baseline.exists() else {}
+            baseline = load_baseline(baseline_path) if baseline_path.exists() else {}
         except (OSError, ValueError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 1
         baseline[key] = current_ms
-        args.baseline.write_text(
+        baseline_path.write_text(
             json.dumps(baseline, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
-        print(f"Baseline written to {args.baseline}: {baseline}")
+        print(f"Baseline written to {baseline_path}: {baseline}")
         return 0
 
     try:
-        baseline = load_baseline(args.baseline)
+        baseline = load_baseline(baseline_path)
     except (OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -207,8 +223,8 @@ def main(argv: list[str] | None = None) -> int:
         max_increase_percent=args.max_increase_percent,
     )
     sys.stdout.write(report)
-    if args.summary is not None:
-        with args.summary.open("a", encoding="utf-8") as handle:
+    if summary_path is not None:
+        with summary_path.open("a", encoding="utf-8") as handle:
             handle.write(report)
     return 1 if increase is not None else 0
 

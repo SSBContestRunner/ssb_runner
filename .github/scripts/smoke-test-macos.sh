@@ -118,6 +118,13 @@ for candidate in \
   fi
 done
 [[ -n "$log" ]] || fail 'no latest.log found for the cold-start gate'
+# The gate only reads paths under the working directory, the temp directory or
+# tool/ci (tool/ci/path_guard.py), and the container log lives under $HOME, so
+# copy the sample into a temp directory instead of widening the trusted roots.
+log_copy_dir=$(mktemp -d "${TMPDIR:-/tmp}/ssb-cold-start.XXXXXX")
+trap 'rm -rf "$log_copy_dir"' EXIT
+cp "$log" "$log_copy_dir/latest.log"
+log="$log_copy_dir/latest.log"
 cold_start_flags=''
 if [[ "${SSB_SMOKE_WRITE_BASELINE:-}" == 1 ]]; then cold_start_flags='--write-baseline'; fi
 # shellcheck disable=SC2086 # $cold_start_flags is empty or exactly one word.

@@ -17,6 +17,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+import path_guard
+
 CVSS_BLOCK_THRESHOLD = 7.0
 BLOCKING_LABELS = {"HIGH", "CRITICAL"}
 
@@ -146,15 +148,26 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        rows = evaluate(args.sarif)
+        sarif_path = Path(path_guard.resolve_trusted_path(args.sarif, flag="sarif"))
+        summary_path = (
+            None
+            if args.summary is None
+            else Path(path_guard.resolve_trusted_path(args.summary, flag="--summary"))
+        )
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        rows = evaluate(sarif_path)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
     report = render(rows)
     sys.stdout.write(report)
-    if args.summary is not None:
-        with args.summary.open("a", encoding="utf-8") as handle:
+    if summary_path is not None:
+        with summary_path.open("a", encoding="utf-8") as handle:
             handle.write(report)
     return 1 if rows else 0
 

@@ -267,15 +267,23 @@ for ($round = 1; $round -le $startupCloseRounds; $round++) {
 # a platform that has no baseline yet; a normal run always compares.
 Write-Host '== cold start =='
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..')
-$coldStartLogs = @($AppDataLog, (Join-Path $ExtractRoot 'log\latest.log')) |
-  Where-Object { Test-Path $_ }
+$coldStartLogs = @(@($AppDataLog, (Join-Path $ExtractRoot 'log\latest.log')) |
+  Where-Object { Test-Path $_ })
 if (-not $coldStartLogs) {
   Fail "no latest.log for the cold-start gate ($AppDataLog)"
 }
 $coldStartFlags = @()
 if ($env:SSB_SMOKE_WRITE_BASELINE -eq '1') { $coldStartFlags += '--write-baseline' }
+# The gate only reads paths under the working directory, the temp directory or
+# tool/ci (tool/ci/path_guard.py). The app writes its log under APPDATA, so copy
+# the sample into the runner temp directory; the baseline stays in the repo.
+$coldStartDir = Join-Path $tempRoot 'ssb-cold-start'
+if (Test-Path $coldStartDir) { Remove-Item $coldStartDir -Recurse -Force }
+New-Item -ItemType Directory -Path $coldStartDir -Force | Out-Null
+$coldStartLog = Join-Path $coldStartDir 'latest.log'
+Copy-Item -Path $coldStartLogs[0] -Destination $coldStartLog -Force
 python (Join-Path $repoRoot 'tool\ci\check_cold_start.py') `
-  --log $coldStartLogs[0] --platform windows `
+  --log $coldStartLog --platform windows `
   --baseline (Join-Path $repoRoot 'tool\ci\cold_start_baseline.json') @coldStartFlags
 if ($LASTEXITCODE -ne 0) { Fail 'cold start exceeded the 10% budget' }
 

@@ -13,6 +13,8 @@ import json
 import sys
 from pathlib import Path
 
+import path_guard
+
 MAX_INCREASE_PERCENT = 3.0
 
 
@@ -123,15 +125,41 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        current = collect_sizes(args.artifact)
+        targets = [
+            (
+                name,
+                Path(
+                    path_guard.resolve_trusted_path(
+                        path,
+                        flag=f"--artifact {name}",
+                        allow_root=True,
+                    )
+                ),
+            )
+            for name, path in args.artifact
+        ]
+        baseline_path = Path(
+            path_guard.resolve_trusted_path(args.baseline, flag="--baseline")
+        )
+        summary_path = (
+            None
+            if args.summary is None
+            else Path(path_guard.resolve_trusted_path(args.summary, flag="--summary"))
+        )
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    try:
+        current = collect_sizes(targets)
         if args.write_baseline:
-            args.baseline.write_text(
+            baseline_path.write_text(
                 json.dumps(current, indent=2, sort_keys=True) + "\n",
                 encoding="utf-8",
             )
-            print(f"Baseline written to {args.baseline}: {current}")
+            print(f"Baseline written to {baseline_path}: {current}")
             return 0
-        baseline = load_baseline(args.baseline)
+        baseline = load_baseline(baseline_path)
     except (OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -143,8 +171,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     report = render(rows, max_increase_percent=args.max_increase_percent)
     sys.stdout.write(report)
-    if args.summary is not None:
-        with args.summary.open("a", encoding="utf-8") as handle:
+    if summary_path is not None:
+        with summary_path.open("a", encoding="utf-8") as handle:
             handle.write(report)
     return 1 if rows else 0
 

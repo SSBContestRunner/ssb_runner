@@ -229,9 +229,15 @@ if [[ "${1:-}" == "--in-container" ]]; then
   fi
   cold_start_flags=''
   if [[ "${SSB_SMOKE_WRITE_BASELINE:-}" == 1 ]]; then cold_start_flags='--write-baseline'; fi
+  # The gate only reads paths under the working directory, the temp directory or
+  # tool/ci (tool/ci/path_guard.py). The log lives under the container's HOME, so
+  # copy it into /tmp; the baseline stays in /tool-ci, the script's own directory.
+  cold_start_copy_dir=$(mktemp -d)
+  cp "$cold_start_log" "$cold_start_copy_dir/latest.log"
   # shellcheck disable=SC2086 # $cold_start_flags is empty or exactly one word.
   python3 /tool-ci/check_cold_start.py --platform linux \
-    --log "$cold_start_log" --baseline /tool-ci/cold_start_baseline.json $cold_start_flags
+    --log "$cold_start_copy_dir/latest.log" \
+    --baseline /tool-ci/cold_start_baseline.json $cold_start_flags
 
   exit 0
 fi

@@ -17,6 +17,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+import path_guard
+
 MAX_MAJOR_LAG = 2
 _VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
 
@@ -152,10 +154,32 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        input_path = (
+            None
+            if args.input is None
+            else Path(path_guard.resolve_trusted_path(args.input, flag="--input"))
+        )
+        repo_path = Path(
+            path_guard.resolve_trusted_path(
+                args.repo,
+                flag="--repo",
+                allow_root=True,
+            )
+        )
+        summary_path = (
+            None
+            if args.summary is None
+            else Path(path_guard.resolve_trusted_path(args.summary, flag="--summary"))
+        )
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    try:
         payload = (
-            load_outdated(args.input)
-            if args.input is not None
-            else run_outdated(args.repo)
+            load_outdated(input_path)
+            if input_path is not None
+            else run_outdated(repo_path)
         )
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -164,8 +188,8 @@ def main(argv: list[str] | None = None) -> int:
     rows = violations(payload, max_major_lag=args.max_major_lag)
     report = render(rows, max_major_lag=args.max_major_lag)
     sys.stdout.write(report)
-    if args.summary is not None:
-        with args.summary.open("a", encoding="utf-8") as handle:
+    if summary_path is not None:
+        with summary_path.open("a", encoding="utf-8") as handle:
             handle.write(report)
     return 1 if rows else 0
 
