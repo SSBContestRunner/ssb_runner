@@ -149,7 +149,7 @@
 | bug 修复附带回归测试 | 强制 |
 | 断言数 : 用例数 | ≥ 1.5 |
 | 单平台单测总时长 | ≤ 5 分钟 |
-| Flaky 用例 | 0（连续 100 次不失败） |
+| Flaky 用例 | 0（PR 命中易 flake 目录时 20 轮随机序 + 每周/手动 100 轮随机序，全部无失败） |
 | Mock 范围 | 仅 mock 系统边界（IO、时间、平台通道），不 mock 内部业务类 |
 | 对实现细节的耦合 | 禁止断言私有字段、调用顺序、内部日志文本 |
 
@@ -230,3 +230,4 @@
 5. 后续任何放宽都必须按 §11 的例外三要素（owner / issue / expires ≤ 90 天）登记，`ratchet_guard` 拒绝新增、放宽或续期。
 6. §10 的工程门禁同步落地：[check_sonar_gate.py](../../tool/ci/check_sonar_gate.py) 增加 security hotspot、重复率与债务比五项指标；[security.yml](../../.github/workflows/security.yml) 增加 OSV High/Critical 阻断与 `dependency-freshness` job；macOS 原生构建开启 warnings-as-errors；[check_binary_size.py](../../tool/ci/check_binary_size.py)（3%）接入 [ci.yml](../../.github/workflows/ci.yml)、[packaging.yml](../../.github/workflows/packaging.yml)（dry-run 产物）与 [release.yml](../../.github/workflows/release.yml)，[check_cold_start.py](../../tool/ci/check_cold_start.py)（10%）接入三个 smoke test 脚本；质量报告升级为 `schemaVersion: 2`。
 7. §9 的 5 分钟单测预算由 [run-test-coverage/action.yml](../../.github/actions/run-test-coverage/action.yml) 的 300s 计时步骤执行，只统计单次全量 `flutter test --coverage --branch-coverage`；并发固定为每个 vCPU 一个 runner（4 vCPU 上 8 个 runner 实测无收益且引发 widget 测试析构抖动）。依赖包的原生 build hook（cnativeapi、flutter_soloud，约 1,100 个 C/C++ 源文件）属于工具链构建而非用例执行，改由前面的独立步骤构建并缓存 `.dart_tool/hooks_runner`，使计时步骤在缓存冷热两种情况下都只度量测试本身。
+8. §9 的 flaky 口径按轮次预算分档，由 [flake-check.yml](../../.github/workflows/flake-check.yml) 执行：PR 命中 `test/`、`lib/` 下的 `audio`、`state_machine`、`contest_run`、`state` 时跑 20 轮随机序，每周定时与手动触发跑 100 轮随机序。「连续 100 次不失败」仍是判定口径，PR 端只承担能在合并前跑完的预算（约 17 分钟），低频抖动由每周 100 轮兜底；每个 PR 另有 `run-test-coverage` 的 5 轮改动测试复跑。

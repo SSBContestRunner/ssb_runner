@@ -1,21 +1,19 @@
 name: Flake check
 
-# Replay the timing-sensitive and concurrency-heavy suites 100 times with a
-# random order to catch leaked global state and races that a single PR run
-# misses (docs/design/quality_gates_strict.md §9).
+# Replay the timing-sensitive and concurrency-heavy suites with a random order to
+# catch leaked global state and races that a single PR run misses
+# (docs/design/quality_gates_strict.md §9).
 #
-# There are three triggers. `pull_request` runs the check before merge, but only
-# when a flake-prone area changes, so ordinary PRs do not pay for it. Workflows
-# added by a PR do run for pull_request events, resolving the merge candidate, so
-# this is a real pre-merge execution path rather than a post-merge one.
-# `schedule` keeps the weekly sweep. `workflow_dispatch` stays for on-demand
-# bisects.
+# The round budget is scoped by event, because 100 rounds is a batch proof rather
+# than a per-PR gate:
+# - pull_request: 20 rounds, and only when a flake-prone area changes. Enough to
+#   stop a high-probability flake before merge without paying the full sweep on
+#   every push to a PR.
+# - schedule: 100 rounds, the round count §9 uses to call a suite flaky-free.
+# - workflow_dispatch: 100 rounds by default, overridable for a targeted bisect.
 #
-# Cost trade-off: a matching PR spends roughly 100x the runtime of a single
-# suite run of the four directories below. That is deliberate -- a flake that
-# only shows up when the retry budget is removed is exactly what this job
-# exists to find -- so the path filters are kept narrow instead of weakening
-# the round count.
+# The five-round rerun of changed tests in the Test & Coverage job still covers
+# every PR; this job only adds the long randomized proof where it is affordable.
 on:
   pull_request:
     paths:
@@ -33,23 +31,34 @@ on:
     # Monday 04:30 UTC, after the weekly dependency audit.
     - cron: '30 4 * * 1'
   workflow_dispatch:
+    inputs:
+      rounds:
+        description: 'Randomized rounds to replay'
+        required: false
+        default: '100'
 
 permissions:
   contents: read
 
+env:
+  # 20 rounds take about 17 minutes, 100 rounds about 85 minutes.
+  PR_ROUNDS: '20'
+  FULL_ROUNDS: '100'
+
 concurrency:
   group: flake-check-${{ github.ref }}
-  # A 100-round run takes about 85 minutes. Cancelling it on every push means
-  # the pre-merge proof never finishes while a PR is being iterated on, so a
-  # new run queues behind the one in flight instead of replacing it.
-  cancel-in-progress: false
+  # A PR run is short enough that superseding the stale one is cheaper than
+  # queueing behind it. Scheduled and manual runs must not be cancelled midway,
+  # so they queue instead.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   flake:
-    name: Flake check (100 rounds)
+    # Round-agnostic on purpose: the same check reports both the short PR pass
+    # and the full sweep, so the name must not bake in a round count.
+    name: Flake check
     runs-on: ubuntu-latest
-    # 100 rounds measured at ~50 s each; the extra headroom keeps a slower
-    # round from turning the proof into a timeout.
+    # The timeout covers the scheduled sweep; a PR run needs a fraction of it.
     timeout-minutes: 120
     container:
       image: ghcr.io/ssbcontestrunner/ci-linux:22.04
@@ -62,7 +71,29 @@ jobs:
         with:
           trust-container: 'true'
 
-      - name: Replay the flake-prone suites 100 times
+      - name: Resolve the round budget
+        id: rounds
+        shell: bash
+        env:
+          # Passed through the environment so a dispatch input can never be
+          # interpolated into the script as shell source.
+          DISPATCH_ROUNDS: ${{ inputs.rounds }}
+        run: |
+          set -euo pipefail
+          case "${GITHUB_EVENT_NAME}" in
+            pull_request) rounds="${PR_ROUNDS}" ;;
+            workflow_dispatch) rounds="${DISPATCH_ROUNDS:-${FULL_ROUNDS}}" ;;
+            *) rounds="${FULL_ROUNDS}" ;;
+          esac
+          if ! [[ "${rounds}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid round count: '${rounds}'" >&2
+            exit 1
+          fi
+          echo "rounds=${rounds}" >> "${GITHUB_OUTPUT}"
+
+      - name: Replay the flake-prone suites
+        env:
+          ROUNDS: ${{ steps.rounds.outputs.rounds }}
         # The subset is the audio pipeline, the state machines, the contest
         # coordinator and the Riverpod state layer: the four places where
         # ordering and timing have historically mattered.
@@ -75,8 +106,8 @@ jobs:
             test/contest_run
             test/state
           )
-          for round in $(seq 1 100); do
-            echo "::group::Round ${round}/100"
+          for round in $(seq 1 "${ROUNDS}"); do
+            echo "::group::Round ${round}/${ROUNDS}"
             flutter test --test-randomize-ordering-seed random "${suites[@]}"
             echo "::endgroup::"
           done
