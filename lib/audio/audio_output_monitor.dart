@@ -120,13 +120,7 @@ class AudioOutputMonitor {
 
   Timer? _pollTimer;
   Timer? _recheckTimer;
-  // Created by `_subscribeEvents` and cancelled in `stop()`, which the rule's
-  // same-function heuristic cannot follow.
-  // ignore: cancel_subscriptions
   StreamSubscription<void>? _eventsSub;
-  // Created by `_subscribeVisibility` and cancelled in `stop()`, which the
-  // rule's same-function heuristic cannot follow.
-  // ignore: cancel_subscriptions
   StreamSubscription<bool>? _visibilitySub;
 
   /// Starts watching. Idempotent: a second call neither re-subscribes nor
@@ -159,12 +153,10 @@ class AudioOutputMonitor {
     _pollTimer = null;
     _recheckTimer?.cancel();
     _recheckTimer = null;
-    final events = _eventsSub;
+    unawaited(_eventsSub?.cancel());
     _eventsSub = null;
-    unawaited(events?.cancel());
-    final visibility = _visibilitySub;
+    unawaited(_visibilitySub?.cancel());
     _visibilitySub = null;
-    unawaited(visibility?.cancel());
     final windowVisibility = _visibility;
     _visibility = null;
     unawaited(windowVisibility?.dispose());

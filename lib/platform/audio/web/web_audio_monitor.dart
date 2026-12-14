@@ -1,6 +1,3 @@
-// Injected signals keep public names while the fields stay private.
-// ignore_for_file: prefer_initializing_formals
-
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -45,22 +42,22 @@ typedef WebAudioTimerScheduler = WebAudioTimer Function(
 /// claiming to know them would produce false alarms.
 class WebAudioMonitor implements WebAudioAlertSource {
   new({
-    required ValueListenable<AudioInitState> initState,
-    required bool Function() engineInitialized,
-    required WebAudioDeviceState Function() deviceState,
-    required String? Function() audioContextState,
-    required bool Function() isVisible,
-    required Stream<bool> visibilityChanges,
-    required Future<bool> Function() retryInitialization,
-    WebAudioTimerScheduler? scheduleTimer,
-  }) : _initState = initState,
-       _engineInitialized = engineInitialized,
-       _deviceState = deviceState,
-       _audioContextState = audioContextState,
-       _isVisible = isVisible,
-       _visibilityChanges = visibilityChanges,
-       _retryInitialization = retryInitialization,
-       _scheduleTimer = scheduleTimer ?? _scheduleWithTimer;
+    required ValueListenable<AudioInitState> initialState,
+    required bool Function() engineReady,
+    required WebAudioDeviceState Function() deviceStateReader,
+    required String? Function() audioContextStateReader,
+    required bool Function() visible,
+    required Stream<bool> visibilityStream,
+    required Future<bool> Function() retry,
+    WebAudioTimerScheduler? timerScheduler,
+  }) : _initState = initialState,
+       _engineInitialized = engineReady,
+       _deviceState = deviceStateReader,
+       _audioContextState = audioContextStateReader,
+       _isVisible = visible,
+       _visibilityChanges = visibilityStream,
+       _retryInitialization = retry,
+       _scheduleTimer = timerScheduler ?? _scheduleWithTimer;
 
   /// The recovery quiet window; matches the desktop `recheckDelay`.
   static const Duration recoveryDelay = Duration(milliseconds: 600);

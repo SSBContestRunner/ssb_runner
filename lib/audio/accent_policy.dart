@@ -98,16 +98,10 @@ class AccentPolicy {
 /// already resolved both return without a lookup, and an empty callsign
 /// resolves to US without touching the prefix table.
 class AccentResolver {
-  new({
-    required this.policy,
-    required int Function(String callsign) lookupDxccId,
-    // A private field cannot reuse the public parameter name as an
-    // initializing formal.
-    // ignore: prefer_initializing_formals
-  }) : _lookupDxccId = lookupDxccId;
+  new({required this.policy, required this.lookupDxccId});
 
   final AccentPolicy policy;
-  final int Function(String callsign) _lookupDxccId;
+  final int Function(String callsign) lookupDxccId;
 
   /// Accent chosen for each normalized caller in the current round.
   final Map<String, String> _known = <String, String>{};
@@ -132,7 +126,7 @@ class AccentResolver {
 
     final accent = key.isEmpty
         ? 'US'
-        : AccentPolicy.accentForDxccId(_lookupDxccId(key));
+        : AccentPolicy.accentForDxccId(lookupDxccId(key));
     _known[key] = accent;
     return accent;
   }

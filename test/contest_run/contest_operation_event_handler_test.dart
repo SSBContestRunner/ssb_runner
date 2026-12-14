@@ -16,6 +16,7 @@ import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/exchange_manager.dart';
@@ -203,8 +204,8 @@ class _Harness {
     required AppSettings appSettings,
   }) {
     handler = ContestOperationEventHandler(
-      contestRunId: 'run-1',
-      contestDataManager: ContestDataManager(
+      runId: 'run-1',
+      dataManager: ContestDataManager(
         audioLoader: AudioLoader(),
         audioPlayer: AudioPlayer(engine: _SilentAudioEngine()),
         appSettings: appSettings,
@@ -213,9 +214,9 @@ class _Harness {
         dxccManager: DxccManager(database: database),
         inputHandler: input,
       ),
-      contestType: _FakeContestType(),
-      inputHandler: input,
-      dispatchCommand: (command) {
+      type: _FakeContestType(),
+      input: input,
+      onDispatch: (command) {
         if (failure != null) throw failure!;
         commands.add(command);
         return [

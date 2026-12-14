@@ -65,12 +65,8 @@ architecture:
         change and must not ride along with the CI work.
 
 cycles:
-  # Historical cycles kept as reviewed debt: the list may only shrink
-  # (design §2.3 rule 2). Add nothing here without a design note.
-  allowed:
-    - - lib/contest_run/state_machine/single_call/qso_effect.dart
-      - lib/contest_run/state_machine/single_call/single_call_run_event.dart
-      - lib/contest_run/state_machine/single_call/single_call_run_state.dart
+  # No historical cycles: qso_types.dart broke the single-call cycle.
+  allowed: []
 
 complexity:
   paths:

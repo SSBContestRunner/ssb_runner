@@ -199,22 +199,22 @@ class _Harness {
   bool retryResult = true;
 
   late final WebAudioMonitor monitor = WebAudioMonitor(
-    initState: initState,
-    engineInitialized: () {
+    initialState: initState,
+    engineReady: () {
       if (engineThrows) throw StateError('engine read failed');
       return engineInitialized;
     },
-    deviceState: () => deviceState,
-    audioContextState: () => contextState,
-    isVisible: () => visible,
-    visibilityChanges: _visibility.stream,
-    retryInitialization: () {
+    deviceStateReader: () => deviceState,
+    audioContextStateReader: () => contextState,
+    visible: () => visible,
+    visibilityStream: _visibility.stream,
+    retry: () {
       retryCalls++;
       final gate = retryGate;
       if (gate != null) return gate.future;
       return Future<bool>.syncValue(retryResult);
     },
-    scheduleTimer: scheduler.schedule,
+    timerScheduler: scheduler.schedule,
   );
 
   Future<void> setVisible(bool value) async {

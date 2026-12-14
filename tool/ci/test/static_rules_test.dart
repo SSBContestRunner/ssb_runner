@@ -137,11 +137,10 @@ void f(bool flag, dynamic value) {}
 
     test('flags commented-out code', () async {
       final index = await indexFor({
-        'lib/a.dart': '''
-// int old = 1;
-// int other = 2;
-void f() {}
-''',
+        'lib/a.dart':
+            '// int old = 1;\n'
+            '// int other = 2;\n'
+            'void f() {}',
       });
       final result = checkHygiene(
         index: index,

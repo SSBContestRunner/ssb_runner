@@ -1,7 +1,3 @@
-// Private named parameters cannot use initializing formals, so the constructor
-// assigns them explicitly.
-// ignore_for_file: prefer_initializing_formals
-
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
@@ -24,6 +20,7 @@ import 'package:ssb_runner/contest_run/qso_duplicates.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
@@ -42,35 +39,35 @@ const _defaultTimeoutDuration = Duration(seconds: 10);
 /// caret or arm the retry timer.
 class ContestStateChangeHandler {
   new({
-    required String contestRunId,
-    required ContestTimer contestTimer,
-    required ContestType contestType,
-    required ContestDataManager contestDataManager,
-    required ScoreManager scoreManager,
-    required AnswerSource contestAnswerGenerator,
-    required AccentPolicy accentPolicy,
-    required Future<void> Function(QsoCommand command) dispatch,
-    AccentResolver? accentResolver,
-    void Function(String reason)? onAnswersExhausted,
-    Duration retryTimeout = _defaultTimeoutDuration,
+    required String runId,
+    required ContestTimer timer,
+    required ContestType type,
+    required ContestDataManager dataManager,
+    required ScoreManager scores,
+    required AnswerSource answerSource,
+    required AccentPolicy accent,
+    required Future<void> Function(QsoCommand command) dispatchCommand,
+    AccentResolver? resolver,
+    void Function(String reason)? answersExhausted,
+    Duration retryDelay = _defaultTimeoutDuration,
     Timer Function(Duration delay, void Function() callback)?
-    delayedReplayTimerFactory,
-  }) : _contestRunId = contestRunId,
-       _contestTimer = contestTimer,
-       _contestType = contestType,
-       _contestDataManager = contestDataManager,
-       _scoreManager = scoreManager,
+    replayTimerFactory,
+  }) : _contestRunId = runId,
+       _contestTimer = timer,
+       _contestType = type,
+       _contestDataManager = dataManager,
+       _scoreManager = scores,
        _accentResolver =
-           accentResolver ??
+           resolver ??
            AccentResolver(
-             policy: accentPolicy,
-             lookupDxccId: contestDataManager.dxccManager.findCallsignDxccId,
+             policy: accent,
+             lookupDxccId: dataManager.dxccManager.findCallsignDxccId,
            ),
-       _answerGenerator = contestAnswerGenerator,
-       _onAnswersExhausted = onAnswersExhausted,
-       _retryTimeout = retryTimeout,
-       _delayedReplayTimerFactory = delayedReplayTimerFactory ?? Timer.new,
-       _dispatch = dispatch {
+       _answerGenerator = answerSource,
+       _onAnswersExhausted = answersExhausted,
+       _retryTimeout = retryDelay,
+       _delayedReplayTimerFactory = replayTimerFactory ?? Timer.new,
+       _dispatch = dispatchCommand {
     _inputHandler.onInputChanged = _onInputChanged;
   }
 

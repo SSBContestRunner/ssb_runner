@@ -25,6 +25,7 @@ import 'package:ssb_runner/contest_run/new/contest_state_change_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
@@ -1791,30 +1792,30 @@ Future<_Rig> _rig({
         );
 
   handler = ContestStateChangeHandler(
-    contestRunId: 'run-1',
-    contestTimer: timer,
-    contestType: contestType,
-    contestDataManager: dataManager,
-    scoreManager: ScoreManager(
+    runId: 'run-1',
+    timer: timer,
+    type: contestType,
+    dataManager: dataManager,
+    scores: ScoreManager(
       contestId: 'run-1',
       stationCallsign: 'A1AAA',
       scoreCalculator: _FixedScoreCalculator(),
     ),
-    contestAnswerGenerator: answerSource ?? answers,
-    onAnswersExhausted: onAnswersExhausted,
-    accentPolicy: const AccentPolicy(IncomingAccent.auto),
-    accentResolver: accentResolver,
-    dispatch: (command) => operationHandler.dispatch(command),
-    retryTimeout: retryTimeout ?? const Duration(seconds: 10),
-    delayedReplayTimerFactory: delayedReplayTimerFactory,
+    answerSource: answerSource ?? answers,
+    answersExhausted: onAnswersExhausted,
+    accent: const AccentPolicy(IncomingAccent.auto),
+    resolver: accentResolver,
+    dispatchCommand: (command) => operationHandler.dispatch(command),
+    retryDelay: retryTimeout ?? const Duration(seconds: 10),
+    replayTimerFactory: delayedReplayTimerFactory,
   );
 
   operationHandler = ContestOperationEventHandler(
-    contestRunId: 'run-1',
-    contestDataManager: dataManager,
-    contestType: contestType,
-    inputHandler: input,
-    dispatchCommand: (command) =>
+    runId: 'run-1',
+    dataManager: dataManager,
+    type: contestType,
+    input: input,
+    onDispatch: (command) =>
         machine.transition(command) == null ? null : transitions.last.effects,
   );
 

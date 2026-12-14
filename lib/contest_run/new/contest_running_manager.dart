@@ -125,25 +125,26 @@ class ContestRunningManager with WidgetsBindingObserver {
 
   late final ContestOperationEventHandler contestOperationEventHandler =
       ContestOperationEventHandler(
-        contestRunId: runId,
-        contestDataManager: _contestDataManager,
-        contestType: _contestType,
-        inputHandler: _inputHandler,
-        dispatchCommand: _dispatchCommand,
+        runId: runId,
+        dataManager: _contestDataManager,
+        type: _contestType,
+        input: _inputHandler,
+        onDispatch: _dispatchCommand,
       );
 
   late final ContestStateChangeHandler _contestStateChangeHandler =
       ContestStateChangeHandler(
-        contestRunId: runId,
-        contestTimer: _contestTimer,
-        contestType: _contestType,
-        contestDataManager: _contestDataManager,
-        scoreManager: scoreManager,
-        contestAnswerGenerator: _answerGenerator,
-        onAnswersExhausted: _onAnswersExhausted,
-        accentPolicy: _accentPolicy,
-        accentResolver: _accentResolver,
-        dispatch: (command) => contestOperationEventHandler.dispatch(command),
+        runId: runId,
+        timer: _contestTimer,
+        type: _contestType,
+        dataManager: _contestDataManager,
+        scores: scoreManager,
+        answerSource: _answerGenerator,
+        answersExhausted: _onAnswersExhausted,
+        accent: _accentPolicy,
+        resolver: _accentResolver,
+        dispatchCommand: (command) =>
+            contestOperationEventHandler.dispatch(command),
       );
 
   bool _isPaused = false;

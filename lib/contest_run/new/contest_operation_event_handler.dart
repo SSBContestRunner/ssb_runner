@@ -1,7 +1,3 @@
-// Private named parameters cannot use initializing formals, so the constructor
-// assigns them explicitly.
-// ignore_for_file: prefer_initializing_formals
-
 import 'dart:async';
 
 import 'package:drift/drift.dart';
@@ -9,6 +5,7 @@ import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/db/app_database.dart';
@@ -22,16 +19,16 @@ import 'package:ssb_runner/logging/app_logger.dart';
 /// runner; nothing here touches audio, focus or timers.
 class ContestOperationEventHandler {
   new({
-    required String contestRunId,
-    required ContestDataManager contestDataManager,
-    required ContestType contestType,
-    required ContestInputHandler inputHandler,
-    required List<QsoEffect>? Function(QsoCommand command) dispatchCommand,
-  }) : _contestRunId = contestRunId,
-       _contestDataManager = contestDataManager,
-       _contestType = contestType,
-       _inputHandler = inputHandler,
-       _dispatchCommand = dispatchCommand;
+    required String runId,
+    required ContestDataManager dataManager,
+    required ContestType type,
+    required ContestInputHandler input,
+    required List<QsoEffect>? Function(QsoCommand command) onDispatch,
+  }) : _contestRunId = runId,
+       _contestDataManager = dataManager,
+       _contestType = type,
+       _inputHandler = input,
+       _dispatchCommand = onDispatch;
 
   final String _contestRunId;
   final ContestDataManager _contestDataManager;
