@@ -1,7 +1,7 @@
 # 严格质量门禁单 PR 全量归零实现方案（Strict Quality Gates Implementation Design）
 
-> 状态：**已实施落地**。本方案已在分支 `feat/quality-gates-strict-impl` 完成实现，并通过 [PR #166: feat(quality): land the strict quality gates](https://github.com/SSBContestRunner/ssb_runner/pull/166)（目标分支 `release/v0.5.0`，关联 `Part of #160`）交付；剩余事项均为运行态运维项，详见 §9。
-> 统筹定位：共享总跟踪 Issue（`#160`）下的 **PR 2**（即 PR #166），基于合入 [riverpod_3_migration_design.md](./riverpod_3_migration_design.md) PR 1 后的最新 `main` 一次性将全量存量债务归零并上线严格门禁；因目标分支为发布分支 `release/v0.5.0` 而非 `main`，PR 正文在发布分支合回 `main` 前保持 `Part of #160`。
+> 状态：已与 Riverpod 3 迁移方案对齐定稿（**未编写代码**）。本文档仅固化统筹重构 **PR 2**（在 PR 1 合入 `main` 后实施）的技术设计、重构蓝图与验收口径，**不修改任何代码、配置或工作流**。
+> 统筹定位：共享总跟踪 Issue 下的 **PR 2**（基于合入 [riverpod_3_migration_design.md](./riverpod_3_migration_design.md) PR 1 后的最新 `main` 一次性将全量存量债务归零并上线严格门禁）。
 > 分支：`docs/quality-gates-strict-implementation-design`（原基线 `origin/main@e82d9e4`，Flutter `3.50.2` / Dart `3.14.2`）
 > 日期：`2026-12-14`
 > 关联标准：[PR #156: docs(quality): define strict quality gate standards](https://github.com/SSBContestRunner/ssb_runner/pull/156)（已合入 `main@9513313`，`docs/design/quality_gates_strict.md`）
@@ -14,16 +14,16 @@
 
 | # | 决策议题 | 最终锁定结论 |
 |---|---|---|
-| 1 | **交付形态与统筹顺序** | 在统一共享跟踪 Issue 下按 **2 个顺序 PR** 统筹交付：**PR 1**（`refactor/riverpod-3-state-management`）先完成 Riverpod 3 迁移且所有新增/改动代码前瞻合规；**PR 2**（本方案）基于 PR 1 合入后的 `main` **单 PR 一次性将全量存量债务清零并上线全部严格门禁**：实施 PR 合并时，仓库内 `complexity.baseline` / `frozen` = **0**、`file_metrics.frozen` = **0**、`architecture.allow` = **0**、`cycles.allowed` = **0**、`ignores.frozen` = **0**。（运行窗口补充：实际交付的 PR 2 即 PR #166 目标分支为发布分支 `release/v0.5.0`，正文保持 `Part of #160`，待发布分支合回 `main` 后再改为 `Closes #160`，见 §9.2。） |
+| 1 | **交付形态与统筹顺序** | 在统一共享跟踪 Issue 下按 **2 个顺序 PR** 统筹交付：**PR 1**（`refactor/riverpod-3-state-management`）先完成 Riverpod 3 迁移且所有新增/改动代码前瞻合规；**PR 2**（本方案）基于 PR 1 合入后的 `main` **单 PR 一次性将全量存量债务清零并上线全部严格门禁**：实施 PR 合并时，仓库内 `complexity.baseline` / `frozen` = **0**、`file_metrics.frozen` = **0**、`architecture.allow` = **0**、`cycles.allowed` = **0**、`ignores.frozen` = **0**。 |
 | 2 | **`max_params ≤ 4` 口径** | **全量一视同仁**：所有普通函数、方法、构造器（含 Widget 构造器，`super.key` 计入 1 参）与 `copyWith` 一律严格 `≤ 4`，无任何类别豁免。 |
 | 3 | **UI 层与状态层三方依赖白名单** | `lib/ui/**` 允许 UI 框架层依赖（`flutter`、`material_ui`、`flutter_riverpod`、`toastification`、`qr`；`flutter_bloc` 与 `bloc_lint` 已在 PR 1 移除）；禁止底层包（`drift`、`sqlite3`、`shared_preferences`、`catcher_2`、`flutter_soloud`、`glint_audio_pure`、`archive`、`xml`、`logger`）直接进入 `lib/ui/**`（PR 1 已清除 `drift`/`shared_preferences` 2 处，本 PR 清零剩余 **3 处 `catcher_2`**）。同时 `domain_forbidden` 禁止 `lib/state/**`/`riverpod`，`state_forbidden` 禁止 `lib/state/**` 导入 `lib/ui/**`、`material_ui`、`flutter/widgets\|material\|cupertino`、`toastification`、`drift`、`sqlite3`、`catcher_2`。 |
 | 4 | **分支覆盖率门禁** | 开启 `flutter test --coverage --branch-coverage` 并硬达标 **≥ 90.0%**，不设 `frozen_min_percent` 妥协兜底；通过补齐分支测试一次达标。 |
-| 5 | **共享总跟踪 Issue** | 统筹启动时通过 `gh issue create --assignee wafer-li` 创建唯一总跟踪 Issue：PR 1 使用 `Part of #<issue>` 关联，PR 2（本方案）使用 `Closes #<issue>` 关闭即代表全量迁移与债务归零完成。（运行窗口补充：发布窗口内 PR 2 即 PR #166 实际目标分支为 `release/v0.5.0`，正文保持 `Part of #160`，待发布分支合回 `main` 后再切换为 `Closes #160`，见 §9.2。） |
+| 5 | **共享总跟踪 Issue** | 统筹启动时通过 `gh issue create --assignee wafer-li` 创建唯一总跟踪 Issue：PR 1 使用 `Part of #<issue>` 关联，PR 2（本方案）使用 `Closes #<issue>` 关闭即代表全量迁移与债务归零完成。 |
 | 6 | **Widget `build` 行数上限** | 按 PR #156 §5 区分：Widget `build` 方法逻辑行 **≤ 80 行**，其余所有函数/方法/构造器逻辑行 **≤ 50 行**。 |
 | 7 | **`fan-in ≥ 20` 核心文件稳定性** | PR 1 已在锁定前完成 `app_settings.dart` 与 `app_database.dart` 的 Riverpod 适配；本 PR 2 作为一次性债务清偿，允许原子更新 `app_logger.dart`、`app_settings.dart`、`app_database.dart` 的拆分与公开签名（本仓 `publish_to: none`）；自 PR 2 之后的下一 PR 起通过 AST 公开签名比对永久锁定“只增不改”。 |
 | 8 | **反作弊 `bool` 与 `dynamic` 红线** | 禁止位置 `bool` 参数（现有 14 处改命名参数或枚举）及控制流多布尔旗标参数，允许单语义命名状态参数（如 `bool enabled`）；`lib/` 中 45 处显式 `dynamic` 全部替换为 `Object?` / `Map<String, Object?>`。 |
 | 9 | **PR #156 标准文档状态更新** | PR #156（`docs/design/quality_gates_strict.md`）已于 `9513313` 合入 `main`；本 PR 2 合入时同步更新 `docs/design/quality_gates_strict.md` 状态头与 §15 为“已全量实施（0 基线）”状态。 |
-| 10 | **Flaky 与工程运行态指标（计时解耦）** | **≤ 300s 单平台耗时门禁仅统计单次全量 `flutter test --coverage --branch-coverage` 执行耗时**；PR 对新增/修改测试的 5 轮随机序复跑放在独立步骤中执行（不占用 300s 单次门禁预算，避免大型重构 PR 因复跑误触发超时）+ 新增定时/手动 100 轮 `.github/workflows/flake-check.yml`（PR 2 合入前手动跑绿 1 次）；二进制体积回归（≤ 3%）与冷启动回归（> 10% 阻断）的采集对比脚本与基线文件已随本 PR 落地，但首个基线目前仍是空载荷 `{}`，须在各平台用 `--write-baseline` 采集后另行提交锁定，在此之前这两项门禁仅输出提示、不阻断（见 §9.2）；发布后崩溃率（< 0.1% 会话）归属 Cloudflare `crash-proxy` 发布后 SLO。 |
+| 10 | **Flaky 与工程运行态指标（计时解耦）** | **≤ 300s 单平台耗时门禁仅统计单次全量 `flutter test --coverage --branch-coverage` 执行耗时**；PR 对新增/修改测试的 5 轮随机序复跑放在独立步骤中执行（不占用 300s 单次门禁预算，避免大型重构 PR 因复跑误触发超时）+ 新增定时/手动 100 轮 `.github/workflows/flake-check.yml`（PR 2 合入前手动跑绿 1 次）；二进制体积回归（≤ 3%）与冷启动回归（> 10% 阻断）随本 PR 落地采集对比脚本并以 PR 1 合入后的 Riverpod 3 态实测值锁定首个基线；发布后崩溃率（< 0.1% 会话）归属 Cloudflare `crash-proxy` 发布后 SLO。 |
 
 ---
 
@@ -161,7 +161,7 @@
    - [run-static-analysis/action.yml](../../.github/actions/run-static-analysis/action.yml)：接入 `(cd tool/ci && dart test)` 跑通全部 7 组 `tool/ci/test/` 单元测试；PR 下增加 `fix:` 标题变更 `lib/**` 时校验 `test/` 同步变更。
    - 新增 `tool/ci/lib/src/static/test_quality.dart`：断言比 `≥ 1.5`、单用例至少 1 断言、每顶级 `lib/<module>/` 至少 1 个行为测试、禁止非 `test/logging/**` 断言内部日志文本。
    - 新增 `.github/workflows/flake-check.yml`：每周定时及手动触发，对核心时序/并发测试集执行连续 100 轮随机序测试。
-   - 新增 `tool/ci/check_binary_size.py`（及单元测试）：统计各平台构建产物大小并与基线比对（增幅 > 3% 门禁）。落点与实现一致：[ci.yml](../../.github/workflows/ci.yml) 的 Windows / macOS compile job 比对构建产物目录，[release.yml](../../.github/workflows/release.yml) 的 Debian / Windows / macOS 三个 smoke 任务比对交付产物（`.deb` / `.AppImage` / `.zip`、`.zip` / installer、`.dmg`）；[packaging.yml](../../.github/workflows/packaging.yml) 仅承担打包 dry-run 契约，不含体积比对；Linux bundle 因 `ci-linux` 容器内无 Python 解释器，改在 Debian smoke 任务中测量。
+   - 新增 `tool/ci/check_binary_size.py`（及单元测试）：统计各平台构建产物大小并在 `ci.yml` / `packaging.yml` 输出对比基线（增幅 > 3% 门禁）。
    - 在 `.github/scripts/smoke-test-*.sh/.ps1` 中基于 `boot_trace` 采集并比对冷启动毫秒数（增幅 > 10% 阻断）。
    - 升级 [quality_report.dart](../../tool/ci/lib/src/static/quality_report.dart) 为 `schemaVersion: 2`，在 `summary.md`、`metrics.json`、`index.html` 完整呈现新门禁维度。
 
@@ -313,67 +313,13 @@ exclude:
     reason: "gen-l10n generated localization delegates"
   - pattern: "lib/**/*_web.dart"
     category: platform_unreachable
-    reason: "Web-only implementations unreachable on the Dart VM"
+    reason: "Web-only implementations unreachable on Dart VM"
   - pattern: "lib/**/web/**"
     category: platform_unreachable
-    reason: "Web-only subdirectories unreachable on the Dart VM"
+    reason: "Web-only subdirectories unreachable on Dart VM"
   - pattern: "lib/db/table/**"
     category: compile_time_dsl
     reason: "Drift compile-time table schema DSL"
-  # Declaration-only libraries. Each entry below was checked against the raw
-  # `coverage/lcov.info`: it holds no record for the file while every importer
-  # (or, for the barrels, dozens of test files) is instrumented. A library that
-  # only declares types, or only re-exports symbols declared elsewhere, compiles
-  # to no instrumentable line, so `new_files` would reject it as not
-  # instrumented (lib/src/metrics.dart `newFileCoverage`).
-  - pattern: "lib/platform/lifecycle/app_lifecycle_port.dart"
-    category: pure_declarations
-    reason: "typedef, enum and bodyless AppLifecyclePort; no LCOV record despite 5 test files importing it"
-  - pattern: "lib/ui/main_page/audio_monitor_widgets.dart"
-    category: pure_declarations
-    reason: "Conditional-import façade: one export over the native/web widget pair; no LCOV record"
-  - pattern: "lib/state/app_providers.dart"
-    category: pure_declarations
-    reason: "Export-only barrel (3 exports); imported by 19 tests and still absent from LCOV"
-  - pattern: "lib/state/contest_providers.dart"
-    category: pure_declarations
-    reason: "Export-only barrel (2 exports); imported by 24 tests and still absent from LCOV"
-  - pattern: "lib/state/settings_providers.dart"
-    category: pure_declarations
-    reason: "Export-only barrel (4 exports); imported by 5 tests and still absent from LCOV"
-  - pattern: "lib/audio/audio_engine_api.dart"
-    category: pure_declarations
-    reason: "Bodyless AudioSegment/AudioEngine interfaces; only implementation is instrumented"
-  - pattern: "lib/audio/ssb_sim_types.dart"
-    category: pure_declarations
-    reason: "Constant ssbLayerOffDb plus enum SsbSideband; importer ssb_sim_config.dart is instrumented"
-  - pattern: "lib/contest_run/new/contest_run_plan_ports.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 9 exports, no own declarations; importer contest_run_starter.dart is instrumented"
-  - pattern: "lib/contest_run/new/contest_run_ports.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 7 exports, no own declarations; importer contest_running_manager.dart is instrumented"
-  - pattern: "lib/contest_run/new/contest_run_service_ports.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 8 exports, no own declarations; importer contest_run_starter.dart is instrumented"
-  - pattern: "lib/contest_run/new/contest_run_value_types.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 7 exports, no own declarations; importer contest_run_start_models.dart is instrumented"
-  - pattern: "lib/contest_run/new/contest_state_playback_ports.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 6 exports, no own declarations; importer contest_state_change_handler.dart is instrumented"
-  - pattern: "lib/contest_run/new/contest_state_ports.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 10 exports, no own declarations; importer contest_state_change_handler.dart is instrumented"
-  - pattern: "lib/settings/app_settings_ports.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 10 exports, no own declarations; importer app_settings.dart is instrumented"
-  # Web-only widget: `part of` crash_verification_web.dart, so the Dart VM never
-  # compiles it. The filename does not match `lib/**/*_web.dart`, hence its own
-  # entry.
-  - pattern: "lib/platform/crash/crash_verification_web_widget.dart"
-    category: platform_unreachable
-    reason: "part of web-only crash_verification_web.dart (Turnstile); the VM build skips that branch"
 
 diff:
   min_percent: 95.0
@@ -418,8 +364,6 @@ directories:
 total:
   min_percent: 97.0
 ```
-
-> **`exclude` 最终规模**：上面的代码块即 [coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml) 的**最终 21 条**排除清单，与之逐条保持一致（含 `pattern` / `category` / `reason` 三要素及纯声明分组的说明注释）。按类别拆分为 **3 条 `generated`**（`*.g.dart`、`lib/dxcc/generated/**`、`lib/l10n/generated/**`）+ **3 条 `platform_unreachable`**（`*_web.dart`、`web/**`、web-only `part of` Widget）+ **1 条 `compile_time_dsl`**（`lib/db/table/**`）+ **14 条 `pure_declarations`**（3 个 state barrel、6 个 `contest_run` 端口与值类型 façade、1 个 `settings` 端口 façade、2 个 `audio` 接口 / 常量与枚举声明、lifecycle 端口、条件导入 façade）。每一条超出基础 6 条的额外条目均已逐条对照原始 `coverage/lcov.info` 核验：这些 barrel / 接口 / 常量声明文件本身不含可插桩行（其全部 importer 均有 LCOV 记录），因此属于纯声明排除而非覆盖率让路；`new_files.min_percent: 100.0` 门禁保持不变、未被削弱。
 
 ---
 
@@ -487,8 +431,6 @@ total:
 | Workflow 静态校验 | `actionlint -color` | 0 errors |
 | CI 必选与安全门禁 | PR 触发 `Static Analysis`、`Test & Coverage`、`Code Quality (SonarQube Cloud)`、`Web build (static)`、`Compile (linux/windows/macos)`、`Security` + 手动触发 `flake-check.yml`（100 轮） | 全部绿灯，OSV High/Critical = 0，Sonar 重复率 ≤ 1% / 技术债 ≤ 5% / 安全热点 = 0 |
 
-> **SonarQube 门禁的降级口径**：SonarCloud 组织策略禁止非 `main` 分支访问质量门 API（非 `main` 分支请求 `/api/qualitygates/project_status` 返回 HTTP 403），因此 [check_sonar_gate.py](../../tool/ci/check_sonar_gate.py) 仅对**这一特定拒绝**（作用域为分支且非 `main`，叠加 HTTP 403）降级为「跳过并返回成功」，即写出 `SKIPPED` 摘要并不阻断本次运行；`main` 与 PR 上仍全量强制全部指标（0 violations / 0 security hotspots / 重复率 ≤ 1% / 技术债 ≤ 5%）。上表 `Code Quality (SonarQube Cloud)` 的「绿灯」据此理解：`main` 与 PR 必须绿灯，非 `main` 分支推送允许 `SKIPPED`。
-
 ---
 
 ## 8. 实施陷阱与核对要点
@@ -502,25 +444,6 @@ total:
 
 ---
 
-## 9. 已实施说明与剩余事项
+## 9. 未实施说明
 
-### 9.1 已落地内容
-
-1. **门禁引擎**：`tool/ci/lib/src/static/` 下已实现并接入 [complexity.dart](../../tool/ci/lib/src/static/complexity.dart)（CC 含 `??`/`??=`、认知复杂度、嵌套深度、逻辑行、参数个数、单表达式逻辑符、`switch` 分支、返回点、卫语句）、`aggregates.dart`（Avg/P95/P99 与模块均值和超标率）、[file_metrics.dart](../../tool/ci/lib/src/static/file_metrics.dart)（逻辑行 / fan-out / 顶层公开 API / 函数数，并启用 stale 即 FAIL 的 `frozen` 台账）、[public_api.dart](../../tool/ci/lib/src/static/public_api.dart)（外部使用率与 `fan-in ≥ 20` 稳定签名守卫）、[architecture.dart](../../tool/ci/lib/src/static/architecture.dart) 与 [cycles.dart](../../tool/ci/lib/src/static/cycles.dart)（`allow`/`allowed` 清零、`state_*`/`ui_*`/`module_internal_globs` 边界）、`hygiene.dart`、[ignores.dart](../../tool/ci/lib/src/static/ignores.dart)、`expiry.dart`、`ratchet_guard.dart`、`test_quality.dart`，以及升级后的 [quality_report.dart](../../tool/ci/lib/src/static/quality_report.dart)；对应自测位于 `tool/ci/test/`。
-2. **复杂度、文件度量、公开 API 与覆盖率门禁**：分支覆盖率经 `flutter test --coverage --branch-coverage` 接入并硬达标 `branch.min_percent: 90.0`、`new_files.min_percent: 100.0`、结构化 `exclude` 三要素校验（见 [coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml)）；[lcov.dart](../../tool/ci/lib/src/lcov.dart) / [git_diff.dart](../../tool/ci/lib/src/git_diff.dart) 已完整支持 `BRDA:`/`BRF:`/`BRH:` 与新增文件识别。
-3. **CI 接线**：[run-static-analysis/action.yml](../../.github/actions/run-static-analysis/action.yml) 调用 `dart run bin/static_checks.dart`（PR 下传 `--base-ref`）并执行 `tool/ci` 自测；[run-test-coverage/action.yml](../../.github/actions/run-test-coverage/action.yml) 落地 300s 单次全量计时阻断与变更测试分片并行复跑；新增 [flake-check.yml](../../.github/workflows/flake-check.yml)（100 轮随机序）、`security.yml` OSV High/Critical 阻断与 `check_outdated_deps.py`、`check_binary_size.py` / `check_cold_start.py`（体积门禁在 [ci.yml](../../.github/workflows/ci.yml) 的 Windows / macOS compile job 与 [release.yml](../../.github/workflows/release.yml) 的 Debian / Windows / macOS smoke job 中运行；[packaging.yml](../../.github/workflows/packaging.yml) 仅执行打包 dry-run 契约、不重复测量体积；Linux bundle 因 `ci-linux` 容器内无 Python 解释器，改在 Debian smoke job 中测量）。Sonar 门禁采用降级口径：`main` 与 PR 运行强制校验全部指标，非 `main` 分支的 403 响应写出 `SKIPPED` 并放行（见 §7.2 说明）。
-4. **零基线策略**：[static_checks.yaml](../../tool/ci/static_checks.yaml) 的 `architecture.allow`、`cycles.allowed`、`complexity.frozen`、`file_metrics.frozen`、`ignores.frozen` 全部为 `[]`，[coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml) 为 `mode: enforce`；配套的 `expiry.dart` + `ratchet_guard.dart` 禁止后续新增、放宽或续期任何例外。
-
-### 9.2 剩余事项（均为运行态运维项）
-
-1. **首个体积与冷启动基线尚待实测**：`tool/ci/binary_size_baseline.json` 与 `tool/ci/cold_start_baseline.json` 目前为空载荷 `{}`，首个基线（二进制体积增幅 > 3% 阻断、冷启动增幅 > 10% 阻断）需先在真实的分平台 CI 构建中采集到实际数值后再提交锁定；在此之前基线**未锁定**（对应 §0 决策 #10 的修订口径）。
-2. **100 轮 Flake 预跑尚未执行**：[flake-check.yml](../../.github/workflows/flake-check.yml) 工作流已就绪，但 PR #166 合入前手动跑绿 1 次的预跑仍在待办，尚未执行。
-3. **PR 元数据维持 `Part of`**：PR #166 目标分支为 `release/v0.5.0`，正文在发布分支合回 `main` 之前保持 `Part of #160`；待发布分支合回 `main` 后再改为 `Closes #160` 关账。
-
-### 9.3 验证命令
-
-```bash
-cd tool/ci && dart test
-cd tool/ci && dart run bin/static_checks.dart --repo ../..
-```
-
+本文档仅记录经确认的最终实现方案，**尚未执行任何代码重构、配置修改、工作流调整、Issue 创建或 PR #156 状态变更**。
