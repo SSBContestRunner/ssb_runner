@@ -115,7 +115,7 @@ runs:
 
     - name: Upload the coverage report
       if: always() && inputs.publish-reports == 'true'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: coverage-report
         path: |
@@ -136,7 +136,7 @@ runs:
         inputs.publish-reports == 'true' &&
         github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository
-      uses: actions/github-script@v7
+      uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
       with:
         script: |
           const fs = require('fs');
@@ -191,7 +191,7 @@ runs:
       # trend keeps a data point for the red build.
       if: always() && inputs.publish-reports == 'true'
       continue-on-error: true
-      uses: codecov/codecov-action@v5
+      uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
       with:
         files: coverage/lcov.filtered.info
         flags: dart-vm
