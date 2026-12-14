@@ -65,7 +65,4 @@ class SpSigningOff extends SingleCallRunState {
   final String? accentDir;
 
   String get currentCallAnswer => copied.call;
-  String get currentExchangeAnswer => copied.exchange;
-  String get submitCall => submission.call;
-  String get submitExchange => submission.exchange;
 }

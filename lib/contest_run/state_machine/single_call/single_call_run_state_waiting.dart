@@ -22,7 +22,6 @@ class WaitingCallCopy extends SingleCallRunState {
   String get currentCallAnswer => copied.call;
   String get currentExchangeAnswer => copied.exchange;
   List<String> get pileupCallsigns => pileup.callsigns;
-  Map<String, String> get pileupExchanges => pileup.exchanges;
   Map<String, String> get pileupAccents => pileup.accents;
 
   /// Callers eligible to be selected by a partial/full submission.
@@ -67,7 +66,6 @@ class HeRepeatingCall extends SingleCallRunState {
   String get currentCallAnswer => copied.call;
   String get currentExchangeAnswer => copied.exchange;
   List<String> get pileupCallsigns => pileup.callsigns;
-  Map<String, String> get pileupExchanges => pileup.exchanges;
   Map<String, String> get pileupAccents => pileup.accents;
 
   List<String> get switchablePileupCallsigns => pileup.switchable(copied.call);

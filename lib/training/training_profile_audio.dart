@@ -25,7 +25,6 @@ class AudioTrainingProfile {
   /// instead of the target's SNR.
   final TrainingMode mode;
 
-  int get questionSeed => seeds.questionSeed;
   int get audioSeed => seeds.audioSeed;
 
   double get playbackRate => difficulty.playbackRate;

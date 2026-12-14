@@ -46,6 +46,13 @@ mixin QsoDomFocus<T extends StatefulWidget> on State<T> {
   /// The focus node of [slot], owned by the console state.
   FocusNode nodeFor(QsoFieldSlot slot);
 
+  /// Whether the platform text input is attached to the focused field.
+  ///
+  /// Overridable so a widget test can reproduce a detached input, which native
+  /// platforms never report.
+  @visibleForTesting
+  bool get textInputAttached => isTextInputDomFocused;
+
   void scheduleDomFocusRepair(String reason) {
     afterFrame(() => _repairDomFocus(reason));
   }
@@ -61,7 +68,7 @@ mixin QsoDomFocus<T extends StatefulWidget> on State<T> {
     }
 
     final node = nodeFor(activeField);
-    if (!node.hasFocus || isTextInputDomFocused) {
+    if (!node.hasFocus || textInputAttached) {
       return;
     }
 
@@ -82,7 +89,7 @@ mixin QsoDomFocus<T extends StatefulWidget> on State<T> {
     afterFrame(() {
       final node = nodeFor(slot)..requestFocus();
       afterFrame(() {
-        if (!node.hasFocus || isTextInputDomFocused) {
+        if (!node.hasFocus || textInputAttached) {
           return;
         }
 
@@ -104,7 +111,7 @@ mixin QsoDomFocus<T extends StatefulWidget> on State<T> {
         log.debug(
           'text input reattach result',
           tag: 'input',
-          fields: {'attached': isTextInputDomFocused, 'reason': reason},
+          fields: {'attached': textInputAttached, 'reason': reason},
         );
       });
     });

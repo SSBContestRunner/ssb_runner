@@ -43,7 +43,9 @@ void _logAccepted(
 
 /// Diagnostic fields of the phase a transition enters.
 Map<String, Object?> _transitionFields(SingleCallRunState value) {
-  return _runStateFields(value) ?? _spStateFields(value);
+  // The Run machine never enters a Search & Pounce phase, so the S&P arms
+  // belong to `search_and_pounce_run_state_machine.dart`'s own logger.
+  return _runStateFields(value) ?? const <String, Object?>{};
 }
 
 Map<String, Object?>? _runStateFields(SingleCallRunState value) {
@@ -83,15 +85,6 @@ Map<String, Object?>? _runStateFields(SingleCallRunState value) {
       'submitExchange': state.submitExchange,
     },
     _ => null,
-  };
-}
-
-Map<String, Object?> _spStateFields(SingleCallRunState value) {
-  return switch (value) {
-    SpListeningCq state => {'call': state.currentCallAnswer},
-    SpWaitingHisExchange state => {'call': state.currentCallAnswer},
-    SpSigningOff state => {'call': state.currentCallAnswer},
-    _ => const <String, Object?>{},
   };
 }
 

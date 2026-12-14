@@ -40,7 +40,6 @@ class PlayRemoteAudio extends QsoEffect {
   /// Whether the clip replaces whatever is audible instead of queueing.
   final bool resetStream;
 
-  String get targetCall => voice.targetCall;
   String? get accentDir => voice.accentDir;
   Map<String, String> get pileupAccents => voice.pileupAccents;
 }
@@ -57,10 +56,6 @@ class DelayedRemoteAudio extends QsoEffect {
   final Duration delay;
   final AudioPlayType playType;
   final RemoteVoice voice;
-
-  String get targetCall => voice.targetCall;
-  String? get accentDir => voice.accentDir;
-  Map<String, String> get pileupAccents => voice.pileupAccents;
 }
 
 /// Stop all audio and invalidate every pending transmission completion.

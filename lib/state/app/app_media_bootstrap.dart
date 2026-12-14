@@ -3,7 +3,7 @@ import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/platform/audio/audio_bootstrap.dart';
-import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
+import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart' as monitor;
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/exit/exit_flow.dart' show AsyncAction;
 
@@ -40,9 +40,9 @@ class AppAudioBootstrap {
 class AppAudioMonitorBootstrap {
   const new({
     this.startsAudioDuringBoot = _startsAudioDuringBoot,
-    this.startAudioMonitor = _startAudioMonitor,
-    this.stopAudioMonitor = _stopAudioMonitor,
-    this.disposeAudioMonitor = _disposeAudioMonitor,
+    this.startAudioMonitor = monitor.startAudioMonitor,
+    this.stopAudioMonitor = monitor.stopAudioMonitor,
+    this.disposeAudioMonitor = monitor.disposeAudioMonitor,
   });
 
   /// Whether the engine starts during boot instead of on the first gesture.
@@ -66,10 +66,3 @@ AudioPlayer _createAudioPlayer() => AudioPlayer(
 /// The platform exposes the boot policy as a getter, so the constructor needs
 /// a function wrapper.
 bool _startsAudioDuringBoot() => initializesAudioAtStartup;
-
-/// Default monitor hooks; the field names shadow the platform functions.
-void _startAudioMonitor() => startAudioMonitor();
-
-void _stopAudioMonitor() => stopAudioMonitor();
-
-void _disposeAudioMonitor() => disposeAudioMonitor();

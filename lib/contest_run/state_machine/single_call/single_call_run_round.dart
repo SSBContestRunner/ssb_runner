@@ -19,8 +19,6 @@ class PileupRound {
   /// switching to a non-primary caller keeps the exact voice heard in the mix.
   final Map<String, String> accents;
 
-  bool get isEmpty => callsigns.isEmpty;
-
   /// Callers eligible to be selected by a partial/full submission. A caller is
   /// selectable if it is the primary target or carries its own exchange.
   List<String> switchable(String primary) {
