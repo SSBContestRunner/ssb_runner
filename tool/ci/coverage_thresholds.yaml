@@ -20,6 +20,14 @@ mode: enforce
 # Dart VM, and the Drift table declarations under `lib/db/table/` are
 # compile-time schema DSL that never runs, so counting them would only dilute
 # the VM number.
+#
+# This list is deliberately limited to the six documented patterns: libraries
+# that only declare types or re-export symbols (`export`-only barrels,
+# typedefs, enums, abstract interfaces) never reach the LCOV, and masking them
+# behind extra `pure_declarations` entries would hide new untested code. The
+# `new_files` dimension recognizes such files directly from their AST instead
+# (lib/src/metrics.dart `_isUninstrumentable`), and also skips a `part` of an
+# excluded library (the web-only crash widget), so no further entry is needed.
 exclude:
   - pattern: "lib/**/*.g.dart"
     category: generated
@@ -39,60 +47,6 @@ exclude:
   - pattern: "lib/db/table/**"
     category: compile_time_dsl
     reason: "Drift compile-time table schema DSL"
-  # Declaration-only libraries. Each entry below was checked against the raw
-  # `coverage/lcov.info`: it holds no record for the file while every importer
-  # (or, for the barrels, dozens of test files) is instrumented. A library that
-  # only declares types, or only re-exports symbols declared elsewhere, compiles
-  # to no instrumentable line, so `new_files` would reject it as not
-  # instrumented (lib/src/metrics.dart `newFileCoverage`).
-  - pattern: "lib/platform/lifecycle/app_lifecycle_port.dart"
-    category: pure_declarations
-    reason: "typedef, enum and bodyless AppLifecyclePort; no LCOV record despite 5 test files importing it"
-  - pattern: "lib/ui/main_page/audio_monitor_widgets.dart"
-    category: pure_declarations
-    reason: "Conditional-import façade: one export over the native/web widget pair; no LCOV record"
-  - pattern: "lib/state/app_providers.dart"
-    category: pure_declarations
-    reason: "Export-only barrel (3 exports); imported by 19 tests and still absent from LCOV"
-  - pattern: "lib/state/contest_providers.dart"
-    category: pure_declarations
-    reason: "Export-only barrel (2 exports); imported by 24 tests and still absent from LCOV"
-  - pattern: "lib/state/settings_providers.dart"
-    category: pure_declarations
-    reason: "Export-only barrel (4 exports); imported by 5 tests and still absent from LCOV"
-  - pattern: "lib/audio/audio_engine_api.dart"
-    category: pure_declarations
-    reason: "Bodyless AudioSegment/AudioEngine interfaces; only implementation is instrumented"
-  - pattern: "lib/audio/ssb_sim_types.dart"
-    category: pure_declarations
-    reason: "Constant ssbLayerOffDb plus enum SsbSideband; importer ssb_sim_config.dart is instrumented"
-  - pattern: "lib/contest_run/new/contest_run_plan_ports.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 9 exports, no own declarations; importer contest_run_starter.dart is instrumented"
-  - pattern: "lib/contest_run/new/contest_run_ports.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 7 exports, no own declarations; importer contest_running_manager.dart is instrumented"
-  - pattern: "lib/contest_run/new/contest_run_service_ports.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 8 exports, no own declarations; importer contest_run_starter.dart is instrumented"
-  - pattern: "lib/contest_run/new/contest_run_value_types.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 7 exports, no own declarations; importer contest_run_start_models.dart is instrumented"
-  - pattern: "lib/contest_run/new/contest_state_playback_ports.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 6 exports, no own declarations; importer contest_state_change_handler.dart is instrumented"
-  - pattern: "lib/contest_run/new/contest_state_ports.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 10 exports, no own declarations; importer contest_state_change_handler.dart is instrumented"
-  - pattern: "lib/settings/app_settings_ports.dart"
-    category: pure_declarations
-    reason: "Re-export façade, 10 exports, no own declarations; importer app_settings.dart is instrumented"
-  # Web-only widget: `part of` crash_verification_web.dart, so the Dart VM never
-  # compiles it. The filename does not match `lib/**/*_web.dart`, hence its own
-  # entry.
-  - pattern: "lib/platform/crash/crash_verification_web_widget.dart"
-    category: platform_unreachable
-    reason: "part of web-only crash_verification_web.dart (Turnstile); the VM build skips that branch"
 
 # Dimension 1: coverage of the executable lines this PR adds or changes.
 diff:

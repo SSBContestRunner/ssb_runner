@@ -1,4 +1,9 @@
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:glob/glob.dart';
+import 'package:path/path.dart' as p;
 
 import 'package:ssb_ci/src/config.dart';
 import 'package:ssb_ci/src/lcov.dart';
@@ -191,6 +196,7 @@ class NewFilesResult {
 }
 
 NewFilesResult newFileCoverage({
+  required String repoRoot,
   required Set<String> addedFiles,
   required LcovFile filteredLcov,
   required List<Glob> excludes,
@@ -208,6 +214,9 @@ NewFilesResult newFileCoverage({
     }
     final record = records[path];
     if (record == null) {
+      if (_isUninstrumentable(repoRoot, path, excludes)) {
+        continue;
+      }
       missing.add(path);
       continue;
     }
@@ -230,4 +239,83 @@ NewFilesResult newFileCoverage({
   }
 
   return NewFilesResult(files, missing);
+}
+
+/// Whether [path] cannot produce an LCOV record at all.
+///
+/// Two cases are not a coverage gap and must not fail `new_files`:
+///
+/// * the library only declares types or re-exports symbols (`export`-only
+///   barrels, typedefs, enums, abstract interfaces, `const` constants), so the
+///   compiler emits no instrumentable line;
+/// * the file is a `part` of an excluded library (the web-only crash widget is
+///   a `part of` a `*_web.dart` library the Dart VM never compiles).
+///
+/// Anything else that is missing from the LCOV stays a failure: a new file with
+/// executable code must be exercised by a test.
+bool _isUninstrumentable(String repoRoot, String path, List<Glob> excludes) {
+  final file = File(p.joinAll(<String>[repoRoot, ...path.split('/')]));
+  if (!file.existsSync()) {
+    return false;
+  }
+  final String source;
+  try {
+    source = file.readAsStringSync();
+  } on FileSystemException {
+    return false;
+  }
+  final parsed = parseString(content: source, throwIfDiagnostics: false);
+  if (parsed.errors.isNotEmpty) {
+    return false;
+  }
+
+  for (final directive in parsed.unit.directives.whereType<PartOfDirective>()) {
+    final uri = directive.uri?.stringValue;
+    if (uri == null || uri.contains(':')) {
+      continue;
+    }
+    final library = p.posix.normalize(p.posix.join(p.posix.dirname(path), uri));
+    if (excludes.any((glob) => glob.matches(library))) {
+      return true;
+    }
+  }
+
+  return !parsed.unit.declarations.any(_declarationHasExecutableCode);
+}
+
+bool _declarationHasExecutableCode(CompilationUnitMember declaration) {
+  return switch (declaration) {
+    FunctionDeclaration() =>
+      declaration.functionExpression.body is! EmptyFunctionBody,
+    ClassDeclaration() => _membersHaveExecutableCode(declaration.body.members),
+    MixinDeclaration() => _membersHaveExecutableCode(declaration.body.members),
+    EnumDeclaration() => _membersHaveExecutableCode(declaration.body.members),
+    ExtensionDeclaration() => _membersHaveExecutableCode(
+      declaration.body.members,
+    ),
+    ExtensionTypeDeclaration() => _membersHaveExecutableCode(
+      declaration.body.members,
+    ),
+    TopLevelVariableDeclaration() =>
+      !declaration.variables.isConst &&
+          declaration.variables.variables.any(
+            (variable) => variable.initializer != null,
+          ),
+    _ => false,
+  };
+}
+
+bool _membersHaveExecutableCode(NodeList<ClassMember> members) {
+  return members.any((member) {
+    return switch (member) {
+      MethodDeclaration() => member.body is! EmptyFunctionBody,
+      ConstructorDeclaration() => member.body is! EmptyFunctionBody,
+      FieldDeclaration() =>
+        !member.fields.isConst &&
+            member.fields.variables.any(
+              (variable) => variable.initializer != null,
+            ),
+      _ => false,
+    };
+  });
 }

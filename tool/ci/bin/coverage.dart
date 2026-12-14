@@ -113,6 +113,7 @@ void _runReport(List<String> arguments) {
       excludes: thresholds.excludeGlobs,
     );
     newFiles = newFileCoverage(
+      repoRoot: repoRoot,
       addedFiles: addedFiles(repoRoot: repoRoot, baseRef: baseRef),
       filteredLcov: filtered,
       excludes: thresholds.excludeGlobs,
