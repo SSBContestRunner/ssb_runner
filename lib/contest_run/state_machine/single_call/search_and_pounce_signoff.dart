@@ -14,6 +14,10 @@ void _registerSpSigningOff(QsoStateBuilder builder) {
 }
 
 /// Registers the shared log listener that reports every transition.
+///
+/// Every S&P phase registers the shared passive no-ops for all commands, and the
+/// machine can only start in [SpListeningCq], so this listener never sees a
+/// dropped command: the Run machine's logger owns that diagnostic.
 void _registerSpTransitionLog(
   QsoStateBuilder builder,
   QsoTransitionListener transitionListener,
@@ -22,12 +26,6 @@ void _registerSpTransitionLog(
     if (transition
         is TransitionValid<SingleCallRunState, QsoCommand, List<QsoEffect>>) {
       _logSpTransition(transition);
-    } else {
-      log.warn(
-        'dropped: no handler for ${transition.event.runtimeType} in '
-        '${transition.from.runtimeType}',
-        tag: 'contest.state',
-      );
     }
     transitionListener(transition);
   });

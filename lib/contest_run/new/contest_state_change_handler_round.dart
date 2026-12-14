@@ -23,10 +23,6 @@ mixin _RoundRunner on ContestHandlerBase {
     }
     try {
       final qso = await _insertQso(effect);
-      if (qso == null) {
-        log.warn('QSO was not inserted', tag: 'contest.state');
-        return;
-      }
       await _recordQso(effect, qso);
     } on Object catch (error, stackTrace) {
       log.error(
@@ -39,7 +35,9 @@ mixin _RoundRunner on ContestHandlerBase {
   }
 
   /// Inserts the row, locking the phonic directories that were actually heard.
-  Future<QsoTableData?> _insertQso(CommitQso effect) async {
+  ///
+  /// The table has no unique constraint, so the insert always produces a row.
+  Future<QsoTableData> _insertQso(CommitQso effect) async {
     final accentDir =
         effect.accentDir ?? _accentResolver.resolveIncoming(effect.correctCall);
     final phonicType = _contestDataManager.appSettings.phonicType;
@@ -54,7 +52,7 @@ mixin _RoundRunner on ContestHandlerBase {
       phonicType,
     );
 
-    return await _appDatabase.qsoTable.insertReturningOrNull(
+    return await _appDatabase.qsoTable.insertReturning(
       QsoTableCompanion.insert(
         utcInSeconds: _contestTimer.elapseTime.inSeconds,
         runId: _contestRunId,

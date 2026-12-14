@@ -96,6 +96,41 @@ void main() {
       }
     });
 
+    test('renders every end reason and both challenge outcomes', () async {
+      await loadBundledTestFonts();
+      final l10n = lookupAppLocalizations(const Locale('en'));
+
+      Future<void> render(SharePayload payload) async {
+        final painter = SharePosterPainter(
+          model: SharePosterModel(
+            payload: payload,
+            strings: SharePosterStrings(
+              l10n: l10n,
+              fontScript: appFontScriptForLocale(const Locale('en')),
+            ),
+            showChallenge: true,
+          ),
+          style: const SharePosterStyle(theme: SharePosterTheme.dark),
+        );
+        final bytes = await painter.renderPng();
+        expect(bytes.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]);
+      }
+
+      // Every way a run can end has its own summary copy.
+      for (final reason in const [
+        'callsign_pool_exhausted',
+        'replay_completed',
+        'stopped_by_operator',
+      ]) {
+        await render(_posterPayload(endReason: reason));
+      }
+      // A token without an end reason still renders a completed line.
+      await render(_withoutEndReason(_posterPayload()));
+      // The VS strip has to distinguish behind and tied as well as ahead.
+      await render(_posterPayload(withTarget: true, score: 9000));
+      await render(_posterPayload(withTarget: true, score: 13960));
+    });
+
     test('buildShareTextReport matches golden expectedReports across all 4 locales', () {
       final fixture = jsonDecode(
         File('test/fixtures/share_payload_vectors.json').readAsStringSync(),
@@ -795,10 +830,76 @@ Future<void> _ensureFonts(WidgetTester tester) async {
   await tester.runAsync(loadBundledTestFonts);
 }
 
+/// Payload of a share poster for the presentation case under test.
+SharePayload _posterPayload({
+  bool withTarget = false,
+  int? score,
+  String endReason = 'duration_elapsed',
+}) => SharePayload.fromReview(
+  _sampleReview(
+    withTarget: withTarget,
+    score: score ?? 14280,
+    endReason: endReason,
+  ),
+  preferences: SharePreferences(
+    languageId: 'en',
+    themeId: 'l',
+    includeCallsign: true,
+    includeChallengeTarget: withTarget,
+  ),
+  stationCallsign: 'BG1XXX',
+);
+
+/// The same payload as an older token that carries no end reason at all.
+SharePayload _withoutEndReason(SharePayload payload) => SharePayload(
+  session: ShareSession(
+    contestId: payload.contestId,
+    modeId: payload.modeId,
+    difficultyId: payload.difficultyId,
+  ),
+  setup: TrainingSetup(
+    seeds: TrainingSeeds(
+      questionSeed: payload.questionSeed,
+      audioSeed: payload.audioSeed,
+    ),
+    durationMinutes: payload.durationMinutes,
+    accentId: payload.accentId,
+  ),
+  result: ShareResult(
+    tally: TrainingRunTally(
+      score: TrainingRunScore(
+        score: payload.score,
+        qsoCount: payload.qsoCount,
+        correctCount: payload.correctCount,
+      ),
+      errors: TrainingRunErrors(
+        callsignErrors: payload.callsignErrors,
+        exchangeErrors: payload.exchangeErrors,
+      ),
+      duplicateCount: payload.duplicateCount,
+    ),
+    effectiveDurationSeconds: payload.effectiveDurationSeconds,
+    timing: ShareTiming(
+      endedAtUtc: payload.endedAtUtc,
+      pauseCount: payload.pauseCount,
+      pausedSeconds: payload.pausedSeconds,
+    ),
+  ),
+  origin: ShareOrigin(
+    presentation: SharePresentation(
+      languageId: payload.languageId,
+      themeId: payload.themeId,
+    ),
+    callsign: payload.callsign,
+    appVersion: payload.appVersion,
+  ),
+);
+
 TrainingRunReview _sampleReview({
   required bool withTarget,
   int qsoCount = 48,
   int score = 14280,
+  String endReason = 'duration_elapsed',
 }) => TrainingRunReview(
   metadata: TrainingRunMetadata(
     session: const TrainingSession(
@@ -843,7 +944,7 @@ TrainingRunReview _sampleReview({
   ),
   timing: TrainingRunTiming(
     endedAt: DateTime.utc(2026, 12, 10, 14, 25),
-    endReason: 'duration_elapsed',
+    endReason: endReason,
     pauseCount: 1,
     pausedDuration: const Duration(seconds: 24),
   ),

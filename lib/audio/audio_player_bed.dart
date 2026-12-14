@@ -78,19 +78,24 @@ extension _AudioPlayerBed on AudioPlayer {
   /// Starts the bed when one is wanted and the engine is ready.
   ///
   /// Renders lazily: the first call kicks the off-thread render, later calls
-  /// start the already-rendered buffer (or retry a failed engine start).
+  /// start the already-rendered buffer (or retry a failed engine start). The
+  /// session and the profile are read here, together with [_bedWanted], because
+  /// only this guard can observe a half-installed profile.
   void _ensureNoiseBed() {
-    if (_paused ||
-        !_bedWanted ||
-        _bedStartingGeneration == _bedBuildGeneration ||
+    final profile = _trainingProfile;
+    final session = _channelSession;
+    if (profile == null || session == null) {
+      return;
+    }
+    if (_paused || !_bedWanted || _bedRunning) {
+      return;
+    }
+    if (_bedStartingGeneration == _bedBuildGeneration ||
         !_engine.isInitialized) {
       return;
     }
-    if (_bedRunning) {
-      return;
-    }
     _preArmNoiseBed();
-    unawaited(_startNoiseBed());
+    unawaited(_startNoiseBed(profile, session));
   }
 
   /// Uploads the prewarmed bed without playing it, so the RUN tap only pays for
@@ -117,14 +122,10 @@ extension _AudioPlayerBed on AudioPlayer {
     );
   }
 
-  Future<void> _startNoiseBed() async {
-    final profile = _trainingProfile;
-    final session = _channelSession;
-    if (profile == null || session == null) {
-      _bedWanted = false;
-      return;
-    }
-
+  Future<void> _startNoiseBed(
+    AudioTrainingProfile profile,
+    SsbChannelSession session,
+  ) async {
     final generation = _bedBuildGeneration;
     _bedStartingGeneration = generation;
     final ready = _bedReady ??= Completer<void>();

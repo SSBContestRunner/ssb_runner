@@ -265,8 +265,65 @@ void main() {
 
       expect(pcmRms(half), closeTo(pcmRms(full) * 0.5, 0.004));
     });
+
+    test('re-normalises on the audible region and trims padded silence', () {
+      final session = SsbChannelSession(
+        const AudioTrainingProfile(
+          difficulty: TrainingDifficulty.beginner,
+          seeds: TrainingSeeds(questionSeed: 1, audioSeed: 17),
+          volume: 1,
+        ),
+        bedDuration: const Duration(seconds: 2),
+      );
+
+      // The clip is a spoken burst followed by padding: the re-normalisation
+      // must ignore the silence on both sides instead of measuring the whole
+      // buffer, which would leave the speech far too loud.
+      final padded = _paddedTonePcm(
+        _tonePcm(1000, samples: 12000),
+        totalSamples: 24000,
+      );
+      final out = session.processIncoming(padded, sessionSeconds: 1);
+
+      final level = measurePcmLevel(out);
+      expect(level.isSilent, isFalse);
+      expect(level.endSample, lessThan(out.length ~/ 2));
+      expect(level.rms, greaterThan(0.05));
+    });
+
+    test('soft-limits an over-driven clip below the output ceiling', () {
+      final session = SsbChannelSession(
+        const AudioTrainingProfile(
+          difficulty: TrainingDifficulty.beginner,
+          seeds: TrainingSeeds(questionSeed: 1, audioSeed: 17),
+          volume: 1,
+        ),
+        bedDuration: const Duration(seconds: 2),
+      );
+
+      // Pre-levelled pile-up mixes skip the AGC, so a hot mix lands inside the
+      // soft limiter instead of being normalised first.
+      final hot = _tonePcm(1000, amplitude: 0.95);
+      final out = session.processIncoming(
+        hot,
+        sessionSeconds: 1,
+        options: const SsbIncomingOptions(normalize: false),
+      );
+
+      final level = measurePcmLevel(out);
+      expect(level.peak, lessThanOrEqualTo(0.892));
+      expect(
+        level.peak,
+        greaterThan(0.7),
+        reason: 'the limiter compresses instead of muting the mix',
+      );
+    });
   });
 }
+
+/// Appends silence after [clip], like a recording padded to a fixed length.
+Uint8List _paddedTonePcm(Uint8List clip, {required int totalSamples}) =>
+    Uint8List(totalSamples * 2)..setRange(0, clip.length, clip);
 
 Uint8List _tonePcm(
   double freqHz, {

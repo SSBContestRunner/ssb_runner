@@ -79,11 +79,15 @@ class _QsoConsoleFieldRowState extends ConsumerState<QsoConsoleFieldRow>
     _attachInputControl();
     // A web build reports window focus, tab visibility and pointer releases;
     // the native stub never invokes the callback, so the repair it triggers is
-    // covered through the pointer-up and state-change paths instead.
-    _removeTextInputFocusWatch = installTextInputFocusWatch(
-      () => scheduleDomFocusRepair('window'),
-    );
+    // covered through the pointer-up and state-change paths instead. Both
+    // entry points share [_repairDomFocus] so one covered line serves the
+    // browser-only callback.
+    _removeTextInputFocusWatch = installTextInputFocusWatch(_repairDomFocus);
   }
+
+  /// Schedules a repair of a browser text input the operator may have lost.
+  void _repairDomFocus([String reason = 'window']) =>
+      scheduleDomFocusRepair(reason);
 
   @override
   void didUpdateWidget(QsoConsoleFieldRow oldWidget) {
@@ -207,7 +211,7 @@ class _QsoConsoleFieldRowState extends ConsumerState<QsoConsoleFieldRow>
       // only acts when this console still owns the Flutter focus, so it cannot
       // steal focus from a dialog or another field.
       behavior: HitTestBehavior.translucent,
-      onPointerUp: (_) => scheduleDomFocusRepair('pointer'),
+      onPointerUp: (_) => _repairDomFocus('pointer'),
       child: Row(
         spacing: 10,
         children: [

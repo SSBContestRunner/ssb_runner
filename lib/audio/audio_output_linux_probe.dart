@@ -70,22 +70,19 @@ class LinuxAudioOutputProbe implements AudioOutputProbe {
   }
 
   Future<AudioOutputStatus?> _readPactl() async {
-    try {
-      // One JSON read instead of three text commands (design §5 I). The extra
-      // `info` call only happens when several sinks exist: picking the wrong
-      // one would report another device's volume.
-      final rawSinks = await _runQuietly('pactl', [
-        '--format=json',
-        'list',
-        'sinks',
-      ]);
-      if (rawSinks == null) return null;
-      final sinks = parsePactlSinks(rawSinks);
-      if (sinks == null) return null;
-      return await _statusForSink(sinks);
-    } on ProcessException {
-      return null;
-    }
+    // One JSON read instead of three text commands (design §5 I). The extra
+    // `info` call only happens when several sinks exist: picking the wrong one
+    // would report another device's volume. [_runQuietly] already turns a
+    // missing `pactl` into null, so a failed call simply falls back to wpctl.
+    final rawSinks = await _runQuietly('pactl', [
+      '--format=json',
+      'list',
+      'sinks',
+    ]);
+    if (rawSinks == null) return null;
+    final sinks = parsePactlSinks(rawSinks);
+    if (sinks == null) return null;
+    return await _statusForSink(sinks);
   }
 
   Future<AudioOutputStatus> _statusForSink(List<PactlSink> sinks) async {
@@ -114,16 +111,13 @@ class LinuxAudioOutputProbe implements AudioOutputProbe {
   }
 
   Future<AudioOutputStatus?> _readWpctl() async {
-    try {
-      final output = await _runQuietly('wpctl', [
-        'get-volume',
-        '@DEFAULT_AUDIO_SINK@',
-      ]);
-      if (output == null) return null;
-      return parseWpctlVolume(output);
-    } on ProcessException {
-      return null;
-    }
+    // A missing `wpctl` is already null here: the caller reports `unknown`.
+    final output = await _runQuietly('wpctl', [
+      'get-volume',
+      '@DEFAULT_AUDIO_SINK@',
+    ]);
+    if (output == null) return null;
+    return parseWpctlVolume(output);
   }
 
   Future<String?> _runQuietly(String command, List<String> arguments) async {

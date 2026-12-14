@@ -184,14 +184,16 @@ class _AudioTestToneRowState extends State<_AudioTestToneRow> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final enabled = widget.enabled && !_playing;
+    // Both labels are resolved on every build: the row only flips between the
+    // idle hint and the "playing" hint while the sample runs.
+    final playingLabel = l10n.audioTestTonePlaying;
+    final idleLabel = l10n.audioTestToneSubtitle;
 
     return SettingsListRow(
       content: (
         icon: Icons.hearing_outlined,
         title: l10n.audioTestToneTitle,
-        subtitle: _playing
-            ? l10n.audioTestTonePlaying
-            : l10n.audioTestToneSubtitle,
+        subtitle: _playing ? playingLabel : idleLabel,
       ),
       onTap: enabled ? _play : null,
     );

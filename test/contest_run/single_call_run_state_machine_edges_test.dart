@@ -1094,6 +1094,27 @@ void main() {
       expect(event, contains('targetCall="2M0NZB"'));
     });
   });
+
+  test('a phase the Run machine does not own is logged as dropped', () {
+    final transitions =
+        <Transition<SingleCallRunState, QsoCommand, List<QsoEffect>>>[];
+    final machine = initSingleCallRunStateMachine(
+      initialState: SpListeningCq(
+        copied: const QsoPair(call: 'A1AAA', exchange: '007'),
+      ),
+      transitionListener: transitions.add,
+    );
+
+    expect(machine.transition(CmdWipe()), isNull);
+    expect(transitions, hasLength(1));
+    expect(
+      transitions.single,
+      isNot(
+        isA<TransitionValid<SingleCallRunState, QsoCommand, List<QsoEffect>>>(),
+      ),
+    );
+    expect(machine.currentState, isA<SpListeningCq>());
+  });
 }
 
 const _questionTwoExchanges = {

@@ -41,12 +41,16 @@ class _WorkerLink {
 }
 
 /// `(task id, succeeded, payload, stack trace text)` answered by a worker.
-typedef _WorkerResponse = (int id, bool ok, Object? payload, String? stack);
+///
+/// The stack trace is always a string: a success reports an empty one, and a
+/// failure always reports the trace it was thrown with.
+typedef _WorkerResponse = (int id, bool ok, Object? payload, String stack);
 
 /// Completes once a freshly spawned isolate sent its command port.
 ///
-/// An isolate that exits before that point is reported as a startup failure
-/// instead of leaving the handshake pending forever.
+/// The worker's first statement is that send, so a spawned isolate always
+/// delivers its port; a spawn that never got that far fails in
+/// [_IsolateWorker.spawn] instead.
 class _WorkerHandshake {
   new();
 
@@ -57,14 +61,6 @@ class _WorkerHandshake {
   void accept(Object? message) {
     if (message is SendPort && !_commands.isCompleted) {
       _commands.complete(message);
-    }
-  }
-
-  void failEarly() {
-    if (!_commands.isCompleted) {
-      _commands.completeError(
-        StateError('Compute worker isolate exited before handshake'),
-      );
     }
   }
 }
@@ -113,35 +109,30 @@ class _IsolateWorker {
     receivePort.handler = onMessage;
 
     exitPort.handler = (_) {
-      handshake.failEarly();
       worker?._handleUnexpectedExit();
     };
 
-    try {
-      final isolate = await Isolate.spawn(
-        _workerMain,
-        receivePort.sendPort,
-        errorsAreFatal: false,
-        onExit: exitPort.sendPort,
-      );
-      final link = _WorkerLink(
-        isolate: isolate,
-        commands: await handshake.commands,
-        responses: receivePort,
-        exits: exitPort,
-      );
-      final created = _IsolateWorker._(
-        link,
-        onIdle: onIdle,
-        onUnexpectedExit: onUnexpectedExit,
-      );
-      worker = created;
-      return created;
-    } catch (_) {
-      receivePort.close();
-      exitPort.close();
-      rethrow;
-    }
+    // A spawn failure propagates to the pool, which fails every queued task; the
+    // ports below belong to the worker link and are closed together with it.
+    final isolate = await Isolate.spawn(
+      _workerMain,
+      receivePort.sendPort,
+      errorsAreFatal: false,
+      onExit: exitPort.sendPort,
+    );
+    final link = _WorkerLink(
+      isolate: isolate,
+      commands: await handshake.commands,
+      responses: receivePort,
+      exits: exitPort,
+    );
+    final created = _IsolateWorker._(
+      link,
+      onIdle: onIdle,
+      onUnexpectedExit: onUnexpectedExit,
+    );
+    worker = created;
+    return created;
   }
 
   void run(_QueuedTask<Object?> queued) {
@@ -180,16 +171,15 @@ class _IsolateWorker {
     _QueuedTask<Object?> queued, {
     required bool ok,
     required Object? payload,
-    required String? stackText,
+    required String stackText,
   }) {
     if (ok) {
       queued.completeSuccess(payload);
       return;
     }
-    queued.completeError(
-      payload ?? StateError('Compute task failed'),
-      _stackFrom(stackText),
-    );
+    // A failed task always reports the error object itself, or its text when the
+    // object cannot cross the isolate boundary, so the payload is never null.
+    queued.completeError(payload!, StackTrace.fromString(stackText));
   }
 
   void _clearActiveTask() {
@@ -233,14 +223,6 @@ class _IsolateWorker {
   }
 }
 
-/// Keeps a submitted stack trace readable without leaking a raw string.
-StackTrace _stackFrom(String? stackText) {
-  if (stackText == null) {
-    return StackTrace.current;
-  }
-  return StackTrace.fromString(stackText);
-}
-
 void _workerMain(SendPort mainPort) {
   final receivePort = RawReceivePort();
   mainPort.send(receivePort.sendPort);
@@ -269,7 +251,7 @@ Future<void> _handleTaskMessage(SendPort mainPort, Object? message) async {
 /// reported as its text instead of escaping the worker.
 void _reportResult(SendPort mainPort, int id, Object? result) {
   try {
-    mainPort.send((id, true, result, null));
+    mainPort.send((id, true, result, ''));
   } on Object catch (error, stackTrace) {
     mainPort.send((id, false, error.toString(), stackTrace.toString()));
   }

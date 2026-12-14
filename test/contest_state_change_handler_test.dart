@@ -1650,8 +1650,101 @@ void main() {
       expect(next, isA<WaitingCallCopy>());
       expect((next as WaitingCallCopy).pileupCallsigns, hasLength(2));
     });
+
+    test('a single caller without a locked accent reuses the prepared clip', () async {
+      final rig = await _rig(
+        initialState: _waitingHisExchange(call: 'DL1ABC', exchange: '001'),
+        answerSource: _StaticAnswerSource(
+          ContestAnswer(
+            callSign: 'DL1ABC',
+            exchange: '001',
+            pileup: const PileupRound(),
+            mode: TrainingMode.run,
+          ),
+        ),
+      );
+      addTearDown(rig.dispose);
+
+      await rig.submit('DL1ABC', '001');
+      await _settle();
+
+      final next = rig.machine.currentState;
+      expect(next, isA<WaitingCallCopy>());
+      // The round arrives without a locked accent, so the replay has to ask the
+      // resolver for one exactly like the pre-synthesis did.
+      expect((next as WaitingCallCopy).pileupCallsigns, isEmpty);
+      expect(rig.transitions.any((t) => t.event is EvtRoundReplaced), isTrue);
+    });
+  });
+
+  group('S&P 放弃换题与延迟重播故障', () {
+    test('SpListeningCq 按 NO COPY 让听到的台回到 CQ', () async {
+      final rig = await _rig(
+        searchAndPounce: true,
+        initialState: _spListening(),
+        answerSource: _StaticAnswerSource(_spAnswer()),
+      );
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.nil);
+      await _settle();
+
+      expect(rig.machine.currentState, isA<SpListeningCq>());
+      expect(rig.transitions.any((t) => t.event is EvtRoundReplaced), isTrue);
+    });
+
+    test('SpWaitingHisExchange 按 NO COPY 换成下一题 CQ', () async {
+      final rig = await _rig(
+        searchAndPounce: true,
+        initialState: _spWaitingHisExchange(),
+        answerSource: _StaticAnswerSource(_spAnswer()),
+      );
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.nil);
+      await _settle();
+
+      expect(rig.machine.currentState, isA<SpListeningCq>());
+      expect(rig.transitions.any((t) => t.event is EvtRoundReplaced), isTrue);
+    });
+
+    test('a delayed replay that cannot load keeps the round listening', () async {
+      final scheduler = _ManualTimerScheduler();
+      final loader = _ToggleFailingAudioLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+        delayedReplayTimerFactory: scheduler.create,
+        retryTimeout: const Duration(milliseconds: 20),
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      expect(scheduler.activeTimers, 1);
+
+      // The replay loads the same clip again: the backend is offline by then.
+      loader.failNow = true;
+      scheduler.advance(const Duration(milliseconds: 500));
+      await pumpEventQueue();
+
+      // A failed replay is swallowed: the phase is unchanged and the listening
+      // timeout is re-armed, so the group still repeats.
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await pumpEventQueue();
+      expect(rig.transitions.any((t) => t.event is EvtIdleTimeout), isTrue);
+    });
   });
 }
+
+ContestAnswer _spAnswer() => ContestAnswer(
+  callSign: 'DL1ABC',
+  exchange: '001',
+  pileup: const PileupRound(callsigns: ['DL1ABC']),
+  mode: TrainingMode.searchAndPounce,
+);
 
 // region rig
 
@@ -2342,6 +2435,34 @@ class _FailingAudioLoader extends _SilentAudioLoader {
       return Uint8List(0);
     }
     throw StateError('audio backend offline');
+  }
+}
+
+/// Starts healthy and fails on demand, so a clip that loaded once (the round)
+/// can fail the second time (its delayed replay).
+class _ToggleFailingAudioLoader extends _SilentAudioLoader {
+  bool failNow = false;
+
+  @override
+  Future<Uint8List> loadAudio(
+    String accentDir,
+    AudioPayload audioPayload,
+  ) async {
+    if (failNow) {
+      throw StateError('audio backend offline');
+    }
+    return Uint8List(0);
+  }
+
+  @override
+  Future<List<Uint8List>> loadCallsignPieces(
+    String accentDir,
+    CallsignPayload callsignPayload,
+  ) {
+    if (failNow) {
+      return Future<List<Uint8List>>.error(StateError('audio backend offline'));
+    }
+    return super.loadCallsignPieces(accentDir, callsignPayload);
   }
 }
 

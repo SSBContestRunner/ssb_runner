@@ -70,11 +70,11 @@ mixin _Prefetcher on ContestHandlerBase {
     _ => null,
   };
 
+  /// Key of a station's call clip.
+  ///
+  /// Only a station's own callsign reaches this path: the receiver never plays
+  /// our call as a remote voice, so the key always carries the remote accent.
   String _callKey(PlayCall playType, String? accentDirOverride) {
-    if (playType.isMe) {
-      return '$_roundGeneration|call|true|${playType.callToPlay}|'
-          '$myAudioAccentDir';
-    }
     final accent =
         accentDirOverride ?? _remoteVoice.accentFor(playType.callToPlay);
     return '$_roundGeneration|call|false|${playType.callToPlay}|$accent';
