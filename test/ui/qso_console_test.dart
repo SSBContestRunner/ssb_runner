@@ -410,6 +410,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a lowercase exchange draft is normalized when focus leaves', (
+    tester,
+  ) async {
+    final harness = await _createHarness();
+    await _pumpConsole(tester, harness, width: 1024, consoleWidth: 668);
+
+    final received = find.byKey(const Key('received-exchange-field'));
+    await tester.tap(received);
+    await tester.pump();
+    // A browser can drop focus while the IME still owns a composition, so the
+    // uppercase formatter never saw the committed letters.
+    final controller = tester.widget<TextField>(received).controller!
+      ..value = const TextEditingValue(
+        text: '12ab',
+        composing: TextRange(start: 2, end: 4),
+      );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('call-field')));
+    await tester.pump();
+
+    expect(controller.text, '12AB');
+    expect(harness.inputHandler.exchange, '12AB');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the four fields fit the 640px console without overflow', (
     tester,
   ) async {
