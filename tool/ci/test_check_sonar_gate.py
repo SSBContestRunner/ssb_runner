@@ -10,6 +10,7 @@ import unittest
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse, urlunparse
 
 import check_sonar_gate as csg
@@ -159,6 +160,31 @@ def _build_opener(
         raise AssertionError(f"Unexpected API path requested: {parsed.path}")
 
     return opener, calls
+
+
+def _build_forbidden_opener(*, status_code: int = 403):
+    opener, calls = _build_opener()
+
+    def forbidden(req: Any, timeout: float = 30) -> _FakeResponse:
+        parsed = urlparse(req.full_url)
+        if parsed.path == csg.PROJECT_STATUS_API_PATH:
+            calls.append(
+                (
+                    parsed.path,
+                    parse_qs(parsed.query),
+                    req.headers.get("Authorization", ""),
+                )
+            )
+            raise HTTPError(
+                req.full_url,
+                status_code,
+                "Forbidden",
+                {},
+                io.BytesIO(b'{"errors": [{"msg": "non main branch"}]}'),
+            )
+        return opener(req, timeout)
+
+    return forbidden, calls
 
 
 class CheckSonarGateTests(unittest.TestCase):
@@ -317,6 +343,44 @@ class CheckSonarGateTests(unittest.TestCase):
                 sleep_fn=lambda _sec: None,
                 clock=lambda: next(ticks),
             )
+
+    def test_non_main_branch_denial_is_skipped(self) -> None:
+        report_path = _write_report_task(
+            self.root,
+            dashboard_url=(
+                f"{SONAR_ORIGIN}/dashboard?id={PROJECT_KEY}"
+                "&branch=feat%2Fquality-gates"
+            ),
+        )
+        summary_path = self.root / "summary_skipped.md"
+        opener, calls = _build_forbidden_opener()
+
+        code, out = self._invoke(
+            report_path,
+            opener,
+            {"GITHUB_STEP_SUMMARY": str(summary_path)},
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn("SonarQube Quality Gate: SKIPPED", out)
+        self.assertIn("`branch=feat/quality-gates`", out)
+        self.assertEqual(summary_path.read_text(encoding="utf-8"), out)
+        self.assertTrue(any(c[0] == csg.PROJECT_STATUS_API_PATH for c in calls))
+        self.assertFalse(any(c[0] == csg.MEASURES_API_PATH for c in calls))
+
+    def test_main_branch_denial_still_raises(self) -> None:
+        report_path = _write_report_task(self.root, dashboard_url=DASHBOARD_MAIN)
+        opener, _ = _build_forbidden_opener()
+
+        with self.assertRaises(csg.GateError):
+            self._invoke(report_path, opener)
+
+    def test_pull_request_scope_denial_still_raises(self) -> None:
+        report_path = _write_report_task(self.root, dashboard_url=DASHBOARD_PR)
+        opener, _ = _build_forbidden_opener()
+
+        with self.assertRaises(csg.GateError):
+            self._invoke(report_path, opener)
 
     def test_rejects_untrusted_server_or_ce_urls(self) -> None:
         cleartext_origin = urlunparse(("http", csg.SONARCLOUD_HOST, "", "", "", ""))

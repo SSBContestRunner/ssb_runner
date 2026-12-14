@@ -238,6 +238,133 @@ class Dialog {
         contains('signature changed'),
       );
     });
+
+    test('follows part directives when comparing stable signatures', () async {
+      final repo = await GitRepo.create();
+      addTearDown(repo.delete);
+      const apiPart = '''
+part of 'api.dart';
+
+/// A dialog.
+class Dialog {
+  /// Builds the body.
+  String build(String title) {
+    return title;
+  }
+}
+''';
+      final baseRef = repo.commit({
+        'lib/api.dart': "part 'api_part.dart';\n\nint apiVersion() => 1;\n",
+        'lib/api_part.dart': apiPart,
+        'lib/user.dart': "import 'api.dart';\nfinal dialog = Dialog();\n",
+      });
+
+      StaticCheckResult compare() => checkPublicApi(
+        index: RepoIndex.load(
+          repoRoot: repo.root,
+          roots: const ['lib'],
+          excludePatterns: const [],
+        ),
+        scope: [Glob('lib/**')],
+        policy: PublicApiPolicy(minUsagePercent: 0, stableFaninThreshold: 1),
+        baseRef: baseRef,
+      );
+
+      repo.write({
+        'lib/api_part.dart': apiPart.replaceFirst(
+          'String build(String title)',
+          'String build(String title, int depth)',
+        ),
+      });
+      expect(
+        compare().findings.map((finding) => finding.message).join(),
+        contains('signature changed'),
+      );
+    });
+
+    test(
+      'follows export directives when comparing stable signatures',
+      () async {
+        final repo = await GitRepo.create();
+        addTearDown(repo.delete);
+        const impl = '''
+/// A dialog.
+class Dialog {
+  /// Builds the body.
+  String build(String title) {
+    return title;
+  }
+}
+''';
+        final baseRef = repo.commit({
+          'lib/api.dart': "export 'impl.dart';\n",
+          'lib/impl.dart': impl,
+          'lib/user.dart': "import 'api.dart';\nfinal dialog = Dialog();\n",
+        });
+
+        StaticCheckResult compare() => checkPublicApi(
+          index: RepoIndex.load(
+            repoRoot: repo.root,
+            roots: const ['lib'],
+            excludePatterns: const [],
+          ),
+          scope: [Glob('lib/**')],
+          policy: PublicApiPolicy(minUsagePercent: 0, stableFaninThreshold: 1),
+          baseRef: baseRef,
+        );
+
+        repo.write({
+          'lib/impl.dart': impl.replaceFirst(
+            'String build(String title)',
+            'String build(String title, int depth)',
+          ),
+        });
+        expect(
+          compare().findings.map((finding) => finding.message).join(),
+          contains('signature changed'),
+        );
+      },
+    );
+
+    test('skips stable comparison when the base policy has no guard', () async {
+      final repo = await GitRepo.create();
+      addTearDown(repo.delete);
+      const api = '''
+/// A dialog.
+class Dialog {
+  /// Builds the body.
+  String build(String title) {
+    return title;
+  }
+}
+''';
+      final baseRef = repo.commit({
+        'tool/ci/static_checks.yaml': 'file_metrics:\n  max_lines: 300\n',
+        'lib/api.dart': api,
+        'lib/user.dart': "import 'api.dart';\nfinal dialog = Dialog();\n",
+      });
+
+      StaticCheckResult compare() => checkPublicApi(
+        index: RepoIndex.load(
+          repoRoot: repo.root,
+          roots: const ['lib'],
+          excludePatterns: const [],
+        ),
+        scope: [Glob('lib/**')],
+        policy: PublicApiPolicy(minUsagePercent: 0, stableFaninThreshold: 1),
+        baseRef: baseRef,
+      );
+
+      repo.write({
+        'lib/api.dart': api.replaceFirst(
+          'String build(String title)',
+          'String build(String title, int depth)',
+        ),
+      });
+      final result = compare();
+      expect(result.findings, isEmpty);
+      expect(result.notes.join(), contains('skipped'));
+    });
   });
 
   group('expiry', () {
