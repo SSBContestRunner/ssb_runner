@@ -44,22 +44,28 @@ class HistoryBackupExport {
 /// Validated contents of a history backup.
 class HistoryBackup {
   const new({
-    required this.schemaVersion,
-    required this.appVersion,
-    required this.buildNumber,
-    required this.exportedAt,
+    required this.metadata,
     required this.qsos,
     required this.events,
     required this.sessionReviews,
   });
 
-  final int schemaVersion;
-  final String appVersion;
-  final String buildNumber;
-  final DateTime exportedAt;
+  final ({
+    int schemaVersion,
+    String appVersion,
+    String buildNumber,
+    DateTime exportedAt,
+  })
+  metadata;
+
   final List<QsoTableData> qsos;
   final List<EventLogTableData> events;
   final List<TrainingRunReview> sessionReviews;
+
+  int get schemaVersion => metadata.schemaVersion;
+  String get appVersion => metadata.appVersion;
+  String get buildNumber => metadata.buildNumber;
+  DateTime get exportedAt => metadata.exportedAt;
 
   int get qsoCount => qsos.length;
   int get eventCount => events.length;
@@ -116,7 +122,26 @@ HistoryBackup parseHistoryBackup(List<int> bytes) {
   if (bytes.isEmpty) {
     throw const HistoryBackupException('empty file');
   }
+  final root = _decodeRoot(bytes);
+  _validateFormat(root);
+  final metadata = _readMetadata(root);
+  final qsos = _readQsos(root);
+  final events = _readEvents(root);
+  final reviews = _readReviews(root);
 
+  _validateUniqueIds(qsos.map((row) => row.id), 'qso');
+  _validateUniqueIds(events.map((row) => row.id), 'eventLog');
+  _validateCounts(root, qsos, events, reviews);
+
+  return HistoryBackup(
+    metadata: metadata,
+    qsos: qsos,
+    events: events,
+    sessionReviews: reviews,
+  );
+}
+
+Map<String, Object?> _decodeRoot(List<int> bytes) {
   final jsonBytes = _extractJsonBytes(bytes);
   final Object? decoded;
   try {
@@ -124,12 +149,13 @@ HistoryBackup parseHistoryBackup(List<int> bytes) {
   } on Object {
     throw const HistoryBackupException('history.json is not valid JSON');
   }
+  return _requireMap(decoded, 'root');
+}
 
-  final root = _requireMap(decoded, 'root');
+void _validateFormat(Map<String, Object?> root) {
   if (root['format'] != _format) {
     throw const HistoryBackupException('unknown backup format');
   }
-
   final formatVersion = _requireInt(root['formatVersion'], 'formatVersion');
   if (formatVersion > _formatVersion) {
     throw const HistoryBackupException(
@@ -140,7 +166,15 @@ HistoryBackup parseHistoryBackup(List<int> bytes) {
   if (formatVersion != _formatVersion) {
     throw const HistoryBackupException('unsupported backup format version');
   }
+}
 
+({
+  int schemaVersion,
+  String appVersion,
+  String buildNumber,
+  DateTime exportedAt,
+})
+_readMetadata(Map<String, Object?> root) {
   final schemaVersion = _requireInt(root['schemaVersion'], 'schemaVersion');
   if (schemaVersion > appDatabaseSchemaVersion) {
     throw const HistoryBackupException(
@@ -151,47 +185,49 @@ HistoryBackup parseHistoryBackup(List<int> bytes) {
   if (schemaVersion < _minSupportedSchemaVersion) {
     throw const HistoryBackupException('backup schema is too old');
   }
-
-  final exportedAt = _requireDate(root['exportedAt'], 'exportedAt');
-  final appVersion = _optionalString(root['appVersion']) ?? '';
-  final buildNumber = _optionalString(root['buildNumber']) ?? '';
-
-  final qsoJson = _requireList(root['qso'], 'qso');
-  final eventJson = _requireList(root['eventLog'], 'eventLog');
-  final reviewJson = _requireList(root['sessionReviews'], 'sessionReviews');
-
-  final qsos = <QsoTableData>[
-    for (var index = 0; index < qsoJson.length; index++)
-      _qsoFromJson(qsoJson[index], index),
-  ];
-  final events = <EventLogTableData>[
-    for (var index = 0; index < eventJson.length; index++)
-      _eventFromJson(eventJson[index], index),
-  ];
-  final reviews = <TrainingRunReview>[
-    for (final item in reviewJson) _reviewFromJson(item),
-  ];
-
-  _validateUniqueIds(qsos.map((row) => row.id), 'qso');
-  _validateUniqueIds(events.map((row) => row.id), 'eventLog');
-
-  final counts = root['counts'];
-  if (counts != null) {
-    final map = _requireMap(counts, 'counts');
-    _validateCount(map['qso'], qsos.length, 'qso');
-    _validateCount(map['eventLog'], events.length, 'eventLog');
-    _validateCount(map['sessionReview'], reviews.length, 'sessionReview');
-  }
-
-  return HistoryBackup(
+  return (
     schemaVersion: schemaVersion,
-    appVersion: appVersion,
-    buildNumber: buildNumber,
-    exportedAt: exportedAt,
-    qsos: qsos,
-    events: events,
-    sessionReviews: reviews,
+    appVersion: _optionalString(root['appVersion']) ?? '',
+    buildNumber: _optionalString(root['buildNumber']) ?? '',
+    exportedAt: _requireDate(root['exportedAt'], 'exportedAt'),
   );
+}
+
+List<QsoTableData> _readQsos(Map<String, Object?> root) {
+  final json = _requireList(root['qso'], 'qso');
+  return [
+    for (var index = 0; index < json.length; index++)
+      _qsoFromJson(json[index], index),
+  ];
+}
+
+List<EventLogTableData> _readEvents(Map<String, Object?> root) {
+  final json = _requireList(root['eventLog'], 'eventLog');
+  return [
+    for (var index = 0; index < json.length; index++)
+      _eventFromJson(json[index], index),
+  ];
+}
+
+List<TrainingRunReview> _readReviews(Map<String, Object?> root) {
+  final json = _requireList(root['sessionReviews'], 'sessionReviews');
+  return [for (final item in json) _reviewFromJson(item)];
+}
+
+void _validateCounts(
+  Map<String, Object?> root,
+  List<QsoTableData> qsos,
+  List<EventLogTableData> events,
+  List<TrainingRunReview> reviews,
+) {
+  final counts = root['counts'];
+  if (counts == null) {
+    return;
+  }
+  final map = _requireMap(counts, 'counts');
+  _validateCount(map['qso'], qsos.length, 'qso');
+  _validateCount(map['eventLog'], events.length, 'eventLog');
+  _validateCount(map['sessionReview'], reviews.length, 'sessionReview');
 }
 
 /// Replaces the database rows and the session list with [backup].
@@ -244,14 +280,18 @@ Future<void> restoreHistoryBackup(
   await replaceSessionHistory(backup.sessionReviews);
 }
 
+bool _isZipHeader(List<int> bytes) =>
+    bytes.length >= 4 && _matchesPrefix(bytes, const [0x50, 0x4B, 0x03, 0x04]);
+
+bool _matchesPrefix(List<int> bytes, List<int> prefix) {
+  for (var index = 0; index < prefix.length; index++) {
+    if (bytes[index] != prefix[index]) return false;
+  }
+  return true;
+}
+
 List<int> _extractJsonBytes(List<int> bytes) {
-  final isZip =
-      bytes.length >= 4 &&
-      bytes[0] == 0x50 &&
-      bytes[1] == 0x4B &&
-      bytes[2] == 0x03 &&
-      bytes[3] == 0x04;
-  if (!isZip) {
+  if (!_isZipHeader(bytes)) {
     return bytes;
   }
 
