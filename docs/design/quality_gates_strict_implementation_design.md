@@ -161,7 +161,7 @@
    - [run-static-analysis/action.yml](../../.github/actions/run-static-analysis/action.yml)：接入 `(cd tool/ci && dart test)` 跑通全部 7 组 `tool/ci/test/` 单元测试；PR 下增加 `fix:` 标题变更 `lib/**` 时校验 `test/` 同步变更。
    - 新增 `tool/ci/lib/src/static/test_quality.dart`：断言比 `≥ 1.5`、单用例至少 1 断言、每顶级 `lib/<module>/` 至少 1 个行为测试、禁止非 `test/logging/**` 断言内部日志文本。
    - 新增 `.github/workflows/flake-check.yml`：每周定时及手动触发，对核心时序/并发测试集执行连续 100 轮随机序测试。
-   - 新增 `tool/ci/check_binary_size.py`（及单元测试）：统计各平台构建产物大小并在 `ci.yml` / `packaging.yml` 输出对比基线（增幅 > 3% 门禁）。
+   - 新增 `tool/ci/check_binary_size.py`（及单元测试）：统计各平台构建产物大小并与基线比对（增幅 > 3% 门禁）。落点与实现一致：[ci.yml](../../.github/workflows/ci.yml) 的 Windows / macOS compile job 比对构建产物目录，[release.yml](../../.github/workflows/release.yml) 的 Debian / Windows / macOS 三个 smoke 任务比对交付产物（`.deb` / `.AppImage` / `.zip`、`.zip` / installer、`.dmg`）；[packaging.yml](../../.github/workflows/packaging.yml) 仅承担打包 dry-run 契约，不含体积比对；Linux bundle 因 `ci-linux` 容器内无 Python 解释器，改在 Debian smoke 任务中测量。
    - 在 `.github/scripts/smoke-test-*.sh/.ps1` 中基于 `boot_trace` 采集并比对冷启动毫秒数（增幅 > 10% 阻断）。
    - 升级 [quality_report.dart](../../tool/ci/lib/src/static/quality_report.dart) 为 `schemaVersion: 2`，在 `summary.md`、`metrics.json`、`index.html` 完整呈现新门禁维度。
 
@@ -365,6 +365,8 @@ total:
   min_percent: 97.0
 ```
 
+> **`exclude` 最终规模**：上面的代码块只列出 6 条基础排除；[coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml) 的最终配置共 **21 条**，即在 6 条基础排除之外新增 **15 条**经 LCOV 核验的纯声明 / 不可达条目（3 个 state barrel、9 个 `contest_run` / `settings` / `audio` 端口与值类型 façade、lifecycle 端口、条件导入 façade、web-only part 及相关 `platform_unreachable`）。新增条目同样严格携带 `{pattern, category, reason}` 三要素，逐条排除理由记录在该 YAML 的注释中；`new_files.min_percent: 100.0` 门禁未因此削弱。
+
 ---
 
 ## 5. 阶段 2：全量代码归零重构蓝图
@@ -430,6 +432,8 @@ total:
 | 覆盖率与分支覆盖率 | 生成 anchor → `fvm flutter test --coverage --branch-coverage --test-randomize-ordering-seed random`（≤ 300s）→ `cd tool/ci && fvm dart run bin/coverage.dart report --repo ../.. --base-ref origin/main` | `total ≥ 97%`、`branch ≥ 90%`、核心目录 `≥ 98%`、其余目录 `≥ 90%`、`diff ≥ 95%`、`new_files == 100%` |
 | Workflow 静态校验 | `actionlint -color` | 0 errors |
 | CI 必选与安全门禁 | PR 触发 `Static Analysis`、`Test & Coverage`、`Code Quality (SonarQube Cloud)`、`Web build (static)`、`Compile (linux/windows/macos)`、`Security` + 手动触发 `flake-check.yml`（100 轮） | 全部绿灯，OSV High/Critical = 0，Sonar 重复率 ≤ 1% / 技术债 ≤ 5% / 安全热点 = 0 |
+
+> **SonarQube 门禁的降级口径**：SonarCloud 组织策略禁止非 `main` 分支访问质量门 API（非 `main` 分支请求 `/api/qualitygates/project_status` 返回 HTTP 403），因此 [check_sonar_gate.py](../../tool/ci/check_sonar_gate.py) 仅对**这一特定拒绝**（作用域为分支且非 `main`，叠加 HTTP 403）降级为「跳过并返回成功」，即写出 `SKIPPED` 摘要并不阻断本次运行；`main` 与 PR 上仍全量强制全部指标（0 violations / 0 security hotspots / 重复率 ≤ 1% / 技术债 ≤ 5%）。上表 `Code Quality (SonarQube Cloud)` 的「绿灯」据此理解：`main` 与 PR 必须绿灯，非 `main` 分支推送允许 `SKIPPED`。
 
 ---
 
