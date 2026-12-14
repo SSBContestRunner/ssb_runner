@@ -44,37 +44,61 @@ PcmLevel measurePcmLevel(Uint8List pcm) {
   }
 
   final data = ByteData.sublistView(pcm);
-  var peak = 0.0;
-  for (var index = 0; index < count; index++) {
-    final value = data.getInt16(index * 2, Endian.little).abs() / 32768.0;
-    if (value > peak) peak = value;
-  }
+  final peak = _clipPeak(data, count);
   if (peak == 0) {
     return const PcmLevel(rms: 0, peak: 0, startSample: 0, endSample: 0);
   }
 
   final threshold = max(peak * 0.02, 0.003);
+  final start = _firstActive(data, count, threshold);
+  final end = _lastActive(data, count, start, threshold);
+  if (end <= start) {
+    return PcmLevel(rms: 0, peak: peak, startSample: 0, endSample: 0);
+  }
+
+  return PcmLevel(
+    rms: _regionRms(data, start, end),
+    peak: peak,
+    startSample: start,
+    endSample: end,
+  );
+}
+
+/// Absolute peak of the whole clip, in full-scale units.
+double _clipPeak(ByteData data, int count) {
+  var peak = 0.0;
+  for (var index = 0; index < count; index++) {
+    final value = data.getInt16(index * 2, Endian.little).abs() / 32768.0;
+    if (value > peak) peak = value;
+  }
+  return peak;
+}
+
+int _firstActive(ByteData data, int count, double threshold) {
   var start = 0;
   while (start < count &&
       data.getInt16(start * 2, Endian.little).abs() / 32768.0 < threshold) {
     start++;
   }
+  return start;
+}
+
+int _lastActive(ByteData data, int count, int start, double threshold) {
   var end = count;
   while (end > start &&
       data.getInt16((end - 1) * 2, Endian.little).abs() / 32768.0 < threshold) {
     end--;
   }
-  if (end <= start) {
-    return PcmLevel(rms: 0, peak: peak, startSample: 0, endSample: 0);
-  }
+  return end;
+}
 
+double _regionRms(ByteData data, int start, int end) {
   var sumSquares = 0.0;
   for (var index = start; index < end; index++) {
     final value = data.getInt16(index * 2, Endian.little) / 32768.0;
     sumSquares += value * value;
   }
-  final rms = sqrt(sumSquares / (end - start));
-  return PcmLevel(rms: rms, peak: peak, startSample: start, endSample: end);
+  return sqrt(sumSquares / (end - start));
 }
 
 /// Scales [pcm] so its active-region RMS equals [targetRms], while keeping the

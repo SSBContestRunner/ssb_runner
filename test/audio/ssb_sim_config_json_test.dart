@@ -6,35 +6,42 @@ import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
 void main() {
   test('worker JSON round-trip preserves the simulator config', () {
     const config = SsbSimConfig(
-      sideband: SsbSideband.lsb,
-      lowHz: 250,
-      bandwidthHz: 2600,
-      noiseFloorRms: 0.13,
-      qrnDb: 1.5,
-      qrnRate: 5.5,
-      qrnSigma: 1.4,
-      qrnTauFast: 0.002,
-      qrnTauSlow: 0.011,
-      qrnSlowWeight: 0.4,
-      cwDb: -1.5,
-      cwWpm: 21,
-      cwIntermittent: false,
-      hetDb: -6,
-      hetFreqHz: 900,
-      rttyDb: -5,
-      rttyIntermittent: false,
-      voiceDb: -2,
-      voiceOffsetHz: -150,
-      voiceTurnPauses: false,
-      adjDb: 34,
-      adjOffsetHz: 4200,
-      adjLeakDb: 33,
-      adjLeakOffsetHz: 420,
-      splatterDb: -4,
-      seed: 0x1234,
-      seamFadeMs: 180,
-      peakCeiling: 0.88,
-      enableAgc: true,
+      receiver: SsbReceiverConfig(
+        session: SsbSessionConfig(sideband: SsbSideband.lsb, seed: 0x1234),
+        passband: SsbPassbandConfig(
+          lowHz: 250,
+          bandwidthHz: 2600,
+          noiseFloorRms: 0.13,
+        ),
+      ),
+      qrn: SsbQrnConfig(
+        sferic: SsbSfericConfig(db: 1.5, rate: 5.5, sigma: 1.4),
+        decay: SsbSfericDecayConfig(
+          tauFast: 0.002,
+          tauSlow: 0.011,
+          slowWeight: 0.4,
+        ),
+      ),
+      qrm: SsbQrmConfig(
+        cw: SsbCwQrmConfig(db: -1.5, wpm: 21, intermittent: false),
+        heterodyne: SsbHeterodyneConfig(db: -6, freqHz: 900),
+        rtty: SsbRttyQrmConfig(db: -5, intermittent: false),
+        voice: SsbVoiceQrmConfig(db: -2, offsetHz: -150, turnPauses: false),
+      ),
+      output: SsbOutputConfig(
+        adjacent: SsbAdjacentQrmConfig(
+          db: 34,
+          offsetHz: 4200,
+          leakDb: 33,
+          leakOffsetHz: 420,
+        ),
+        guard: SsbOutputGuardConfig(
+          splatterDb: -4,
+          seamFadeMs: 180,
+          peakCeiling: 0.88,
+          enableAgc: true,
+        ),
+      ),
     );
 
     final decoded =

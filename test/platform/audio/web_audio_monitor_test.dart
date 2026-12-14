@@ -199,15 +199,19 @@ class _Harness {
   bool retryResult = true;
 
   late final WebAudioMonitor monitor = WebAudioMonitor(
-    initialState: initState,
-    engineReady: () {
-      if (engineThrows) throw StateError('engine read failed');
-      return engineInitialized;
-    },
-    deviceStateReader: () => deviceState,
-    audioContextStateReader: () => contextState,
-    visible: () => visible,
-    visibilityStream: _visibility.stream,
+    engine: WebAudioEngineSignals(
+      initState: initState,
+      ready: () {
+        if (engineThrows) throw StateError('engine read failed');
+        return engineInitialized;
+      },
+      deviceState: () => deviceState,
+      contextState: () => contextState,
+    ),
+    page: WebAudioPageSignals(
+      visible: () => visible,
+      changes: _visibility.stream,
+    ),
     retry: () {
       retryCalls++;
       final gate = retryGate;

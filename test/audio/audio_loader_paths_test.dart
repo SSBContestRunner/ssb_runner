@@ -85,9 +85,11 @@ void main() {
     final loader = AudioLoader();
 
     await loader.warmUp(
-      accentDirs: const <String>['US'],
-      phonicType: PhonicType.standard,
-      isPlaying: () => true,
+      AudioWarmUpRequest(
+        accentDirs: const <String>['US'],
+        phonicType: PhonicType.standard,
+        progress: AudioWarmUpProgress(isPlaying: () => true),
+      ),
     );
 
     expect(loader.warmingUp.value, isFalse);

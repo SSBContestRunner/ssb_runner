@@ -8,6 +8,7 @@ import 'package:ssb_runner/audio/pcm_level.dart';
 import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
 import 'package:ssb_runner/audio/ssb_if_filter.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 void main() {
   group('SsbEllipticIfFilter', () {
@@ -44,13 +45,25 @@ void main() {
 
   group('SsbBasebandSimulator', () {
     test('is deterministic for a seed and differs for another seed', () {
-      const cfg = SsbSimConfig(seed: 42, qrnRate: 3.5, hetDb: -8, cwDb: -4);
+      const cfg = SsbSimConfig(
+        receiver: SsbReceiverConfig(session: SsbSessionConfig(seed: 42)),
+        qrn: SsbQrnConfig(sferic: SsbSfericConfig(rate: 3.5)),
+        qrm: SsbQrmConfig(
+          cw: SsbCwQrmConfig(db: -4),
+          heterodyne: SsbHeterodyneConfig(db: -8),
+        ),
+      );
       final first = SsbBasebandSimulator(cfg)
           .renderLoopPcm(const Duration(seconds: 4));
       final second = SsbBasebandSimulator(cfg)
           .renderLoopPcm(const Duration(seconds: 4));
-      final other = SsbBasebandSimulator(cfg.copyWith(seed: 43))
-          .renderLoopPcm(const Duration(seconds: 4));
+      final other = SsbBasebandSimulator(
+        cfg.copyWith(
+          receiver: const SsbReceiverConfig(
+            session: SsbSessionConfig(seed: 43),
+          ),
+        ),
+      ).renderLoopPcm(const Duration(seconds: 4));
 
       expect(first, orderedEquals(second));
       expect(first, isNot(orderedEquals(other)));
@@ -58,14 +71,20 @@ void main() {
     });
 
     test('calibrates white-noise-only floor to exact noiseFloorRms', () {
-      const cfg = SsbSimConfig(seed: 7, qrnDb: ssbLayerOffDb);
+      const cfg = SsbSimConfig(
+        receiver: SsbReceiverConfig(session: SsbSessionConfig(seed: 7)),
+        qrn: SsbQrnConfig(sferic: SsbSfericConfig(db: ssbLayerOffDb)),
+      );
       final pcm = SsbBasebandSimulator(cfg)
           .renderLoopPcm(const Duration(seconds: 8));
       expect(pcmRms(pcm), closeTo(noiseBedReferenceRms, 0.008));
     });
 
     test('cached calibration is deterministic across simulators', () {
-      const cfg = SsbSimConfig(seed: 7, qrnDb: ssbLayerOffDb);
+      const cfg = SsbSimConfig(
+        receiver: SsbReceiverConfig(session: SsbSessionConfig(seed: 7)),
+        qrn: SsbQrnConfig(sferic: SsbSfericConfig(db: ssbLayerOffDb)),
+      );
       final first = SsbBasebandSimulator(cfg)
           .renderLoopPcm(const Duration(seconds: 2));
       final second = SsbBasebandSimulator(cfg)
@@ -78,8 +97,14 @@ void main() {
     test(
       'QRN produces crisp crash peaks well above the steady noise floor',
       () {
-        const quietCfg = SsbSimConfig(seed: 19, qrnDb: ssbLayerOffDb);
-        const qrnCfg = SsbSimConfig(seed: 19, qrnDb: 2, qrnRate: 5);
+        const quietCfg = SsbSimConfig(
+          receiver: SsbReceiverConfig(session: SsbSessionConfig(seed: 19)),
+          qrn: SsbQrnConfig(sferic: SsbSfericConfig(db: ssbLayerOffDb)),
+        );
+        const qrnCfg = SsbSimConfig(
+          receiver: SsbReceiverConfig(session: SsbSessionConfig(seed: 19)),
+          qrn: SsbQrnConfig(sferic: SsbSfericConfig(db: 2, rate: 5)),
+        );
 
         final quiet = SsbBasebandSimulator(quietCfg)
             .renderLoopPcm(const Duration(seconds: 8));
@@ -95,13 +120,16 @@ void main() {
 
     test('loop seam is smooth with no click', () {
       const cfg = SsbSimConfig(
-        seed: 13,
-        hetDb: -6,
-        cwDb: -3,
-        voiceDb: -2,
-        adjDb: 30,
-        adjLeakDb: 30,
-        splatterDb: -6,
+        receiver: SsbReceiverConfig(session: SsbSessionConfig(seed: 13)),
+        qrm: SsbQrmConfig(
+          cw: SsbCwQrmConfig(db: -3),
+          heterodyne: SsbHeterodyneConfig(db: -6),
+          voice: SsbVoiceQrmConfig(db: -2),
+        ),
+        output: SsbOutputConfig(
+          adjacent: SsbAdjacentQrmConfig(db: 30, leakDb: 30),
+          guard: SsbOutputGuardConfig(splatterDb: -6),
+        ),
       );
       final pcm = SsbBasebandSimulator(cfg)
           .renderLoopPcm(const Duration(seconds: 6));
@@ -131,38 +159,36 @@ void main() {
             SsbChannelSession.simConfigFor(
               AudioTrainingProfile(
                 difficulty: difficulty,
+                seeds: const TrainingSeeds(questionSeed: 1, audioSeed: 7),
                 volume: 1,
-                questionSeed: 1,
-                audioSeed: 7,
               ),
             );
 
         final beginner = cfgFor(TrainingDifficulty.beginner);
-        expect(beginner.qrnDb, greaterThan(-120.0));
-        expect(beginner.cwDb, lessThanOrEqualTo(-120.0));
-        expect(beginner.hetDb, lessThanOrEqualTo(-120.0));
-        expect(beginner.adjDb, lessThanOrEqualTo(-120.0));
+        expect(beginner.qrn.sferic.db, greaterThan(-120.0));
+        expect(beginner.qrm.cw.db, lessThanOrEqualTo(-120.0));
+        expect(beginner.qrm.heterodyne.db, lessThanOrEqualTo(-120.0));
+        expect(beginner.output.adjacent.db, lessThanOrEqualTo(-120.0));
 
         final standard = cfgFor(TrainingDifficulty.standard);
-        expect(standard.qrnDb, greaterThan(-120.0));
-        expect(standard.cwDb, greaterThan(-120.0));
-        expect(standard.hetDb, greaterThan(-120.0));
-        expect(standard.adjDb, greaterThan(-120.0));
-        expect(standard.rttyDb, lessThanOrEqualTo(-120.0));
+        expect(standard.qrn.sferic.db, greaterThan(-120.0));
+        expect(standard.qrm.cw.db, greaterThan(-120.0));
+        expect(standard.qrm.heterodyne.db, greaterThan(-120.0));
+        expect(standard.output.adjacent.db, greaterThan(-120.0));
+        expect(standard.qrm.rtty.db, lessThanOrEqualTo(-120.0));
 
         final advanced = cfgFor(TrainingDifficulty.advanced);
-        expect(advanced.qrnDb, greaterThan(standard.qrnDb));
-        expect(advanced.rttyDb, greaterThan(-120.0));
-        expect(advanced.voiceDb, greaterThan(standard.voiceDb));
+        expect(advanced.qrn.sferic.db, greaterThan(standard.qrn.sferic.db));
+        expect(advanced.qrm.rtty.db, greaterThan(-120.0));
+        expect(advanced.qrm.voice.db, greaterThan(standard.qrm.voice.db));
       },
     );
 
     test('calibrates resolvedBedVolume for Run and Pile-up modes', () {
       const runProfile = AudioTrainingProfile(
         difficulty: TrainingDifficulty.standard,
+        seeds: TrainingSeeds(questionSeed: 1, audioSeed: 7),
         volume: 0.6,
-        questionSeed: 1,
-        audioSeed: 7,
       );
       final runSession = SsbChannelSession(
         runProfile,
@@ -175,9 +201,8 @@ void main() {
 
       const pileupProfile = AudioTrainingProfile(
         difficulty: TrainingDifficulty.advanced,
+        seeds: TrainingSeeds(questionSeed: 1, audioSeed: 7),
         volume: 0.8,
-        questionSeed: 1,
-        audioSeed: 7,
         mode: TrainingMode.pileup,
       );
       final pileupSession = SsbChannelSession(
@@ -197,9 +222,8 @@ void main() {
       () {
         const profile = AudioTrainingProfile(
           difficulty: TrainingDifficulty.beginner,
+          seeds: TrainingSeeds(questionSeed: 1, audioSeed: 11),
           volume: 1,
-          questionSeed: 1,
-          audioSeed: 11,
         );
         final session = SsbChannelSession(
           profile,
@@ -224,9 +248,8 @@ void main() {
       final full = SsbChannelSession(
         const AudioTrainingProfile(
           difficulty: TrainingDifficulty.beginner,
+          seeds: TrainingSeeds(questionSeed: 1, audioSeed: 7),
           volume: 1,
-          questionSeed: 1,
-          audioSeed: 7,
         ),
         bedDuration: const Duration(seconds: 2),
       ).processIncoming(clip, sessionSeconds: 0.5);
@@ -234,9 +257,8 @@ void main() {
       final half = SsbChannelSession(
         const AudioTrainingProfile(
           difficulty: TrainingDifficulty.beginner,
+          seeds: TrainingSeeds(questionSeed: 1, audioSeed: 7),
           volume: 0.5,
-          questionSeed: 1,
-          audioSeed: 7,
         ),
         bedDuration: const Duration(seconds: 2),
       ).processIncoming(clip, sessionSeconds: 0.5);

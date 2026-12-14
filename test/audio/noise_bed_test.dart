@@ -10,6 +10,7 @@ import 'package:ssb_runner/audio/pcm_level.dart';
 import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
 import 'package:ssb_runner/platform/audio/noise_bed_renderer_base.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 const int _sampleRate = 24000;
 
@@ -26,7 +27,10 @@ void main() {
   });
 
   test('noise bed sits in the bright SSB audio passband', () {
-    final pcm = generateNoiseBedPcm(seed: 7, qrnPerSecond: 0);
+    final pcm = generateNoiseBedPcm(
+      seed: 7,
+      layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
+    );
     final low = _bandPower(pcm, 80, 200);
     final mid = _bandPower(pcm, 800, 1600);
     final upper = _bandPower(pcm, 1800, 2600);
@@ -77,13 +81,12 @@ void main() {
     final quiet = generateNoiseBedPcm(
       seed: 11,
       duration: const Duration(seconds: 4),
-      qrnPerSecond: 0,
+      layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
     );
     final stormy = generateNoiseBedPcm(
       seed: 11,
       duration: const Duration(seconds: 4),
-      qrnPerSecond: 2,
-      qrnPeakDb: 24,
+      layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 2, peakDb: 24)),
     );
     expect(_peak(stormy), greaterThan(_peak(quiet)));
 
@@ -96,15 +99,22 @@ void main() {
 
   test('difficulty events keep the steady floor within a few dB', () {
     final quietFloor = _medianWindowRmsDb(
-      generateNoiseBedPcm(seed: 41, qrnPerSecond: 0),
+      generateNoiseBedPcm(
+        seed: 41,
+        layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
+      ),
     );
     for (final difficulty in TrainingDifficulty.values) {
       final bed = generateNoiseBedPcm(
         seed: 41,
-        qrnPerSecond: difficulty.qrnRate,
-        qrnPeakDb: difficulty.qrnPeakDb,
-        interference: difficulty.interference,
-        adjacentBabbleDb: difficulty.adjacentBabbleDb,
+        layers: NoiseBedLayers(
+          qrn: NoiseBedQrn(
+            perSecond: difficulty.qrnRate,
+            peakDb: difficulty.qrnPeakDb,
+          ),
+          interference: difficulty.interference,
+          adjacentBabbleDb: difficulty.adjacentBabbleDb,
+        ),
       );
       // The mean RMS is dominated by transient whistles, so the guard uses the
       // median 100 ms floor: that is what sets the usable SNR. The QRN/babble
@@ -119,12 +129,17 @@ void main() {
   });
 
   test('adjacent-channel babble adds a controlled layer', () {
-    final quiet = generateNoiseBedPcm(seed: 71, qrnPerSecond: 0);
+    final quiet = generateNoiseBedPcm(
+      seed: 71,
+      layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
+    );
     final babbled = generateNoiseBedPcm(
       seed: 71,
-      qrnPerSecond: 0,
-      interference: const {NoiseInterference.adjacentChannelBabble},
-      adjacentBabbleDb: -6,
+      layers: const NoiseBedLayers(
+        qrn: NoiseBedQrn(perSecond: 0),
+        interference: {NoiseInterference.adjacentChannelBabble},
+        adjacentBabbleDb: -6,
+      ),
     );
     final increaseDb = 20 * log(pcmRms(babbled) / pcmRms(quiet)) / ln10;
     expect(increaseDb, greaterThan(0.4));
@@ -147,9 +162,11 @@ void main() {
     // much quieter than that edge.
     final loudBabbled = generateNoiseBedPcm(
       seed: 71,
-      qrnPerSecond: 0,
-      interference: const {NoiseInterference.adjacentChannelBabble},
-      adjacentBabbleDb: 6,
+      layers: const NoiseBedLayers(
+        qrn: NoiseBedQrn(perSecond: 0),
+        interference: {NoiseInterference.adjacentChannelBabble},
+        adjacentBabbleDb: 6,
+      ),
     );
     final lowEdge =
         _bandPower(loudBabbled, 450, 900) - _bandPower(quiet, 450, 900);
@@ -164,9 +181,11 @@ void main() {
     Uint8List generate(int seed) => generateNoiseBedPcm(
       seed: seed,
       duration: duration,
-      qrnPerSecond: 0,
-      interference: const {NoiseInterference.adjacentChannelBabble},
-      adjacentBabbleDb: -8,
+      layers: const NoiseBedLayers(
+        qrn: NoiseBedQrn(perSecond: 0),
+        interference: {NoiseInterference.adjacentChannelBabble},
+        adjacentBabbleDb: -8,
+      ),
     );
 
     expect(generate(17), generate(17));
@@ -177,9 +196,11 @@ void main() {
     final pcm = generateNoiseBedPcm(
       seed: 5,
       duration: const Duration(seconds: 2),
-      qrnPerSecond: 0,
-      interference: const {NoiseInterference.adjacentChannelBabble},
-      adjacentBabbleDb: -6,
+      layers: const NoiseBedLayers(
+        qrn: NoiseBedQrn(perSecond: 0),
+        interference: {NoiseInterference.adjacentChannelBabble},
+        adjacentBabbleDb: -6,
+      ),
     );
     final data = ByteData.sublistView(pcm);
     final count = pcm.length ~/ 2;
@@ -204,7 +225,7 @@ void main() {
     final pcm = generateNoiseBedPcm(
       seed: 31,
       duration: const Duration(seconds: 4),
-      qrnPerSecond: 0,
+      layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
     );
     final rms = pcmRms(pcm);
     expect(rms, closeTo(noiseBedReferenceRms, 0.005));
@@ -216,13 +237,12 @@ void main() {
     final quiet = generateNoiseBedPcm(
       seed: 21,
       duration: const Duration(seconds: 4),
-      qrnPerSecond: 0,
+      layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
     );
     final stormy = generateNoiseBedPcm(
       seed: 21,
       duration: const Duration(seconds: 4),
-      qrnPerSecond: 3,
-      qrnPeakDb: 24,
+      layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 3, peakDb: 24)),
     );
     expect(
       (_medianWindowRmsDb(quiet) - _medianWindowRmsDb(stormy)).abs(),
@@ -231,7 +251,10 @@ void main() {
   });
 
   test('the hiss stays steady with organic drift and no rhythmic chugging', () {
-    final pcm = generateNoiseBedPcm(seed: 7, qrnPerSecond: 0);
+    final pcm = generateNoiseBedPcm(
+      seed: 7,
+      layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
+    );
     final windows = _windowRmsDb(pcm);
     final trough = windows.reduce(min);
     final crest = windows.reduce(max);
@@ -254,8 +277,10 @@ void main() {
     () {
       final pcm = generateNoiseBedPcm(
         seed: 7,
-        qrnPerSecond: 0,
-        interference: const {NoiseInterference.heterodyneWhistle},
+        layers: const NoiseBedLayers(
+          qrn: NoiseBedQrn(perSecond: 0),
+          interference: {NoiseInterference.heterodyneWhistle},
+        ),
       );
       final slices = _strongToneSlices(pcm);
       // Multiple active 0.5 s carrier slices across a 24 s loop keep the HF
@@ -284,9 +309,11 @@ void main() {
   test('adjacent-channel babble has no narrowband whistling peaks', () {
     final pcm = generateNoiseBedPcm(
       seed: 7,
-      qrnPerSecond: 0,
-      interference: const {NoiseInterference.adjacentChannelBabble},
-      adjacentBabbleDb: -8,
+      layers: const NoiseBedLayers(
+        qrn: NoiseBedQrn(perSecond: 0),
+        interference: {NoiseInterference.adjacentChannelBabble},
+        adjacentBabbleDb: -8,
+      ),
     );
     expect(_narrowPeakDb(pcm, 250, 2700), lessThan(6.0));
   });
@@ -294,8 +321,10 @@ void main() {
   test('electrical hum has no stable narrowband pitch', () {
     final pcm = generateNoiseBedPcm(
       seed: 7,
-      qrnPerSecond: 0,
-      interference: const {NoiseInterference.mainsHum},
+      layers: const NoiseBedLayers(
+        qrn: NoiseBedQrn(perSecond: 0),
+        interference: {NoiseInterference.mainsHum},
+      ),
     );
     // The old 100/120 Hz harmonic ladder showed as evenly spaced, high-Q
     // peaks. The replacement is band-limited noise, so no 20 Hz bin in the
@@ -307,8 +336,9 @@ void main() {
     final pcm = generateNoiseBedPcm(
       seed: 7,
       duration: const Duration(seconds: 48),
-      qrnPerSecond: 2.5,
-      qrnPeakDb: 24,
+      layers: const NoiseBedLayers(
+        qrn: NoiseBedQrn(perSecond: 2.5, peakDb: 24),
+      ),
     );
     final result = _interArrivalCv(pcm);
     expect(result.count, greaterThan(40));
@@ -330,13 +360,12 @@ void main() {
     final engine = _FakeNoiseEngine();
     final player = AudioPlayer(
       engine: engine,
-      noiseBedRenderer: _FakeNoiseBedRenderer(),
+      bed: AudioBedSetup(renderer: _FakeNoiseBedRenderer()),
     );
     const profile = AudioTrainingProfile(
       difficulty: TrainingDifficulty.standard,
+      seeds: TrainingSeeds(questionSeed: 1, audioSeed: 1),
       volume: 1,
-      questionSeed: 1,
-      audioSeed: 1,
     );
 
     player.setTrainingProfile(profile);
@@ -355,13 +384,12 @@ void main() {
     final engine = _FakeNoiseEngine();
     final player = AudioPlayer(
       engine: engine,
-      noiseBedRenderer: _FakeNoiseBedRenderer(),
+      bed: AudioBedSetup(renderer: _FakeNoiseBedRenderer()),
     );
     const profile = AudioTrainingProfile(
       difficulty: TrainingDifficulty.advanced,
+      seeds: TrainingSeeds(questionSeed: 1, audioSeed: 1),
       volume: 1,
-      questionSeed: 1,
-      audioSeed: 1,
     );
 
     player.setTrainingProfile(profile);
@@ -376,13 +404,12 @@ void main() {
     final engine = _FakeNoiseEngine();
     final player = AudioPlayer(
       engine: engine,
-      noiseBedRenderer: _FakeNoiseBedRenderer(),
+      bed: AudioBedSetup(renderer: _FakeNoiseBedRenderer()),
     );
     const profile = AudioTrainingProfile(
       difficulty: TrainingDifficulty.standard,
+      seeds: TrainingSeeds(questionSeed: 1, audioSeed: 1),
       volume: 1,
-      questionSeed: 1,
-      audioSeed: 1,
     );
     player.setTrainingProfile(profile);
     await player.startPlay();
@@ -405,13 +432,12 @@ void main() {
     final engine = _FakeNoiseEngine();
     final player = AudioPlayer(
       engine: engine,
-      noiseBedRenderer: _FakeNoiseBedRenderer(),
+      bed: AudioBedSetup(renderer: _FakeNoiseBedRenderer()),
     );
     const profile = AudioTrainingProfile(
       difficulty: TrainingDifficulty.standard,
+      seeds: TrainingSeeds(questionSeed: 1, audioSeed: 1),
       volume: 1,
-      questionSeed: 1,
-      audioSeed: 1,
     );
     player.setTrainingProfile(profile);
     await player.startPlay();
@@ -436,19 +462,21 @@ void main() {
     final engine = _FakeNoiseEngine();
     final player = AudioPlayer(
       engine: engine,
-      noiseBedRenderer: _FakeNoiseBedRenderer(),
+      bed: AudioBedSetup(renderer: _FakeNoiseBedRenderer()),
     );
     const profile = AudioTrainingProfile(
       difficulty: TrainingDifficulty.advanced,
+      seeds: TrainingSeeds(questionSeed: 1, audioSeed: 1),
       volume: 1,
-      questionSeed: 1,
-      audioSeed: 1,
     );
     player.setTrainingProfile(profile);
     await player.startPlay();
     await pumpEventQueue();
 
-    player.addAudioData(Uint8List(16), isMyAudio: true);
+    player.addAudioData(
+      Uint8List(16),
+      clip: const AudioClipOptions(isMyAudio: true),
+    );
     expect(engine.bedFades.last.volume, 0.0);
   });
 }
@@ -737,7 +765,7 @@ class _FakeNoiseEngine implements AudioEngine {
   bool noiseBedPaused = false;
 
   @override
-  void setNoiseBedPaused(bool paused) {
+  void setNoiseBedPaused({required bool paused}) {
     noiseBedPaused = paused;
   }
 

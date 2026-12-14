@@ -13,10 +13,9 @@ AudioOutputStatus _status({
   bool muted = false,
 }) {
   return AudioOutputStatus(
-    hasDevice: true,
+    device: const AudioOutputDevice(hasDevice: true, deviceName: 'Speakers'),
     volume: 0.5,
     muted: muted,
-    deviceName: 'Speakers',
     source: source,
   );
 }
@@ -78,13 +77,17 @@ AudioOutputMonitor _monitor(
   bool disabled = false,
 }) {
   return AudioOutputMonitor(
-    probe: probe,
-    readEngine: readEngine ?? () => _engineReady,
+    sources: AudioMonitorSources(
+      probe: probe,
+      readEngine: readEngine ?? () => _engineReady,
+    ),
+    timing: AudioMonitorTiming(
+      clock: clock,
+      sampleScheduler: sampleScheduler,
+      pollInterval: const Duration(seconds: 2),
+    ),
     visibilityFactory: visibilityFactory,
-    clock: clock,
-    sampleScheduler: sampleScheduler,
     disabled: disabled,
-    pollInterval: const Duration(seconds: 2),
   );
 }
 

@@ -4,26 +4,43 @@ import 'dart:typed_data';
 import 'package:ssb_runner/audio/channel_sim/app_integration.dart';
 import 'package:ssb_runner/platform/audio/noise_bed_renderer.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 /// One rendered receiver floor held ready for the next run.
 class PreparedNoiseBed {
   const new({
     required this.difficulty,
     required this.audioSeed,
-    required this.pcm,
-    required this.rms,
-    required this.offMainThread,
+    required this.result,
   });
 
   final TrainingDifficulty difficulty;
   final int audioSeed;
-  final Uint8List pcm;
-  final double rms;
-  final bool offMainThread;
+
+  /// The rendered floor: PCM, measured RMS and whether it rendered off thread.
+  final NoiseBedRenderResult result;
+
+  /// 24 kHz mono PCM16 little-endian.
+  Uint8List get pcm => result.pcm;
+
+  /// Post-render RMS of the floor, in full-scale units.
+  double get rms => result.rms;
+
+  /// Whether the render ran off the UI isolate/thread.
+  bool get offMainThread => result.offMainThread;
 
   bool matches(TrainingDifficulty difficulty, int audioSeed) =>
       this.difficulty == difficulty && this.audioSeed == audioSeed;
 }
+
+/// One in-flight [NoiseBedPrewarmer.prepare] request.
+typedef _PrepareJob = ({
+  TrainingDifficulty difficulty,
+  int audioSeed,
+  int generation,
+  Completer<void> completer,
+  bool Function()? isAudioActive,
+});
 
 /// Idle-time receiver bed prewarmer (design §2.1).
 ///
@@ -123,46 +140,66 @@ class NoiseBedPrewarmer {
     final completer = Completer<void>();
     _inFlight = completer;
     _seedClaimed = false;
-
-    unawaited(() async {
-      try {
-        final profile = AudioTrainingProfile.fromDifficulty(
-          difficulty: difficulty,
-          volume: 1,
-          questionSeed: audioSeed,
-          audioSeed: audioSeed,
-        );
-        final config = SsbChannelSession.simConfigFor(profile);
-        final result = await _renderer.render(
-          config,
-          SsbChannelSession.defaultBedDuration,
-          isAudioActive: isAudioActive,
-        );
-        if (generation != _generation) {
-          return;
-        }
-        final prepared = PreparedNoiseBed(
-          difficulty: difficulty,
-          audioSeed: audioSeed,
-          pcm: result.pcm,
-          rms: result.rms,
-          offMainThread: result.offMainThread,
-        );
-        _prepared = prepared;
-        onPrepared?.call(prepared);
-      } on Object catch (_) {
-        // Prewarming is opportunistic: a failure just leaves the slot empty
-        // and the player's sync gate handles the cold path.
-      } finally {
-        if (identical(_inFlight, completer)) {
-          _inFlight = null;
-        }
-        if (!completer.isCompleted) {
-          completer.complete();
-        }
-      }
-    }());
+    unawaited(
+      _runPrepare((
+        difficulty: difficulty,
+        audioSeed: audioSeed,
+        generation: generation,
+        completer: completer,
+        isAudioActive: isAudioActive,
+      )),
+    );
     return completer.future;
+  }
+
+  Future<void> _runPrepare(_PrepareJob job) async {
+    try {
+      final prepared = await _renderPrepared(job);
+      if (prepared == null) {
+        return;
+      }
+      _prepared = prepared;
+      onPrepared?.call(prepared);
+    } on Object catch (_) {
+      // Prewarming is opportunistic: a failure just leaves the slot empty
+      // and the player's sync gate handles the cold path.
+    } finally {
+      _complete(job.completer);
+    }
+  }
+
+  /// Renders the bed for [job], or null when the slot was superseded.
+  Future<PreparedNoiseBed?> _renderPrepared(_PrepareJob job) async {
+    final profile = AudioTrainingProfile(
+      difficulty: job.difficulty,
+      seeds: TrainingSeeds(
+        questionSeed: job.audioSeed,
+        audioSeed: job.audioSeed,
+      ),
+      volume: 1,
+    );
+    final result = await _renderer.render(
+      SsbChannelSession.simConfigFor(profile),
+      SsbChannelSession.defaultBedDuration,
+      isAudioActive: job.isAudioActive,
+    );
+    if (job.generation != _generation) {
+      return null;
+    }
+    return PreparedNoiseBed(
+      difficulty: job.difficulty,
+      audioSeed: job.audioSeed,
+      result: result,
+    );
+  }
+
+  void _complete(Completer<void> completer) {
+    if (identical(_inFlight, completer)) {
+      _inFlight = null;
+    }
+    if (!completer.isCompleted) {
+      completer.complete();
+    }
   }
 
   /// Drops the slot; an in-flight render is invalidated.

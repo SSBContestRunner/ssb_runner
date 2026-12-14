@@ -48,7 +48,7 @@ class _DisabledAudioEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}
@@ -104,12 +104,16 @@ void main() {
       addTearDown(audioPlayer.stopPlay);
 
       final dataManager = ContestDataManager(
-        audioLoader: audioLoader,
-        audioPlayer: audioPlayer,
-        appSettings: settings,
-        appDatabase: db,
-        callsignLoader: callsignLoader,
-        dxccManager: dxccManager,
+        audio: ContestAudioPorts(
+          audioLoader: audioLoader,
+          audioPlayer: audioPlayer,
+          appSettings: settings,
+        ),
+        storage: ContestStoragePorts(
+          appDatabase: db,
+          callsignLoader: callsignLoader,
+          dxccManager: dxccManager,
+        ),
         inputHandler: ContestInputHandler(),
       );
       final contestManager = ContestManager(contestDataManager: dataManager);
