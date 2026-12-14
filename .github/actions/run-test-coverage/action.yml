@@ -101,7 +101,13 @@ runs:
         cores=$(nproc)
         echo "### Test runners: ${cores} on ${cores} cores" >> "$GITHUB_STEP_SUMMARY"
         start=$(date +%s)
-        flutter test --coverage --branch-coverage \
+        # --no-pub removes toolchain setup from the timed window: setup-flutter
+        # has already run `flutter pub get` for this workspace and the native
+        # hook build above already ran `flutter test --no-pub`, so the implicit
+        # pub get that `flutter test` otherwise performs is pure overhead. A
+        # stale lockfile still fails those earlier steps, so the scope, every
+        # gate flag and the 300-second budget are unchanged here.
+        flutter test --no-pub --coverage --branch-coverage \
           --test-randomize-ordering-seed random \
           --concurrency "$cores"
         end=$(date +%s)
@@ -130,7 +136,9 @@ runs:
       # Five randomized reruns of the tests this PR touches. This is deliberately
       # separate from the timed full-suite step above: a large refactor would
       # otherwise blow the 300-second budget just by rerunning its own new
-      # tests. A PR with more than 30 touched test files is sharded.
+      # tests. A PR with more than 30 touched test files is sharded, and the
+      # shards of one round run concurrently (implementation design §3.5);
+      # only the five rounds themselves stay sequential.
       if: github.event_name == 'pull_request'
       shell: bash
       env:
@@ -147,12 +155,30 @@ runs:
           echo "No changed test files; flake detection skipped."
           exit 0
         fi
-        echo "Re-running ${count} changed test file(s) five times"
+        # Shards are sized, not counted, so the parallelism is bounded by the
+        # core count as well: a round never runs more suite processes than the
+        # runner has CPUs, mirroring the one-runner-per-core choice of the timed
+        # step. Sharding changes wall-clock time only, never how many times a
+        # changed test file is executed.
+        SHARD_SIZE=30
+        parallelism=$(nproc)
+        shards=1
+        if [ "$count" -gt "$SHARD_SIZE" ]; then
+          shards=$(( (count + SHARD_SIZE - 1) / SHARD_SIZE ))
+        fi
+        if [ "$shards" -lt "$parallelism" ]; then
+          parallelism=$shards
+        fi
+        echo "Re-running ${count} changed test file(s) five times: ${shards} shard(s) of at most ${SHARD_SIZE} file(s), ${parallelism} shard(s) at a time"
         for round in $(seq 1 5); do
-          echo "::group::Flake round ${round}/5"
-          if [ "$count" -gt 30 ]; then
-            printf '%s\n' "${changed[@]}" | xargs -n 30 \
-              flutter test --test-randomize-ordering-seed random
+          echo "::group::Flake round ${round}/5 (shards: ${shards}, parallelism: ${parallelism})"
+          if [ "$shards" -gt 1 ]; then
+            # xargs propagates a failing invocation as exit status 123 and
+            # `set -euo pipefail` turns that into a failed step, so one red
+            # shard fails the gate even though the remaining shards finish.
+            printf '%s\n' "${changed[@]}" \
+              | xargs -n "$SHARD_SIZE" -P "$parallelism" \
+                  flutter test --test-randomize-ordering-seed random
           else
             flutter test --test-randomize-ordering-seed random "${changed[@]}"
           fi
