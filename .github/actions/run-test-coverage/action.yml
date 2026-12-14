@@ -87,8 +87,9 @@ runs:
       # runner prints the seed so a failure is reproducible locally. Branch
       # coverage is measured in the same run because the strict gate enforces
       # it (docs/design/quality_gates_strict.md §6). The 300-second budget
-      # applies to this single full-suite run only; the changed-test flake
-      # reruns below run in a separate step so they cannot crowd it out.
+      # applies to this single full-suite run only; the coverage gate and the
+      # changed-test flake reruns below run in separate steps so they cannot
+      # crowd it out, and the gate is evaluated before the reruns.
       #
       # One runner per core: the suite mixes CPU-bound DSP tests with
       # widget/timer tests that wait, so oversubscribing was measured on the
@@ -132,6 +133,29 @@ runs:
         git fetch --no-tags --depth=1 origin
         "${{ github.event.pull_request.base.sha }}"
 
+    - name: Evaluate the coverage gates
+      # Deliberately evaluated before the flake reruns below: the gate reads the
+      # coverage data of the timed run only, so it must never be skipped just
+      # because a late randomized rerun turned red. A missed threshold fails this
+      # step and therefore the job: the policy in
+      # tool/ci/coverage_thresholds.yaml runs in `enforce` mode. bash is
+      # requested explicitly because container steps default to sh, which has
+      # no arrays.
+      shell: bash
+      working-directory: tool/ci
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        set -euo pipefail
+        args=(--repo ../..)
+        if [ -n "${BASE_SHA:-}" ]; then
+          args+=(--base-ref "$BASE_SHA")
+        fi
+        if [ -n "${GITHUB_RUN_ID:-}" ]; then
+          args+=(--run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${GITHUB_RUN_ID}")
+        fi
+        dart run bin/coverage.dart report "${args[@]}"
+
     - name: Re-run changed tests for flake detection
       # Five randomized reruns of the tests this PR touches. This is deliberately
       # separate from the timed full-suite step above: a large refactor would
@@ -139,7 +163,11 @@ runs:
       # tests. A PR with more than 30 touched test files is sharded, and the
       # shards of one round run concurrently (implementation design §3.5);
       # only the five rounds themselves stay sequential.
-      if: github.event_name == 'pull_request'
+      #
+      # `always()` keeps this step running after a failed coverage gate: the
+      # flakes it detects and the thresholds it does not own are independent
+      # signals, and a red gate must not hide a flaky test.
+      if: always() && github.event_name == 'pull_request'
       shell: bash
       env:
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -184,26 +212,6 @@ runs:
           fi
           echo "::endgroup::"
         done
-
-    - name: Evaluate the coverage gates
-      # A missed threshold fails this step and therefore the job: the policy
-      # in tool/ci/coverage_thresholds.yaml runs in `enforce` mode. bash is
-      # requested explicitly because container steps default to sh, which has
-      # no arrays.
-      shell: bash
-      working-directory: tool/ci
-      env:
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      run: |
-        set -euo pipefail
-        args=(--repo ../..)
-        if [ -n "${BASE_SHA:-}" ]; then
-          args+=(--base-ref "$BASE_SHA")
-        fi
-        if [ -n "${GITHUB_RUN_ID:-}" ]; then
-          args+=(--run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${GITHUB_RUN_ID}")
-        fi
-        dart run bin/coverage.dart report "${args[@]}"
 
     - name: Render the HTML coverage report
       # Runs even after a failed gate: the HTML report is the artefact a

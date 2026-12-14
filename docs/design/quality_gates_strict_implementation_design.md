@@ -140,6 +140,7 @@
 1. **[.github/actions/run-test-coverage/action.yml](../../.github/actions/run-test-coverage/action.yml)**：
    - 单次全量测试与计时门禁：运行 `flutter test --coverage --branch-coverage --test-randomize-ordering-seed random`，仅对本次全量测试记录执行秒数并写入 `$GITHUB_STEP_SUMMARY`，超过 `300` 秒直接 **FAIL**。
    - 独立 PR 增量防 Flake 步骤：在计时门禁之后单独提取 PR 新增/修改的 `test/**/*_test.dart`，额外执行 5 轮 `--test-randomize-ordering-seed random` 复跑（不计入 300 秒单套耗时；若单 PR 变更测试文件 > 30 个，按测试子包并发分片执行）。
+   - 步骤顺序：覆盖率门禁（`coverage.dart report`）紧接单次全量测试执行，必须排在 5 轮防 Flake 复跑之前——偶发红不得连带吞掉覆盖率报告与产物；5 轮复跑以 `always() && github.event_name == 'pull_request'` 保底继续执行，两者互不遮蔽。
    - HTML 报告：`genhtml coverage/lcov.filtered.info --branch-coverage --output-directory coverage/html --quiet`
 2. **[lcov.dart](../../tool/ci/lib/src/lcov.dart)、[git_diff.dart](../../tool/ci/lib/src/git_diff.dart)、[config.dart](../../tool/ci/lib/src/config.dart)、[metrics.dart](../../tool/ci/lib/src/metrics.dart)、[report.dart](../../tool/ci/lib/src/report.dart)**：
    - `LcovRecord` 与 `LcovFile` 解析、过滤并完整写回 `BRDA:` / `BRF:` / `BRH:` 记录（`taken == '-'` 计为未命中 `0`）。
