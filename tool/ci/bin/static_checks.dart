@@ -117,7 +117,12 @@ void main(List<String> arguments) {
       onMeasured: allFunctions.add,
     ),
     if (complexity['aggregates'] != null)
-      checkAggregates(functions: allFunctions, policy: aggregatePolicy),
+      checkAggregates(
+        functions: allFunctions,
+        policy: aggregatePolicy,
+        perFunctionPolicy: complexityPolicy,
+        ledgerEntries: complexityPolicy.baseline.length,
+      ),
     checkFileMetrics(
       index: index,
       scope: parseGlobs(fileMetricsConfig['paths']),

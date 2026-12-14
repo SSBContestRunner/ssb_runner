@@ -278,18 +278,30 @@ StaticCheckResult checkComplexity({
     }
 
     if (limit.tightenedBy(metrics)) {
-      notes.add(
-        '`${metrics.file}` `${metrics.name}` is under its recorded ceiling '
-        '(${metrics.summary}); lower the `baseline` entry.',
+      findings.add(
+        StaticFinding(
+          check: 'complexity',
+          file: metrics.file,
+          line: metrics.line,
+          message:
+              'Stale `baseline` entry: `${metrics.name}` is under its recorded '
+              'ceiling (${metrics.summary}). Remove the entry.',
+        ),
       );
     }
   }
 
   for (final key in policy.baseline.keys) {
     if (!measured.containsKey(key)) {
-      notes.add(
-        'Stale `baseline` entry `${policy.baseline[key]!.file}` '
-        '`${policy.baseline[key]!.name}`: no such function any more. Remove it.',
+      findings.add(
+        StaticFinding(
+          check: 'complexity',
+          file: policy.baseline[key]!.file,
+          message:
+              'Stale `baseline` entry `${policy.baseline[key]!.file}` '
+              '`${policy.baseline[key]!.name}`: no such function any more. '
+              'Remove it.',
+        ),
       );
     }
   }

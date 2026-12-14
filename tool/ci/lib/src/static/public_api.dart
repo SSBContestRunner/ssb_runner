@@ -12,6 +12,12 @@ import 'package:yaml/yaml.dart';
 /// was already in force.
 const String _policyPath = 'tool/ci/static_checks.yaml';
 
+/// The app entry point. Its only public symbol is `main`, which is called by
+/// the framework rather than by another library, so the usage ratio would
+/// always be 0% (docs/design/quality_gates_strict_implementation_design.md
+/// §3.3).
+const String _entryPoint = 'lib/main.dart';
+
 /// Public-API hygiene and stability
 /// (docs/design/quality_gates_strict.md §5, §11).
 class PublicApiPolicy {
@@ -50,6 +56,9 @@ StaticCheckResult checkPublicApi({
   }
 
   for (final file in index.files.values) {
+    if (file.path == _entryPoint) {
+      continue;
+    }
     if (!scope.any((glob) => glob.matches(file.path))) {
       continue;
     }
@@ -82,6 +91,9 @@ StaticCheckResult checkPublicApi({
   // An explicitly re-exported symbol must be referenced somewhere other than
   // its defining file.
   for (final file in index.files.values) {
+    if (file.path == _entryPoint) {
+      continue;
+    }
     if (!scope.any((glob) => glob.matches(file.path))) {
       continue;
     }

@@ -38,12 +38,44 @@ class AggregatePolicy {
 StaticCheckResult checkAggregates({
   required List<FunctionMetrics> functions,
   required AggregatePolicy policy,
+  ComplexityPolicy? perFunctionPolicy,
+  int ledgerEntries = 0,
 }) {
   final findings = <StaticFinding>[];
   final notes = <String>[];
   final perModule = <String, List<FunctionMetrics>>{};
   for (final function in functions) {
     perModule.putIfAbsent(_moduleOf(function.file), () => []).add(function);
+  }
+
+  if (ledgerEntries != 0) {
+    findings.add(
+      StaticFinding(
+        check: 'aggregates',
+        file: 'lib',
+        message:
+            'Complexity ledger has $ledgerEntries entr'
+            '${ledgerEntries == 1 ? 'y' : 'ies'}; the strict policy requires '
+            'an empty ledger.',
+      ),
+    );
+  }
+
+  if (perFunctionPolicy != null && functions.isNotEmpty) {
+    final offenders = functions
+        .where((function) => function.exceeds(perFunctionPolicy))
+        .length;
+    if (offenders != 0) {
+      findings.add(
+        StaticFinding(
+          check: 'aggregates',
+          file: 'lib',
+          message:
+              '$offenders of ${functions.length} functions exceed the '
+              'per-function ceilings; the strict policy requires 0.',
+        ),
+      );
+    }
   }
 
   final cyclomatics = [for (final fn in functions) fn.cyclomatic]..sort();
