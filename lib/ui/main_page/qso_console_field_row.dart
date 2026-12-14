@@ -77,6 +77,9 @@ class _QsoConsoleFieldRowState extends ConsumerState<QsoConsoleFieldRow>
     // Subscribing is a lifecycle side effect: doing it inside build() would
     // re-run it on every rebuild once the first attempt throws.
     _attachInputControl();
+    // A web build reports window focus, tab visibility and pointer releases;
+    // the native stub never invokes the callback, so the repair it triggers is
+    // covered through the pointer-up and state-change paths instead.
     _removeTextInputFocusWatch = installTextInputFocusWatch(
       () => scheduleDomFocusRepair('window'),
     );
