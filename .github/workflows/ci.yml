@@ -364,6 +364,18 @@ jobs:
         # package run.
         run: dart run tool/check_windows_imports.dart build/windows/x64/runner/Release
 
+      - name: Compare the Windows bundle against the size baseline
+        # Artifacts may grow by at most 3% between builds
+        # (docs/design/quality_gates_strict.md §10). Git Bash provides the
+        # `$GITHUB_STEP_SUMMARY` expansion the report appends to; `python` is the
+        # interpreter the windows-latest image puts on PATH.
+        shell: bash
+        run: |
+          python tool/ci/check_binary_size.py \
+            --artifact windows=build/windows/x64/runner/Release \
+            --baseline tool/ci/binary_size_baseline.json \
+            --summary "$GITHUB_STEP_SUMMARY"
+
   compile-linux:
     name: Compile (linux)
     # Same image as package-linux: the runner links against the container's
@@ -388,6 +400,8 @@ jobs:
       - name: Build Linux runner
         # Same CMake configuration and build hooks as the packaged build (including the
         # -Wall -Werror setting in linux/CMakeLists.txt); only packaging is skipped.
+        # The artifact size gate runs in release.yml's smoke-test-debian: this job's
+        # image carries no Python interpreter (docs/design/quality_gates_strict.md §10).
         run: flutter build linux --release
 
   compile-macos:
@@ -415,3 +429,13 @@ jobs:
         # Compiles macos/Runner (Swift + Xcode project settings) that `flutter test` never
         # touches; the universal-slice and signing assertions stay with package-macos.
         run: flutter build macos --release
+
+      - name: Compare the macOS bundle against the size baseline
+        # Same 3% budget as the other platforms; the Linux bundle is measured in
+        # smoke-test-debian because its toolchain container ships no Python
+        # (docs/design/quality_gates_strict.md §10).
+        run: |
+          python3 tool/ci/check_binary_size.py \
+            --artifact macos="build/macos/Build/Products/Release/SSB Runner.app" \
+            --baseline tool/ci/binary_size_baseline.json \
+            --summary "$GITHUB_STEP_SUMMARY"

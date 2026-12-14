@@ -39,6 +39,25 @@ exclude:
   - pattern: "lib/db/table/**"
     category: compile_time_dsl
     reason: "Drift compile-time table schema DSL"
+  # Declaration-only files carry no executable lines, so LCOV has nothing to
+  # instrument and the `new_files` gate would report them as uncovered.
+  - pattern: "lib/platform/lifecycle/app_lifecycle_port.dart"
+    category: pure_declarations
+    reason: "Abstract lifecycle port plus its phase enum; no statements to run"
+  - pattern: "lib/ui/main_page/audio_monitor_widgets.dart"
+    category: pure_declarations
+    reason: "Conditional-import façade; only re-exports the platform widget set"
+  # Barrels keep long-standing import paths stable after the settings/state
+  # split. They contain export directives only.
+  - pattern: "lib/state/app_providers.dart"
+    category: pure_declarations
+    reason: "Re-export barrel for the app startup providers; no executable lines"
+  - pattern: "lib/state/contest_providers.dart"
+    category: pure_declarations
+    reason: "Re-export barrel for the contest providers; no executable lines"
+  - pattern: "lib/state/settings_providers.dart"
+    category: pure_declarations
+    reason: "Re-export barrel for the settings providers; no executable lines"
 
 # Dimension 1: coverage of the executable lines this PR adds or changes.
 diff:
@@ -78,21 +97,21 @@ directories:
   - path: "lib/contest_run/"
     # The coordinator long tail is covered; the floor keeps a 1% buffer for
     # the `Platform.is*` branches only macOS executes (§7).
-    min_percent: 96.5
+    min_percent: 98.0
   - path: "lib/db/"
     # Measured with the compile-time table DSL excluded, which Phase E added
     # to `exclude` above.
-    min_percent: 95.0
+    min_percent: 98.0
   - path: "lib/settings/"
     min_percent: 97.5
   - path: "lib/audio/"
-    min_percent: 95.5
+    min_percent: 98.0
   - path: "lib/ui/"
     min_percent: 95.0
   # Riverpod state/DI layer: every provider, notifier and derived projection
   # is exercised by test/state/ with ProviderContainer.test fixtures.
   - path: "lib/state/"
-    min_percent: 95.0
+    min_percent: 97.5
   # Added in Phase D: the native window, exit, crash-report and filesystem
   # bootstraps now have injected seams, so the platform layer is measurable on
   # the Dart VM.

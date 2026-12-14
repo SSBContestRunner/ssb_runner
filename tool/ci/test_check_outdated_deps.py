@@ -75,9 +75,7 @@ class CheckOutdatedDepsTest(unittest.TestCase):
                 encoding="utf-8",
             )
             summary = root / "summary.md"
-            code = gate.main(
-                ["--input", str(payload_path), "--summary", str(summary)]
-            )
+            code = gate.main(["--input", str(payload_path), "--summary", str(summary)])
             self.assertEqual(code, 1)
             self.assertIn("old", summary.read_text(encoding="utf-8"))
 

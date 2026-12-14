@@ -22,9 +22,7 @@ def total_size(path: Path) -> int:
         return path.stat().st_size
     if not path.exists():
         raise FileNotFoundError(path)
-    return sum(
-        entry.stat().st_size for entry in path.rglob("*") if entry.is_file()
-    )
+    return sum(entry.stat().st_size for entry in path.rglob("*") if entry.is_file())
 
 
 def collect_sizes(targets: list[tuple[str, Path]]) -> dict[str, int]:
@@ -52,9 +50,7 @@ def compare(
             continue
         increase = (size - base) * 100 / base
         if increase > max_increase_percent:
-            rows.append(
-                f"| `{name}` | {base} | {size} | {increase:+.2f}% |"
-            )
+            rows.append(f"| `{name}` | {base} | {size} | {increase:+.2f}% |")
     return rows
 
 
@@ -84,9 +80,7 @@ def render(rows: list[str], *, max_increase_percent: float) -> str:
 
 def _parse_target(value: str) -> tuple[str, Path]:
     if "=" not in value:
-        raise argparse.ArgumentTypeError(
-            f"Expected NAME=PATH, got {value!r}"
-        )
+        raise argparse.ArgumentTypeError(f"Expected NAME=PATH, got {value!r}")
     name, path = value.split("=", 1)
     return name.strip(), Path(path)
 

@@ -71,6 +71,7 @@ if [[ "${1:-}" == "--in-container" ]]; then
   # libc6 < 2.35) fails here instead of at runtime.
   apt-get install -y --no-install-recommends "$deb"
   apt-get install -y --no-install-recommends binutils   # readelf / strings
+  apt-get install -y --no-install-recommends python3-minimal   # cold-start gate
 
   # Resolve the install dir from the package's file list rather than assuming a name: the
   # deb maker copies the bundle to /opt/<binary> and postinst symlinks
@@ -208,6 +209,19 @@ if [[ "${1:-}" == "--in-container" ]]; then
     echo "AppImage close smoke: exited after window close (rc=$rc)"
   fi
 
+  # (6) Cold start: the bootstrap writes one `boot timeline` record per launch.
+  # Growth above 10% against the committed baseline fails the release
+  # (docs/design/quality_gates_strict.md §10). The log lives in the container's
+  # HOME, so the comparison runs here rather than on the host.
+  echo 'cold start check:'
+  cold_start_log="$HOME/.local/share/com.ssbrunner.app/log/latest.log"
+  if [[ ! -f "$cold_start_log" ]]; then
+    echo "::error::no latest.log for the cold-start gate at $cold_start_log"
+    exit 1
+  fi
+  python3 /tool-ci/check_cold_start.py \
+    --log "$cold_start_log" --baseline /tool-ci/cold_start_baseline.json
+
   exit 0
 fi
 
@@ -228,4 +242,5 @@ echo "smoke-testing $deb_rel and $appimage_rel on debian:12"
 docker run --rm --platform linux/amd64 \
   -v "$PWD/artifacts:/artifacts:ro" \
   -v "$script_dir/$(basename "$0"):/smoke.sh:ro" \
+  -v "$script_dir/../../tool/ci:/tool-ci:ro" \
   debian:12 bash /smoke.sh --in-container "/artifacts/$deb_rel" "/artifacts/$appimage_rel"

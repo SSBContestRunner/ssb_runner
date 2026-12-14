@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:ssb_runner/audio/noise_bed.dart';
 import 'package:ssb_runner/audio/pcm_to_wav.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 /// Renders audition copies of the generated receiver noise bed into `debug/`.
 ///
@@ -14,10 +15,11 @@ void main() {
   final watch = Stopwatch()..start();
   final bed = generateNoiseBedPcm(
     seed: seed,
-    qrnPerSecond: standard.qrnRate,
-    qrnPeakDb: standard.qrnPeakDb,
-    interference: standard.interference,
-    adjacentBabbleDb: standard.adjacentBabbleDb,
+    layers: NoiseBedLayers(
+      qrn: NoiseBedQrn(perSecond: standard.qrnRate, peakDb: standard.qrnPeakDb),
+      interference: standard.interference,
+      adjacentBabbleDb: standard.adjacentBabbleDb,
+    ),
   );
   watch.stop();
   stdout.writeln('24 s bed generated in ${watch.elapsedMilliseconds} ms');
@@ -28,53 +30,73 @@ void main() {
   // hash instead of guessing.
   _write(
     'debug/noise_bed_layer_hiss.wav',
-    generateNoiseBedPcm(seed: seed, qrnPerSecond: 0),
+    generateNoiseBedPcm(
+      seed: seed,
+      layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
+    ),
   );
   _write(
     'debug/noise_bed_layer_qrn.wav',
-    generateNoiseBedPcm(seed: seed, qrnPerSecond: 2.5, qrnPeakDb: 24),
+    generateNoiseBedPcm(
+      seed: seed,
+      layers: const NoiseBedLayers(
+        qrn: NoiseBedQrn(perSecond: 2.5, peakDb: 24),
+      ),
+    ),
   );
   _write(
     'debug/noise_bed_layer_whistles.wav',
     generateNoiseBedPcm(
       seed: seed,
-      qrnPerSecond: 0,
-      interference: const {NoiseInterference.heterodyneWhistle},
+      layers: const NoiseBedLayers(
+        qrn: NoiseBedQrn(perSecond: 0),
+        interference: {NoiseInterference.heterodyneWhistle},
+      ),
     ),
   );
   _write(
     'debug/noise_bed_layer_hum.wav',
     generateNoiseBedPcm(
       seed: seed,
-      qrnPerSecond: 0,
-      interference: const {NoiseInterference.mainsHum},
+      layers: const NoiseBedLayers(
+        qrn: NoiseBedQrn(perSecond: 0),
+        interference: {NoiseInterference.mainsHum},
+      ),
     ),
   );
   _write(
     'debug/noise_bed_layer_babble.wav',
     generateNoiseBedPcm(
       seed: seed,
-      qrnPerSecond: 0,
-      interference: const {NoiseInterference.adjacentChannelBabble},
-      adjacentBabbleDb: -8,
+      layers: const NoiseBedLayers(
+        qrn: NoiseBedQrn(perSecond: 0),
+        interference: {NoiseInterference.adjacentChannelBabble},
+        adjacentBabbleDb: -8,
+      ),
     ),
   );
   _write(
     'debug/noise_bed_layer_digital_hash.wav',
     generateNoiseBedPcm(
       seed: seed,
-      qrnPerSecond: 0,
-      interference: const {NoiseInterference.digitalHash},
+      layers: const NoiseBedLayers(
+        qrn: NoiseBedQrn(perSecond: 0),
+        interference: {NoiseInterference.digitalHash},
+      ),
     ),
   );
 
   for (final difficulty in TrainingDifficulty.values) {
     final difficultyBed = generateNoiseBedPcm(
       seed: seed,
-      qrnPerSecond: difficulty.qrnRate,
-      qrnPeakDb: difficulty.qrnPeakDb,
-      interference: difficulty.interference,
-      adjacentBabbleDb: difficulty.adjacentBabbleDb,
+      layers: NoiseBedLayers(
+        qrn: NoiseBedQrn(
+          perSecond: difficulty.qrnRate,
+          peakDb: difficulty.qrnPeakDb,
+        ),
+        interference: difficulty.interference,
+        adjacentBabbleDb: difficulty.adjacentBabbleDb,
+      ),
     );
     _write(
       'debug/noise_bed_${difficulty.id}.wav',
@@ -104,9 +126,8 @@ void main() {
   // noise, then the Standard floor underneath.
   const profile = AudioTrainingProfile(
     difficulty: TrainingDifficulty.standard,
+    seeds: TrainingSeeds(questionSeed: 1, audioSeed: seed),
     volume: 1,
-    questionSeed: 1,
-    audioSeed: seed,
   );
   final processed = AudioTrainingEffects(profile).apply(voice);
   _write(

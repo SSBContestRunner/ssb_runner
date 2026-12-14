@@ -95,4 +95,22 @@ run_close_scenario() {
 run_close_scenario 'macos-window-close' ''
 run_close_scenario 'macos-window-close-hang' 'SSB_RUNNER_TEST_EXIT_HANG=1'
 
+# (3) Cold start: the bootstrap writes one `boot timeline` record per launch, and
+# a release build has no console, so the file sink is the only source. Growth
+# above 10% against the committed baseline fails the release
+# (docs/design/quality_gates_strict.md §10). Release builds are sandboxed, hence
+# the container path; the unsandboxed location is the debug fallback.
+echo '== cold start =='
+log=''
+for candidate in \
+  "$HOME/Library/Containers/com.ssbrunner.app/Data/Library/Application Support/com.ssbrunner.app/log/latest.log" \
+  "$HOME/Library/Application Support/com.ssbrunner.app/log/latest.log"; do
+  if [[ -f "$candidate" ]]; then
+    log="$candidate"
+    break
+  fi
+done
+[[ -n "$log" ]] || fail 'no latest.log found for the cold-start gate'
+python3 tool/ci/check_cold_start.py --log "$log" --baseline tool/ci/cold_start_baseline.json
+
 echo 'macOS exit smoke test passed'

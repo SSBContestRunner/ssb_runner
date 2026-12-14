@@ -68,10 +68,7 @@ THRESHOLD_METRICS = {
     METRIC_DEBT_RATIO: 5.0,
 }
 ALL_METRICS = (
-    OVERALL_METRICS
-    + NEW_CODE_METRICS
-    + ZERO_METRICS
-    + tuple(THRESHOLD_METRICS)
+    OVERALL_METRICS + NEW_CODE_METRICS + ZERO_METRICS + tuple(THRESHOLD_METRICS)
 )
 
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -349,9 +346,7 @@ def _parse_threshold_metric(
     )
     if raw is None:
         if is_new_code and allow_missing_new_code:
-            return MetricResult(
-                metric_key, scope_label, None, True, f"<={max_value}"
-            )
+            return MetricResult(metric_key, scope_label, None, True, f"<={max_value}")
         raise GateError(f"Missing SonarCloud metric value for {metric_key!r}")
 
     try:
@@ -515,43 +510,48 @@ def run_gate(
         if isinstance(m, dict) and "metric" in m
     }
     allow_missing_new = gate_status == STATUS_NONE
-    metric_results = [
-        _parse_metric(
-            measures_by_key,
-            key,
-            is_new_code=False,
-            allow_missing_new_code=False,
-        )
-        for key in OVERALL_METRICS
-    ] + [
-        _parse_metric(
-            measures_by_key,
-            key,
-            is_new_code=True,
-            allow_missing_new_code=allow_missing_new,
-        )
-        for key in NEW_CODE_METRICS
-    ] + [
-        _parse_threshold_metric(
-            measures_by_key,
-            key,
-            0.0,
-            is_new_code=key.startswith("new_"),
-            allow_missing_new_code=(
-                allow_missing_new if key.startswith("new_") else False
-            ),
-        )
-        for key in ZERO_METRICS
-    ] + [
-        _parse_threshold_metric(
-            measures_by_key,
-            key,
-            max_value,
-            is_new_code=key.startswith("new_"),
-            allow_missing_new_code=allow_missing_new,
-        )
-        for key, max_value in THRESHOLD_METRICS.items()
-    ]
+    metric_results = (
+        [
+            _parse_metric(
+                measures_by_key,
+                key,
+                is_new_code=False,
+                allow_missing_new_code=False,
+            )
+            for key in OVERALL_METRICS
+        ]
+        + [
+            _parse_metric(
+                measures_by_key,
+                key,
+                is_new_code=True,
+                allow_missing_new_code=allow_missing_new,
+            )
+            for key in NEW_CODE_METRICS
+        ]
+        + [
+            _parse_threshold_metric(
+                measures_by_key,
+                key,
+                0.0,
+                is_new_code=key.startswith("new_"),
+                allow_missing_new_code=(
+                    allow_missing_new if key.startswith("new_") else False
+                ),
+            )
+            for key in ZERO_METRICS
+        ]
+        + [
+            _parse_threshold_metric(
+                measures_by_key,
+                key,
+                max_value,
+                is_new_code=key.startswith("new_"),
+                allow_missing_new_code=allow_missing_new,
+            )
+            for key, max_value in THRESHOLD_METRICS.items()
+        ]
+    )
 
     passed = gate_ok and all(item.passed for item in metric_results)
     issues: list[dict[str, Any]] = []

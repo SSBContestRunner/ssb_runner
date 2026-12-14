@@ -254,4 +254,20 @@ for ($round = 1; $round -le $startupCloseRounds; $round++) {
   }
 }
 
+# Cold start: the bootstrap writes one `boot timeline` record per launch, and a
+# growth above 10% against the committed baseline fails the release
+# (docs/design/quality_gates_strict.md §10). The file sink is authoritative
+# because a release build has no console.
+Write-Host '== cold start =='
+$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..')
+$coldStartLogs = @($AppDataLog, (Join-Path $ExtractRoot 'log\latest.log')) |
+  Where-Object { Test-Path $_ }
+if (-not $coldStartLogs) {
+  Fail "no latest.log for the cold-start gate ($AppDataLog)"
+}
+python (Join-Path $repoRoot 'tool\ci\check_cold_start.py') `
+  --log $coldStartLogs[0] `
+  --baseline (Join-Path $repoRoot 'tool\ci\cold_start_baseline.json')
+if ($LASTEXITCODE -ne 0) { Fail 'cold start exceeded the 10% budget' }
+
 Write-Host 'Windows exit smoke test passed'

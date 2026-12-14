@@ -163,7 +163,7 @@ String buildSummaryMarkdown(CoverageReport report, {String? runUrl}) {
     ..writeln('| :--- | ---: | ---: | :--- |')
     ..writeln(
       '| `lib/` overall | ${_percent(report.overall)} '
-      '($report.overall.covered/$report.overall.total) '
+      '(${report.overall.covered}/${report.overall.total}) '
       '| ${report.overallGateConfigured ? _threshold(report.thresholds.total.minPercent) : '–'} '
       '| ${_status(report.overallGatePassed)} |',
     )

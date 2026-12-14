@@ -1,8 +1,14 @@
 # Policy for `dart run tool/ci/bin/static_checks.dart`
-# (docs/design/ci_coverage_and_static_analysis_design.md §2.3).
+# (docs/design/ci_coverage_and_static_analysis_design.md §2.3,
+#  docs/design/quality_gates_strict.md).
 #
 # The policy lives in the repository so a change is reviewed like code instead
 # of being buried in the workflow YAML. Every section maps to one check.
+#
+# The debt-cleanup programme (docs/design/quality_gates_strict_implementation_
+# design.md) landed every limit at its final value: there is no `baseline`, no
+# `frozen` entry and no architecture exception left. Anything that trips a
+# check now is a regression introduced by the current change.
 
 # Machine-generated sources are not hand-edited or layered, so they are excluded
 # from all graph-based checks (imports, cycles, dead files, complexity).
@@ -11,9 +17,14 @@ exclude:
   - "lib/dxcc/generated/**"
   - "lib/l10n/generated/**"
 
+policy:
+  # An architecture exception must carry an expiry date so it cannot live
+  # forever; the list itself is empty, this is the ceiling for future entries.
+  max_exception_days: 90
+
 architecture:
   # 1. The domain core owns the contest rules and must stay independent of the
-  # presentation layer and of Flutter widgets.
+  # presentation layer, of Flutter widgets and of Riverpod.
   domain_paths:
     - "lib/contest_run/**"
     - "lib/contest_type/**"
@@ -23,14 +34,49 @@ architecture:
   domain_forbidden:
     - "lib/ui/**"
     - "lib/state/**"
+    - "package:flutter_riverpod/**"
+    - "package:riverpod/**"
     - "package:material_ui/**"
     - "package:flutter/widgets.dart"
     - "package:flutter/material.dart"
     - "package:flutter/cupertino.dart"
-    - "package:flutter_riverpod/**"
-    - "package:riverpod/**"
 
-  # 2. Browser and desktop-window APIs stay inside the platform layer. Web
+  # 2. The Riverpod state layer orchestrates the domain and never builds widgets
+  # or touches storage, audio and crash reporting directly.
+  state_paths:
+    - "lib/state/**"
+  state_forbidden:
+    - "lib/ui/**"
+    - "package:material_ui/**"
+    - "package:flutter/widgets.dart"
+    - "package:flutter/material.dart"
+    - "package:flutter/cupertino.dart"
+    - "package:toastification/**"
+    - "package:drift/**"
+    - "package:sqlite3/**"
+    - "package:catcher_2/**"
+
+  # 3. The UI layer talks to the domain through providers and ports only.
+  ui_paths:
+    - "lib/ui/**"
+  ui_forbidden:
+    - "package:flutter_bloc/**"
+    - "package:drift/**"
+    - "package:sqlite3/**"
+    - "package:shared_preferences/**"
+    - "package:catcher_2/**"
+    - "package:flutter_soloud/**"
+    - "package:glint_audio_pure/**"
+    - "package:archive/**"
+    - "package:xml/**"
+    - "package:logger/**"
+
+  # 4. A module exposes its `internal/` and `src/` subtrees only to itself.
+  module_internal_globs:
+    - "lib/*/internal/**"
+    - "lib/*/src/**"
+
+  # 5. Browser and desktop-window APIs stay inside the platform layer. Web
   # conditional implementations (`*_web.dart`, `**/web/**`) are the one place
   # outside `lib/platform/` where `dart:js_interop` and `package:web` belong,
   # because the VM never compiles them.
@@ -47,429 +93,57 @@ architecture:
     - "package:window_manager/**"
     - "package:nativeapi/**"
 
-  # 3. Production code logs through AppLogger, never through the console.
+  # 6. Production code logs through AppLogger, never through the console.
   call_paths:
     - "lib/**"
   forbidden_calls:
     - print
     - debugPrint
 
-  # Tracked exceptions, each carrying the reason it cannot be fixed yet. The
-  # check fails when an entry stops being needed, so this list can only shrink.
-  allow:
-    - file: lib/contest_run/new/contest_running_manager.dart
-      rule: domain_layer
-      reason: >-
-        The running manager still observes app lifecycle and keyboard input
-        through WidgetsBinding; extracting a lifecycle port is a separate
-        change and must not ride along with the CI work.
+  # No exceptions. `lib/contest_run/new/contest_running_manager.dart` used to
+  # observe lifecycle and keyboard input through WidgetsBinding; both are now
+  # `AppLifecyclePort` / keyboard ports constructed at the composition root.
+  allow: []
 
 cycles:
-  # No historical cycles: qso_types.dart broke the single-call cycle.
+  # No historical cycles: `qso_types.dart` broke the single-call cycle and the
+  # contest-run split kept the graph acyclic.
   allowed: []
 
 complexity:
   paths:
     - "lib/**"
-  max_cyclomatic: 15
-  max_nesting: 4
-  max_lines: 80
-  # Functions that were already over a limit when the gate landed. They are
-  # measured on every run and may never get worse; the recorded numbers are
-  # lowered as the functions are cleaned up. Anything not listed here must stay
-  # within the limits above.
-  # Regenerate with `dart run bin/static_checks.dart --print-baseline`.
-  baseline:
-    - file: lib/audio/audio_loader.dart
-      name: AudioLoader.warmUp
-      cyclomatic: 26
-      cognitive: 45
-      nesting: 4
-      lines: 88
-      params: 6
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 1
-    - file: lib/audio/audio_player.dart
-      name: AudioPlayer._startNoiseBed
-      cyclomatic: 19
-      cognitive: 17
-      nesting: 4
-      lines: 70
-      params: 0
-      boolean_ops: 4
-      switch_cases: 0
-      returns: 4
-    - file: lib/audio/channel_sim/app_integration.dart
-      name: SsbChannelSession.processIncoming
-      cyclomatic: 27
-      cognitive: 32
-      nesting: 3
-      lines: 92
-      params: 4
-      boolean_ops: 2
-      switch_cases: 3
-      returns: 3
-    - file: lib/audio/ssb_baseband_sim.dart
-      name: SsbBasebandSimulator
-      cyclomatic: 15
-      cognitive: 16
-      nesting: 2
-      lines: 85
-      params: 1
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 0
-    - file: lib/audio/ssb_baseband_sim.dart
-      name: SsbBasebandSimulator.generateBlock
-      cyclomatic: 19
-      cognitive: 24
-      nesting: 3
-      lines: 57
-      params: 1
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 1
-    - file: lib/audio/ssb_baseband_sim.dart
-      name: SsbSimConfig.copyWith
-      cyclomatic: 35
-      cognitive: 34
-      nesting: 0
-      lines: 36
-      params: 34
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 0
-    - file: lib/audio/ssb_baseband_sim.dart
-      name: _VoiceSynthSource.process
-      cyclomatic: 20
-      cognitive: 32
-      nesting: 4
-      lines: 124
-      params: 1
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 1
-    - file: lib/audio/ssb_baseband_sim.dart
-      name: _limitPeaksLookAheadAsync
-      cyclomatic: 18
-      cognitive: 30
-      nesting: 3
-      lines: 59
-      params: 6
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 2
-    - file: lib/audio/ssb_if_filter.dart
-      name: designEllipticBandpassSos
-      cyclomatic: 21
-      cognitive: 26
-      nesting: 3
-      lines: 106
-      params: 6
-      boolean_ops: 2
-      switch_cases: 0
-      returns: 2
-    - file: lib/contest_run/new/contest_answer_generator.dart
-      name: ContestAnswerGenerator._generatePileupAnswer
-      cyclomatic: 19
-      cognitive: 42
-      nesting: 3
-      lines: 80
-      params: 3
-      boolean_ops: 0
-      switch_cases: 0
-      returns: 1
-    - file: lib/contest_run/new/contest_manager.dart
-      name: ContestManager.startContest
-      cyclomatic: 23
-      cognitive: 25
-      nesting: 3
-      lines: 241
-      params: 0
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 3
-    - file: lib/contest_run/new/contest_operation_event_handler.dart
-      name: ContestOperationEventHandler._handleOperationEvent
-      cyclomatic: 30
-      cognitive: 6
-      nesting: 1
-      lines: 49
-      params: 1
-      boolean_ops: 1
-      switch_cases: 12
-      returns: 3
-    - file: lib/contest_run/new/contest_state_change_handler.dart
-      name: ContestStateChangeHandler._composeMyAudio
-      cyclomatic: 20
-      cognitive: 4
-      nesting: 3
-      lines: 56
-      params: 1
-      boolean_ops: 0
-      switch_cases: 9
-      returns: 9
-    - file: lib/contest_run/new/contest_state_change_handler.dart
-      name: ContestStateChangeHandler._composePileupPcm
-      cyclomatic: 12
-      cognitive: 17
-      nesting: 3
-      lines: 112
-      params: 2
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 3
-    - file: lib/contest_run/new/contest_state_change_handler.dart
-      name: ContestStateChangeHandler._playAudioByPlayType
-      cyclomatic: 35
-      cognitive: 27
-      nesting: 3
-      lines: 184
-      params: 8
-      boolean_ops: 2
-      switch_cases: 9
-      returns: 2
-    - file: lib/contest_run/new/contest_state_change_handler.dart
-      name: ContestStateChangeHandler._preparedKeyForPlayType
-      cyclomatic: 21
-      cognitive: 4
-      nesting: 2
-      lines: 26
-      params: 3
-      boolean_ops: 1
-      switch_cases: 9
-      returns: 5
-    - file: lib/contest_run/new/contest_state_change_handler.dart
-      name: ContestStateChangeHandler._runEffect
-      cyclomatic: 26
-      cognitive: 5
-      nesting: 2
-      lines: 33
-      params: 2
-      boolean_ops: 1
-      switch_cases: 11
-      returns: 1
-    - file: lib/contest_run/pileup_matcher.dart
-      name: matchPileupCallsign
-      cyclomatic: 32
-      cognitive: 44
-      nesting: 3
-      lines: 88
-      params: 5
-      boolean_ops: 2
-      switch_cases: 0
-      returns: 11
-    - file: lib/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart
-      name: initSearchAndPounceRunStateMachine
-      cyclomatic: 14
-      cognitive: 38
-      nesting: 4
-      lines: 249
-      params: 2
-      boolean_ops: 1
-      switch_cases: 3
-      returns: 1
-    - file: lib/contest_run/state_machine/single_call/single_call_run_state_machine.dart
-      name: initSingleCallRunStateMachine
-      cyclomatic: 35
-      cognitive: 92
-      nesting: 5
-      lines: 537
-      params: 3
-      boolean_ops: 1
-      switch_cases: 4
-      returns: 1
-    - file: lib/l10n/locale_resolution.dart
-      name: resolveAppLocale
-      cyclomatic: 16
-      cognitive: 12
-      nesting: 2
-      lines: 26
-      params: 2
-      boolean_ops: 2
-      switch_cases: 3
-      returns: 5
-    - file: lib/logging/boot_trace_reader.dart
-      name: readBootTrace
-      cyclomatic: 20
-      cognitive: 27
-      nesting: 3
-      lines: 72
-      params: 1
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 5
-    - file: lib/logging/crash_payload.dart
-      name: buildCrashIssuePayload
-      cyclomatic: 10
-      cognitive: 7
-      nesting: 1
-      lines: 81
-      params: 1
-      boolean_ops: 2
-      switch_cases: 0
-      returns: 1
-    - file: lib/platform/compute/compute_pool_native.dart
-      name: _workerMain
-      cyclomatic: 5
-      cognitive: 9
-      nesting: 5
-      lines: 25
-      params: 1
-      boolean_ops: 0
-      switch_cases: 0
-      returns: 0
-    - file: lib/platform/crash/crash_verification_web.dart
-      name: _CrashVerificationWidgetState._mountTurnstile
-      cyclomatic: 25
-      cognitive: 29
-      nesting: 4
-      lines: 101
-      params: 0
-      boolean_ops: 3
-      switch_cases: 0
-      returns: 4
-    - file: lib/ui/crash_report_page.dart
-      name: _CrashReportPageState.build
-      cyclomatic: 7
-      cognitive: 9
-      nesting: 2
-      lines: 87
-      params: 1
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 1
-    - file: lib/ui/main_page/key_reference_dialog.dart
-      name: KeyReferenceDialog.build
-      cyclomatic: 5
-      cognitive: 5
-      nesting: 2
-      lines: 122
-      params: 1
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 1
-    - file: lib/ui/main_page/key_reference_dialog.dart
-      name: _KeyBindingsDialogState.build
-      cyclomatic: 11
-      cognitive: 20
-      nesting: 4
-      lines: 91
-      params: 1
-      boolean_ops: 0
-      switch_cases: 0
-      returns: 1
-    - file: lib/ui/main_page/release_channel_controls.dart
-      name: ReleaseChannelBadge.build
-      cyclomatic: 25
-      cognitive: 36
-      nesting: 3
-      lines: 123
-      params: 2
-      boolean_ops: 1
-      switch_cases: 2
-      returns: 3
-    - file: lib/ui/main_page/replay_armed_banner.dart
-      name: ReplayArmedBanner.build
-      cyclomatic: 2
-      cognitive: 1
-      nesting: 1
-      lines: 82
-      params: 1
-      boolean_ops: 0
-      switch_cases: 0
-      returns: 1
-    - file: lib/ui/main_page/replay_armed_banner.dart
-      name: _ReplayDetailsPanel.build
-      cyclomatic: 1
-      cognitive: 0
-      nesting: 1
-      lines: 212
-      params: 1
-      boolean_ops: 0
-      switch_cases: 0
-      returns: 1
-    - file: lib/ui/main_page/replay_armed_banner.dart
-      name: _ReplayStatusCapsuleState.build
-      cyclomatic: 8
-      cognitive: 10
-      nesting: 3
-      lines: 113
-      params: 1
-      boolean_ops: 0
-      switch_cases: 0
-      returns: 1
-    - file: lib/ui/main_page/session_panel.dart
-      name: _RunButtonState._onPressed
-      cyclomatic: 20
-      cognitive: 13
-      nesting: 1
-      lines: 45
-      params: 0
-      boolean_ops: 1
-      switch_cases: 4
-      returns: 8
-    - file: lib/ui/main_page/session_panel.dart
-      name: _StatusChip.build
-      cyclomatic: 14
-      cognitive: 19
-      nesting: 1
-      lines: 92
-      params: 2
-      boolean_ops: 2
-      switch_cases: 0
-      returns: 3
-    - file: lib/ui/main_page/settings_sheet.dart
-      name: _PracticeSeedDialogState.build
-      cyclomatic: 2
-      cognitive: 2
-      nesting: 2
-      lines: 87
-      params: 1
-      boolean_ops: 0
-      switch_cases: 0
-      returns: 1
-    - file: lib/ui/main_page/settings_sheet.dart
-      name: _SystemPanelState._restoreHistory
-      cyclomatic: 12
-      cognitive: 14
-      nesting: 3
-      lines: 98
-      params: 0
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 6
-    - file: lib/ui/main_page/settings_sheet.dart
-      name: _TrainingPanel.build
-      cyclomatic: 8
-      cognitive: 7
-      nesting: 2
-      lines: 85
-      params: 2
-      boolean_ops: 1
-      switch_cases: 0
-      returns: 1
-    - file: lib/ui/qso_result_table/qso_result_list/qso_result_row.dart
-      name: QsoRecordRow._buildRow
-      cyclomatic: 10
-      cognitive: 11
-      nesting: 1
-      lines: 108
-      params: 3
-      boolean_ops: 0
-      switch_cases: 0
-      returns: 1
-    - file: lib/ui/theme/app_theme.dart
-      name: AppTheme._build
-      cyclomatic: 4
-      cognitive: 6
-      nesting: 1
-      lines: 344
-      params: 2
-      boolean_ops: 0
-      switch_cases: 0
-      returns: 1
+  max_cyclomatic: 10
+  max_cognitive: 10
+  max_nesting: 3
+  max_lines: 50
+  # Widget `build` methods get the larger budget from PR #156 §5.
+  max_widget_build_lines: 80
+  max_params: 4
+  max_boolean_ops: 3
+  max_switch_cases: 8
+  max_returns: 5
+  enforce_guard_clauses: true
+  # Module-wide distribution guards, so a pile of small-but-branchy functions
+  # cannot hide behind the per-function limits.
+  aggregates:
+    max_avg_cyclomatic: 2.5
+    max_p95_cyclomatic: 6
+    max_p99_cyclomatic: 10
+    max_avg_cognitive: 3.0
+    max_module_avg_cyclomatic: 3.0
+  frozen: []
+
+file_metrics:
+  paths:
+    - "lib/**"
+  max_lines: 300
+  max_fanout: 10
+  max_public_api: 10
+  max_functions: 30
+  min_public_symbol_usage_percent: 80.0
+  stable_fanin_threshold: 20
+  frozen: []
 
 dead_files:
   # Everything under `lib/` must be reachable from the app entry point, a
@@ -497,3 +171,31 @@ ignores:
     - cancel_subscriptions
     - close_sinks
     - avoid_dynamic_calls
+  # No new suppressions: the cleanup removed the last `ignore_for_file`.
+  allow_ignore_for_file: false
+  allow_new_ignores: false
+  frozen: []
+
+hygiene:
+  paths:
+    - "lib/**"
+    - "test/**"
+    - "tool/**"
+  require_todo_issue: true
+  ban_commented_out_code: true
+  # Positional `bool` parameters and explicit `dynamic` are banned; a named
+  # flag or an enum has to state the intent at the call site. `bool enabled`
+  # style named parameters remain fine.
+  ban_positional_bool_params: true
+  ban_explicit_dynamic: true
+  ban_mirrors: true
+
+test_quality:
+  paths:
+    - "test/**"
+  min_assertion_ratio: 1.5
+  require_assertion_per_test: true
+  # Only the logging tests may assert on log text; everywhere else a test must
+  # observe behaviour.
+  ban_internal_log_assertions_outside:
+    - "test/logging/**"

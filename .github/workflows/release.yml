@@ -245,6 +245,22 @@ jobs:
           name: ssb-runner-linux
           path: artifacts
 
+      - name: Compare the Linux packages against the size baseline
+        # The compile job runs inside a container without Python, so the shipped
+        # .deb, .AppImage and .zip are measured here; growth above 3% fails the
+        # release (docs/design/quality_gates_strict.md §10).
+        run: |
+          set -euo pipefail
+          deb=$(find artifacts -name '*.deb' -print -quit)
+          appimage=$(find artifacts -name '*.AppImage' -print -quit)
+          zip=$(find artifacts -name '*.zip' -print -quit)
+          python3 tool/ci/check_binary_size.py \
+            --artifact "deb=$deb" \
+            --artifact "appimage=$appimage" \
+            --artifact "zip=$zip" \
+            --baseline tool/ci/binary_size_baseline.json \
+            --summary "$GITHUB_STEP_SUMMARY"
+
       - name: Run Debian 12 smoke test
         run: bash .github/scripts/smoke-test-debian.sh
 
@@ -265,6 +281,22 @@ jobs:
         with:
           name: ssb-runner-windows
           path: artifacts
+
+      - name: Compare the Windows packages against the size baseline
+        # Same 3% budget as the compile-time bundle check; the shipped zip and
+        # installer carry the runtime DLLs the bundle directory does not
+        # (docs/design/quality_gates_strict.md §10).
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Path 'artifacts' -Filter '*.zip' -File -Recurse |
+            Select-Object -First 1
+          $installer = Get-ChildItem -Path 'artifacts' -Filter '*.exe' -File -Recurse |
+            Select-Object -First 1
+          python tool/ci/check_binary_size.py `
+            --artifact "zip=$($zip.FullName)" `
+            --artifact "installer=$($installer.FullName)" `
+            --baseline tool/ci/binary_size_baseline.json `
+            --summary "$env:GITHUB_STEP_SUMMARY"
 
       - name: Run Windows smoke test
         shell: pwsh
@@ -329,6 +361,16 @@ jobs:
         with:
           name: ssb-runner-macos
           path: artifacts
+
+      - name: Compare the macOS package against the size baseline
+        # Same 3% budget as the compile-time bundle check, measured on the
+        # shipped .dmg (docs/design/quality_gates_strict.md §10).
+        run: |
+          dmg=$(find artifacts -name '*.dmg' -print -quit)
+          python3 tool/ci/check_binary_size.py \
+            --artifact "dmg=$dmg" \
+            --baseline tool/ci/binary_size_baseline.json \
+            --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Run macOS smoke test
         run: bash .github/scripts/smoke-test-macos.sh

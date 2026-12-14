@@ -1,7 +1,7 @@
 # 严格质量门禁标准（Strict Quality Gates）
 
-> 状态：标准定义（**未实施**）。本文档只固化标准与判定口径，**不修改任何代码、配置或工作流**。
-> 分支：`docs/quality-gates-strict`（基于 `origin/main@16a5008`）
+> 状态：**已全量实施（0 基线）**。本文档定义的阈值、检查项与台账已全部落地到 [static_checks.yaml](../../tool/ci/static_checks.yaml)、[coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml) 与 CI 工作流；`complexity.baseline`、`file_metrics.frozen`、`architecture.allow`、`cycles.allowed`、`ignores.frozen` 均为空。
+> 实施分支：`feat/quality-gates-strict-impl`（实施设计与分批顺序见 [quality_gates_strict_implementation_design.md](./quality_gates_strict_implementation_design.md)）
 > 日期：`2026-12-14`
 > 关联文档：[ci_coverage_and_static_analysis_design.md](./ci_coverage_and_static_analysis_design.md)、[ci_code_quality_report_design.md](./ci_code_quality_report_design.md)、[test_coverage_95_design.md](./test_coverage_95_design.md)
 > 关联实现：[static_checks.yaml](../../tool/ci/static_checks.yaml)、[coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml)、[complexity.dart](../../tool/ci/lib/src/static/complexity.dart)、[quality_report.dart](../../tool/ci/lib/src/static/quality_report.dart)、[ci.yml](../../.github/workflows/ci.yml)
@@ -219,12 +219,13 @@
 | 豁免 | `// ignore` 审计 + 到期日检查 |
 | 长期趋势 | SonarQube Cloud 看板 + [README.md](../../README.md) 徽章 |
 
-## 15. 未实施说明
+## 15. 实施状态
 
-本文档不引入任何新的门禁行为：
+本文档定义的门禁已随 `feat/quality-gates-strict-impl` 一次性落地，仓库中不再保留过渡档位：
 
-1. 现行 CI 仍按 `max_cyclomatic: 15`、`max_nesting: 4`、`max_lines: 80` 与目录 floor 90–97.5 判定。
-2. `baseline` 台账仍为 45 条，不会因本文档自动下调或失败。
-3. §13 的配置改动与新增检查项需要独立的实施 PR，且必须按 §11 的冻结 + 回收节奏分阶段推进。
-
-按本标准直接切换 `10 / 3 / 50` 会让 CI 立即失败（45 条台账 + 3 个超标热点），因此**实施顺序必须是：先补 `expires` 与 owner → 再回收 12 条已缩水台账 → 再逐步收紧阈值 → 最后清理 3 个热点与 8 个高 fan-out 文件**。
+1. [static_checks.yaml](../../tool/ci/static_checks.yaml) 直接采用最终阈值：CC ≤ 10、认知 ≤ 10、嵌套 ≤ 3、函数 ≤ 50 逻辑行（Widget `build` ≤ 80）、参数 ≤ 4、单表达式逻辑运算符 ≤ 3、switch ≤ 8 例、return ≤ 5、强制卫语句；文件 ≤ 300 行、fan-out ≤ 10、公开 API ≤ 10、函数 ≤ 30、公开符号外部使用率 ≥ 80%；聚合 Avg CC ≤ 2.5、P95 ≤ 6、P99 ≤ 10、Avg Cog ≤ 3.0、模块 Avg CC ≤ 3.0。
+2. `complexity.baseline`、`file_metrics.frozen`、`architecture.allow`、`cycles.allowed`、`ignores.frozen` 五本台账全部为空，任何新增超标即失败；`allow_ignore_for_file` 与 `allow_new_ignores` 同时关闭。
+3. [coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml) 以 `flutter test --coverage --branch-coverage` 度量：分支 ≥ 90%、总行覆盖 ≥ 97%、核心目录（`lib/audio/`、`lib/contest_run/`、`lib/db/`）≥ 98%、PR 新增文件 100%、Diff ≥ 95%。
+4. `test_quality`（断言比 ≥ 1.5、单用例至少一条断言、禁止在 `test/logging/**` 之外断言日志文本）与 `hygiene`（0 位置 `bool`、0 显式 `dynamic`、0 `// ignore`、0 游离 TODO、禁反射）已并入同一检查器并在 CI 中阻断。
+5. 后续任何放宽都必须按 §11 的例外三要素（owner / issue / expires ≤ 90 天）登记，`ratchet_guard` 拒绝新增、放宽或续期。
+6. §10 的工程门禁同步落地：[check_sonar_gate.py](../../tool/ci/check_sonar_gate.py) 增加 security hotspot、重复率与债务比五项指标；[security.yml](../../.github/workflows/security.yml) 增加 OSV High/Critical 阻断与 `dependency-freshness` job；macOS 原生构建开启 warnings-as-errors；[check_binary_size.py](../../tool/ci/check_binary_size.py)（3%）接入 [ci.yml](../../.github/workflows/ci.yml) 与 [release.yml](../../.github/workflows/release.yml)，[check_cold_start.py](../../tool/ci/check_cold_start.py)（10%）接入三个 smoke test 脚本；质量报告升级为 `schemaVersion: 2`。

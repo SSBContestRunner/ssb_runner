@@ -13,8 +13,9 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 MAX_MAJOR_LAG = 2
 _VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
@@ -97,9 +98,7 @@ def violations(
             continue
         lag = latest_major - current_major
         if lag >= max_major_lag:
-            rows.append(
-                f"| `{name}` | {current_version} | {latest_version} | {lag} |"
-            )
+            rows.append(f"| `{name}` | {current_version} | {latest_version} | {lag} |")
     return rows
 
 
@@ -107,8 +106,7 @@ def render(rows: list[str], *, max_major_lag: int) -> str:
     lines = [
         "## Dependency freshness",
         "",
-        f"Direct dependencies may lag by at most {max_major_lag - 1} major "
-        "version(s).",
+        f"Direct dependencies may lag by at most {max_major_lag - 1} major version(s).",
         "",
     ]
     if not rows:
