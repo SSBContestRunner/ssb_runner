@@ -193,8 +193,10 @@ class AppSettings {
   /// remain clear.
   double get audioVolume => _prefs.getDouble(_settingAudioVolume) ?? 1.0;
 
-  set audioVolume(double value) =>
-      _prefs.setDouble(_settingAudioVolume, value.clamp(0.2, 1.2));
+  set audioVolume(double value) {
+    unawaited(_prefs.setDouble(_settingAudioVolume, value.clamp(0.2, 1.2)));
+    _bumpSettingsRevision();
+  }
 
   /// Whether a low system volume still blocks starting a session.
   ///
@@ -203,8 +205,10 @@ class AppSettings {
   bool get audioPreflightLowVolumeWarning =>
       _prefs.getBool(_settingAudioPreflightLowVolumeWarning) ?? true;
 
-  set audioPreflightLowVolumeWarning(bool value) =>
-      _prefs.setBool(_settingAudioPreflightLowVolumeWarning, value);
+  set audioPreflightLowVolumeWarning(bool value) {
+    unawaited(_prefs.setBool(_settingAudioPreflightLowVolumeWarning, value));
+    _bumpSettingsRevision();
+  }
 
   /// Function key bindings are key-centric: every key F1–F12 always exists and
   /// may map to an [OperationAction] or to Spare (`action == null`).
@@ -669,6 +673,7 @@ class AppSettings {
   set verboseLogging(bool value) {
     unawaited(_prefs.setBool(_settingVerboseLogging, value));
     log.setVerbose(value);
+    _bumpSettingsRevision();
   }
 
   /// The last normal-state *content* size, or null when it was never saved.

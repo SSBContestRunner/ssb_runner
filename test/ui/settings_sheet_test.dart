@@ -1,7 +1,5 @@
-import 'dart:async';
-
 import 'package:drift/drift.dart' hide isNotNull, isNull;
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,13 +18,17 @@ import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
-import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
+
+import '../helpers/riverpod_test_harness.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -63,7 +65,7 @@ void main() {
   });
 
   testWidgets('selecting pile-up shows the target cue', (tester) async {
-    final harness = await _pumpSheet(tester);
+    await _pumpSheet(tester);
     await _openTab(tester, 'Training');
 
     await tester.tap(find.text('Pile-up'));
@@ -75,12 +77,10 @@ void main() {
       ),
       findsOneWidget,
     );
-
-    harness.dispose();
   });
 
   testWidgets('Japanese labels fit inside the 480px drawer', (tester) async {
-    final harness = await _pumpSheet(tester, locale: const Locale('ja'));
+    await _pumpSheet(tester, locale: const Locale('ja'));
 
     expect(find.text('設定'), findsOneWidget);
     expect(find.text('コンテストと局'), findsOneWidget);
@@ -88,14 +88,12 @@ void main() {
     expect(find.text('オーディオ'), findsOneWidget);
     expect(find.text('システム'), findsOneWidget);
     expect(tester.takeException(), isNull);
-
-    harness.dispose();
   });
 
   testWidgets('the drawer exposes four categories and merges contest/station', (
     tester,
   ) async {
-    final harness = await _pumpSheet(tester);
+    await _pumpSheet(tester);
 
     expect(find.text('Contest & station'), findsOneWidget);
     expect(find.text('Training'), findsOneWidget);
@@ -134,7 +132,6 @@ void main() {
     expect(find.text('Restore history'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('the low-volume warning switch persists', (tester) async {
@@ -151,14 +148,12 @@ void main() {
     await tester.tap(find.text('Warn about low volume'));
     await tester.pump();
     expect(harness.settings.audioPreflightLowVolumeWarning, isTrue);
-
-    harness.dispose();
   });
 
   testWidgets('the test tone reports a failure when nothing can play', (
     tester,
   ) async {
-    final harness = await _pumpSheet(tester);
+    await _pumpSheet(tester);
 
     await _openTab(tester, 'Audio');
     await tester.tap(find.text('Play test sound'));
@@ -173,14 +168,12 @@ void main() {
     // Let the toast auto-close so no timer survives the test.
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(milliseconds: 500));
-
-    harness.dispose();
   });
 
   testWidgets('CQ WPX explains the serial instead of showing an input', (
     tester,
   ) async {
-    final harness = await _pumpSheet(tester);
+    await _pumpSheet(tester);
 
     expect(
       find.text(
@@ -202,13 +195,12 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('the station panel previews the configured exchange as spoken', (
     tester,
   ) async {
-    final harness = await _pumpSheet(
+    await _pumpSheet(
       tester,
       configure: (settings) {
         settings
@@ -225,13 +217,12 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets(
     'the callsign requests an uppercase keyboard, numeric fields do not',
     (tester) async {
-      final harness = await _pumpSheet(
+      await _pumpSheet(
         tester,
         configure: (settings) => settings.contestId = 'CQ-WW-SSB',
       );
@@ -250,7 +241,6 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
-      harness.dispose();
     },
   );
 
@@ -280,9 +270,9 @@ void main() {
     expect(field.controller!.text, 'BG1XYZ');
     expect(field.controller!.value.composing, TextRange.empty);
     expect(harness.settings.stationCallsign, 'BG1XYZ');
+    expect(harness.container.read(stationCallsignProvider), 'BG1XYZ');
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('blur commits an open composition on a station exchange', (
@@ -315,11 +305,10 @@ void main() {
     expect(config['cqZone'], '07');
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('the preview follows the field while typing', (tester) async {
-    final harness = await _pumpSheet(
+    await _pumpSheet(
       tester,
       configure: (settings) => settings.contestId = 'CQ-WW-SSB',
     );
@@ -336,7 +325,6 @@ void main() {
     expect(find.text('59 24'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('switching contest updates contest and station fields at once', (
@@ -352,7 +340,8 @@ void main() {
       findsOneWidget,
     );
 
-    harness.contestCubit.changeContest('CQ-WW-SSB');
+    harness.container.read(settingsStateProvider.notifier).contestId =
+        'CQ-WW-SSB';
     await tester.pump();
     await tester.pump();
 
@@ -367,7 +356,8 @@ void main() {
     expect(find.text('CQ Zone'), findsOneWidget);
     expect(find.text('My station'), findsOneWidget);
 
-    harness.contestCubit.changeContest('ARRL-DX');
+    harness.container.read(settingsStateProvider.notifier).contestId =
+        'ARRL-DX';
     await tester.pump();
 
     expect(
@@ -377,13 +367,12 @@ void main() {
     expect(find.text('Power'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('running a session locks contest and station but keeps rules', (
     tester,
   ) async {
-    final harness = await _pumpSheet(tester, running: true);
+    await _pumpSheet(tester, running: true);
 
     expect(
       find.text(
@@ -410,7 +399,6 @@ void main() {
     expect(find.text('CQ WPX rules'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets(
@@ -495,14 +483,13 @@ void main() {
       // ends.
       await tester.pump(const Duration(seconds: 6));
       expect(tester.takeException(), isNull);
-      harness.dispose();
     },
   );
 
   testWidgets('past sessions are disabled while a session runs', (
     tester,
   ) async {
-    final harness = await _pumpSheet(tester, running: true);
+    await _pumpSheet(tester, running: true);
     await _openTab(tester, 'System');
 
     expect(
@@ -516,7 +503,6 @@ void main() {
     expect(find.text('No completed sessions yet.'), findsNothing);
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('duration clamps to the maximum like the previous settings', (
@@ -528,13 +514,54 @@ void main() {
     await tester.enterText(find.byType(TextFormField), '999');
     await tester.pump();
 
-    expect(harness.optionsCubit.state.duration, 120);
+    expect(harness.container.read(trainingOptionsProvider).duration, 120);
     expect(_durationText(tester), '120');
     // Let the "max duration" toast close so no timer stays pending.
     await tester.pump(const Duration(seconds: 3));
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
+  });
+
+  testWidgets('a cleared duration box falls back to the stored value on blur', (
+    tester,
+  ) async {
+    final harness = await _pumpSheet(
+      tester,
+      configure: (settings) => settings.contestDuration = 25,
+    );
+    await _openTab(tester, 'Training');
+    expect(_durationText(tester), '25');
+
+    final duration = find.byType(TextFormField);
+    final focusNode = tester
+        .widget<EditableText>(
+          find.descendant(of: duration, matching: find.byType(EditableText)),
+        )
+        .focusNode;
+    await tester.tap(duration);
+    await tester.pump();
+    expect(focusNode.hasFocus, isTrue);
+
+    await tester.enterText(duration, '');
+    await tester.pump();
+    expect(_durationText(tester), isEmpty);
+
+    // A change made elsewhere (a run starting, a replay being armed) must not
+    // fight the operator while the box still has focus.
+    harness.container.read(settingsStateProvider.notifier).setDuration(25);
+    await tester.pump();
+    expect(_durationText(tester), isEmpty);
+
+    focusNode.unfocus();
+    await tester.pump();
+
+    expect(
+      _durationText(tester),
+      '25',
+      reason: 'the field must never show a blank duration after blur',
+    );
+    expect(harness.container.read(trainingOptionsProvider).duration, 25);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('incoming accent selection is persisted from the audio tab', (
@@ -553,8 +580,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(harness.settings.incomingAccent, IncomingAccent.uk);
+    expect(
+      harness.container.read(trainingOptionsProvider).incomingAccent,
+      IncomingAccent.uk,
+    );
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('function keys open the reference and customize all twelve', (
@@ -589,13 +619,12 @@ void main() {
     expect(find.text('Keyboard reference'), findsNothing);
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('a deep link opens the drawer on the requested tab', (
     tester,
   ) async {
-    final harness = await _pumpSheet(tester, initialTab: SettingsTab.training);
+    await _pumpSheet(tester, initialTab: SettingsTab.training);
 
     expect(find.text('Training mode'), findsOneWidget);
     expect(find.text('Duration'), findsOneWidget);
@@ -603,16 +632,12 @@ void main() {
     expect(find.text('My station'), findsNothing);
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('a deep link marks the offending field with its issue', (
     tester,
   ) async {
-    final harness = await _pumpSheet(
-      tester,
-      focusFieldKey: SettingsFocusKeys.stationCallsign,
-    );
+    await _pumpSheet(tester, focusFieldKey: SettingsFocusKeys.stationCallsign);
 
     expect(find.text('Please set station callsign'), findsOneWidget);
     expect(
@@ -623,13 +648,12 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('an exchange deep link marks and focuses the station field', (
     tester,
   ) async {
-    final harness = await _pumpSheet(
+    await _pumpSheet(
       tester,
       configure: (settings) => settings
         ..contestId = 'CQ-WW-SSB'
@@ -642,13 +666,12 @@ void main() {
     expect(find.text('Please set CQ Zone'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('a deep link stays read-only while a session runs', (
     tester,
   ) async {
-    final harness = await _pumpSheet(
+    await _pumpSheet(
       tester,
       running: true,
       focusFieldKey: SettingsFocusKeys.stationCallsign,
@@ -659,10 +682,17 @@ void main() {
     );
     expect(field.enabled, isFalse);
     expect(field.autofocus, isFalse);
-    expect(find.text('Please set station callsign'), findsOneWidget);
+    // Readiness is frozen during a live session, so the deep link cannot
+    // surface an issue hint; the lock note explains why nothing is editable.
+    expect(find.text('Please set station callsign'), findsNothing);
+    expect(
+      find.text(
+        "Settings can't be changed while a session runs. Stop it first.",
+      ),
+      findsOneWidget,
+    );
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('an active challenge is shown read-only in the drawer', (
@@ -704,18 +734,18 @@ void main() {
     // The training tab carries the same read-only banner and locked values.
     await _openTab(tester, 'Training');
     expect(find.byKey(const Key('challengeArmedBanner')), findsOneWidget);
-    expect(harness.optionsCubit.state.mode, TrainingMode.pileup);
-    expect(harness.optionsCubit.state.duration, 15);
+    final options = harness.container.read(trainingOptionsProvider);
+    expect(options.mode, TrainingMode.pileup);
+    expect(options.duration, 15);
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('tabs with unfinished settings are labelled for screen readers', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    final harness = await _pumpSheet(tester);
+    await _pumpSheet(tester);
 
     expect(
       find.bySemanticsLabel(RegExp('Contest & station.*1 item to fix')),
@@ -728,13 +758,12 @@ void main() {
 
     semantics.dispose();
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('the duration deep link lands on the training error', (
     tester,
   ) async {
-    final harness = await _pumpSheet(
+    await _pumpSheet(
       tester,
       initialTab: SettingsTab.training,
       focusFieldKey: SettingsFocusKeys.trainingDuration,
@@ -746,13 +775,12 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 
   testWidgets('practice seed and history dialogs open from the drawer', (
     tester,
   ) async {
-    final harness = await _pumpSheet(tester);
+    await _pumpSheet(tester);
 
     await _openTab(tester, 'Training');
     await tester.tap(find.text('Practice seed').first);
@@ -773,7 +801,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(tester.takeException(), isNull);
-    harness.dispose();
   });
 }
 
@@ -795,12 +822,7 @@ String _durationText(WidgetTester tester) {
       .text;
 }
 
-typedef _Harness = ({
-  AppSettings settings,
-  ContestSettingCubit contestCubit,
-  TrainingOptionsCubit optionsCubit,
-  void Function() dispose,
-});
+typedef _Harness = ({AppSettings settings, ProviderContainer container});
 
 TrainingRunMetadata _activeChallengeRun() => TrainingRunMetadata(
   runId: 'challenge-run',
@@ -838,7 +860,6 @@ Future<_Harness> _pumpSheet(
   configure?.call(settings);
   final database = _createNeverOpenedDatabase();
   final dxccManager = DxccManager(database: database);
-  final inputHandler = ContestInputHandler();
   final dataManager = ContestDataManager(
     audioLoader: AudioLoader(),
     audioPlayer: AudioPlayer(),
@@ -846,7 +867,7 @@ Future<_Harness> _pumpSheet(
     appDatabase: database,
     callsignLoader: CallsignLoader(),
     dxccManager: dxccManager,
-    inputHandler: inputHandler,
+    inputHandler: ContestInputHandler(),
   );
   final manager = running || activeRun != null
       ? _RunningContestManager(
@@ -855,39 +876,32 @@ Future<_Harness> _pumpSheet(
         )
       : ContestManager(contestDataManager: dataManager);
 
-  final runningCubit = MainSettingsCubit(contestManager: manager);
-  final contestCubit = ContestSettingCubit(
-    appSettings: settings,
-    contestManager: manager,
+  final container = createTestContainer(
+    overrides: [
+      appBootProvider.overrideWith(() => _ReadyBootNotifier(settings)),
+      appDatabaseProvider.overrideWithValue(database),
+      dxccManagerProvider.overrideWithValue(dxccManager),
+      contestManagerProvider.overrideWithValue(manager),
+    ],
   );
-  final stationCubit = StationCallsignCubit(appSettings: settings);
-  final optionsCubit = TrainingOptionsCubit(settings, contestManager: manager);
 
   await tester.pumpWidget(
-    ToastificationWrapper(
-      child: MaterialApp(
-        theme: AppTheme.light,
-        locale: locale,
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: MultiRepositoryProvider(
-          providers: [
-            RepositoryProvider<AppSettings>.value(value: settings),
-            RepositoryProvider<DxccManager>.value(value: dxccManager),
-            RepositoryProvider<ContestManager>.value(value: manager),
-          ],
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider<MainSettingsCubit>.value(value: runningCubit),
-              BlocProvider<ContestSettingCubit>.value(value: contestCubit),
-              BlocProvider<StationCallsignCubit>.value(value: stationCubit),
-              BlocProvider<TrainingOptionsCubit>.value(value: optionsCubit),
-            ],
-            child: Scaffold(
-              body: SettingsSheet(
-                initialTab: initialTab,
-                focusFieldKey: focusFieldKey,
-              ),
+    UncontrolledProviderScope(
+      container: container,
+      child: ToastificationWrapper(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          locale: locale,
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) {
+            AppL10n.current = AppLocalizations.of(context);
+            return child ?? const SizedBox.shrink();
+          },
+          home: Scaffold(
+            body: SettingsSheet(
+              initialTab: initialTab,
+              focusFieldKey: focusFieldKey,
             ),
           ),
         ),
@@ -896,17 +910,18 @@ Future<_Harness> _pumpSheet(
   );
   await tester.pump();
 
-  return (
-    settings: settings,
-    contestCubit: contestCubit,
-    optionsCubit: optionsCubit,
-    dispose: () {
-      unawaited(runningCubit.close());
-      unawaited(contestCubit.close());
-      unawaited(stationCubit.close());
-      unawaited(optionsCubit.close());
-    },
-  );
+  return (settings: settings, container: container);
+}
+
+/// Boots straight to `AppBootReady` so the settings providers resolve the
+/// injected [AppSettings] without running the startup sequence.
+class _ReadyBootNotifier extends AppBootNotifier {
+  new(this._settings);
+
+  final AppSettings _settings;
+
+  @override
+  AppBootState build() => AppBootReady(AppBootDeps(settings: _settings));
 }
 
 class _RunningContestManager extends ContestManager {
@@ -917,6 +932,9 @@ class _RunningContestManager extends ContestManager {
 
   @override
   bool get isContestRunning => true;
+
+  @override
+  ContestSessionPhase get sessionPhase => ContestSessionPhase.running;
 
   @override
   Stream<bool> get isContestRunningStream => const Stream<bool>.empty();

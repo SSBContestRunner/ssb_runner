@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart' show LazyDatabase;
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,15 +9,14 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
-import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
-import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
-import 'package:ssb_runner/contest_run/new/contest_manager.dart';
-import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
@@ -317,45 +316,34 @@ Future<AppSettings> _pumpMainPage(
   configure?.call(settings);
   final database = _createNeverOpenedDatabase();
   final dxccManager = DxccManager(database: database);
-  final inputHandler = ContestInputHandler();
-  final dataManager = ContestDataManager(
-    audioLoader: AudioLoader(),
-    audioPlayer: AudioPlayer(),
-    appSettings: settings,
-    appDatabase: database,
-    callsignLoader: CallsignLoader(),
-    dxccManager: dxccManager,
-    inputHandler: inputHandler,
+  final bootstrap = MainAppBootstrap(
+    createDatabase: () => database,
+    createAudioLoader: AudioLoader.new,
+    createAudioPlayer: AudioPlayer.new,
+    createCallsignLoader: CallsignLoader.new,
+    createDxccManager: (_) => dxccManager,
+    createGeometry: WindowGeometryController.new,
   );
-  final contestManager = ContestManager(contestDataManager: dataManager);
 
   await tester.pumpWidget(
-    ToastificationWrapper(
-      child: MaterialApp(
-        theme: dark ? AppTheme.dark : AppTheme.light,
-        locale: locale,
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: MultiRepositoryProvider(
-          providers: [
-            RepositoryProvider<AppSettings>.value(value: settings),
-            RepositoryProvider<AppDatabase>.value(value: database),
-            RepositoryProvider<DxccManager>.value(value: dxccManager),
-            RepositoryProvider<ContestManager>.value(value: contestManager),
-            RepositoryProvider<ContestTimer>.value(
-              value: contestManager.contestTimer,
-            ),
-            RepositoryProvider<ContestInputHandler>.value(value: inputHandler),
-            RepositoryProvider<AudioLoader>.value(
-              value: dataManager.audioLoader,
-            ),
-          ],
-          child: Scaffold(
+    ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        appBootstrapProvider.overrideWithValue(bootstrap),
+        appBootProvider.overrideWith(() => _ReadyBootNotifier(settings)),
+      ],
+      child: ToastificationWrapper(
+        child: MaterialApp(
+          theme: dark ? AppTheme.dark : AppTheme.light,
+          locale: locale,
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          home: Scaffold(
             body: MainPage(enableFirstLaunchPrompt: enableFirstLaunchPrompt),
           ),
         ),
@@ -366,6 +354,17 @@ Future<AppSettings> _pumpMainPage(
   await tester.pump(const Duration(milliseconds: 100));
   await tester.pump(const Duration(milliseconds: 300));
   return settings;
+}
+
+/// Boots straight to `AppBootReady` so `appSettingsProvider` resolves the
+/// injected instance without running the real startup sequence.
+class _ReadyBootNotifier extends AppBootNotifier {
+  new(this._settings);
+
+  final AppSettings _settings;
+
+  @override
+  AppBootState build() => AppBootReady(AppBootDeps(settings: _settings));
 }
 
 bool _appFontsLoaded = false;

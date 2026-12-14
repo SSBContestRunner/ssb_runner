@@ -1,17 +1,14 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
-import 'package:ssb_runner/l10n/app_l10n.dart';
-import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/ui/main_page/qso_log_panel.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_cubit.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_dialog.dart';
-import 'package:ssb_runner/ui/theme/app_theme.dart';
 
+import '../helpers/riverpod_test_harness.dart';
 import 'qso_voice_replay_fakes.dart';
 
 void main() {
@@ -20,7 +17,10 @@ void main() {
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
+    stubReplayAudioReady(ready: true);
   });
+
+  tearDown(resetReplayAudioStub);
 
   testWidgets('an empty log counts zero rows and offers no corrections chip', (
     tester,
@@ -100,81 +100,48 @@ List<QsoResult> _rows() {
 }
 
 class _Harness {
-  new({
-    required this.replay,
-    required this.service,
-    required this.manager,
-    required this.records,
-  });
+  new({required this.manager, required this.loader, required this.player});
 
   static Future<_Harness> create() async {
     final settings = await createTestSettings();
+    final loader = FakeReplayAudioLoader();
+    final player = FakeReplayAudioPlayer();
     final manager = ReplayTestManager(
-      contestDataManager: buildTestDataManager(settings),
+      contestDataManager: buildTestDataManager(
+        settings,
+        audioLoader: loader,
+        audioPlayer: player,
+      ),
     )..contestType = FakeContestType();
-    final service = FakeReplayService();
-    final replay = QsoVoiceReplayCubit(
-      contestManager: manager,
-      audioLoader: manager.audioLoader,
-      audioPlayer: manager.audioPlayer,
-      service: service,
-      ensureAudioReady: () async => true,
-    );
-    final records = _StubRecordListCubit(
-      appDatabase: neverOpenedDatabase,
-      contestManager: manager,
-    );
-    return _Harness(
-      replay: replay,
-      service: service,
-      manager: manager,
-      records: records,
-    );
+    addTearDown(manager.dispose);
+    return _Harness(manager: manager, loader: loader, player: player);
   }
 
-  final QsoVoiceReplayCubit replay;
-  final FakeReplayService service;
   final ReplayTestManager manager;
-  final _StubRecordListCubit records;
+  final FakeReplayAudioLoader loader;
+  final FakeReplayAudioPlayer player;
 
   Future<void> pump(WidgetTester tester, List<QsoResult> rows) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1000, 800);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(() async {
-      await replay.close();
-      manager.dispose();
-      service.endPlayback();
-    });
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        locale: const Locale('en'),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: MultiBlocProvider(
-          providers: [
-            BlocProvider<QsoRecordListCubit>.value(value: records),
-            BlocProvider<QsoVoiceReplayCubit>.value(value: replay),
-          ],
-          child: const Scaffold(
-            body: Center(
-              child: SizedBox(width: 640, height: 480, child: QsoLogPanel()),
-            ),
-          ),
+    await pumpScopedApp(
+      tester,
+      const Scaffold(
+        body: Center(
+          child: SizedBox(width: 640, height: 480, child: QsoLogPanel()),
         ),
       ),
+      overrides: [
+        contestManagerProvider.overrideWithValue(manager),
+        qsoRecordListProvider.overrideWith(
+          () => FakeQsoRecordListNotifier(rows),
+        ),
+      ],
     );
-    records.setRows(rows);
     await tester.pump();
     await tester.pump();
   }
-}
-
-class _StubRecordListCubit extends QsoRecordListCubit {
-  new({required super.appDatabase, required super.contestManager});
-
-  void setRows(List<QsoResult> rows) => emit(rows);
 }

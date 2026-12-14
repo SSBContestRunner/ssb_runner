@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
@@ -17,9 +17,10 @@ import 'package:toastification/toastification.dart';
 /// so arming the same snapshot again is the complete undo.
 void cancelReplayWithUndo(BuildContext context, PendingReplay pending) {
   final l10n = AppLocalizations.of(context);
-  final settings = context.read<AppSettings>();
+  final container = ProviderScope.containerOf(context, listen: false);
+  final notifier = container.read(settingsStateProvider.notifier);
   final onSuccess = context.semanticColors.onSuccess;
-  settings.clearPendingReplay();
+  notifier.clearPendingReplay();
 
   late final ToastificationItem item;
   item = toastification.show(
@@ -31,7 +32,7 @@ void cancelReplayWithUndo(BuildContext context, PendingReplay pending) {
           key: const Key('replayUndoAction'),
           onPressed: () {
             toastification.dismiss(item);
-            settings.armReplay(pending);
+            notifier.armReplay(pending);
           },
           style: TextButton.styleFrom(
             foregroundColor: onSuccess,

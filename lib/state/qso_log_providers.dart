@@ -1,13 +1,70 @@
 import 'dart:async';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:drift/drift.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
-import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/qso_voice_replay_service.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
+import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/platform/audio/audio_bootstrap.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
+
+/// QSO rows of the current run, mapped through [qsoResultsFromRecords] with the
+/// replay availability of the current session phase applied.
+final qsoRecordListProvider =
+    NotifierProvider<QsoRecordListNotifier, List<QsoResult>>(
+      QsoRecordListNotifier.new,
+    );
+
+class QsoRecordListNotifier extends Notifier<List<QsoResult>> {
+  @override
+  List<QsoResult> build() {
+    final runId = ref.watch(currentRunIdProvider);
+    final database = ref.watch(appDatabaseProvider);
+
+    var records = const <QsoTableData>[];
+    var sessionIdle =
+        ref.read(sessionPhaseProvider) == ContestSessionPhase.idle;
+
+    ref.listen(sessionPhaseProvider, (previous, phase) {
+      final idle = phase == ContestSessionPhase.idle;
+      if (idle == sessionIdle) {
+        return;
+      }
+      sessionIdle = idle;
+      if (ref.mounted) {
+        state = qsoResultsFromRecords(records, sessionIdle: sessionIdle);
+      }
+    });
+
+    if (runId.isEmpty) {
+      return const [];
+    }
+
+    final stream =
+        (database.qsoTable.select()..where((qso) => qso.runId.equals(runId)))
+            .watch();
+    final subscription = stream.listen((rows) {
+      records = rows;
+      if (ref.mounted) {
+        state = qsoResultsFromRecords(rows, sessionIdle: sessionIdle);
+      }
+    });
+    ref.onDispose(() => unawaited(subscription.cancel()));
+    return const [];
+  }
+}
+
+/// Rows that carry a correction, for the corrections drawer.
+final qsoCorrectionsProvider = Provider<List<QsoResult>>((ref) {
+  return ref
+      .watch(qsoRecordListProvider)
+      .where((qso) => qso.hasCorrection)
+      .toList();
+});
 
 enum QsoVoiceReplayNoticeKind { interrupted, stopped }
 
@@ -34,45 +91,44 @@ class QsoVoiceReplayState {
   final QsoVoiceReplayNotice? notice;
 }
 
-class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
-  new({
-    required ContestManager contestManager,
-    required AudioLoader audioLoader,
-    required AudioPlayer audioPlayer,
-    QsoVoiceReplayService? service,
-    Future<bool> Function()? ensureAudioReady,
-  }) : _contestManager = contestManager,
-       _service =
-           service ??
-           QsoVoiceReplayService(
-             audioLoader: audioLoader,
-             audioPlayer: audioPlayer,
-             appSettings: contestManager.appSettings,
-           ),
-       _ensureAudioReady = ensureAudioReady ?? ensureAudioInitialized,
-       super(const QsoVoiceReplayState()) {
-    _phaseSubscription = contestManager.sessionPhaseStream.listen(_onPhase);
-    _sessionIdle = !contestManager.isContestRunning;
-  }
+/// Replay service bound to the run manager's audio devices and settings.
+final qsoVoiceReplayServiceProvider = Provider<QsoVoiceReplayService>((ref) {
+  final manager = ref.watch(contestManagerProvider);
+  return QsoVoiceReplayService(
+    audioLoader: manager.audioLoader,
+    audioPlayer: manager.audioPlayer,
+    appSettings: manager.appSettings,
+  );
+});
 
-  final ContestManager _contestManager;
-  final QsoVoiceReplayService _service;
-  final Future<bool> Function() _ensureAudioReady;
+/// One-row voice replay for the QSO log, replacing `QsoVoiceReplayCubit`.
+final qsoVoiceReplayProvider =
+    NotifierProvider<QsoVoiceReplayNotifier, QsoVoiceReplayState>(
+      QsoVoiceReplayNotifier.new,
+    );
 
-  StreamSubscription<ContestSessionPhase>? _phaseSubscription;
-  bool _sessionIdle = true;
-  int _token = 0;
-  int _noticeSeq = 0;
+class QsoVoiceReplayNotifier extends Notifier<QsoVoiceReplayState> {
+  QsoVoiceReplayService? _service;
+  var _sessionIdle = true;
+  var _token = 0;
+  var _noticeSeq = 0;
   QsoResult? _current;
 
   @override
-  Future<void> close() async {
-    await _phaseSubscription?.cancel();
-    _token++;
-    if (identical(_contestManager.sessionPhase, ContestSessionPhase.idle)) {
-      _service.finish();
-    }
-    return await super.close();
+  QsoVoiceReplayState build() {
+    _service = ref.watch(qsoVoiceReplayServiceProvider);
+    _sessionIdle = ref.read(sessionPhaseProvider) == ContestSessionPhase.idle;
+
+    ref.listen(sessionPhaseProvider, (previous, phase) => _onPhase(phase));
+    ref.onDispose(() {
+      _token++;
+      // `_sessionIdle` already mirrors the phase; reading a provider inside
+      // `onDispose` is forbidden by Riverpod 3.
+      if (_sessionIdle) {
+        _service?.finish();
+      }
+    });
+    return const QsoVoiceReplayState();
   }
 
   void _onPhase(ContestSessionPhase phase) {
@@ -89,8 +145,10 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
     // touching the contest audio.
     _token++;
     _current = null;
-    _service.abandon();
-    emit(const QsoVoiceReplayState());
+    _service?.abandon();
+    if (ref.mounted) {
+      state = const QsoVoiceReplayState();
+    }
   }
 
   void play(QsoResult row) {
@@ -116,21 +174,19 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
           'next': row.correctCall,
         },
       );
-      _service.interrupt();
+      _service?.interrupt();
       _noticeSeq++;
-      emit(
-        QsoVoiceReplayState(
-          playingId: row.id,
-          notice: QsoVoiceReplayNotice(
-            seq: _noticeSeq,
-            kind: QsoVoiceReplayNoticeKind.interrupted,
-            fromCall: previous.correctCall,
-            toCall: row.correctCall,
-          ),
+      state = QsoVoiceReplayState(
+        playingId: row.id,
+        notice: QsoVoiceReplayNotice(
+          seq: _noticeSeq,
+          kind: QsoVoiceReplayNoticeKind.interrupted,
+          fromCall: previous.correctCall,
+          toCall: row.correctCall,
         ),
       );
     } else {
-      emit(QsoVoiceReplayState(playingId: row.id));
+      state = QsoVoiceReplayState(playingId: row.id);
     }
 
     unawaited(_run(row, token));
@@ -150,12 +206,12 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
 
     // On web the engine only unlocks inside a user gesture, and the very first
     // replay after a page refresh may arrive before that init finished.
-    final audioReady = await _ensureAudioReady();
-    if (token != _token) {
+    final audioReady = await ensureAudioInitialized();
+    if (!ref.mounted || token != _token) {
       return;
     }
     if (!_sessionIdle) {
-      _service.abandon();
+      _service?.abandon();
       return;
     }
     if (!audioReady) {
@@ -167,11 +223,13 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
       _finishState(token);
       return;
     }
-    _service
-      ..preArmNoiseBed()
-      ..prepare();
-    final pcm = await _service.compose(request);
-    if (token != _token) {
+    final service = _service!;
+    final pcm =
+        await (service
+              ..preArmNoiseBed()
+              ..prepare())
+            .compose(request);
+    if (!ref.mounted || token != _token) {
       return;
     }
     if (pcm.isEmpty) {
@@ -184,7 +242,7 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
       return;
     }
     if (!_sessionIdle) {
-      _service.abandon();
+      service.abandon();
       return;
     }
 
@@ -197,14 +255,14 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
         'accent': request.accentDir,
       },
     );
-    _service.play(pcm);
+    service.play(pcm);
 
     // Event driven: the player resolves the wait when the queue drains, so the
     // button never lags behind a naturally finished replay.
-    while (token == _token && _service.isPlaying) {
-      await _service.waitUntilIdle();
+    while (token == _token && service.isPlaying) {
+      await service.waitUntilIdle();
     }
-    if (token != _token) {
+    if (!ref.mounted || token != _token) {
       return;
     }
 
@@ -226,31 +284,31 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
       fields: <String, Object?>{'call': current.correctCall},
     );
     _service
-      ..interrupt()
+      ?..interrupt()
       ..finish();
     _noticeSeq++;
-    emit(
-      QsoVoiceReplayState(
+    if (ref.mounted) {
+      state = QsoVoiceReplayState(
         notice: QsoVoiceReplayNotice(
           seq: _noticeSeq,
           kind: QsoVoiceReplayNoticeKind.stopped,
           fromCall: current.correctCall,
           toCall: '',
         ),
-      ),
-    );
+      );
+    }
   }
 
   void _finishState(int token) {
-    if (token != _token) {
+    if (token != _token || !ref.mounted) {
       return;
     }
-    emit(const QsoVoiceReplayState());
+    state = const QsoVoiceReplayState();
     _current = null;
     if (_sessionIdle) {
-      _service.finish();
+      _service?.finish();
     } else {
-      _service.abandon();
+      _service?.abandon();
     }
   }
 
@@ -259,7 +317,7 @@ class QsoVoiceReplayCubit extends Cubit<QsoVoiceReplayState> {
     final phonicTypeId = row.phonicTypeId;
     final callDirs = row.callPhonicDirs;
     final exchangeDirs = row.exchangePhonicDirs;
-    final contestType = _contestManager.contestType;
+    final contestType = ref.read(contestManagerProvider).contestType;
     if (accentDir == null ||
         phonicTypeId == null ||
         callDirs == null ||

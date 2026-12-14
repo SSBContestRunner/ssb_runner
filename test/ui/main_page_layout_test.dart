@@ -4,7 +4,7 @@ import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,18 +20,20 @@ import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
-import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/app_topbar.dart';
+import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 import 'package:ssb_runner/ui/main_page/qso_console.dart';
 import 'package:ssb_runner/ui/main_page/qso_log_panel.dart';
@@ -1104,34 +1106,31 @@ Future<AppSettings> _pumpMainPage(
       ContestManager(contestDataManager: dataManager);
 
   await tester.pumpWidget(
-    ToastificationWrapper(
-      child: MaterialApp(
-        theme: AppTheme.light,
-        locale: locale,
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: MultiRepositoryProvider(
-          providers: [
-            RepositoryProvider<AppSettings>.value(value: settings),
-            RepositoryProvider<AppDatabase>.value(value: database),
-            RepositoryProvider<DxccManager>.value(value: dxccManager),
-            RepositoryProvider<ContestManager>.value(value: contestManager),
-            RepositoryProvider<ContestTimer>.value(
-              value: contestManager.contestTimer,
-            ),
-            RepositoryProvider<ContestInputHandler>.value(value: inputHandler),
-            RepositoryProvider<AudioLoader>.value(
-              value: dataManager.audioLoader,
-            ),
-            if (audioMonitor != null)
-              RepositoryProvider<AudioOutputMonitor>.value(value: audioMonitor),
-          ],
-          child: const Scaffold(body: MainPage()),
+    ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        appSettingsProvider.overrideWithValue(settings),
+        appDatabaseProvider.overrideWithValue(database),
+        dxccManagerProvider.overrideWithValue(dxccManager),
+        audioLoaderProvider.overrideWithValue(dataManager.audioLoader),
+        audioPlayerProvider.overrideWithValue(dataManager.audioPlayer),
+        audioOutputMonitorProvider.overrideWithValue(audioMonitor),
+        contestInputHandlerProvider.overrideWithValue(inputHandler),
+        contestManagerProvider.overrideWithValue(contestManager),
+        contestTimerProvider.overrideWithValue(contestManager.contestTimer),
+      ],
+      child: ToastificationWrapper(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          locale: locale,
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          home: const Scaffold(body: MainPage()),
         ),
       ),
     ),
@@ -1215,9 +1214,11 @@ class _ChallengeStateContestManager extends ContestManager {
     _phases.add(phase);
   }
 
-  Future<void> dispose() async {
-    await _running.close();
-    await _phases.close();
+  @override
+  void dispose() {
+    unawaited(_running.close());
+    unawaited(_phases.close());
+    super.dispose();
   }
 }
 

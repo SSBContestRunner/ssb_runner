@@ -1,33 +1,30 @@
 import 'dart:async';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/single_instance/single_instance.dart';
-import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/first_launch_setup.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
-import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
 import 'package:ssb_runner/ui/main_app/exit_flow.dart';
 import 'package:ssb_runner/ui/main_page/app_topbar.dart';
+import 'package:ssb_runner/ui/main_page/audio_monitor_widgets.dart';
 import 'package:ssb_runner/ui/main_page/first_launch_setup_dialog.dart';
 import 'package:ssb_runner/ui/main_page/qso_console.dart';
 import 'package:ssb_runner/ui/main_page/qso_log_panel.dart';
 import 'package:ssb_runner/ui/main_page/rules_card.dart';
 import 'package:ssb_runner/ui/main_page/session_panel.dart';
-import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_page/training_review_overlay.dart';
 import 'package:ssb_runner/ui/main_page/voice_warm_up_chip.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_cubit.dart';
 import 'package:toastification/toastification.dart';
 
-class MainPage extends StatefulWidget {
+class MainPage extends ConsumerStatefulWidget {
   const new({
     super.key,
     this.enableFirstLaunchPrompt = false,
@@ -37,7 +34,7 @@ class MainPage extends StatefulWidget {
 
   /// Opens the first-launch setup dialog when the saved configuration is
   /// incomplete. Defaults to off so layout tests and embedded uses stay
-  /// untouched; `HomePage` opts in explicitly.
+  /// untouched; the main app opts in explicitly.
   final bool enableFirstLaunchPrompt;
 
   /// Stops the page so a waiting tab can take over the single instance.
@@ -51,22 +48,15 @@ class MainPage extends StatefulWidget {
   final SingleInstanceInstaller installSingleInstance;
 
   @override
-  State<MainPage> createState() => _MainPageState();
+  ConsumerState<MainPage> createState() => _MainPageState();
 }
 
-class _MainPageState extends State<MainPage> {
+class _MainPageState extends ConsumerState<MainPage> {
   /// Guards against re-opening the prompt within one page lifetime.
   bool _firstLaunchPrompted = false;
 
-  /// Publishes the state a waiting tab reads before offering a takeover.
-  ///
-  /// Created before the first build so the settings sheet can mark a history
-  /// restore, which must block a takeover like a save does.
-  late final SingleInstanceStateTracker _singleInstance =
-      SingleInstanceStateTracker(publish: setSingleInstanceState);
-
-  StreamSubscription<ContestSessionPhase>? _sessionPhaseSubscription;
-  StreamSubscription<TrainingRunReview>? _reviewSubscription;
+  /// Guards the one-shot coordinator wiring below the first frame.
+  bool _singleInstanceStarted = false;
 
   @override
   void initState() {
@@ -78,7 +68,7 @@ class _MainPageState extends State<MainPage> {
       if (!mounted) return;
       _startSingleInstance();
 
-      final settings = context.read<AppSettings>();
+      final settings = ref.read(appSettingsProvider);
       if (settings.takeFunctionKeyRepairNotice()) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -99,22 +89,8 @@ class _MainPageState extends State<MainPage> {
   /// Publishes the state a waiting tab reads before offering a takeover
   /// (docs/design/web_single_instance_design.md §4.2).
   void _startSingleInstance() {
-    final manager = context.read<ContestManager>();
-    _sessionPhaseSubscription = manager.sessionPhaseStream.listen((phase) {
-      switch (phase) {
-        case ContestSessionPhase.running:
-          _singleInstance.markTraining();
-        case ContestSessionPhase.paused:
-        case ContestSessionPhase.resuming:
-          _singleInstance.markPaused();
-        case ContestSessionPhase.idle:
-          // The event log and the review are written after the phase changes.
-          _singleInstance.markRunEnded();
-      }
-    });
-    _reviewSubscription = manager.reviewStream.listen(
-      (_) => _singleInstance.markReviewSaved(),
-    );
+    if (_singleInstanceStarted) return;
+    _singleInstanceStarted = true;
 
     final handover = widget.onHandover;
     if (handover != null) {
@@ -123,7 +99,7 @@ class _MainPageState extends State<MainPage> {
         offerChallenge: _offerChallenge,
       );
     }
-    _singleInstance.markIdle();
+    ref.read(singleInstanceStateTrackerProvider).markIdle();
   }
 
   /// Runs the page shutdown after the waiting tab queued its lock request.
@@ -134,7 +110,7 @@ class _MainPageState extends State<MainPage> {
   /// and its session (design §4.2).
   Future<void> _shutdownForHandover(AsyncAction handover) async {
     if (!mounted ||
-        context.read<ContestManager>().sessionPhase !=
+        ref.read(contestManagerProvider).sessionPhase !=
             ContestSessionPhase.idle) {
       throw StateError('a session started during the handover');
     }
@@ -150,8 +126,8 @@ class _MainPageState extends State<MainPage> {
     if (payload == null) {
       return false;
     }
-    final settings = context.read<AppSettings>();
-    final manager = context.read<ContestManager>();
+    final settings = ref.read(appSettingsProvider);
+    final manager = ref.read(contestManagerProvider);
     if (manager.isContestRunning || settings.pendingChallenge != null) {
       return false;
     }
@@ -167,76 +143,44 @@ class _MainPageState extends State<MainPage> {
   }
 
   @override
-  void dispose() {
-    _singleInstance.dispose();
-    unawaited(_sessionPhaseSubscription?.cancel());
-    unawaited(_reviewSubscription?.cancel());
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        RepositoryProvider<SingleInstanceStateTracker>.value(
-          value: _singleInstance,
-        ),
-        BlocProvider(
-          create: (context) =>
-              MainSettingsCubit(contestManager: context.read()),
-        ),
-        BlocProvider(
-          create: (context) => ContestSettingCubit(
-            appSettings: context.read<AppSettings>(),
-            contestManager: context.read<ContestManager>(),
-          ),
-        ),
-        BlocProvider(
-          create: (context) =>
-              StationCallsignCubit(appSettings: context.read<AppSettings>()),
-        ),
-        BlocProvider(
-          create: (context) => TrainingOptionsCubit(
-            context.read<AppSettings>(),
-            contestManager: context.read<ContestManager>(),
-          ),
-        ),
-        BlocProvider(
-          create: (context) => QsoRecordListCubit(
-            appDatabase: context.read(),
-            contestManager: context.read(),
-          ),
-        ),
-        BlocProvider(
-          create: (context) {
-            final contestManager = context.read<ContestManager>();
-            return QsoVoiceReplayCubit(
-              contestManager: contestManager,
-              audioLoader: contestManager.audioLoader,
-              audioPlayer: contestManager.audioPlayer,
-            );
-          },
-        ),
-      ],
-      child: _HiddenPauseGuard(
-        child: Stack(
-          children: [
-            const Column(
-              children: [
-                AppTopbar(),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
-                    child: _ConsoleGrid(),
-                  ),
+    ref.listen(sessionPhaseProvider, (previous, phase) {
+      final tracker = ref.read(singleInstanceStateTrackerProvider);
+      switch (phase) {
+        case ContestSessionPhase.running:
+          tracker.markTraining();
+        case ContestSessionPhase.paused:
+        case ContestSessionPhase.resuming:
+          tracker.markPaused();
+        case ContestSessionPhase.idle:
+          // The event log and the review are written after the phase changes.
+          tracker.markRunEnded();
+      }
+    });
+    ref.listen(sessionReviewProvider, (previous, review) {
+      if (review != null) {
+        ref.read(singleInstanceStateTrackerProvider).markReviewSaved();
+      }
+    });
+
+    return _HiddenPauseGuard(
+      child: Stack(
+        children: [
+          const Column(
+            children: [
+              AppTopbar(),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  child: _ConsoleGrid(),
                 ),
-              ],
-            ),
-            const TrainingReviewOverlay(),
-            const VoiceWarmUpChip(),
-            buildAudioAlertToaster(),
-          ],
-        ),
+              ),
+            ],
+          ),
+          const TrainingReviewOverlay(),
+          const VoiceWarmUpChip(),
+          buildAudioAlertToaster(),
+        ],
       ),
     );
   }
@@ -245,16 +189,16 @@ class _MainPageState extends State<MainPage> {
 /// A browser tab can be hidden or frozen at any time, and Flutter stops
 /// delivering timers and audio callbacks. The run is paused instead of
 /// pretending it kept going; resuming is an explicit action.
-class _HiddenPauseGuard extends StatefulWidget {
+class _HiddenPauseGuard extends ConsumerStatefulWidget {
   const new({required this.child});
 
   final Widget child;
 
   @override
-  State<_HiddenPauseGuard> createState() => _HiddenPauseGuardState();
+  ConsumerState<_HiddenPauseGuard> createState() => _HiddenPauseGuardState();
 }
 
-class _HiddenPauseGuardState extends State<_HiddenPauseGuard> {
+class _HiddenPauseGuardState extends ConsumerState<_HiddenPauseGuard> {
   late final AppLifecycleListener _listener;
 
   @override
@@ -267,7 +211,7 @@ class _HiddenPauseGuardState extends State<_HiddenPauseGuard> {
     if (!PlatformCapabilities.pausesWhenHidden || !mounted) {
       return;
     }
-    context.read<ContestManager>().pauseContest(reason: 'hidden');
+    ref.read(contestManagerProvider).pauseContest(reason: 'hidden');
   }
 
   @override

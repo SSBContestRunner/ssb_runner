@@ -1,4 +1,4 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/common/app_info.dart';
@@ -7,18 +7,19 @@ import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/share_payload.dart';
 import 'package:ssb_runner/ui/main_page/challenge_armed_banner.dart';
 
 Future<void> showChallengeAcceptDialog(BuildContext context) {
-  final settings = context.read<AppSettings>();
-  final contestManager = context.read<ContestManager>();
+  final container = ProviderScope.containerOf(context, listen: false);
   return showDialog(
     context: context,
     builder: (_) => ChallengeAcceptDialog(
-      settings: settings,
-      contestManager: contestManager,
+      settings: container.read(appSettingsProvider),
+      contestManager: container.read(contestManagerProvider),
     ),
   );
 }
@@ -64,7 +65,12 @@ class _ChallengeAcceptDialogState extends State<ChallengeAcceptDialog> {
     final payload = _payload;
     if (payload == null) return;
     final l10n = AppLocalizations.of(context);
-    final settings = widget.settings ?? context.read<AppSettings>();
+    final settings =
+        widget.settings ??
+        ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read<AppSettings>(appSettingsProvider);
     final messenger = ScaffoldMessenger.of(context);
     final pending = PendingChallenge.fromPayload(payload);
     settings.armChallenge(pending);
@@ -86,8 +92,13 @@ class _ChallengeAcceptDialogState extends State<ChallengeAcceptDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final running = (widget.contestManager ?? context.read<ContestManager>())
-        .isContestRunning;
+    final manager =
+        widget.contestManager ??
+        ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read<ContestManager>(contestManagerProvider);
+    final running = manager.isContestRunning;
     final payload = _payload;
     final challengerVersion = payload?.appVersion;
     final versionMismatch =

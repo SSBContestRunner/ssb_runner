@@ -1,9 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/share/share_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
@@ -61,26 +59,13 @@ Future<void> showShareSessionDialog(
   required TrainingRunReview review,
   AppSettings? settings,
 }) {
-  final resolvedSettings = settings ?? _tryReadSettings(context);
   return showDialog<void>(
     context: context,
     builder: (_) => ShareSessionDialog(
       review: review,
-      stationCallsign: resolvedSettings?.stationCallsign,
+      stationCallsign: settings?.stationCallsign,
     ),
   );
-}
-
-AppSettings? _tryReadSettings(BuildContext context) {
-  try {
-    return context.read<AppSettings>();
-  } on Object catch (_) {
-    try {
-      return context.read<ContestManager>().appSettings;
-    } on Object catch (_) {
-      return null;
-    }
-  }
 }
 
 /// Unified post-session share modal (design §5.2).

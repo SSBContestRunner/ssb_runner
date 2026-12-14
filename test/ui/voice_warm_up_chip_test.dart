@@ -1,11 +1,10 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
-import 'package:ssb_runner/l10n/app_l10n.dart';
-import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/ui/main_page/voice_warm_up_chip.dart';
-import 'package:ssb_runner/ui/theme/app_theme.dart';
+
+import '../helpers/riverpod_test_harness.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -64,17 +63,10 @@ void main() {
 }
 
 Future<void> _pump(WidgetTester tester, AudioLoader loader) async {
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      locale: const Locale('en'),
-      localizationsDelegates: appLocalizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: RepositoryProvider<AudioLoader>.value(
-        value: loader,
-        child: const Scaffold(body: Stack(children: [VoiceWarmUpChip()])),
-      ),
-    ),
+  await pumpScopedApp(
+    tester,
+    const Scaffold(body: Stack(children: [VoiceWarmUpChip()])),
+    overrides: [audioLoaderProvider.overrideWithValue(loader)],
   );
   await tester.pump();
 }
