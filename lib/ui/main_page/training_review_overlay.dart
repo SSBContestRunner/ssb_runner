@@ -1,43 +1,22 @@
-import 'dart:async';
-
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/common/time_format.dart';
-import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/ui/share/share_session_dialog.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 
-class TrainingReviewOverlay extends StatefulWidget {
+class TrainingReviewOverlay extends ConsumerWidget {
   const new({super.key});
-  @override
-  State<TrainingReviewOverlay> createState() => _TrainingReviewOverlayState();
-}
-
-class _TrainingReviewOverlayState extends State<TrainingReviewOverlay> {
-  StreamSubscription<TrainingRunReview>? _subscription;
-  TrainingRunReview? _review;
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _subscription ??= context.read<ContestManager>().reviewStream.listen(
-      (review) => mounted ? setState(() => _review = review) : null,
-    );
-  }
 
   @override
-  void dispose() {
-    unawaited(_subscription?.cancel());
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final review = _review;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final review = ref.watch(sessionReviewProvider);
     if (review == null) return const SizedBox.shrink();
     final color = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
@@ -86,14 +65,14 @@ class _TrainingReviewOverlayState extends State<TrainingReviewOverlay> {
                       ),
                     ],
                     const SizedBox(height: 16),
-                    _buildStatsWrap(l10n, review),
+                    _buildStatsWrap(context, l10n, review),
                     const SizedBox(height: 14),
                     Text(
                       l10n.practiceSeedLine(review.metadata.questionSeed),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 8),
-                    _buildActionsRow(context, l10n, review),
+                    _buildActionsRow(context, ref, l10n, review),
                   ],
                 ),
               ),
@@ -104,36 +83,46 @@ class _TrainingReviewOverlayState extends State<TrainingReviewOverlay> {
     );
   }
 
-  Widget _buildStatsWrap(AppLocalizations l10n, TrainingRunReview review) =>
-      Wrap(
-        spacing: 24,
-        runSpacing: 12,
-        children: [
-          _stat(l10n.statQsos, '${review.qsoCount}'),
-          if (review.duplicateCount > 0)
-            _stat(l10n.statDuplicates, '${review.duplicateCount}'),
-          _stat(
-            l10n.statAccuracy,
-            '${(review.accuracy * 100).toStringAsFixed(1)}%',
-          ),
-          _stat(l10n.statRate, '${review.qsosPerHour.toStringAsFixed(1)}/h'),
-          // Rate already uses the effective duration, so show both numbers:
-          // paused time never counts as practice.
-          _stat(l10n.statDuration, formatDuration(review.duration)),
-          if (review.pausedDuration > Duration.zero)
-            _stat(
-              l10n.statPaused,
-              formatDuration(review.pausedDuration),
-              subValue: l10n.pausedCount(review.pauseCount),
-            ),
-          _stat(l10n.scoreScore, '${review.score}'),
-          _stat(l10n.statCallErrors, '${review.callsignErrors}'),
-          _stat(l10n.statExchangeErrors, '${review.exchangeErrors}'),
-        ],
-      );
+  Widget _buildStatsWrap(
+    BuildContext context,
+    AppLocalizations l10n,
+    TrainingRunReview review,
+  ) => Wrap(
+    spacing: 24,
+    runSpacing: 12,
+    children: [
+      _stat(context, l10n.statQsos, '${review.qsoCount}'),
+      if (review.duplicateCount > 0)
+        _stat(context, l10n.statDuplicates, '${review.duplicateCount}'),
+      _stat(
+        context,
+        l10n.statAccuracy,
+        '${(review.accuracy * 100).toStringAsFixed(1)}%',
+      ),
+      _stat(
+        context,
+        l10n.statRate,
+        '${review.qsosPerHour.toStringAsFixed(1)}/h',
+      ),
+      // Rate already uses the effective duration, so show both numbers:
+      // paused time never counts as practice.
+      _stat(context, l10n.statDuration, formatDuration(review.duration)),
+      if (review.pausedDuration > Duration.zero)
+        _stat(
+          context,
+          l10n.statPaused,
+          formatDuration(review.pausedDuration),
+          subValue: l10n.pausedCount(review.pauseCount),
+        ),
+      _stat(context, l10n.scoreScore, '${review.score}'),
+      _stat(context, l10n.statCallErrors, '${review.callsignErrors}'),
+      _stat(context, l10n.statExchangeErrors, '${review.exchangeErrors}'),
+    ],
+  );
 
   Widget _buildActionsRow(
     BuildContext context,
+    WidgetRef ref,
     AppLocalizations l10n,
     TrainingRunReview review,
   ) => SizedBox(
@@ -150,29 +139,35 @@ class _TrainingReviewOverlayState extends State<TrainingReviewOverlay> {
             key: const Key('reviewShareButton'),
             onPressed: review.qsoCount == 0
                 ? null
-                : () => showShareSessionDialog(context, review: review),
+                : () => showShareSessionDialog(
+                    context,
+                    review: review,
+                    settings: ref.read(appSettingsProvider),
+                  ),
             icon: const Icon(Icons.share_outlined),
             label: Text(l10n.shareScore),
           ),
         ),
         TextButton.icon(
-          onPressed: () => _replay(review),
+          onPressed: () => _replay(context, ref, review),
           icon: const Icon(Icons.replay),
           label: Text(l10n.replayThisSession),
         ),
         FilledButton(
-          onPressed: () => setState(() => _review = null),
+          onPressed: () => ref.read(sessionReviewProvider.notifier).dismiss(),
           child: Text(l10n.close),
         ),
       ],
     ),
   );
 
-  void _replay(TrainingRunReview review) {
+  void _replay(BuildContext context, WidgetRef ref, TrainingRunReview review) {
     final l10n = AppLocalizations.of(context);
     // Arming keeps the ordinary settings; only a verified start commits them.
-    context.read<AppSettings>().armReplay(PendingReplay.fromReview(review));
-    setState(() => _review = null);
+    ref
+        .read(settingsStateProvider.notifier)
+        .armReplay(PendingReplay.fromReview(review));
+    ref.read(sessionReviewProvider.notifier).dismiss();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(l10n.replaySeedSnack(review.metadata.questionSeed)),
@@ -180,7 +175,12 @@ class _TrainingReviewOverlayState extends State<TrainingReviewOverlay> {
     );
   }
 
-  Widget _stat(String label, String value, {String? subValue}) => SizedBox(
+  Widget _stat(
+    BuildContext context,
+    String label,
+    String value, {
+    String? subValue,
+  }) => SizedBox(
     width: 125,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,

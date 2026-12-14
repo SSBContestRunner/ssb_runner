@@ -1,18 +1,18 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
+import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 
-class RulesCard extends StatelessWidget {
+class RulesCard extends ConsumerWidget {
   const new({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final contest = context.watch<ContestSettingCubit>().state;
+    final contest = ref.watch(effectiveContestProvider);
     final lines = l10n
         .contestRulesSummary(contest.id, contest.rulesSummary)
         .split('\n');

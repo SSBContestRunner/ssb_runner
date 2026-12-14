@@ -69,7 +69,11 @@ Future<_Harness> _pumpHarness(
                 result.value = await confirmAudioPreflight(
                   context: context,
                   monitor: monitor,
-                  settings: settings,
+                  lowVolumeWarningEnabled:
+                      settings.audioPreflightLowVolumeWarning,
+                  onDisableLowVolumeWarning: () {
+                    settings.audioPreflightLowVolumeWarning = false;
+                  },
                 );
               },
               child: const Text('RUN'),

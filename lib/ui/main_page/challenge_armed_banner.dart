@@ -1,10 +1,10 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/ui/main_page/replay_armed_banner.dart';
@@ -18,9 +18,10 @@ import 'package:toastification/toastification.dart';
 /// is the complete undo.
 void cancelChallengeWithUndo(BuildContext context, PendingChallenge pending) {
   final l10n = AppLocalizations.of(context);
-  final settings = context.read<AppSettings>();
+  final container = ProviderScope.containerOf(context, listen: false);
+  final notifier = container.read(settingsStateProvider.notifier);
   final onSuccess = context.semanticColors.onSuccess;
-  settings.clearPendingChallenge();
+  notifier.clearPendingChallenge();
 
   late final ToastificationItem item;
   item = toastification.show(
@@ -32,7 +33,7 @@ void cancelChallengeWithUndo(BuildContext context, PendingChallenge pending) {
           key: const Key('challengeUndoAction'),
           onPressed: () {
             toastification.dismiss(item);
-            settings.armChallenge(pending);
+            notifier.armChallenge(pending);
           },
           style: TextButton.styleFrom(
             foregroundColor: onSuccess,

@@ -1,17 +1,23 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:ssb_runner/common/app_info.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/navigation/external_link.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/ui/main_page/release_channel_controls.dart';
 
 Widget _wrap(Widget child) {
-  return MaterialApp(
-    locale: const Locale('en'),
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
-    supportedLocales: AppLocalizations.supportedLocales,
-    home: Scaffold(body: Center(child: child)),
+  return ProviderScope(
+    retry: (_, _) => null,
+    overrides: [isContestRunningProvider.overrideWithValue(false)],
+    child: MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: Center(child: child)),
+    ),
   );
 }
 

@@ -1,12 +1,13 @@
 import 'dart:async';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/audio/web/web_audio_alert_source.dart';
 import 'package:ssb_runner/platform/audio/web/web_audio_copy.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:toastification/toastification.dart';
 
 /// Repeats a browser-blocked audio engine as a non-modal toast while a session
@@ -15,7 +16,7 @@ import 'package:toastification/toastification.dart';
 /// Mirrors the desktop toaster's rule — one toast per reason per session,
 /// recovery resets the allowance — but consumes the web monitor instead of the
 /// `dart:io`-bound desktop one.
-class WebAudioAlertToaster extends StatefulWidget {
+class WebAudioAlertToaster extends ConsumerStatefulWidget {
   const new({
     super.key,
     required this.source,
@@ -25,39 +26,38 @@ class WebAudioAlertToaster extends StatefulWidget {
 
   final WebAudioAlertSource source;
 
-  /// Test seam; production reads [ContestManager] from the widget tree.
+  /// Test seam; production reads the session phase provider.
   final bool Function()? sessionRunning;
 
-  /// Test seam; production reads [ContestManager] from the widget tree.
+  /// Test seam; production listens to the session phase provider.
   final Stream<ContestSessionPhase>? phaseChanges;
 
   @override
-  State<WebAudioAlertToaster> createState() => _WebAudioAlertToasterState();
+  ConsumerState<WebAudioAlertToaster> createState() =>
+      _WebAudioAlertToasterState();
 }
 
-class _WebAudioAlertToasterState extends State<WebAudioAlertToaster> {
-  late final bool Function() _isRunning;
+class _WebAudioAlertToasterState extends ConsumerState<WebAudioAlertToaster> {
   StreamSubscription<ContestSessionPhase>? _phaseSubscription;
 
   AudioAlertReason _last = AudioAlertReason.none;
   final WebAudioAlertAnnouncer _announcer = WebAudioAlertAnnouncer();
 
+  bool get _isRunning =>
+      widget.sessionRunning?.call() ??
+      ref.read(sessionPhaseProvider) == ContestSessionPhase.running;
+
   @override
   void initState() {
     super.initState();
 
-    final manager = widget.sessionRunning == null || widget.phaseChanges == null
-        ? context.read<ContestManager>()
-        : null;
-    _isRunning =
-        widget.sessionRunning ??
-        () => manager!.sessionPhase == ContestSessionPhase.running;
-
-    _phaseSubscription = (widget.phaseChanges ?? manager?.sessionPhaseStream)
-        ?.listen((phase) {
-          // A new session gets a fresh allowance.
-          if (phase != ContestSessionPhase.running) _announcer.reset();
-        });
+    final phaseChanges = widget.phaseChanges;
+    if (phaseChanges != null) {
+      _phaseSubscription = phaseChanges.listen((phase) {
+        // A new session gets a fresh allowance.
+        if (phase != ContestSessionPhase.running) _announcer.reset();
+      });
+    }
 
     _last = widget.source.snapshot.value.reason;
     widget.source.snapshot.addListener(_onSnapshot);
@@ -78,7 +78,7 @@ class _WebAudioAlertToasterState extends State<WebAudioAlertToaster> {
     final announce = _announcer.shouldAnnounce(
       previous: previous,
       current: snapshot.reason,
-      running: _isRunning(),
+      running: _isRunning,
     );
     if (!announce || !mounted) return;
 
@@ -92,7 +92,15 @@ class _WebAudioAlertToasterState extends State<WebAudioAlertToaster> {
   }
 
   @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    if (widget.phaseChanges == null) {
+      ref.listen(sessionPhaseProvider, (previous, phase) {
+        // A new session gets a fresh allowance.
+        if (phase != ContestSessionPhase.running) _announcer.reset();
+      });
+    }
+    return const SizedBox.shrink();
+  }
 }
 
 /// Web counterpart of the desktop `AudioAlertAnnouncer`, whose file cannot be
