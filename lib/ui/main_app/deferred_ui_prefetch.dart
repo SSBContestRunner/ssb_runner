@@ -13,11 +13,14 @@ import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 ///
 /// They are only needed after a user action, but fetching them once the app is
 /// interactive removes the first-open delay without delaying the first frame.
-/// [audioLoader] is a test seam so the two-stage warm-up can be observed
-/// without decoding real clips.
+/// [audioLoader] and [prepareNoiseBed] are test seams so the two-stage warm-up
+/// and its seed rules can be observed without decoding clips or rendering a
+/// real receiver floor, which would outlive a widget test.
 Future<void> prefetchDeferredUiForSettings(
   AppSettings? settings, {
   AudioLoader Function() audioLoader = AudioLoader.new,
+  Future<void> Function(TrainingDifficulty difficulty, int audioSeed)?
+  prepareNoiseBed,
 }) {
   return SchedulerBinding.instance.scheduleTask(
     () {
@@ -28,11 +31,24 @@ Future<void> prefetchDeferredUiForSettings(
       unawaited(voicePackRepository.prefetch());
       if (settings != null) {
         _warmUpVoices(settings, audioLoader);
-        unawaited(_warmNoiseBedForNextRun(settings));
+        unawaited(
+          _warmNoiseBedForNextRun(
+            settings,
+            prepareNoiseBed ?? _prepareNoiseBed,
+          ),
+        );
       }
     },
     Priority.idle,
     debugLabel: 'deferred-ui-prefetch',
+  );
+}
+
+/// Renders the floor for the next run through the process-wide prewarmer.
+Future<void> _prepareNoiseBed(TrainingDifficulty difficulty, int audioSeed) {
+  return noiseBedPrewarmer.prepare(
+    difficulty: difficulty,
+    audioSeed: audioSeed,
   );
 }
 
@@ -78,7 +94,10 @@ void _warmUpVoices(AppSettings settings, AudioLoader Function() audioLoader) {
 /// Seed rules mirror `ContestManager.startContest`: an armed replay and a
 /// one-shot/locked seed are known ahead of time, otherwise a fresh random
 /// candidate is prepared and claimed by the next ordinary run.
-Future<void> _warmNoiseBedForNextRun(AppSettings settings) {
+Future<void> _warmNoiseBedForNextRun(
+  AppSettings settings,
+  Future<void> Function(TrainingDifficulty difficulty, int audioSeed) prepare,
+) {
   final replay = settings.pendingReplay;
   final difficulty = replay != null && replay.hasKnownDifficulty
       ? TrainingDifficulty.fromId(replay.difficultyId)
@@ -97,8 +116,5 @@ Future<void> _warmNoiseBedForNextRun(AppSettings settings) {
   if (audioSeed == null) {
     return Future<void>.value();
   }
-  return noiseBedPrewarmer.prepare(
-    difficulty: difficulty,
-    audioSeed: audioSeed,
-  );
+  return prepare(difficulty, audioSeed);
 }

@@ -13,7 +13,6 @@ import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
-import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
@@ -34,6 +33,7 @@ import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/share_payload.dart';
+import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_run_result.dart';
 import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_app/deferred_ui_prefetch.dart';
@@ -537,22 +537,28 @@ void main() {
   testWidgets(
     'prefetchDeferredUiForSettings schedules idle warm-up across seed modes',
     (tester) async {
-      addTearDown(noiseBedPrewarmer.cancel);
-
       final prefs = await SharedPreferencesWithCache.create(
         cacheOptions: const SharedPreferencesWithCacheOptions(),
       );
       final settings = AppSettings(prefs: prefs)
         ..incomingAccent = IncomingAccent.uk;
       final warmUps = <AudioWarmUpRequest>[];
+      // A seam instead of the real prewarmer: a genuine render keeps a
+      // background isolate alive past the last test, which makes the suite
+      // flaky ("failed after test completion") under a loaded runner.
+      final beds = <(TrainingDifficulty, int)>[];
       Future<void> prefetch() => prefetchDeferredUiForSettings(
         settings,
         audioLoader: () => _RecordingAudioLoader(warmUps),
+        prepareNoiseBed: (difficulty, audioSeed) async {
+          beds.add((difficulty, audioSeed));
+        },
       );
 
       await tester.runAsync(() async {
         // Null settings skips audio/bed warmup.
         await prefetchDeferredUiForSettings(null);
+        expect(beds, isEmpty);
 
         // Armed replay uses replay.audioSeed.
         settings.armReplay(
@@ -578,14 +584,15 @@ void main() {
         expect(warmUps.first.accentDirs, <String>['Global', 'UK']);
         expect(warmUps.last.concurrency, 2);
         expect(warmUps.last.accentDirs, isNot(contains('UK')));
-        noiseBedPrewarmer.cancel();
+        expect(beds.single.$2, 202);
+        expect(beds.single.$1, TrainingDifficulty.standard);
 
         // Pending one-shot audio seed branch.
         settings
           ..clearPendingReplay()
           ..pendingAudioSeed = 303;
         await prefetch();
-        noiseBedPrewarmer.cancel();
+        expect(beds.last.$2, 303);
 
         // Locked audio seed fallback branch (both audioSeed set and null).
         settings
@@ -594,17 +601,19 @@ void main() {
           ..audioSeed = null
           ..questionSeed = 404;
         await prefetch();
-        noiseBedPrewarmer.cancel();
+        expect(beds.last.$2, 404);
 
         // A locked seed with no pinned value leaves nothing to warm up.
+        final before = beds.length;
         settings.questionSeed = null;
         await prefetch();
-        noiseBedPrewarmer.cancel();
+        expect(beds.length, before);
 
         // Unlocked default random seed branch.
         settings.lockAudioSeed = false;
         await prefetch();
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(beds.length, before + 1);
+        expect(beds.last.$1, settings.difficulty);
       });
 
       // Every seed mode resolves a warm-up without surfacing an error.

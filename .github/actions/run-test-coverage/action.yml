@@ -54,6 +54,34 @@ runs:
       working-directory: tool/ci
       run: dart run bin/coverage.dart anchor --repo ../..
 
+    - name: Restore the native plugin build
+      # Every `flutter test` run executes each dependency's Dart build hook
+      # before the first suite starts. Two dependencies compile large C/C++
+      # libraries for the host: cnativeapi (window/accessibility) and
+      # flutter_soloud (miniaudio + SoLoud), about 1,100 sources and ~140s on a
+      # 4-vCPU runner, even though every test injects a fake audio client and
+      # never loads those libraries. That is toolchain setup, not suite
+      # execution, so it is cached and built below instead of inside the
+      # 300-second gate (implementation design §3.5, §6.4).
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          .dart_tool/hooks_runner
+          build/native_assets
+        # A changed lockfile or Flutter pin rebuilds on the next run; the hook
+        # runner validates its own dependency hashes either way, so a stale
+        # entry can only cost time, never correctness.
+        key: native-hooks-${{ runner.os }}-${{ hashFiles('pubspec.lock', '.fvmrc') }}
+        restore-keys: |
+          native-hooks-${{ runner.os }}-
+
+    - name: Build native plugin assets
+      # Paying the hook build here keeps the timed step deterministic on a cold
+      # cache (a brand new branch or an evicted entry) as well. With a restored
+      # cache this is one trivial suite, about three seconds.
+      shell: bash
+      run: flutter test --no-pub -j 1 test/common/app_info_test.dart
+
     - name: Test with coverage
       # A random order surfaces tests that depend on leaked global state; the
       # runner prints the seed so a failure is reproducible locally. Branch
@@ -62,20 +90,20 @@ runs:
       # applies to this single full-suite run only; the changed-test flake
       # reruns below run in a separate step so they cannot crowd it out.
       #
-      # package:test defaults to `numberOfProcessors ~/ 2` concurrent suites,
-      # which leaves the runner half idle: the suite mixes CPU-bound DSP tests
-      # with widget/timer tests that wait, so oversubscribing keeps every core
-      # busy and brings the run back under the budget (implementation design
-      # §6.4).
+      # One runner per core: the suite mixes CPU-bound DSP tests with
+      # widget/timer tests that wait, so oversubscribing was measured on the
+      # 4-vCPU runner (8 runners vs 4: 363s vs 357s) and bought nothing, while
+      # doubling the per-suite compile work and making a widget test tear down
+      # while its neighbours were still starting.
       shell: bash
       run: |
         set -euo pipefail
         cores=$(nproc)
-        echo "### Test runners: $((cores * 2)) on ${cores} cores" >> "$GITHUB_STEP_SUMMARY"
+        echo "### Test runners: ${cores} on ${cores} cores" >> "$GITHUB_STEP_SUMMARY"
         start=$(date +%s)
         flutter test --coverage --branch-coverage \
           --test-randomize-ordering-seed random \
-          --concurrency "$((cores * 2))"
+          --concurrency "$cores"
         end=$(date +%s)
         elapsed=$((end - start))
         echo "### Full suite duration: ${elapsed}s (budget: 300s)" >> "$GITHUB_STEP_SUMMARY"

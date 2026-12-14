@@ -58,6 +58,41 @@ exclude:
   - pattern: "lib/state/settings_providers.dart"
     category: pure_declarations
     reason: "Re-export barrel for the settings providers; no executable lines"
+  # Ports and value types introduced by the coordinator/engine split. They are
+  # interfaces, typedefs and enums only: LCOV emits no DA records for them, so
+  # the `new_files` gate would count a file nothing can execute as uncovered.
+  - pattern: "lib/audio/audio_engine_api.dart"
+    category: pure_declarations
+    reason: "Engine and segment interfaces; every implementation lives in a platform adapter"
+  - pattern: "lib/audio/ssb_sim_types.dart"
+    category: pure_declarations
+    reason: "Sideband enum only"
+  - pattern: "lib/contest_run/new/contest_run_plan_ports.dart"
+    category: pure_declarations
+    reason: "Plan/port interfaces for the coordinator split; no statements"
+  - pattern: "lib/contest_run/new/contest_run_ports.dart"
+    category: pure_declarations
+    reason: "Run port interfaces; no statements"
+  - pattern: "lib/contest_run/new/contest_run_service_ports.dart"
+    category: pure_declarations
+    reason: "Service port interfaces; no statements"
+  - pattern: "lib/contest_run/new/contest_run_value_types.dart"
+    category: pure_declarations
+    reason: "Value-object declarations and enums; no statements"
+  - pattern: "lib/contest_run/new/contest_state_playback_ports.dart"
+    category: pure_declarations
+    reason: "Playback port interfaces; no statements"
+  - pattern: "lib/contest_run/new/contest_state_ports.dart"
+    category: pure_declarations
+    reason: "State port interfaces; no statements"
+  - pattern: "lib/settings/app_settings_ports.dart"
+    category: pure_declarations
+    reason: "Settings port interfaces; no statements"
+  # Part of crash_verification_web.dart, which the `*_web.dart` rule already
+  # excludes: the Dart VM never loads this conditional-import branch.
+  - pattern: "lib/platform/crash/crash_verification_web_widget.dart"
+    category: platform_unreachable
+    reason: "Part of the web-only crash verification widget; unreachable on the Dart VM"
 
 # Dimension 1: coverage of the executable lines this PR adds or changes.
 diff:
