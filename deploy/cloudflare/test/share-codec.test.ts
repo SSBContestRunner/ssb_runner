@@ -422,7 +422,7 @@ test('poster WOFF2 font subsets, manifest, headers, and preloads satisfy budgets
     fs.readFileSync(path.join(SHARE_DIR, 'poster-fonts.manifest.json'), 'utf8'),
   ) as FontManifest;
   assert.equal(manifest.version, 'v1');
-  assert.equal(manifest.posterArbKeys.length, 35);
+  assert.equal(manifest.posterArbKeys.length, 36);
 
   const expectedFiles = [
     'iosevka-regular-sub.v1.woff2',
@@ -498,7 +498,7 @@ test('poster WOFF2 font subsets, manifest, headers, and preloads satisfy budgets
     assert.equal(cpSet.has(0x2026), true, 'Iosevka missing ellipsis');
   }
 
-  // Verify each CJK poster font covers 100% of non-ASCII chars in the 35 ARB keys.
+  // Verify each CJK poster font covers 100% of non-ASCII chars in the 36 ARB keys.
   const iosevkaSym = new Set([
     0x00a7, 0x00b7, 0x00d7, 0x2013, 0x2014, 0x2019, 0x2026, 0x2192, 0x2715,
   ]);
