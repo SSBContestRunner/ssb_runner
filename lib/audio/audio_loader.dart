@@ -334,8 +334,7 @@ class AudioLoader {
             'audio warm-up clip failed',
             tag: 'audio',
             fields: <String, Object?>{'path': path},
-            error: error,
-            stackTrace: stackTrace,
+            error: CaughtError(error, stackTrace),
           );
         }
         if (isPlaying?.call() ?? false) {

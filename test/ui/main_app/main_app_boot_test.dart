@@ -51,7 +51,7 @@ void main() {
   tearDown(() {
     PlatformCapabilities.resetForTesting();
     boot.stage.value = null;
-    log.setVerbose(false);
+    log.setVerbose(verbose: false);
   });
 
   ProviderContainer createContainer(

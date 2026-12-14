@@ -137,7 +137,7 @@ void main() {
 
   test('setVerbose toggles trace records and logs the new level', () {
     final appLogger = AppLogger.memoryBacked()
-      ..setVerbose(true)
+      ..setVerbose(verbose: true)
       ..trace('verbose detail', tag: 'boot');
 
     expect(
@@ -157,7 +157,7 @@ void main() {
       isTrue,
     );
 
-    appLogger.setVerbose(false);
+    appLogger.setVerbose(verbose: false);
     final before = appLogger.diagnosticLines.length;
     appLogger.trace('after reset', tag: 'boot');
 

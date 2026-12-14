@@ -61,8 +61,7 @@ class WebNoiseBedRenderer implements NoiseBedRenderer {
           log.warn(
             'noise bed worker unavailable, falling back to chunked render',
             tag: 'audio.bed',
-            error: error,
-            stackTrace: stackTrace,
+            error: CaughtError(error, stackTrace),
           );
         }
         _disposeWorker();
@@ -155,8 +154,7 @@ class WebNoiseBedRenderer implements NoiseBedRenderer {
           log.error(
             'noise bed worker reply could not be read',
             tag: 'audio.bed',
-            error: error,
-            stackTrace: stackTrace,
+            error: CaughtError(error, stackTrace),
           );
         }
       }).toJS

@@ -28,8 +28,7 @@ Future<void> copyDiagnosticSummary(BuildContext context) async {
     log.warn(
       'clipboard unavailable',
       tag: 'crash',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
     if (!context.mounted) {
       return;
@@ -85,8 +84,7 @@ Future<void> exportDiagnosticArchive(BuildContext context) async {
     log.error(
       'log export failed',
       tag: 'crash',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
     if (!context.mounted) {
       return;

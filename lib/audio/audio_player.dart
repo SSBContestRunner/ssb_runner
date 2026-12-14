@@ -408,8 +408,7 @@ class AudioPlayer {
       log.warn(
         'noise bed render failed',
         tag: 'audio.bed',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       _bedWanted = false;
       return null;
@@ -433,8 +432,7 @@ class AudioPlayer {
       log.warn(
         'noise bed fast intro failed',
         tag: 'audio.bed',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       _bedWanted = false;
       return;
@@ -488,8 +486,7 @@ class AudioPlayer {
       log.warn(
         'noise bed full render failed after fast intro',
         tag: 'audio.bed',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       return;
     }
@@ -1006,8 +1003,7 @@ class AudioPlayer {
       log.error(
         'failed to queue audio segment',
         tag: 'audio.player',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       _notifyIdleIfNeeded();
       return;
@@ -1055,8 +1051,7 @@ class AudioPlayer {
       log.error(
         'failed to play audio segment',
         tag: 'audio.player',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       _onSegmentFinished(generation);
       return;

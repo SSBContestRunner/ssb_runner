@@ -292,8 +292,7 @@ class ContestStateChangeHandler {
         'Failed to compose my audio',
         tag: 'contest.state',
         fields: {'spec': effect.spec.runtimeType.toString()},
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       return generation;
     }
@@ -366,8 +365,7 @@ class ContestStateChangeHandler {
         'Failed to play state change audio',
         tag: 'contest.state',
         fields: {'to': effect.playType.runtimeType.toString()},
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
   }
@@ -753,8 +751,7 @@ class ContestStateChangeHandler {
           'failed to log the QSO',
           tag: 'contest.state',
           fields: <String, Object?>{'call': effect.submitCall},
-          error: error,
-          stackTrace: stackTrace,
+          error: CaughtError(error, stackTrace),
         );
       }
     }
@@ -919,8 +916,7 @@ class ContestStateChangeHandler {
         'Failed to play the delayed replay',
         tag: 'contest.state',
         fields: {'to': effect.playType.runtimeType.toString()},
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
     if (!isValid() || !_retryArmed) {
@@ -1258,8 +1254,7 @@ class ContestStateChangeHandler {
         'next answer prefetch failed',
         tag: 'audio.latency',
         fields: <String, Object?>{'call': answer.callSign},
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
   }

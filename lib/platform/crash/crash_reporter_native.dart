@@ -96,8 +96,7 @@ Future<CrashSubmission> submitCrashReportTo({
     log.error(
       'crash issue submission failed',
       tag: 'crash',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
     return const CrashSubmission(outcome: CrashReportOutcome.failed);
   }

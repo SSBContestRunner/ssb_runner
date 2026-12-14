@@ -125,8 +125,7 @@ class VoicePackRepository {
       log.warn(
         'voice pack manifest could not be parsed',
         tag: 'audio',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       return null;
     }
@@ -156,8 +155,7 @@ class VoicePackRepository {
         'voice pack request failed',
         tag: 'audio',
         fields: <String, Object?>{'url': uri.toString()},
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       return null;
     }

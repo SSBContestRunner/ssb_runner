@@ -201,8 +201,7 @@ class _CrashVerificationWidgetState extends State<CrashVerificationWidget> {
       log.warn(
         'turnstile script load failed',
         tag: 'crash',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       if (!_disposed && mounted) {
         widget.onTokenChanged(null);
@@ -280,8 +279,7 @@ class _CrashVerificationWidgetState extends State<CrashVerificationWidget> {
       log.warn(
         'turnstile render failed',
         tag: 'crash',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       if (!_disposed && mounted) {
         widget.onTokenChanged(null);

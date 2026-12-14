@@ -77,8 +77,7 @@ bool _shouldReport(Report report) {
     'framework diagnostic ignored',
     tag: 'crash',
     fields: <String, Object?>{'summary': message.split('\n').first},
-    error: error,
-    stackTrace: stackTrace is StackTrace ? stackTrace : null,
+    error: CaughtError(error, stackTrace is StackTrace ? stackTrace : null),
   );
   return false;
 }
@@ -104,8 +103,10 @@ void _logCrashReport(Report report) {
       // release anyway and its dump would bloat the report.
       if (kDebugMode && details != null) 'error_details': details.toString(),
     },
-    error: report.error,
-    stackTrace: stackTrace is StackTrace ? stackTrace : null,
+    error: CaughtError(
+      report.error,
+      stackTrace is StackTrace ? stackTrace : null,
+    ),
   );
 }
 

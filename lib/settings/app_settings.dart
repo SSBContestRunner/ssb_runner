@@ -700,7 +700,7 @@ class AppSettings {
 
   set verboseLogging(bool value) {
     unawaited(_prefs.setBool(_settingVerboseLogging, value));
-    log.setVerbose(value);
+    log.setVerbose(verbose: value);
     _bumpSettingsRevision();
   }
 

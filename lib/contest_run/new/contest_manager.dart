@@ -198,8 +198,7 @@ class ContestManager {
           ..error(
             'failed to load replay log',
             tag: 'contest',
-            error: error,
-            stackTrace: stackTrace,
+            error: CaughtError(error, stackTrace),
           );
       }
     }
@@ -750,8 +749,7 @@ class ContestManager {
       log.error(
         'failed to persist training event log',
         tag: 'contest',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
   }
@@ -805,8 +803,7 @@ class ContestManager {
         ..error(
           'failed to persist the run-start header',
           tag: 'contest',
-          error: error,
-          stackTrace: stackTrace,
+          error: CaughtError(error, stackTrace),
         );
     }
   }

@@ -147,8 +147,7 @@ Future<AppExitResponse> requestAppExitWithBootstrap(
     onError: (step, error, stackTrace) => log.warn(
       '$step failed',
       tag: 'exit',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     ),
   );
 }

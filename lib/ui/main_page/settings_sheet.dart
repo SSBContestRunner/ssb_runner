@@ -1186,8 +1186,7 @@ class _SystemPanelState extends ConsumerState<_SystemPanel> {
       log.error(
         'history backup failed',
         tag: 'history',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       if (!mounted) {
         return;
@@ -1294,8 +1293,7 @@ class _SystemPanelState extends ConsumerState<_SystemPanel> {
       log.error(
         'history restore failed',
         tag: 'history',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       if (!mounted) {
         return;

@@ -69,8 +69,7 @@ void main(List<String> args) {
       log.fatal(
         'Uncaught asynchronous error',
         tag: 'crash',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       _reportToCatcher(error, stackTrace);
     },

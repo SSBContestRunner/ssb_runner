@@ -126,8 +126,7 @@ Window? resolveAppWindow() {
       log.warn(
         'window manager unavailable',
         tag: 'boot',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
     return null;
@@ -230,8 +229,7 @@ class WindowGeometryController {
       log.warn(
         'window geometry unavailable',
         tag: 'boot',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       _window = null;
       _listenerId = null;

@@ -183,8 +183,7 @@ class AudioOutputMonitor {
           log.warn(
             'audio output events unavailable, polling only',
             tag: 'audio.monitor',
-            error: error,
-            stackTrace: stackTrace,
+            error: CaughtError(error, stackTrace),
           );
         },
       );
@@ -192,8 +191,7 @@ class AudioOutputMonitor {
       log.warn(
         'audio output events could not be subscribed',
         tag: 'audio.monitor',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
   }
@@ -209,8 +207,7 @@ class AudioOutputMonitor {
       log.warn(
         'window visibility unavailable, polling at full rate',
         tag: 'audio.monitor',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       return;
     }
@@ -224,8 +221,7 @@ class AudioOutputMonitor {
       log.warn(
         'window visibility events unavailable',
         tag: 'audio.monitor',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
   }
@@ -310,8 +306,7 @@ class AudioOutputMonitor {
       log.warn(
         'audio output read failed',
         tag: 'audio.monitor',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     } finally {
       _sampling = false;

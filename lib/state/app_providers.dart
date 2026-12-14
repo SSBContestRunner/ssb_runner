@@ -181,8 +181,7 @@ class AppBootNotifier extends Notifier<AppBootState> {
       log.fatal(
         'startup failed',
         tag: 'boot',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       if (!ref.mounted) {
         return;
@@ -200,8 +199,7 @@ class AppBootNotifier extends Notifier<AppBootState> {
       log.error(
         'logging bootstrap failed',
         tag: 'boot',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
   }
@@ -278,7 +276,7 @@ class AppBootNotifier extends Notifier<AppBootState> {
     }
 
     // Apply the persisted verbosity choice as early as possible.
-    log.setVerbose(settings.verboseLogging);
+    log.setVerbose(verbose: settings.verboseLogging);
     return settings;
   }
 

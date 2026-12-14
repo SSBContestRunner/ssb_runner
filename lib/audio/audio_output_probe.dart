@@ -439,8 +439,7 @@ Future<void> openSystemSoundSettings({
     log.warn(
       'opening sound settings failed',
       tag: 'audio.monitor',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
   }
 }

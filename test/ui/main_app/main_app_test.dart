@@ -95,7 +95,7 @@ void main() {
     PlatformCapabilities.resetForTesting();
     AppL10n.current = lookupAppLocalizations(const Locale('en'));
     boot.stage.value = null;
-    log.setVerbose(false);
+    log.setVerbose(verbose: false);
     toastification.dismissAll(delayForAnimation: false);
     toastification.managers.clear();
   });

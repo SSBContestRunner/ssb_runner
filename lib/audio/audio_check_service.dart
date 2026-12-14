@@ -62,8 +62,7 @@ class AudioCheckService {
       log.warn(
         'audio check playback failed',
         tag: 'audio.check',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       return false;
     } finally {

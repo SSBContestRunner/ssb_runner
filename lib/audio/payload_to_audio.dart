@@ -237,8 +237,7 @@ Future<Uint8List> _loadCanonicalBytes(String filePath) async {
         'audio asset missing',
         tag: 'audio',
         fields: <String, Object?>{'path': filePath},
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       return Uint8List(0);
     }
