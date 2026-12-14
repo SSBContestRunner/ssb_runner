@@ -1,9 +1,34 @@
 name: Flake check
 
-# Weekly and on demand: replay the timing-sensitive and concurrency-heavy suites
-# 100 times with a random order to catch leaked global state and races that a
-# single PR run misses (docs/design/quality_gates_strict.md §9).
+# Replay the timing-sensitive and concurrency-heavy suites 100 times with a
+# random order to catch leaked global state and races that a single PR run
+# misses (docs/design/quality_gates_strict.md §9).
+#
+# There are three triggers. `pull_request` runs the check before merge, but only
+# when a flake-prone area changes, so ordinary PRs do not pay for it. Workflows
+# added by a PR do run for pull_request events, resolving the merge candidate, so
+# this is a real pre-merge execution path rather than a post-merge one.
+# `schedule` keeps the weekly sweep. `workflow_dispatch` stays for on-demand
+# bisects.
+#
+# Cost trade-off: a matching PR spends roughly 100x the runtime of a single
+# suite run of the four directories below. That is deliberate -- a flake that
+# only shows up when the retry budget is removed is exactly what this job
+# exists to find -- so the path filters are kept narrow instead of weakening
+# the round count.
 on:
+  pull_request:
+    paths:
+      - 'test/audio/**'
+      - 'test/state_machine/**'
+      - 'test/contest_run/**'
+      - 'test/state/**'
+      - 'lib/audio/**'
+      - 'lib/state_machine/**'
+      - 'lib/contest_run/**'
+      - 'lib/state/**'
+      - '.github/workflows/flake-check.yml'
+      - '.github/actions/setup-flutter/**'
   schedule:
     # Monday 04:30 UTC, after the weekly dependency audit.
     - cron: '30 4 * * 1'
