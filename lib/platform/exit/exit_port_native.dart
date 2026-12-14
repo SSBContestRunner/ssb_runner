@@ -96,47 +96,62 @@ Future<AppExitResponse> handlePlatformExitRequest({
   }
 
   _trace('enter');
-  Timer(ports.timeouts.fallback, forceExit);
+  // Held by reference so every answered path cancels it: a watchdog that
+  // outlives the request it guards would terminate whatever runs next in the
+  // process. Left armed after a clean answer it killed the `flutter test`
+  // process of the suite that covers this file, which surfaced as a
+  // flutter_tools teardown failure once the loaded runner pushed the remaining
+  // tests past the five-second bound.
+  final watchdog = Timer(ports.timeouts.fallback, forceExit);
+  try {
+    // CI only: keeps the request unanswered so the smoke test can prove that
+    // the fallback above ends the process on its own.
+    final environment = ports.environment ?? Platform.environment;
+    if (environment['SSB_RUNNER_TEST_EXIT_HANG'] == '1') {
+      await Completer<void>().future;
+    }
 
-  // CI only: keeps the request unanswered so the smoke test can prove that
-  // the fallback above ends the process on its own.
-  final environment = ports.environment ?? Platform.environment;
-  if (environment['SSB_RUNNER_TEST_EXIT_HANG'] == '1') {
-    await Completer<void>().future;
+    log.info('exit requested', tag: 'exit');
+    _trace('logged');
+
+    // Stop probing before the engine is torn down, so no platform read can run
+    // concurrently with `deinitAsync()`.
+    await stopAudioMonitor();
+    _trace('audio_monitor_stopped');
+
+    // 1) Let an in-flight initialisation settle (normally 28-411 ms). Closing
+    // the window inside that window used to skip the deinit and answer `exit`,
+    // which hangs inside ExitProcess (mechanism B in the design doc).
+    final settled = await audio.settledWithin(ports.timeouts.settle);
+    _trace(settled ? 'settled' : 'settled_timeout');
+    if (!settled) {
+      return await _hardExit(
+        'hard_exit_init_running',
+        plan: plan,
+        ports: ports,
+      );
+    }
+
+    // 2) Always dispose, bounded, whether the engine is running, never
+    // initialised or failed to initialise; see §4.1 for why no state is allowed
+    // to skip this.
+    final disposed = await runBoundedExitCleanup(plan: plan);
+    _trace(disposed ? 'deinit_done' : 'deinit_unfinished');
+    if (!disposed) {
+      return await _hardExit(
+        'hard_exit_deinit_unfinished',
+        plan: plan,
+        ports: ports,
+      );
+    }
+
+    _trace('answering_exit');
+    return AppExitResponse.exit;
+  } finally {
+    // The hard exits never reach this point on purpose: they leave the watchdog
+    // armed because the process is terminated from inside them.
+    watchdog.cancel();
   }
-
-  log.info('exit requested', tag: 'exit');
-  _trace('logged');
-
-  // Stop probing before the engine is torn down, so no platform read can run
-  // concurrently with `deinitAsync()`.
-  await stopAudioMonitor();
-  _trace('audio_monitor_stopped');
-
-  // 1) Let an in-flight initialisation settle (normally 28-411 ms). Closing the
-  // window inside that window used to skip the deinit and answer `exit`, which
-  // hangs inside ExitProcess (mechanism B in the design doc).
-  final settled = await audio.settledWithin(ports.timeouts.settle);
-  _trace(settled ? 'settled' : 'settled_timeout');
-  if (!settled) {
-    return await _hardExit('hard_exit_init_running', plan: plan, ports: ports);
-  }
-
-  // 2) Always dispose, bounded, whether the engine is running, never
-  // initialised or failed to initialise; see §4.1 for why no state is allowed
-  // to skip this.
-  final disposed = await runBoundedExitCleanup(plan: plan);
-  _trace(disposed ? 'deinit_done' : 'deinit_unfinished');
-  if (!disposed) {
-    return await _hardExit(
-      'hard_exit_deinit_unfinished',
-      plan: plan,
-      ports: ports,
-    );
-  }
-
-  _trace('answering_exit');
-  return AppExitResponse.exit;
 }
 
 /// Ends the process without answering the exit request.

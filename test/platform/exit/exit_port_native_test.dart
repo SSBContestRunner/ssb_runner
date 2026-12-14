@@ -138,6 +138,25 @@ void main() {
     });
   });
 
+  test('an answered request disarms the watchdog', () {
+    fakeAsync((async) {
+      final probe = _ExitProbe()..start(audio: AudioInitTracker());
+      async.elapse(const Duration(seconds: 1));
+      expect(probe.response, AppExitResponse.exit);
+
+      // The watchdog only guards an unanswered request. A fallback that stays
+      // armed after the answer terminates whatever runs next in the process,
+      // which is how it killed the `flutter test` process of the suite covering
+      // this file once a loaded runner pushed the remaining tests past the
+      // five-second bound.
+      async.elapse(const Duration(seconds: 10));
+
+      expect(probe.kills, isEmpty);
+      expect(probe.exitCodes, isEmpty);
+      expect(_marks(traceDirectory), isNot(contains('fallback_fired')));
+    });
+  });
+
   test('honours the injected settle timeout', () {
     fakeAsync((async) {
       final audio = AudioInitTracker();
