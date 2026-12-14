@@ -344,27 +344,18 @@ class CheckSonarGateTests(unittest.TestCase):
                 clock=lambda: next(ticks),
             )
 
-    def test_non_main_branch_denial_is_skipped(self) -> None:
+    def test_non_main_branch_denial_fails(self) -> None:
         report_path = _write_report_task(
             self.root,
             dashboard_url=(
-                f"{SONAR_ORIGIN}/dashboard?id={PROJECT_KEY}"
-                "&branch=feat%2Fquality-gates"
+                f"{SONAR_ORIGIN}/dashboard?id={PROJECT_KEY}&branch=feat%2Fquality-gates"
             ),
         )
-        summary_path = self.root / "summary_skipped.md"
         opener, calls = _build_forbidden_opener()
 
-        code, out = self._invoke(
-            report_path,
-            opener,
-            {"GITHUB_STEP_SUMMARY": str(summary_path)},
-        )
+        with self.assertRaises(csg.GateError):
+            self._invoke(report_path, opener)
 
-        self.assertEqual(code, 0)
-        self.assertIn("SonarQube Quality Gate: SKIPPED", out)
-        self.assertIn("`branch=feat/quality-gates`", out)
-        self.assertEqual(summary_path.read_text(encoding="utf-8"), out)
         self.assertTrue(any(c[0] == csg.PROJECT_STATUS_API_PATH for c in calls))
         self.assertFalse(any(c[0] == csg.MEASURES_API_PATH for c in calls))
 

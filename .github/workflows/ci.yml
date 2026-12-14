@@ -187,10 +187,17 @@ jobs:
     # A docs-only PR has no coverage artifact to analyse, so it must stay skipped
     # instead of publishing an empty report (docs/design/
     # ci_docs_path_filtering_design.md §4.1-5).
+    #
+    # SonarCloud only serves quality gate data for `main` and pull requests; a
+    # branch-scoped request on any other branch is rejected with HTTP 403. The
+    # gate therefore runs exactly where it can prove the result, and
+    # `check_sonar_gate.py` treats any denial as a failure instead of reporting
+    # a false green on a branch it cannot inspect.
     if: >-
       always() && !cancelled() &&
-      (github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'push' && github.ref_type == 'branch') ||
+      ((github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/main') ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
         (github.event_name == 'pull_request' &&
           needs.static-analysis.outputs.code == 'true' &&
           github.event.pull_request.head.repo.full_name == github.repository))
