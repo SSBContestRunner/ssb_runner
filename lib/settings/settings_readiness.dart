@@ -13,38 +13,55 @@ List<SettingsIssue> checkSettingsReadiness({
   required AppSettings settings,
   required DxccManager dxccManager,
 }) {
-  final issues = <SettingsIssue>[];
+  final issues = <SettingsIssue>[..._identityIssues(settings)];
   final callsign = settings.stationCallsign;
-
+  // Without a callsign the exchange values cannot be derived, so reporting
+  // them would only add noise on top of the callsign issue.
   if (callsign.isEmpty) {
+    return issues;
+  }
+  issues.addAll(_exchangeIssues(settings, dxccManager, callsign));
+  return issues;
+}
+
+List<SettingsIssue> _identityIssues(AppSettings settings) {
+  final issues = <SettingsIssue>[];
+  if (settings.stationCallsign.isEmpty) {
     issues.add(
       const SettingsIssue(
         kind: SettingsIssueKind.callsignMissing,
-        tab: SettingsTab.contestStation,
-        sectionId: 'myStation',
-        fieldId: 'stationCallsign',
-        fieldLabel: 'Callsign',
-        focusKey: SettingsFocusKeys.stationCallsign,
+        target: (
+          tab: SettingsTab.contestStation,
+          sectionId: 'myStation',
+          fieldId: 'stationCallsign',
+          fieldLabel: 'Callsign',
+          focusKey: SettingsFocusKeys.stationCallsign,
+        ),
       ),
     );
   }
-
   if (settings.contestDuration <= 0) {
     issues.add(
       const SettingsIssue(
         kind: SettingsIssueKind.durationMissing,
-        tab: SettingsTab.training,
-        fieldId: 'duration',
-        fieldLabel: 'Duration',
-        focusKey: SettingsFocusKeys.trainingDuration,
+        target: (
+          tab: SettingsTab.training,
+          sectionId: null,
+          fieldId: 'duration',
+          fieldLabel: 'Duration',
+          focusKey: SettingsFocusKeys.trainingDuration,
+        ),
       ),
     );
   }
+  return issues;
+}
 
-  // Without a callsign the exchange values cannot be derived, so reporting
-  // them would only add noise on top of the callsign issue.
-  if (callsign.isEmpty) return issues;
-
+List<SettingsIssue> _exchangeIssues(
+  AppSettings settings,
+  DxccManager dxccManager,
+  String callsign,
+) {
   // The readiness gate follows the effective contest so an armed replay
   // validates the station fields of the session that is about to run.
   final definition = ContestRegistry.byId(settings.effectiveContestId);
@@ -54,38 +71,43 @@ List<SettingsIssue> checkSettingsReadiness({
     dxccManager: dxccManager,
   );
 
-  for (final error in validateStationExchangeAll(
-    plan: plan,
-    config: config,
-    stationCallsign: callsign,
-    dxccManager: dxccManager,
-  )) {
-    final field = error.field;
-    issues.add(
-      SettingsIssue(
-        kind: switch (error) {
-          StationExchangeMissing() => SettingsIssueKind.exchangeMissing,
-          StationExchangeInvalid() => SettingsIssueKind.exchangeInvalid,
-          StationExchangeOutOfRange() => SettingsIssueKind.exchangeOutOfRange,
-        },
-        tab: SettingsTab.contestStation,
-        sectionId: 'myStation',
-        fieldId: field.id,
-        fieldLabel: field.label,
-        focusKey: SettingsFocusKeys.exchangeField(field.id),
-        min: error is StationExchangeOutOfRange ? error.min : null,
-        max: error is StationExchangeOutOfRange ? error.max : null,
-        currentValue: resolveExchangeValue(
-          field,
-          config,
-          callsign,
-          dxccManager,
-        ),
-      ),
-    );
-  }
+  return [
+    for (final error in validateStationExchangeAll(
+      plan: plan,
+      config: config,
+      stationCallsign: callsign,
+      dxccManager: dxccManager,
+    ))
+      _issueForError(error, config, callsign, dxccManager),
+  ];
+}
 
-  return issues;
+SettingsIssue _issueForError(
+  StationExchangeValidationError error,
+  StationExchangeConfig config,
+  String callsign,
+  DxccManager dxccManager,
+) {
+  final field = error.field;
+  return SettingsIssue(
+    kind: switch (error) {
+      StationExchangeMissing() => SettingsIssueKind.exchangeMissing,
+      StationExchangeInvalid() => SettingsIssueKind.exchangeInvalid,
+      StationExchangeOutOfRange() => SettingsIssueKind.exchangeOutOfRange,
+    },
+    target: (
+      tab: SettingsTab.contestStation,
+      sectionId: 'myStation',
+      fieldId: field.id,
+      fieldLabel: field.label,
+      focusKey: SettingsFocusKeys.exchangeField(field.id),
+    ),
+    value: (
+      min: error is StationExchangeOutOfRange ? error.min : null,
+      max: error is StationExchangeOutOfRange ? error.max : null,
+      current: resolveExchangeValue(field, config, callsign, dxccManager),
+    ),
+  );
 }
 
 /// Groups issues by drawer tab so the tab bar can badge the pages that still

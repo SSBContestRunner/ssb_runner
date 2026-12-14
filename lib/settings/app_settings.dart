@@ -116,7 +116,7 @@ class AppSettings {
     if (raw == null || raw.isEmpty) return StationExchangeConfig.empty;
     try {
       return StationExchangeConfig.fromJson(
-        jsonDecode(raw) as Map<String, dynamic>,
+        jsonDecode(raw) as Map<String, Object?>,
       );
     } on Object catch (_) {
       return StationExchangeConfig.empty;
@@ -218,43 +218,63 @@ class AppSettings {
   /// F number keeps it while the later keys become Spare. A repair is
   /// persisted once and announced through [takeFunctionKeyRepairNotice].
   List<FunctionKeyBinding> get functionKeyBindings {
-    final candidates = <FunctionKeyBinding>[];
-    final invalidKeys = <FunctionKey>[];
-    var hasNewSettings = false;
-
-    for (final key in FunctionKey.values) {
-      final raw = _prefs.getString('$_settingFunctionKeyPrefix${key.label}');
-      if (raw != null) hasNewSettings = true;
-      if (raw == null) {
-        candidates.add(FunctionKeyBinding(key, key.defaultAction));
-        continue;
-      }
-      if (raw == _spareValue) {
-        candidates.add(FunctionKeyBinding(key, null));
-        continue;
-      }
-      final action = OperationAction.fromId(raw);
-      if (action == null) invalidKeys.add(key);
-      candidates.add(FunctionKeyBinding(key, action));
+    final read = _readFunctionKeyBindings();
+    if (!read.hasNewSettings) {
+      return _finishFunctionKeyBindings(_migrateLegacyBindings());
     }
-
-    if (!hasNewSettings) {
-      final normalized = normalizeFunctionKeyBindings(_migrateLegacyBindings());
-      _persistFunctionKeyBindings(normalized.bindings);
-      _reportFunctionKeyRepair(normalized.issues);
-      return normalized.bindings;
-    }
-
-    final normalized = normalizeFunctionKeyBindings(candidates);
+    final normalized = normalizeFunctionKeyBindings(read.candidates);
     final issues = [
-      for (final key in invalidKeys)
+      for (final key in read.invalidKeys)
         FunctionKeyIssue(type: FunctionKeyIssueType.invalidActionId, key: key),
       ...normalized.issues,
     ];
-    if (issues.isEmpty) return normalized.bindings;
-
+    if (issues.isEmpty) {
+      return normalized.bindings;
+    }
     _persistFunctionKeyBindings(normalized.bindings);
     _reportFunctionKeyRepair(issues);
+    return normalized.bindings;
+  }
+
+  ({
+    List<FunctionKeyBinding> candidates,
+    List<FunctionKey> invalidKeys,
+    bool hasNewSettings,
+  })
+  _readFunctionKeyBindings() {
+    final candidates = <FunctionKeyBinding>[];
+    final invalidKeys = <FunctionKey>[];
+    var hasNewSettings = false;
+    for (final key in FunctionKey.values) {
+      final raw = _prefs.getString('$_settingFunctionKeyPrefix${key.label}');
+      if (raw != null) hasNewSettings = true;
+      candidates.add(_bindingFor(key, raw, invalidKeys));
+    }
+    return (
+      candidates: candidates,
+      invalidKeys: invalidKeys,
+      hasNewSettings: hasNewSettings,
+    );
+  }
+
+  FunctionKeyBinding _bindingFor(
+    FunctionKey key,
+    String? raw,
+    List<FunctionKey> invalidKeys,
+  ) {
+    if (raw == null) return FunctionKeyBinding(key, key.defaultAction);
+    if (raw == _spareValue) return FunctionKeyBinding(key, null);
+    final action = OperationAction.fromId(raw);
+    if (action == null) invalidKeys.add(key);
+    return FunctionKeyBinding(key, action);
+  }
+
+  List<FunctionKeyBinding> _finishFunctionKeyBindings(
+    List<FunctionKeyBinding> bindings,
+  ) {
+    final normalized = normalizeFunctionKeyBindings(bindings);
+    _persistFunctionKeyBindings(normalized.bindings);
+    _reportFunctionKeyRepair(normalized.issues);
     return normalized.bindings;
   }
 
@@ -350,7 +370,15 @@ class AppSettings {
       for (final key in FunctionKey.values)
         FunctionKeyBinding(key, key.defaultAction),
     ];
+    final legacy = _legacyBindings();
+    if (legacy.isEmpty) return defaults;
+    for (final entry in legacy.entries) {
+      _applyLegacyBinding(defaults, entry);
+    }
+    return defaults;
+  }
 
+  Map<OperationAction, FunctionKey> _legacyBindings() {
     final legacy = <OperationAction, FunctionKey>{};
     for (final action in OperationAction.values) {
       final label = _prefs.getString('$_settingKeyBindingPrefix${action.id}');
@@ -358,36 +386,36 @@ class AppSettings {
       final key = FunctionKey.fromLabel(label);
       if (key != null) legacy[action] = key;
     }
+    return legacy;
+  }
 
-    if (legacy.isEmpty) return defaults;
-
-    for (final entry in legacy.entries) {
-      for (var index = 0; index < defaults.length; index++) {
-        if (defaults[index].action == entry.key) {
-          defaults[index] = FunctionKeyBinding(defaults[index].key, null);
-        }
-      }
-
-      final targetIndex = defaults.indexWhere(
-        (binding) => binding.key == entry.value,
-      );
-      final displaced = defaults[targetIndex].action;
-      defaults[targetIndex] = FunctionKeyBinding(entry.value, entry.key);
-
-      if (displaced != null && displaced != entry.key) {
-        log.warn(
-          'function key binding conflict during migration',
-          tag: 'settings',
-          fields: {
-            'key': entry.value.label,
-            'action': entry.key.id,
-            'displaced': displaced.id,
-          },
-        );
+  void _applyLegacyBinding(
+    List<FunctionKeyBinding> defaults,
+    MapEntry<OperationAction, FunctionKey> entry,
+  ) {
+    for (var index = 0; index < defaults.length; index++) {
+      if (defaults[index].action == entry.key) {
+        defaults[index] = FunctionKeyBinding(defaults[index].key, null);
       }
     }
 
-    return defaults;
+    final targetIndex = defaults.indexWhere(
+      (binding) => binding.key == entry.value,
+    );
+    final displaced = defaults[targetIndex].action;
+    defaults[targetIndex] = FunctionKeyBinding(entry.value, entry.key);
+
+    if (displaced != null && displaced != entry.key) {
+      log.warn(
+        'function key binding conflict during migration',
+        tag: 'settings',
+        fields: {
+          'key': entry.value.label,
+          'action': entry.key.id,
+          'displaced': displaced.id,
+        },
+      );
+    }
   }
 
   List<TrainingRunReview> get sessionHistory =>
@@ -453,7 +481,7 @@ class AppSettings {
     if (raw != null && raw.isNotEmpty) {
       try {
         final decoded = jsonDecode(raw);
-        if (decoded is Map<String, dynamic>) {
+        if (decoded is Map<String, Object?>) {
           return PendingReplay.fromJson(decoded);
         }
       } on Object catch (error) {
@@ -541,7 +569,7 @@ class AppSettings {
     if (raw == null || raw.isEmpty) return null;
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic>) {
+      if (decoded is Map<String, Object?>) {
         return PendingChallenge.fromJson(decoded);
       }
     } on Object catch (error) {
@@ -680,18 +708,21 @@ class AppSettings {
   ///
   /// One `"WxH"` string means a single write cannot leave a half-updated
   /// width/height pair behind.
-  Size? get windowContentSize {
-    final raw = _prefs.getString(_settingWindowContentSize);
+  Size? get windowContentSize =>
+      _parseWindowSize(_prefs.getString(_settingWindowContentSize));
+
+  Size? _parseWindowSize(String? raw) {
     if (raw == null) return null;
     final parts = raw.split('x');
     if (parts.length != 2) return null;
     final width = double.tryParse(parts[0]);
     final height = double.tryParse(parts[1]);
     if (width == null || height == null) return null;
-    if (!width.isFinite || !height.isFinite) return null;
-    if (width <= 0 || height <= 0) return null;
+    if (!_isUsableDimension(width) || !_isUsableDimension(height)) return null;
     return Size(width, height);
   }
+
+  bool _isUsableDimension(double value) => value.isFinite && value > 0;
 
   void saveWindowContentSize(Size size) {
     unawaited(
@@ -706,10 +737,11 @@ class AppSettings {
 
   /// Cheap lock check used by the setters: the snapshot is read on every
   /// layout pass, so avoiding the full parse here keeps rebuilds cheap.
-  bool get _hasArmedReplay =>
-      (_prefs.getString(_settingPendingReplayV2)?.isNotEmpty ?? false) ||
-      (_prefs.getString(_settingPendingReplayRunId)?.isNotEmpty ?? false) ||
-      (_prefs.getString(_settingPendingChallenge)?.isNotEmpty ?? false);
+  bool get _hasArmedReplay => [
+    _settingPendingReplayV2,
+    _settingPendingReplayRunId,
+    _settingPendingChallenge,
+  ].any((key) => _prefs.getString(key)?.isNotEmpty ?? false);
 
   void _rejectArmedWrite(String key, String value) {
     log.warn(
