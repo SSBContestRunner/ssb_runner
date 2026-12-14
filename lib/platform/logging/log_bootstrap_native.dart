@@ -87,8 +87,12 @@ Future<void> installPlatformLogging({
 /// Merges the Windows runner's native timeline into one `boot timeline`
 /// record.
 ///
-/// On platforms without `--boot-trace-dir` this records a single info line and
-/// moves on. The temporary file is deleted once its content is on disk.
+/// Only the Windows runner passes `--boot-trace-dir`, so the native phases are
+/// absent everywhere else. The record is still written on those platforms with
+/// the Dart-side `main_to_first_frame_ms` and no native fields, because the
+/// release gate compares that metric on all three platforms
+/// (docs/design/quality_gates_strict.md §10). The temporary file is deleted
+/// once its content is on disk.
 Future<void> _recordBootTimeline(Duration settleDelay) async {
   final directory = boot.nativeTraceDirectory;
   if (directory == null) {
@@ -97,6 +101,7 @@ Future<void> _recordBootTimeline(Duration settleDelay) async {
       tag: 'boot',
       fields: <String, Object?>{'reason': 'no-arg'},
     );
+    _logBootTimeline(null);
     return;
   }
 
@@ -127,16 +132,24 @@ Future<void> _recordBootTimeline(Duration settleDelay) async {
   await deleteBootTrace(directory);
 }
 
-void _logBootTimeline(NativeBootTrace trace) {
+/// Writes the merged startup timeline.
+///
+/// [trace] is null when the platform has no native timeline; the Dart-side
+/// fields are then recorded on their own.
+void _logBootTimeline(NativeBootTrace? trace) {
   log.info('boot timeline', tag: 'boot', fields: _bootTimelineFields(trace));
+  if (trace == null) {
+    return;
+  }
   _logBootWarnings(trace);
 }
 
-Map<String, Object?> _bootTimelineFields(NativeBootTrace trace) {
+Map<String, Object?> _bootTimelineFields(NativeBootTrace? trace) {
   final started = boot.startedAtUtc;
   final firstFrame = boot.firstFrameAtUtc;
-  final entryUtcMs = trace.entryUtcMs;
-  final phases = trace.phasesUs;
+  final entryUtcMs = trace?.entryUtcMs;
+  final elapsedUs = trace?.elapsedUs;
+  final phases = trace?.phasesUs ?? const <String, int>{};
 
   return <String, Object?>{
     'process_to_main_ms': started != null && entryUtcMs != null
@@ -152,16 +165,14 @@ Map<String, Object?> _bootTimelineFields(NativeBootTrace trace) {
     'process_to_first_frame_ms': phases['first_frame'] == null
         ? null
         : phases['first_frame']! ~/ 1000,
-    'entry_to_shown_ms': trace.elapsedUs == null
-        ? null
-        : trace.elapsedUs! ~/ 1000,
+    'entry_to_shown_ms': elapsedUs == null ? null : elapsedUs ~/ 1000,
     'window_us': phases['window'],
     'controller_us': phases['controller'],
     'plugins_us': phases['plugins'],
     'first_frame_us': phases['first_frame'],
-    'native_state': trace.state,
-    'native_timeout': trace.timedOut,
-    'dart_stalled': trace.dartStalled,
+    'native_state': trace?.state,
+    'native_timeout': trace?.timedOut,
+    'dart_stalled': trace?.dartStalled,
   };
 }
 
