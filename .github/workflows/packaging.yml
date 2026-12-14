@@ -18,6 +18,21 @@ name: Packaging Verification
 # chain. Deliberately no workflow-level `paths:` either -- a skipped workflow
 # would leave these required checks pending forever (decision D1 in
 # docs/research/ci-run-43702798064-failure-analysis.md).
+#
+# Seeding the dry-run size keys (windows-dry-run / linux-deb-dry-run /
+# linux-appimage-dry-run / macos-dry-run): a normal run only compares, and the
+# job deletes build/packaging-dry-run after a success, so seed from a local dry
+# run instead of a CI artifact. `--write-baseline` replaces the whole JSON with
+# the artifacts of one invocation, so seed one key and merge it by hand:
+#   (cd tool/packaging/dry_run && dart pub get &&
+#     dart run bin/dry_run_packaging.dart --platform=macos --keep-artifact)
+#   python3 tool/ci/check_binary_size.py \
+#     --artifact "macos-dry-run=<path to the .dmg>" \
+#     --baseline /tmp/size-seed.json --write-baseline
+#   # then merge that single key from /tmp/size-seed.json into
+#   # tool/ci/binary_size_baseline.json (sorted keys, trailing newline).
+# release.yml has a `write_baselines` dispatch input that does the same for the
+# compile and shipped-package keys.
 on:
   pull_request:
     branches: [main, dev]

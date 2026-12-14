@@ -41,6 +41,15 @@ on:
         description: Also run macOS compile check
         type: boolean
         default: false
+      # Seeding entry for the size baseline: a normal run always compares, and
+      # only this dispatch may write. `--write-baseline` replaces the whole file
+      # with the artifacts of that one step, so dispatch once per platform,
+      # download the uploaded JSON and merge its key into the committed
+      # tool/ci/binary_size_baseline.json by hand.
+      write_baselines:
+        description: Write the size baseline instead of comparing (upload the result)
+        type: boolean
+        default: false
 
 # Least privilege by default.
 permissions:
@@ -379,12 +388,28 @@ jobs:
         # (docs/design/quality_gates_strict.md §10). Git Bash provides the
         # `$GITHUB_STEP_SUMMARY` expansion the report appends to; `python` is the
         # interpreter the windows-latest image puts on PATH.
+        #
+        # `write_baselines` (dispatch only) seeds the key instead of comparing
+        # it; the updated JSON is uploaded below.
         shell: bash
+        env:
+          INPUT_WRITE_BASELINES: ${{ inputs.write_baselines }}
         run: |
+          flags=''
+          if [[ "$INPUT_WRITE_BASELINES" == 'true' ]]; then flags='--write-baseline'; fi
+          # shellcheck disable=SC2086 # $flags is empty or exactly one word.
           python tool/ci/check_binary_size.py \
             --artifact windows=build/windows/x64/runner/Release \
             --baseline tool/ci/binary_size_baseline.json \
-            --summary "$GITHUB_STEP_SUMMARY"
+            --summary "$GITHUB_STEP_SUMMARY" $flags
+
+      - name: Upload the updated size baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-size-baseline-windows
+          path: tool/ci/binary_size_baseline.json
+          if-no-files-found: error
 
   compile-linux:
     name: Compile (linux)
@@ -443,9 +468,23 @@ jobs:
       - name: Compare the macOS bundle against the size baseline
         # Same 3% budget as the other platforms; the Linux bundle is measured in
         # smoke-test-debian because its toolchain container ships no Python
-        # (docs/design/quality_gates_strict.md §10).
+        # (docs/design/quality_gates_strict.md §10). `write_baselines` (dispatch
+        # only) seeds the key instead of comparing it.
+        env:
+          INPUT_WRITE_BASELINES: ${{ inputs.write_baselines }}
         run: |
+          flags=''
+          if [[ "$INPUT_WRITE_BASELINES" == 'true' ]]; then flags='--write-baseline'; fi
+          # shellcheck disable=SC2086 # $flags is empty or exactly one word.
           python3 tool/ci/check_binary_size.py \
             --artifact macos="build/macos/Build/Products/Release/SSB Runner.app" \
             --baseline tool/ci/binary_size_baseline.json \
-            --summary "$GITHUB_STEP_SUMMARY"
+            --summary "$GITHUB_STEP_SUMMARY" $flags
+
+      - name: Upload the updated size baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-size-baseline-macos
+          path: tool/ci/binary_size_baseline.json
+          if-no-files-found: error

@@ -25,6 +25,15 @@ on:
           - linux
           - windows
           - macos
+      # Seeding entry for the size and cold-start baselines: a normal run always
+      # compares, and only this dispatch may write. The comparison scripts write
+      # one key per invocation (the size baseline is replaced as a whole), so
+      # dispatch one platform at a time, download the uploaded JSON and merge the
+      # new keys into the committed tool/ci/*_baseline.json by hand.
+      write_baselines:
+        description: Write the size/cold-start baselines instead of comparing (upload the result)
+        type: boolean
+        default: false
 
 # Least privilege by default; the release job raises contents: write.
 permissions:
@@ -248,21 +257,48 @@ jobs:
       - name: Compare the Linux packages against the size baseline
         # The compile job runs inside a container without Python, so the shipped
         # .deb, .AppImage and .zip are measured here; growth above 3% fails the
-        # release (docs/design/quality_gates_strict.md §10).
+        # release (docs/design/quality_gates_strict.md §10). `write_baselines`
+        # (dispatch only) seeds the keys instead of comparing them.
+        env:
+          INPUT_WRITE_BASELINES: ${{ inputs.write_baselines }}
         run: |
           set -euo pipefail
           deb=$(find artifacts -name '*.deb' -print -quit)
           appimage=$(find artifacts -name '*.AppImage' -print -quit)
           zip=$(find artifacts -name '*.zip' -print -quit)
+          flags=''
+          if [[ "$INPUT_WRITE_BASELINES" == 'true' ]]; then flags='--write-baseline'; fi
+          # shellcheck disable=SC2086 # $flags is empty or exactly one word.
           python3 tool/ci/check_binary_size.py \
             --artifact "deb=$deb" \
             --artifact "appimage=$appimage" \
             --artifact "zip=$zip" \
             --baseline tool/ci/binary_size_baseline.json \
-            --summary "$GITHUB_STEP_SUMMARY"
+            --summary "$GITHUB_STEP_SUMMARY" $flags
+
+      - name: Upload the updated size baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-size-baseline-linux
+          path: tool/ci/binary_size_baseline.json
+          if-no-files-found: error
 
       - name: Run Debian 12 smoke test
+        env:
+          # The cold-start comparison runs inside the Debian container, so the
+          # seeding switch travels through the environment and the script mounts
+          # tool/ci read-write for it. Dispatch only.
+          SSB_SMOKE_WRITE_BASELINE: ${{ inputs.write_baselines && '1' || '' }}
         run: bash .github/scripts/smoke-test-debian.sh
+
+      - name: Upload the updated cold-start baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cold-start-baseline-linux
+          path: tool/ci/cold_start_baseline.json
+          if-no-files-found: error
 
   # Closes the window with a real WM_CLOSE and asserts the process is gone afterwards. This
   # is the regression guard for "the window disappeared but the process stayed in Task
@@ -285,22 +321,47 @@ jobs:
       - name: Compare the Windows packages against the size baseline
         # Same 3% budget as the compile-time bundle check; the shipped zip and
         # installer carry the runtime DLLs the bundle directory does not
-        # (docs/design/quality_gates_strict.md §10).
+        # (docs/design/quality_gates_strict.md §10). `write_baselines` (dispatch
+        # only) seeds the keys instead of comparing them.
         shell: pwsh
+        env:
+          INPUT_WRITE_BASELINES: ${{ inputs.write_baselines }}
         run: |
           $zip = Get-ChildItem -Path 'artifacts' -Filter '*.zip' -File -Recurse |
             Select-Object -First 1
           $installer = Get-ChildItem -Path 'artifacts' -Filter '*.exe' -File -Recurse |
             Select-Object -First 1
+          $flags = @()
+          if ($env:INPUT_WRITE_BASELINES -eq 'true') { $flags += '--write-baseline' }
           python tool/ci/check_binary_size.py `
             --artifact "zip=$($zip.FullName)" `
             --artifact "installer=$($installer.FullName)" `
             --baseline tool/ci/binary_size_baseline.json `
-            --summary "$env:GITHUB_STEP_SUMMARY"
+            --summary "$env:GITHUB_STEP_SUMMARY" @flags
+
+      - name: Upload the updated size baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-size-baseline-windows
+          path: tool/ci/binary_size_baseline.json
+          if-no-files-found: error
 
       - name: Run Windows smoke test
         shell: pwsh
+        env:
+          # Seeds the cold-start key from this run's `boot timeline` record
+          # instead of comparing it. Dispatch only: a tag build never writes.
+          SSB_SMOKE_WRITE_BASELINE: ${{ inputs.write_baselines && '1' || '' }}
         run: ./.github/scripts/smoke-test-windows.ps1
+
+      - name: Upload the updated cold-start baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cold-start-baseline-windows
+          path: tool/ci/cold_start_baseline.json
+          if-no-files-found: error
 
       # A startup crash leaves no application log (the file sink is installed after
       # the first frame), so the scripts copy the WER event, the minidump, the native
@@ -365,15 +426,41 @@ jobs:
       - name: Compare the macOS package against the size baseline
         # Same 3% budget as the compile-time bundle check, measured on the
         # shipped .dmg (docs/design/quality_gates_strict.md §10).
+        # `write_baselines` (dispatch only) seeds the key instead of comparing it.
+        env:
+          INPUT_WRITE_BASELINES: ${{ inputs.write_baselines }}
         run: |
           dmg=$(find artifacts -name '*.dmg' -print -quit)
+          flags=''
+          if [[ "$INPUT_WRITE_BASELINES" == 'true' ]]; then flags='--write-baseline'; fi
+          # shellcheck disable=SC2086 # $flags is empty or exactly one word.
           python3 tool/ci/check_binary_size.py \
             --artifact "dmg=$dmg" \
             --baseline tool/ci/binary_size_baseline.json \
-            --summary "$GITHUB_STEP_SUMMARY"
+            --summary "$GITHUB_STEP_SUMMARY" $flags
+
+      - name: Upload the updated size baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-size-baseline-macos
+          path: tool/ci/binary_size_baseline.json
+          if-no-files-found: error
 
       - name: Run macOS smoke test
+        env:
+          # Seeds the cold-start key from this run's `boot timeline` record
+          # instead of comparing it. Dispatch only: a tag build never writes.
+          SSB_SMOKE_WRITE_BASELINE: ${{ inputs.write_baselines && '1' || '' }}
         run: bash .github/scripts/smoke-test-macos.sh
+
+      - name: Upload the updated cold-start baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cold-start-baseline-macos
+          path: tool/ci/cold_start_baseline.json
+          if-no-files-found: error
 
   # A release only ships a complete set, so all four smoke tests must have
   # succeeded. The package jobs are reached through their smoke tests, which
