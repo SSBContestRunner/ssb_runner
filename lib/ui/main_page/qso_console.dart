@@ -1,195 +1,62 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/common/constants.dart';
 import 'package:ssb_runner/common/upper_case_formatter.dart';
 import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
-import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
-import 'package:ssb_runner/contest_type/contest_type.dart';
-import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/platform/input/text_input_focus.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
-import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/qso_console_providers.dart';
+import 'package:ssb_runner/state/qso_log_providers.dart';
+import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_launcher.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
-class QsoConsoleCubit extends Cubit<SingleCallRunState?> {
-  new({
-    required this._contestManager,
-    required ContestInputHandler contestInputHandler,
-  }) : _inputHandler = contestInputHandler,
-       super(null) {
-    attachOperationContestRunning();
-  }
-
-  final ContestInputHandler _inputHandler;
-
-  final ContestManager _contestManager;
-
-  StreamSubscription<int>? _inputControlStreamSubscription;
-  StreamSubscription<bool>? _contestOperationEventHandlerSubscription;
-  StreamSubscription<SingleCallRunState>? _contestStateSubscription;
-  StreamSubscription<OperationEvent>? _ignoredShortcutSubscription;
-  ContestOperationEventHandler? _contestOperationEventHandler;
-
-  final _ignoredShortcutController =
-      StreamController<OperationEvent>.broadcast();
-
-  /// Key presses that were recognised but had nothing to do in the current
-  /// phase (today only `;`). The input area turns them into a short hint.
-  Stream<OperationEvent> get ignoredShortcutStream =>
-      _ignoredShortcutController.stream;
-
-  /// Phase guidance is a Beginner-only crutch: at higher difficulties the
-  /// operator has to read the band and the state machine themselves.
-  bool _showPhaseHint = false;
-
-  bool get showPhaseHint => _showPhaseHint;
-
-  void attachInputControl(void Function(int) callback) {
-    // Rebinding replaces the previous callback instead of piling up
-    // subscriptions, so any remount path stays idempotent and leak-free.
-    unawaited(_inputControlStreamSubscription?.cancel());
-    _inputControlStreamSubscription = _inputHandler.inputControlStream.listen((
-      data,
-    ) {
-      callback(data);
-    });
-  }
-
-  void attachOperationContestRunning() {
-    _contestOperationEventHandlerSubscription = _contestManager
-        .isContestRunningStream
-        .listen((isRunning) {
-          unawaited(_contestStateSubscription?.cancel());
-          _contestStateSubscription = null;
-          unawaited(_ignoredShortcutSubscription?.cancel());
-          _ignoredShortcutSubscription = null;
-
-          final runningManager = _contestManager.contestRunningManager;
-          if (isRunning && runningManager != null) {
-            _contestOperationEventHandler =
-                runningManager.contestOperationEventHandler;
-            _showPhaseHint =
-                runningManager.difficulty == TrainingDifficulty.beginner;
-            // The stream only carries later transitions; seed the hint with the
-            // phase the round started in.
-            _emitState(runningManager.currentState);
-            _contestStateSubscription = runningManager.stateStream.listen(
-              _emitState,
-            );
-            _ignoredShortcutSubscription = runningManager.ignoredShortcutStream
-                .listen((event) {
-                  if (!isClosed) _ignoredShortcutController.add(event);
-                });
-          } else {
-            _contestOperationEventHandler = null;
-            _showPhaseHint = false;
-            _emitState(null);
-          }
-        });
-  }
-
-  void _emitState(SingleCallRunState? state) {
-    if (isClosed) return;
-    emit(state);
-  }
-
-  void handleOperationEvent(OperationEvent event) {
-    unawaited(_contestOperationEventHandler?.handleOperationEvent(event));
-  }
-
-  void onCallInput(String callsign) {
-    _inputHandler.onCallEdit(callsign);
-  }
-
-  void onExchangeInput(String exchange) {
-    _inputHandler.onExchangeEdit(exchange);
-  }
-
-  @override
-  Future<void> close() {
-    unawaited(_inputControlStreamSubscription?.cancel());
-    unawaited(_contestOperationEventHandlerSubscription?.cancel());
-    unawaited(_contestStateSubscription?.cancel());
-    unawaited(_ignoredShortcutSubscription?.cancel());
-    unawaited(_ignoredShortcutController.close());
-    _contestOperationEventHandler = null;
-    return super.close();
-  }
-}
-
-class QsoConsole extends StatelessWidget {
+class QsoConsole extends ConsumerWidget {
   const new({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider(
-          create: (context) => QsoConsoleCubit(
-            contestInputHandler: context.read(),
-            contestManager: context.read(),
-          ),
-        ),
-        BlocProvider(
-          create: (context) =>
-              _ContestTypeCubit(contestManager: context.read()),
-        ),
-      ],
-      child: BlocBuilder<QsoConsoleCubit, SingleCallRunState?>(
-        // The hint row only appears while a Beginner contest runs; adding/
-        // removing it is the only change that alters the layout.
-        buildWhen: (previous, current) =>
-            (previous == null) != (current == null),
-        builder: (context, state) {
-          final showHint =
-              state != null && context.read<QsoConsoleCubit>().showPhaseHint;
-          final scheme = Theme.of(context).colorScheme;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final snapshot = ref.watch(qsoConsoleStateProvider);
+    final showHint = snapshot.isRunning && snapshot.showPhaseHint;
+    final scheme = Theme.of(context).colorScheme;
 
-          return Container(
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(16),
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showHint) ...[const _PhaseHintBar(), const SizedBox(height: 8)],
+          const _QsoInputArea(fieldHeight: 64),
+          const SizedBox(height: 12),
+          ExcludeFocus(
+            child: _ActionRow(
+              onOperationEvent: (event) {
+                ref
+                    .read(qsoConsoleStateProvider.notifier)
+                    .handleOperationEvent(event);
+              },
             ),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (showHint) ...[
-                  const _PhaseHintBar(),
-                  const SizedBox(height: 8),
-                ],
-                const _QsoInputArea(fieldHeight: 64),
-                const SizedBox(height: 12),
-                ExcludeFocus(
-                  child: _ActionRow(
-                    onOperationEvent: (event) {
-                      context.read<QsoConsoleCubit>().handleOperationEvent(
-                        event,
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }
@@ -199,63 +66,60 @@ class QsoConsole extends StatelessWidget {
 /// moves it on, so a mid-QSO phase (e.g. "he wants his serial") is never a
 /// silent dead end. Higher difficulties keep this out of the UI; the transition
 /// logging still records the same phase changes.
-class _PhaseHintBar extends StatelessWidget {
+class _PhaseHintBar extends ConsumerWidget {
   const new();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
+    final state = ref.watch(qsoConsoleStateProvider).state;
 
-    return BlocBuilder<QsoConsoleCubit, SingleCallRunState?>(
-      builder: (context, state) {
-        return Row(
-          spacing: 8,
-          children: [
-            Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                color: scheme.tertiaryContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.mic_none_outlined,
-                size: 16,
-                color: scheme.onTertiaryContainer,
-              ),
+    return Row(
+      spacing: 8,
+      children: [
+        Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: scheme.tertiaryContainer,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            Icons.mic_none_outlined,
+            size: 16,
+            color: scheme.onTertiaryContainer,
+          ),
+        ),
+        Expanded(
+          child: Text(
+            _phaseHint(l10n, state),
+            key: const Key('phase-hint'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: scheme.onSurface),
+          ),
+        ),
+        if (_canAbandon(state))
+          TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: Theme.of(context).textTheme.bodySmall,
             ),
-            Expanded(
-              child: Text(
-                _phaseHint(l10n, state),
-                key: const Key('phase-hint'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurface),
-              ),
-            ),
-            if (_canAbandon(state))
-              TextButton(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  textStyle: Theme.of(context).textTheme.bodySmall,
-                ),
-                onPressed: () {
-                  // Same action as F1: skips the current question (F7 / AGN
-                  // is what replays it).
-                  context.read<QsoConsoleCubit>().handleOperationEvent(
-                    OperationEvent.cq,
-                  );
-                },
-                child: Text(l10n.abandonRound),
-              ),
-          ],
-        );
-      },
+            onPressed: () {
+              // Same action as F1: skips the current question (F7 / AGN is
+              // what replays it).
+              ref
+                  .read(qsoConsoleStateProvider.notifier)
+                  .handleOperationEvent(OperationEvent.cq);
+            },
+            child: Text(l10n.abandonRound),
+          ),
+      ],
     );
   }
 }
@@ -288,13 +152,13 @@ bool _canAbandon(SingleCallRunState? state) {
   };
 }
 
-class _QsoInputArea extends StatefulWidget {
+class _QsoInputArea extends ConsumerStatefulWidget {
   const new({required this.fieldHeight});
 
   final double fieldHeight;
 
   @override
-  State<StatefulWidget> createState() {
+  ConsumerState<_QsoInputArea> createState() {
     return _QsoInputAreaState();
   }
 }
@@ -324,12 +188,10 @@ KeyEventResult _consumeBareFunctionKey(FocusNode _, KeyEvent event) {
   return KeyEventResult.handled;
 }
 
-class _QsoInputAreaState extends State<_QsoInputArea> {
+class _QsoInputAreaState extends ConsumerState<_QsoInputArea> {
   new() {
     _inputControlMap = {fillRst: _fillRst, clearInput: _clearInput};
   }
-
-  late final ContestManager _contestManager;
 
   late final FocusNode _exchangeFocusNode = FocusNode(
     debugLabel: 'exchangeField',
@@ -347,10 +209,6 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
   final _exchangeEditorController = TextEditingController();
 
   late final Map<int, void Function()> _inputControlMap;
-
-  StreamSubscription<OperationEvent>? _ignoredShortcutSubscription;
-  StreamSubscription<ContestSessionPhase>? _sessionPhaseSubscription;
-  StreamSubscription<SingleCallRunState?>? _stateSubscription;
 
   /// Deregisters this state's web DOM focus watch. It is bound to the exact
   /// callback installed below so a state disposed in the same frame cannot
@@ -388,32 +246,7 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
   @override
   void initState() {
     super.initState();
-    _contestManager = context.read<ContestManager>();
-    _inputLocked = _locksInput(_contestManager.sessionPhase);
-    _sessionPhaseSubscription = _contestManager.sessionPhaseStream.listen((
-      phase,
-    ) {
-      final locked = _locksInput(phase);
-      // Pausing or ending the run invalidates any focus request that was still
-      // waiting for its frame.
-      if (locked || phase == ContestSessionPhase.idle) {
-        _focusRequest++;
-      }
-      if (!mounted || locked == _inputLocked) {
-        return;
-      }
-      setState(() => _inputLocked = locked);
-      // Unlocking re-opens the text input connection; verify it actually took.
-      if (!locked) {
-        _scheduleDomFocusRepair('resume');
-      }
-    });
-    _stateSubscription = context.read<QsoConsoleCubit>().stream.listen((state) {
-      if (state == null) {
-        _focusRequest++;
-      }
-      _scheduleDomFocusRepair('state');
-    });
+    _inputLocked = _locksInput(ref.read(sessionPhaseProvider));
     _callSignFocusNode.addListener(
       () => _onFocusChanged(_QsoFieldSlot.callSign),
     );
@@ -423,43 +256,18 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     // Subscribing is a lifecycle side effect: doing it inside build() would
     // re-run it on every rebuild once the first attempt throws.
     _attachInputControl();
-    _attachIgnoredShortcutHint();
     _removeTextInputFocusWatch = installTextInputFocusWatch(
       () => _scheduleDomFocusRepair('window'),
     );
-    _removeQsoComposingQuery = context
-        .read<ContestInputHandler>()
+    _removeQsoComposingQuery = ref
+        .read(contestInputHandlerProvider)
         .registerQsoComposingQuery(_isQsoComposing);
   }
 
   void _attachInputControl() {
-    context.read<QsoConsoleCubit>().attachInputControl((inputControl) {
+    ref.read(qsoInputControlProvider.notifier).callback = (inputControl) {
       _inputControlMap[inputControl]?.call();
-    });
-  }
-
-  /// Explains a key press the current phase cannot use (today only `;`), so it
-  /// never reads as a dead key or a broken input method.
-  void _attachIgnoredShortcutHint() {
-    if (_ignoredShortcutSubscription != null) {
-      return;
-    }
-
-    _ignoredShortcutSubscription = context
-        .read<QsoConsoleCubit>()
-        .ignoredShortcutStream
-        .listen((event) {
-          if (!mounted || event != OperationEvent.hisCallAndMyExchange) {
-            return;
-          }
-
-          toastification.show(
-            title: Text(AppLocalizations.of(context).hintNothingToSend),
-            type: ToastificationType.info,
-            style: ToastificationStyle.fillColored,
-            autoCloseDuration: const Duration(seconds: 2),
-          );
-        });
+    };
   }
 
   void _fillRst() {
@@ -514,7 +322,7 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     if (!node.hasPrimaryFocus) {
       return KeyEventResult.ignored;
     }
-    if (_contestManager.sessionPhase != ContestSessionPhase.running ||
+    if (ref.read(sessionPhaseProvider) != ContestSessionPhase.running ||
         _inputLocked) {
       return KeyEventResult.ignored;
     }
@@ -629,7 +437,7 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
       tag: 'input',
       fields: {'field': 'callSign', 'length': value.length},
     );
-    context.read<QsoConsoleCubit>().onCallInput(value);
+    ref.read(qsoConsoleStateProvider.notifier).onCallInput(value);
   }
 
   void _onExchangeChanged(String value) {
@@ -638,7 +446,7 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
       tag: 'input',
       fields: {'field': 'exchange', 'length': value.length},
     );
-    context.read<QsoConsoleCubit>().onExchangeInput(value);
+    ref.read(qsoConsoleStateProvider.notifier).onExchangeInput(value);
   }
 
   /// Runs [action] after the next frame, and makes sure that frame happens.
@@ -795,10 +603,54 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     });
   }
 
+  /// Keeps the console in step with the session phase, the run state and the
+  /// ignored-shortcut hint without manual stream subscriptions.
+  void _registerListeners(AppLocalizations l10n) {
+    ref.listen(sessionPhaseProvider, (previous, phase) {
+      final locked = _locksInput(phase);
+      // Pausing or ending the run invalidates any focus request that was still
+      // waiting for its frame.
+      if (locked || phase == ContestSessionPhase.idle) {
+        _focusRequest++;
+      }
+      if (locked == _inputLocked) {
+        return;
+      }
+      setState(() => _inputLocked = locked);
+      // Unlocking re-opens the text input connection; verify it actually took.
+      if (!locked) {
+        _scheduleDomFocusRepair('resume');
+      }
+    });
+    ref.listen(qsoConsoleStateProvider, (previous, next) {
+      if (next.state == null) {
+        _focusRequest++;
+      }
+      if (previous?.state != next.state) {
+        _scheduleDomFocusRepair('state');
+      }
+    });
+    // Explains a key press the current phase cannot use (today only `;`), so
+    // it never reads as a dead key or a broken input method.
+    ref.listen(ignoredShortcutProvider, (previous, next) {
+      if (next.seq == previous?.seq ||
+          next.event != OperationEvent.hisCallAndMyExchange) {
+        return;
+      }
+      toastification.show(
+        title: Text(l10n.hintNothingToSend),
+        type: ToastificationType.info,
+        style: ToastificationStyle.fillColored,
+        autoCloseDuration: const Duration(seconds: 2),
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
+    _registerListeners(l10n);
 
     return Listener(
       // Any pointer release inside the console is a chance to repair a text
@@ -849,25 +701,22 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
           ),
           Expanded(
             flex: 34,
-            child: BlocBuilder<_ContestTypeCubit, RegExp?>(
-              builder: (context, allowRegex) {
-                final allowRegexVal = allowRegex ?? RegExp('[A-Za-z0-9/]');
-
-                return _QsoField(
-                  fieldKey: const Key('received-exchange-field'),
-                  height: widget.fieldHeight,
-                  controller: _exchangeEditorController,
-                  focusNode: _exchangeFocusNode,
-                  locked: _inputLocked,
-                  label: l10n.exchangeFieldLabel,
-                  textCapitalization: TextCapitalization.characters,
-                  inputFormatters: [
-                    UpperCaseTextFormatter(),
-                    FilteringTextInputFormatter.allow(allowRegexVal),
-                  ],
-                  onChanged: _onExchangeChanged,
-                );
-              },
+            child: _QsoField(
+              fieldKey: const Key('received-exchange-field'),
+              height: widget.fieldHeight,
+              controller: _exchangeEditorController,
+              focusNode: _exchangeFocusNode,
+              locked: _inputLocked,
+              label: l10n.exchangeFieldLabel,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [
+                UpperCaseTextFormatter(),
+                FilteringTextInputFormatter.allow(
+                  ref.watch(allowedExchangeRegexProvider) ??
+                      RegExp('[A-Za-z0-9/]'),
+                ),
+              ],
+              onChanged: _onExchangeChanged,
             ),
           ),
         ],
@@ -881,9 +730,6 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     _rstEditorController.dispose();
     _exchangeEditorController.dispose();
     _focusRequest++;
-    unawaited(_ignoredShortcutSubscription?.cancel());
-    unawaited(_sessionPhaseSubscription?.cancel());
-    unawaited(_stateSubscription?.cancel());
     _removeTextInputFocusWatch();
     _removeQsoComposingQuery();
 
@@ -1087,49 +933,35 @@ class _DiagonalHatchPainter extends CustomPainter {
 /// Read-only projection of the operator's own exchange (N1MM's `SentNr`).
 /// Its value always points at the next QSO and comes from the same builder as
 /// the audio (`ContestManager.myExchangeFor`).
-class _SentExchangeField extends StatefulWidget {
+class _SentExchangeField extends ConsumerStatefulWidget {
   const new({required this.height});
 
   final double height;
 
   @override
-  State<_SentExchangeField> createState() => _SentExchangeFieldState();
+  ConsumerState<_SentExchangeField> createState() => _SentExchangeFieldState();
 }
 
-class _SentExchangeFieldState extends State<_SentExchangeField> {
+class _SentExchangeFieldState extends ConsumerState<_SentExchangeField> {
   final _controller = TextEditingController();
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final manager = context.read<ContestManager>();
-    final settings = context.read<AppSettings>();
+    final manager = ref.read(contestManagerProvider);
+    // Standby previews refresh on every persisted change.
+    ref.watch(settingsStateProvider);
+    final state = ref.watch(qsoConsoleStateProvider).state;
+    final records = ref.watch(qsoRecordListProvider);
 
-    return ValueListenableBuilder<int>(
-      valueListenable: settings.settingsRevision,
-      builder: (context, _, _) {
-        return BlocBuilder<QsoConsoleCubit, SingleCallRunState?>(
-          builder: (context, state) {
-            // Keep one stable subtree for standby and running: swapping the
-            // field out would leave a defunct EditableText listening to the
-            // controller while the text is updated during build.
-            return BlocBuilder<QsoRecordListCubit, List<QsoResult>>(
-              builder: (context, records) {
-                final isRunning = state != null;
-                // Standby previews the first QSO of the next session; while
-                // running the raw row count (DUPE rows included) matches
-                // `_myExchange()`.
-                final qsoNumber = isRunning ? records.length + 1 : 1;
-                return _buildField(
-                  l10n,
-                  manager.myExchangeFor(qsoNumber),
-                  isRunning: isRunning,
-                );
-              },
-            );
-          },
-        );
-      },
+    final isRunning = state != null;
+    // Standby previews the first QSO of the next session; while running the
+    // raw row count (DUPE rows included) matches `_myExchange()`.
+    final qsoNumber = isRunning ? records.length + 1 : 1;
+    return _buildField(
+      l10n,
+      manager.myExchangeFor(qsoNumber),
+      isRunning: isRunning,
     );
   }
 
@@ -1160,13 +992,13 @@ class _SentExchangeFieldState extends State<_SentExchangeField> {
   void _openSettings() {
     // Only reachable on standby: a running session is locked by the settings
     // drawer itself, so the icon is disabled then.
-    final settings = context.read<AppSettings>();
+    final settings = ref.read(appSettingsProvider);
     // Follow the effective contest so an armed replay opens the field the
     // upcoming session actually needs.
     final definition = ContestRegistry.byId(settings.effectiveContestId);
     final plan = definition.myExchangePlan(
       stationCallsign: settings.stationCallsign,
-      dxccManager: context.read<DxccManager>(),
+      dxccManager: ref.read(dxccManagerProvider),
     );
     final fieldId = plan.sendsSerial || plan.fields.isEmpty
         ? null
@@ -1218,26 +1050,7 @@ class _SentExchangeLock extends StatelessWidget {
   }
 }
 
-class _ContestTypeCubit extends Cubit<RegExp?> {
-  new({required this._contestManager}) : super(null) {
-    _contestTypeSubscription = _contestManager.contestTypeStream.listen((
-      contestType,
-    ) {
-      emit(contestType.allowExchangeRegex);
-    });
-  }
-
-  final ContestManager _contestManager;
-  StreamSubscription<ContestType>? _contestTypeSubscription;
-
-  @override
-  Future<void> close() {
-    unawaited(_contestTypeSubscription?.cancel());
-    return super.close();
-  }
-}
-
-class _ActionRow extends StatelessWidget {
+class _ActionRow extends ConsumerWidget {
   const new({required this.onOperationEvent});
 
   final void Function(OperationEvent event) onOperationEvent;
@@ -1252,70 +1065,66 @@ class _ActionRow extends StatelessWidget {
   static const _keyReferenceWidth = 32.0;
 
   @override
-  Widget build(BuildContext context) {
-    final settings = context.read<AppSettings>();
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(functionKeysRevisionProvider);
+    final settings = ref.read(appSettingsProvider);
 
-    return ValueListenableBuilder<int>(
-      valueListenable: settings.functionKeysRevision,
-      builder: (context, _, _) {
-        // Every action keeps its button even when the operator has unbound its
-        // key: Spare only means "no key cap", so a mouse click still reaches
-        // the action and the phase hints can point at a visible control.
-        final keyByAction = <OperationAction, String>{
-          for (final binding in functionKeysFromSettings(settings))
-            if (!binding.isSpare) binding.action!: binding.key.label,
-        };
+    // Every action keeps its button even when the operator has unbound its
+    // key: Spare only means "no key cap", so a mouse click still reaches
+    // the action and the phase hints can point at a visible control.
+    final keyByAction = <OperationAction, String>{
+      for (final binding in functionKeysFromSettings(settings))
+        if (!binding.isSpare) binding.action!: binding.key.label,
+    };
 
-        // The shortcut icon stays pinned to the right at every width. The
-        // buttons share the rest of the row in at most two rows whose item
-        // counts differ by one, so the last row never holds a single button
-        // while the rows above it are full.
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final available =
-                      constraints.maxWidth - _gap - _keyReferenceWidth;
-                  final rows = _balancedRows(OperationAction.values);
-                  final buttonWidth = _buttonWidth(available, rows);
+    // The shortcut icon stays pinned to the right at every width. The
+    // buttons share the rest of the row in at most two rows whose item
+    // counts differ by one, so the last row never holds a single button
+    // while the rows above it are full.
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final available =
+                  constraints.maxWidth - _gap - _keyReferenceWidth;
+              final rows = _balancedRows(OperationAction.values);
+              final buttonWidth = _buttonWidth(available, rows);
 
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: _gap,
-                    children: [
-                      for (final row in rows)
-                        Row(
-                          spacing: _gap,
-                          children: [
-                            for (final action in row)
-                              _ActionButton(
-                                width: buttonWidth,
-                                keyLabel: keyByAction[action],
-                                action: action,
-                                onPressed: () =>
-                                    onOperationEvent(operationEventFor(action)),
-                              ),
-                          ],
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ),
-            const SizedBox(width: _gap),
-            _KeyReferenceButton(
-              onPressed: () => showKeyReferenceDialog(
-                context,
-                settings: settings,
-                canCustomize: !context.read<ContestManager>().isContestRunning,
-              ),
-            ),
-          ],
-        );
-      },
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: _gap,
+                children: [
+                  for (final row in rows)
+                    Row(
+                      spacing: _gap,
+                      children: [
+                        for (final action in row)
+                          _ActionButton(
+                            width: buttonWidth,
+                            keyLabel: keyByAction[action],
+                            action: action,
+                            onPressed: () =>
+                                onOperationEvent(operationEventFor(action)),
+                          ),
+                      ],
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(width: _gap),
+        _KeyReferenceButton(
+          onPressed: () => showKeyReferenceDialog(
+            context,
+            settings: settings,
+            canCustomize: !ref.read(isContestRunningProvider),
+          ),
+        ),
+      ],
     );
   }
 }

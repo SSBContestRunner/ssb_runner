@@ -1,28 +1,18 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
 import 'package:ssb_runner/audio/audio_output_probe.dart';
-import 'package:ssb_runner/l10n/app_l10n.dart';
-import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
 import 'package:ssb_runner/ui/main_page/audio_status_badge.dart';
 
-Widget _app({AudioOutputMonitor? monitor}) {
-  const badge = Scaffold(body: Center(child: AudioStatusBadge()));
+import '../helpers/riverpod_test_harness.dart';
 
-  return MaterialApp(
-    locale: const Locale('en'),
-    localizationsDelegates: appLocalizationsDelegates,
-    supportedLocales: AppLocalizations.supportedLocales,
-    home: monitor == null
-        ? badge
-        : MultiRepositoryProvider(
-            providers: [
-              RepositoryProvider<AudioOutputMonitor>.value(value: monitor),
-            ],
-            child: badge,
-          ),
+Future<void> _pump(WidgetTester tester, {AudioOutputMonitor? monitor}) async {
+  await pumpScopedApp(
+    tester,
+    const Scaffold(body: Center(child: AudioStatusBadge())),
+    overrides: [audioOutputMonitorProvider.overrideWithValue(monitor)],
   );
 }
 
@@ -36,7 +26,7 @@ AudioOutputMonitor _monitor() {
 
 void main() {
   testWidgets('no monitor means no badge', (tester) async {
-    await tester.pumpWidget(_app());
+    await _pump(tester);
 
     expect(find.byKey(const Key('audioStatusBadge')), findsNothing);
   });
@@ -44,7 +34,7 @@ void main() {
   testWidgets('a healthy output has no badge', (tester) async {
     final monitor = _monitor();
     addTearDown(monitor.dispose);
-    await tester.pumpWidget(_app(monitor: monitor));
+    await _pump(tester, monitor: monitor);
 
     expect(find.byKey(const Key('audioStatusBadge')), findsNothing);
   });
@@ -54,7 +44,7 @@ void main() {
   ) async {
     final monitor = _monitor();
     addTearDown(monitor.dispose);
-    await tester.pumpWidget(_app(monitor: monitor));
+    await _pump(tester, monitor: monitor);
 
     monitor.snapshot.value = const AudioMonitorSnapshot(
       reason: AudioAlertReason.muted,
@@ -75,7 +65,7 @@ void main() {
   ) async {
     final monitor = _monitor();
     addTearDown(monitor.dispose);
-    await tester.pumpWidget(_app(monitor: monitor));
+    await _pump(tester, monitor: monitor);
 
     monitor.snapshot.value = const AudioMonitorSnapshot(
       reason: AudioAlertReason.low,
@@ -96,7 +86,7 @@ void main() {
   testWidgets('clicking the badge opens the details dialog', (tester) async {
     final monitor = _monitor();
     addTearDown(monitor.dispose);
-    await tester.pumpWidget(_app(monitor: monitor));
+    await _pump(tester, monitor: monitor);
 
     monitor.snapshot.value = const AudioMonitorSnapshot(
       reason: AudioAlertReason.low,
@@ -117,7 +107,7 @@ void main() {
   testWidgets('a recovered output removes the badge again', (tester) async {
     final monitor = _monitor();
     addTearDown(monitor.dispose);
-    await tester.pumpWidget(_app(monitor: monitor));
+    await _pump(tester, monitor: monitor);
 
     monitor.snapshot.value = const AudioMonitorSnapshot(
       reason: AudioAlertReason.noDevice,

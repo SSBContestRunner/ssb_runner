@@ -1,92 +1,85 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
+import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_dialog.dart';
 
-class QsoLogPanel extends StatelessWidget {
+class QsoLogPanel extends ConsumerWidget {
   const new({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final qsos = ref.watch(qsoRecordListProvider);
+    final correctionRows = ref.watch(qsoCorrectionsProvider);
+    final corrections = correctionRows.length;
 
-    return BlocBuilder<QsoRecordListCubit, List<QsoResult>>(
-      builder: (context, qsos) {
-        final correctionRows = qsos.where((qso) => qso.hasCorrection).toList();
-        final corrections = correctionRows.length;
-
-        return Container(
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.6),
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              ConstrainedBox(
-                // Grows with the text scale instead of clipping the subtitle.
-                constraints: const BoxConstraints(minHeight: 56),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.qsoRecordsTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 1),
-                            Text(
-                              l10n.logSubtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          ConstrainedBox(
+            // Grows with the text scale instead of clipping the subtitle.
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.qsoRecordsTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
-                      ),
-                      _LogChip(
-                        label: l10n.logCount(qsos.length),
-                        background: scheme.secondaryContainer,
-                        foreground: scheme.onSecondaryContainer,
-                      ),
-                      if (corrections > 0) ...[
-                        const SizedBox(width: 6),
-                        _LogChip(
-                          label: l10n.logCorrections(corrections),
-                          background: scheme.errorContainer,
-                          foreground: scheme.onErrorContainer,
-                          icon: Icons.error_outline,
-                          onTap: () =>
-                              showQsoVoiceReplayDialog(context, correctionRows),
+                        const SizedBox(height: 1),
+                        Text(
+                          l10n.logSubtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
+                  _LogChip(
+                    label: l10n.logCount(qsos.length),
+                    background: scheme.secondaryContainer,
+                    foreground: scheme.onSecondaryContainer,
+                  ),
+                  if (corrections > 0) ...[
+                    const SizedBox(width: 6),
+                    _LogChip(
+                      label: l10n.logCorrections(corrections),
+                      background: scheme.errorContainer,
+                      foreground: scheme.onErrorContainer,
+                      icon: Icons.error_outline,
+                      onTap: () =>
+                          showQsoVoiceReplayDialog(context, correctionRows),
+                    ),
+                  ],
+                ],
               ),
-              Divider(height: 1, color: scheme.outlineVariant),
-              const _LogHeader(),
-              const Expanded(child: QsoRecordList()),
-            ],
+            ),
           ),
-        );
-      },
+          Divider(height: 1, color: scheme.outlineVariant),
+          const _LogHeader(),
+          const Expanded(child: QsoRecordList()),
+        ],
+      ),
     );
   }
 }

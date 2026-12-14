@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -8,12 +7,11 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
-import 'package:ssb_runner/l10n/app_l10n.dart';
-import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/ui/main_page/audio_alert_toaster.dart';
-import 'package:ssb_runner/ui/theme/app_theme.dart';
-import 'package:toastification/toastification.dart';
+import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
 
+import '../helpers/riverpod_test_harness.dart';
 import 'qso_voice_replay_fakes.dart';
 
 void main() {
@@ -176,6 +174,12 @@ class _PhaseManager extends ContestManager {
 
   /// Ends the run without changing the phase the widget reads synchronously.
   void endRun() => _phases.add(ContestSessionPhase.paused);
+
+  @override
+  void dispose() {
+    unawaited(_phases.close());
+    super.dispose();
+  }
 }
 
 class _Harness {
@@ -196,22 +200,14 @@ class _Harness {
   final _PhaseManager manager;
 
   Future<void> pump(WidgetTester tester) async {
-    await tester.pumpWidget(
-      ToastificationWrapper(
-        child: MaterialApp(
-          theme: AppTheme.light,
-          locale: const Locale('en'),
-          localizationsDelegates: appLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: MultiRepositoryProvider(
-            providers: [
-              RepositoryProvider<AudioOutputMonitor>.value(value: monitor),
-              RepositoryProvider<ContestManager>.value(value: manager),
-            ],
-            child: const Scaffold(body: AudioAlertToaster()),
-          ),
-        ),
-      ),
+    addTearDown(manager.dispose);
+    await pumpScopedApp(
+      tester,
+      const Scaffold(body: AudioAlertToaster()),
+      overrides: [
+        audioOutputMonitorProvider.overrideWithValue(monitor),
+        contestManagerProvider.overrideWithValue(manager),
+      ],
     );
     await tester.pump();
   }

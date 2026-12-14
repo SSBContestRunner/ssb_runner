@@ -1,22 +1,20 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
+import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_cubit.dart';
 import 'package:toastification/toastification.dart';
 
-class QsoRecordList extends StatefulWidget {
+class QsoRecordList extends ConsumerStatefulWidget {
   const new({super.key});
 
   @override
-  State<StatefulWidget> createState() {
+  ConsumerState<QsoRecordList> createState() {
     return _QsoResultListState();
   }
 }
 
-class _QsoResultListState extends State<QsoRecordList> {
+class _QsoResultListState extends ConsumerState<QsoRecordList> {
   final _controller = ScrollController();
 
   void _setupAutoScroll() {
@@ -30,54 +28,48 @@ class _QsoResultListState extends State<QsoRecordList> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<QsoVoiceReplayCubit, QsoVoiceReplayState>(
-      listenWhen: (previous, current) =>
-          current.notice?.seq != previous.notice?.seq,
-      listener: (context, state) {
-        final notice = state.notice;
-        if (notice == null) {
-          return;
-        }
-        final l10n = AppLocalizations.of(context);
-        toastification.show(
-          title: Text(
-            notice.kind == QsoVoiceReplayNoticeKind.interrupted
-                ? l10n.replayInterrupted(notice.fromCall, notice.toCall)
-                : l10n.replayStopped(notice.fromCall),
-          ),
-          type: ToastificationType.info,
-          style: ToastificationStyle.fillColored,
-          autoCloseDuration: const Duration(seconds: 2),
-        );
-      },
-      child: BlocBuilder<QsoRecordListCubit, List<QsoResult>>(
-        builder: (context, qsos) {
-          _setupAutoScroll();
-          if (qsos.isEmpty) {
-            return const SizedBox.expand();
-          }
-          return BlocBuilder<QsoVoiceReplayCubit, QsoVoiceReplayState>(
-            builder: (context, playback) {
-              final cubit = context.read<QsoVoiceReplayCubit>();
-              return Scrollbar(
-                controller: _controller,
-                child: ListView.builder(
-                  controller: _controller,
-                  itemBuilder: (context, index) {
-                    final item = qsos[index];
-                    return QsoRecordRow(
-                      item: item,
-                      isLatest: index == qsos.length - 1,
-                      isPlaying: playback.playingId == item.id,
-                      onReplay: item.canReplay ? () => cubit.play(item) : null,
-                    );
-                  },
-                  itemCount: qsos.length,
-                ),
-              );
-            },
+    ref.listen(qsoVoiceReplayProvider.select((state) => state.notice), (
+      previous,
+      notice,
+    ) {
+      if (notice == null || notice.seq == previous?.seq) {
+        return;
+      }
+      final l10n = AppLocalizations.of(context);
+      toastification.show(
+        title: Text(
+          notice.kind == QsoVoiceReplayNoticeKind.interrupted
+              ? l10n.replayInterrupted(notice.fromCall, notice.toCall)
+              : l10n.replayStopped(notice.fromCall),
+        ),
+        type: ToastificationType.info,
+        style: ToastificationStyle.fillColored,
+        autoCloseDuration: const Duration(seconds: 2),
+      );
+    });
+
+    final qsos = ref.watch(qsoRecordListProvider);
+    _setupAutoScroll();
+    if (qsos.isEmpty) {
+      return const SizedBox.expand();
+    }
+
+    final playback = ref.watch(qsoVoiceReplayProvider);
+    final notifier = ref.read(qsoVoiceReplayProvider.notifier);
+    return Scrollbar(
+      controller: _controller,
+      child: ListView.builder(
+        controller: _controller,
+        itemBuilder: (context, index) {
+          final item = qsos[index];
+          return QsoRecordRow(
+            item: item,
+            isLatest: index == qsos.length - 1,
+            isPlaying: playback.playingId == item.id,
+            onReplay: item.canReplay ? () => notifier.play(item) : null,
           );
         },
+        itemCount: qsos.length,
       ),
     );
   }

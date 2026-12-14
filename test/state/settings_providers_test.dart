@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart' hide isNotNull, isNull;
+import 'package:drift/drift.dart' show LazyDatabase, driftRuntimeOptions;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -15,83 +16,67 @@ import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
-import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
+
+import '../helpers/riverpod_test_harness.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
   });
 
-  test(
-    'cubits follow direct settings writes and ignore unchanged values',
-    () async {
-      final settings = await _settings();
-      final contestCubit = ContestSettingCubit(appSettings: settings);
-      final optionsCubit = TrainingOptionsCubit(settings);
-      final callsignCubit = StationCallsignCubit(appSettings: settings);
-      addTearDown(() async {
-        await contestCubit.close();
-        await optionsCubit.close();
-        await callsignCubit.close();
-      });
+  test('the snapshot follows direct settings writes', () async {
+    final settings = await _settings();
+    final container = _container(settings);
 
-      var contestEmits = 0;
-      var optionEmits = 0;
-      var callsignEmits = 0;
-      contestCubit.stream.listen((_) => contestEmits++);
-      optionsCubit.stream.listen((_) => optionEmits++);
-      callsignCubit.stream.listen((_) => callsignEmits++);
+    var emits = 0;
+    container.listen(settingsStateProvider, (_, _) => emits++);
 
-      settings.contestId = 'CQ-WW-SSB';
-      expect(contestCubit.state.id, 'CQ-WW-SSB');
-      await pumpEventQueue();
-      expect(contestEmits, 1);
+    settings.contestId = 'CQ-WW-SSB';
+    expect(container.read(settingsStateProvider).contestId, 'CQ-WW-SSB');
+    expect(container.read(effectiveContestProvider).id, 'CQ-WW-SSB');
+    expect(emits, 1);
 
-      settings
-        ..difficulty = TrainingDifficulty.advanced
-        ..contestDuration = 30;
-      expect(optionsCubit.state.difficulty, TrainingDifficulty.advanced);
-      expect(optionsCubit.state.duration, 30);
-      expect(optionsCubit.durationController.text, '30');
-      await pumpEventQueue();
-      expect(optionEmits, 2);
+    settings
+      ..difficulty = TrainingDifficulty.advanced
+      ..contestDuration = 30;
+    final snapshot = container.read(settingsStateProvider);
+    expect(snapshot.difficultyId, TrainingDifficulty.advanced.id);
+    expect(snapshot.contestDuration, 30);
+    expect(container.read(trainingOptionsProvider).duration, 30);
+    expect(emits, 3);
 
-      settings.stationCallsign = 'BI1QJQ';
-      expect(callsignCubit.state, 'BI1QJQ');
-      await pumpEventQueue();
-      expect(callsignEmits, 1);
+    settings.stationCallsign = 'BI1QJQ';
+    expect(container.read(stationCallsignProvider), 'BI1QJQ');
+    expect(emits, 4);
 
-      // A revision bump with an identical value must not stream a duplicate.
-      settings
-        ..contestId = 'CQ-WW-SSB'
-        ..difficulty = TrainingDifficulty.advanced;
-      await pumpEventQueue();
-      expect(contestEmits, 1);
-      expect(optionEmits, 2);
-    },
-  );
+    // Station exchange values are written straight to storage, so the revision
+    // is the only signal that keeps the derived previews in sync.
+    settings.setStationExchangeValue('CQ-WW-SSB', 'cqZone', '5');
+    expect(container.read(settingsStateProvider).revision, 5);
+    expect(settings.stationExchangeConfig('CQ-WW-SSB')['cqZone'], '5');
+  });
 
   test(
-    'armed replays project effective values and lock every write path',
+    'an armed replay projects effective values and locks every write path',
     () async {
       final settings = await _settings();
       settings
         ..contestId = 'CQ-WW-SSB'
         ..contestModeId = TrainingMode.run.id
         ..difficulty = TrainingDifficulty.advanced;
-      final contestCubit = ContestSettingCubit(appSettings: settings);
-      final optionsCubit = TrainingOptionsCubit(settings);
-      addTearDown(() async {
-        await contestCubit.close();
-        await optionsCubit.close();
-      });
+      final container = _container(settings);
+      final notifier = container.read(settingsStateProvider.notifier);
 
       settings.armReplay(
         PendingReplay(
@@ -106,16 +91,19 @@ void main() {
         ),
       );
 
-      expect(contestCubit.state.id, 'CQ-WPX');
-      expect(optionsCubit.state.mode, TrainingMode.pileup);
-      expect(optionsCubit.state.difficulty, TrainingDifficulty.beginner);
+      expect(container.read(effectiveContestProvider).id, 'CQ-WPX');
+      expect(container.read(trainingOptionsProvider).mode, TrainingMode.pileup);
+      expect(
+        container.read(trainingOptionsProvider).difficulty,
+        TrainingDifficulty.beginner,
+      );
       expect(settings.contestId, 'CQ-WW-SSB');
       expect(settings.contestModeId, TrainingMode.run.id);
       expect(settings.difficulty, TrainingDifficulty.advanced);
 
-      // Cubit writers are the first defence layer.
-      contestCubit.changeContest('ARRL-DX');
-      optionsCubit
+      // The notifier writers are the first defence layer.
+      notifier
+        ..contestId = 'ARRL-DX'
         ..setMode(TrainingMode.run)
         ..setDifficulty(TrainingDifficulty.standard);
 
@@ -126,18 +114,24 @@ void main() {
         ..contestModeId = TrainingMode.run.id
         ..difficulty = TrainingDifficulty.standard;
 
-      expect(contestCubit.state.id, 'CQ-WPX');
-      expect(optionsCubit.state.mode, TrainingMode.pileup);
-      expect(optionsCubit.state.difficulty, TrainingDifficulty.beginner);
+      expect(container.read(effectiveContestProvider).id, 'CQ-WPX');
+      expect(container.read(trainingOptionsProvider).mode, TrainingMode.pileup);
+      expect(
+        container.read(trainingOptionsProvider).difficulty,
+        TrainingDifficulty.beginner,
+      );
       expect(settings.contestId, 'CQ-WW-SSB');
       expect(settings.contestModeId, TrainingMode.run.id);
       expect(settings.difficulty, TrainingDifficulty.advanced);
 
-      settings.clearPendingReplay();
+      notifier.clearPendingReplay();
 
-      expect(contestCubit.state.id, 'CQ-WW-SSB');
-      expect(optionsCubit.state.mode, TrainingMode.run);
-      expect(optionsCubit.state.difficulty, TrainingDifficulty.advanced);
+      expect(container.read(effectiveContestProvider).id, 'CQ-WW-SSB');
+      expect(container.read(trainingOptionsProvider).mode, TrainingMode.run);
+      expect(
+        container.read(trainingOptionsProvider).difficulty,
+        TrainingDifficulty.advanced,
+      );
     },
   );
 
@@ -152,32 +146,23 @@ void main() {
         ..incomingAccent = IncomingAccent.auto
         ..contestDuration = 10;
       final manager = _stubManager(settings);
-      final contestCubit = ContestSettingCubit(
-        appSettings: settings,
-        contestManager: manager,
-      );
-      final optionsCubit = TrainingOptionsCubit(
-        settings,
-        contestManager: manager,
-      );
-      addTearDown(() async {
-        await contestCubit.close();
-        await optionsCubit.close();
-        await manager.dispose();
-      });
+      addTearDown(manager.close);
+      final container = _container(settings, manager: manager);
+      final notifier = container.read(settingsStateProvider.notifier);
 
       final challenge = _challenge();
       settings.armChallenge(challenge);
 
       // Armed phase: duration and accent come from the challenge too.
-      expect(contestCubit.state.id, 'CQ-WPX');
-      expect(optionsCubit.state.mode, TrainingMode.pileup);
-      expect(optionsCubit.state.difficulty, TrainingDifficulty.advanced);
-      expect(optionsCubit.state.duration, 15);
-      expect(optionsCubit.state.incomingAccent, IncomingAccent.japan);
+      expect(container.read(effectiveContestProvider).id, 'CQ-WPX');
+      var options = container.read(trainingOptionsProvider);
+      expect(options.mode, TrainingMode.pileup);
+      expect(options.difficulty, TrainingDifficulty.advanced);
+      expect(options.duration, 15);
+      expect(options.incomingAccent, IncomingAccent.japan);
 
-      contestCubit.changeContest('ARRL-DX');
-      optionsCubit
+      notifier
+        ..contestId = 'ARRL-DX'
         ..setMode(TrainingMode.run)
         ..setDifficulty(TrainingDifficulty.beginner);
       expect(settings.contestId, 'CQ-WW-SSB');
@@ -186,32 +171,46 @@ void main() {
 
       // Start consumes the snapshot; the live run takes over the projection.
       manager.start(_runFromChallenge(challenge));
-      settings.clearPendingChallenge();
+      notifier.clearPendingChallenge();
       await pumpEventQueue();
       expect(settings.pendingChallenge, isNull);
-      expect(contestCubit.state.id, 'CQ-WPX');
-      expect(optionsCubit.state.mode, TrainingMode.pileup);
-      expect(optionsCubit.state.difficulty, TrainingDifficulty.advanced);
-      expect(optionsCubit.state.duration, 15);
-      expect(optionsCubit.state.incomingAccent, IncomingAccent.japan);
+      expect(container.read(effectiveContestProvider).id, 'CQ-WPX');
+      options = container.read(trainingOptionsProvider);
+      expect(options.mode, TrainingMode.pileup);
+      expect(options.difficulty, TrainingDifficulty.advanced);
+      expect(options.duration, 15);
+      expect(options.incomingAccent, IncomingAccent.japan);
 
       manager.stop();
       await pumpEventQueue();
       expect(settings.pendingChallenge, isNull);
       expect(settings.contestId, 'CQ-WW-SSB');
-      expect(contestCubit.state.id, 'CQ-WW-SSB');
-      expect(optionsCubit.state.mode, TrainingMode.run);
-      expect(optionsCubit.state.difficulty, TrainingDifficulty.beginner);
-      expect(optionsCubit.state.duration, 10);
-      expect(optionsCubit.state.incomingAccent, IncomingAccent.auto);
+      expect(container.read(effectiveContestProvider).id, 'CQ-WW-SSB');
+      options = container.read(trainingOptionsProvider);
+      expect(options.mode, TrainingMode.run);
+      expect(options.difficulty, TrainingDifficulty.beginner);
+      expect(options.duration, 10);
+      expect(options.incomingAccent, IncomingAccent.auto);
     },
+  );
+}
+
+ProviderContainer _container(AppSettings settings, {ContestManager? manager}) {
+  return createTestContainer(
+    overrides: [
+      appSettingsProvider.overrideWithValue(settings),
+      contestManagerProvider.overrideWithValue(
+        manager ?? _stubManager(settings),
+      ),
+    ],
   );
 }
 
 _StubContestManager _stubManager(AppSettings settings) {
   final database = AppDatabase(
     LazyDatabase(
-      () async => throw StateError('The cubits must not touch the database.'),
+      () async =>
+          throw StateError('The providers must not touch the database.'),
     ),
   );
   final dataManager = ContestDataManager(
@@ -260,14 +259,24 @@ TrainingRunMetadata _runFromChallenge(PendingChallenge challenge) =>
       startedAt: DateTime.utc(2026, 12, 13),
     );
 
+/// Drives `activeRun` and the session phase the way `ContestManager` does, so
+/// the derived providers see a real run lifecycle instead of a frozen field.
 class _StubContestManager extends ContestManager {
   new({required super.contestDataManager});
 
   final _running = StreamController<bool>.broadcast();
+  final _phases = StreamController<ContestSessionPhase>.broadcast();
   TrainingRunMetadata? _run;
+  ContestSessionPhase _phase = ContestSessionPhase.idle;
 
   @override
   Stream<bool> get isContestRunningStream => _running.stream;
+
+  @override
+  Stream<ContestSessionPhase> get sessionPhaseStream => _phases.stream;
+
+  @override
+  ContestSessionPhase get sessionPhase => _phase;
 
   @override
   bool get isContestRunning => _run != null;
@@ -278,14 +287,21 @@ class _StubContestManager extends ContestManager {
   void start(TrainingRunMetadata run) {
     _run = run;
     _running.add(true);
+    _phase = ContestSessionPhase.running;
+    _phases.add(ContestSessionPhase.running);
   }
 
   void stop() {
     _run = null;
     _running.add(false);
+    _phase = ContestSessionPhase.idle;
+    _phases.add(ContestSessionPhase.idle);
   }
 
-  Future<void> dispose() => _running.close();
+  Future<void> close() async {
+    await _running.close();
+    await _phases.close();
+  }
 }
 
 Future<AppSettings> _settings() async {

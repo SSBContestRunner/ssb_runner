@@ -893,6 +893,20 @@ class ContestManager {
         .reversed
         .toList();
   }
+
+  /// Releases the broadcast controllers and the timer.
+  ///
+  /// The manager lives as long as the provider container; disposing the
+  /// container (app shutdown or a test tear-down) must not leave streams or
+  /// periodic timers behind.
+  void dispose() {
+    contestTimer.stop();
+    unawaited(_contestRunIdStreamController.close());
+    unawaited(_isContestRunningStreamController.close());
+    unawaited(_sessionPhaseStreamController.close());
+    unawaited(_contestTypeStreamController.close());
+    unawaited(_reviewStreamController.close());
+  }
 }
 
 /// Outcome of one `startContest` call, consumed by the RUN button so a replay

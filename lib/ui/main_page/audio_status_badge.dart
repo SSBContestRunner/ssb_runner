@@ -1,31 +1,28 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
-import 'package:ssb_runner/audio/audio_output_monitor.dart';
 import 'package:ssb_runner/audio/audio_output_probe.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
 
 /// Topbar indicator for an unusable audio output (design §4.4).
 ///
 /// Hidden while everything is healthy, so it costs no space on the normal path.
 /// Its appearance shifts the settings button by one 40 dp slot, which the
 /// design accepts in exchange for a clean topbar.
-class AudioStatusBadge extends StatelessWidget {
+class AudioStatusBadge extends ConsumerWidget {
   const new({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     // Nullable lookup: tests and previews may build the page without a monitor.
-    final monitor = context.watch<AudioOutputMonitor?>();
-    if (monitor == null) return const SizedBox.shrink();
+    if (ref.watch(audioOutputMonitorProvider) == null) {
+      return const SizedBox.shrink();
+    }
 
-    return ValueListenableBuilder<AudioMonitorSnapshot>(
-      valueListenable: monitor.snapshot,
-      builder: (context, snapshot, _) {
-        if (!snapshot.hasAlert) return const SizedBox.shrink();
-        return _AlertBadge(snapshot: snapshot);
-      },
-    );
+    final snapshot = ref.watch(audioMonitorSnapshotProvider);
+    if (!snapshot.hasAlert) return const SizedBox.shrink();
+    return _AlertBadge(snapshot: snapshot);
   }
 }
 

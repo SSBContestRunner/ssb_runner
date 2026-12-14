@@ -1,4 +1,4 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,12 +7,15 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
 import 'package:ssb_runner/audio/audio_output_probe.dart';
-import 'package:ssb_runner/l10n/app_l10n.dart';
-import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/audio/audio_monitor_ui_native.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/ui/main_page/audio_alert_toaster.dart';
+import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
+import 'package:ssb_runner/ui/main_page/audio_monitor_widgets.dart';
 import 'package:ssb_runner/ui/main_page/audio_status_badge.dart';
+
+import '../../helpers/riverpod_test_harness.dart';
 
 void main() {
   setUp(() {
@@ -35,13 +38,14 @@ void main() {
 
     startAudioMonitor();
     expect(created.snapshot.value.disabled, isTrue);
+    expect(resolveAudioOutputMonitor(), same(created));
 
     stopAudioMonitor();
     disposeAudioMonitor();
   });
 
   testWidgets(
-    'wrapWithAudioMonitor, builders, and confirmRunAudioPreflight work together',
+    'buildAudioStatusBadge, buildAudioAlertToaster, and confirmRunAudioPreflight work together',
     (tester) async {
       debugMonitorFactory = () => AudioOutputMonitor(
         probe: const UnsupportedAudioOutputProbe(),
@@ -55,34 +59,27 @@ void main() {
       final settings = AppSettings(prefs: prefs);
 
       var preflightResult = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          localizationsDelegates: appLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: RepositoryProvider<AppSettings>.value(
-            value: settings,
-            child: wrapWithAudioMonitor(
-              Builder(
-                builder: (context) => Scaffold(
-                  body: Column(
-                    children: [
-                      buildAudioStatusBadge(),
-                      ElevatedButton(
-                        onPressed: () async {
-                          preflightResult = await confirmRunAudioPreflight(
-                            context,
-                          );
-                        },
-                        child: const Text('Check'),
-                      ),
-                    ],
-                  ),
+      await pumpScopedApp(
+        tester,
+        Scaffold(
+          body: Column(
+            children: [
+              buildAudioStatusBadge(),
+              Consumer(
+                builder: (context, ref, _) => ElevatedButton(
+                  onPressed: () async {
+                    preflightResult = await confirmRunAudioPreflight(
+                      context,
+                      ref,
+                    );
+                  },
+                  child: const Text('Check'),
                 ),
               ),
-            ),
+            ],
           ),
         ),
+        overrides: [appSettingsProvider.overrideWithValue(settings)],
       );
 
       expect(find.byType(AudioStatusBadge), findsOneWidget);
@@ -98,17 +95,19 @@ void main() {
     'confirmRunAudioPreflight returns true when no monitor is provided',
     (tester) async {
       var result = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => ElevatedButton(
+      await pumpScopedApp(
+        tester,
+        Scaffold(
+          body: Consumer(
+            builder: (context, ref, _) => ElevatedButton(
               onPressed: () async {
-                result = await confirmRunAudioPreflight(context);
+                result = await confirmRunAudioPreflight(context, ref);
               },
               child: const Text('Run'),
             ),
           ),
         ),
+        overrides: [audioOutputMonitorProvider.overrideWithValue(null)],
       );
 
       await tester.tap(find.text('Run'));

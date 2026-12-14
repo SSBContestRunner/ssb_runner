@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:ui' show AppExitResponse, Locale;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
@@ -15,7 +14,6 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/logging_bootstrap.dart';
 import 'package:ssb_runner/platform/audio/audio_bootstrap.dart';
 import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
-import 'package:ssb_runner/platform/audio/voice_pack.dart';
 import 'package:ssb_runner/platform/compute/compute_pool.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
 import 'package:ssb_runner/platform/exit/exit_port.dart';
@@ -24,10 +22,7 @@ import 'package:ssb_runner/platform/share/web_challenge_query.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/platform/window/window_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_app/exit_flow.dart';
-import 'package:ssb_runner/ui/main_page/key_reference_launcher.dart';
-import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 import 'package:ssb_runner/ui/theme/app_fonts.dart';
 
 /// Everything `MainApp` wires together at startup.
@@ -64,7 +59,7 @@ class MainAppBootstrap {
     this.areFontsLoaded = _areFontsLoaded,
     this.initComputePool = _initComputePool,
     this.disposeComputePool = _disposeComputePool,
-    this.prefetchDeferredUi = prefetchDeferredUiForSettings,
+    this.prefetchDeferredUi,
     this.takeWebChallengeQuery = _takeWebChallengeQuery,
     this.databaseHealthTimeout = const Duration(seconds: 10),
   });
@@ -128,8 +123,10 @@ class MainAppBootstrap {
 
   final Future<void> Function() disposeComputePool;
 
-  /// Loads the deferred settings and keyboard-reference parts during idle time.
-  final Future<void> Function(AppSettings? settings) prefetchDeferredUi;
+  /// Loads the deferred settings and keyboard-reference parts during idle
+  /// time. Null falls back to the production prefetch in `MainApp`, so this
+  /// bundle never has to import the UI launchers.
+  final Future<void> Function(AppSettings? settings)? prefetchDeferredUi;
 
   /// Consumes `?challenge=` from the browser URL (returns absent on native).
   final WebChallengeQuery Function() takeWebChallengeQuery;
@@ -157,87 +154,6 @@ Future<AppExitResponse> requestAppExitWithBootstrap(
       error: error,
       stackTrace: stackTrace,
     ),
-  );
-}
-
-/// Loads the deferred settings and keyboard-reference parts during idle time.
-///
-/// They are only needed after a user action, but fetching them once the app is
-/// interactive removes the first-open delay without delaying the first frame.
-Future<void> prefetchDeferredUiForSettings(AppSettings? settings) {
-  return SchedulerBinding.instance.scheduleTask(
-    () {
-      unawaited(prefetchSettingsSheet());
-      unawaited(prefetchKeyReferenceDialog());
-      // Web production: pull the neutral/common voice packs during idle time
-      // so a later RUN starts with zero network RTT.
-      unawaited(voicePackRepository.prefetch());
-      if (settings != null) {
-        _warmUpVoices(settings);
-        unawaited(_warmNoiseBedForNextRun(settings));
-      }
-    },
-    Priority.idle,
-    debugLabel: 'deferred-ui-prefetch',
-  );
-}
-
-/// Two-stage silent warm-up (design §2.3.2): the pinned/default accent first,
-/// then the remaining voices at low concurrency. Neither stage shows the
-/// loading chip, so the standby screen stays quiet.
-void _warmUpVoices(AppSettings settings) {
-  final defaultAccent = settings.incomingAccent.assetDir ?? 'US';
-  final remainingAccents = <String>[
-    for (final accent in const <String>['US', 'UK', 'JP', 'IN', 'RU'])
-      if (accent != defaultAccent) accent,
-  ];
-  unawaited(
-    AudioLoader()
-        .warmUp(
-          accentDirs: <String>['Global', defaultAccent],
-          phonicType: settings.phonicType,
-          stage: 'idle_primary',
-          reportProgress: false,
-        )
-        .then((_) {
-          return AudioLoader().warmUp(
-            accentDirs: remainingAccents,
-            phonicType: settings.phonicType,
-            stage: 'idle_secondary',
-            reportProgress: false,
-            concurrency: 2,
-          );
-        }),
-  );
-}
-
-/// Renders the next run's receiver floor during the idle standby window.
-///
-/// Seed rules mirror `ContestManager.startContest`: an armed replay and a
-/// one-shot/locked seed are known ahead of time, otherwise a fresh random
-/// candidate is prepared and claimed by the next ordinary run.
-Future<void> _warmNoiseBedForNextRun(AppSettings settings) {
-  final replay = settings.pendingReplay;
-  final difficulty = replay != null && replay.hasKnownDifficulty
-      ? TrainingDifficulty.fromId(replay.difficultyId)
-      : settings.difficulty;
-
-  final int? audioSeed;
-  if (replay != null && replay.hasKnownDifficulty) {
-    audioSeed = replay.audioSeed;
-  } else if (settings.pendingAudioSeed != null) {
-    audioSeed = settings.pendingAudioSeed;
-  } else if (settings.lockAudioSeed) {
-    audioSeed = settings.audioSeed ?? settings.questionSeed;
-  } else {
-    audioSeed = DateTime.now().microsecondsSinceEpoch & 0x7fffffff;
-  }
-  if (audioSeed == null) {
-    return Future<void>.value();
-  }
-  return noiseBedPrewarmer.prepare(
-    difficulty: difficulty,
-    audioSeed: audioSeed,
   );
 }
 
