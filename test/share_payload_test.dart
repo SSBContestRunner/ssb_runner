@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/common/app_info.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 Map<String, dynamic> _fixtures() => jsonDecode(
   File('test/fixtures/share_payload_vectors.json').readAsStringSync(),
@@ -23,20 +25,29 @@ String _encodeJson(Map<String, Object?> json) {
 }
 
 SharePayload _basePayload() => SharePayload(
-  contestId: 'CQ-WW-SSB',
-  modeId: 'run',
-  difficultyId: 'standard',
-  accentId: 'auto',
-  questionSeed: 1,
-  audioSeed: 2,
-  durationMinutes: 10,
-  score: 100,
-  qsoCount: 2,
-  correctCount: 2,
-  callsignErrors: 0,
-  exchangeErrors: 0,
-  effectiveDurationSeconds: 600,
-  endedAtUtc: DateTime.fromMillisecondsSinceEpoch(1796908800000, isUtc: true),
+  session: const ShareSession(
+    contestId: 'CQ-WW-SSB',
+    modeId: 'run',
+    difficultyId: 'standard',
+  ),
+  setup: const TrainingSetup(
+    seeds: TrainingSeeds(questionSeed: 1, audioSeed: 2),
+    durationMinutes: 10,
+  ),
+  result: ShareResult(
+    tally: const TrainingRunTally(
+      score: TrainingRunScore(score: 100, qsoCount: 2, correctCount: 2),
+      errors: TrainingRunErrors(callsignErrors: 0, exchangeErrors: 0),
+    ),
+    effectiveDurationSeconds: 600,
+    timing: ShareTiming(
+      endedAtUtc: DateTime.fromMillisecondsSinceEpoch(
+        1796908800000,
+        isUtc: true,
+      ),
+    ),
+  ),
+  origin: const ShareOrigin(presentation: SharePresentation()),
 );
 
 TrainingRunReview _review({
@@ -45,29 +56,38 @@ TrainingRunReview _review({
   String endReason = 'duration_elapsed',
 }) => TrainingRunReview(
   metadata: TrainingRunMetadata(
-    runId: 'run-1',
-    contestId: 'CQ-WW-SSB',
-    contestName: 'CQ WW',
-    modeId: 'run',
-    difficultyId: 'standard',
-    questionSeed: 123,
-    audioSeed: 456,
-    startedAt: DateTime.fromMillisecondsSinceEpoch(1796905200000, isUtc: true),
-    appVersion: '0.4.0',
-    accentId: 'jp',
-    configuredDurationMinutes: configuredDurationMinutes,
+    session: const TrainingSession(
+      contestId: 'CQ-WW-SSB',
+      contestName: 'CQ WW',
+      modeId: 'run',
+      difficultyId: 'standard',
+    ),
+    environment: TrainingRunEnvironment(
+      seeds: const TrainingSeeds(questionSeed: 123, audioSeed: 456),
+      accentId: 'jp',
+      configuredDurationMinutes: configuredDurationMinutes,
+    ),
+    start: TrainingRunStart(
+      runId: 'run-1',
+      startedAt: DateTime.fromMillisecondsSinceEpoch(
+        1796905200000,
+        isUtc: true,
+      ),
+      appVersion: '0.4.0',
+    ),
     challengeTarget: challengeTarget,
   ),
-  endedAt: DateTime.fromMillisecondsSinceEpoch(1796908800000, isUtc: true),
-  qsoCount: 12,
-  correctCount: 10,
-  callsignErrors: 1,
-  exchangeErrors: 1,
-  score: 900,
-  duplicateCount: 1,
-  endReason: endReason,
-  pauseCount: 2,
-  pausedDuration: const Duration(seconds: 30),
+  tally: const TrainingRunTally(
+    score: TrainingRunScore(score: 900, qsoCount: 12, correctCount: 10),
+    errors: TrainingRunErrors(callsignErrors: 1, exchangeErrors: 1),
+    duplicateCount: 1,
+  ),
+  timing: TrainingRunTiming(
+    endedAt: DateTime.fromMillisecondsSinceEpoch(1796908800000, isUtc: true),
+    endReason: endReason,
+    pauseCount: 2,
+    pausedDuration: const Duration(seconds: 30),
+  ),
 );
 
 void main() {
@@ -213,10 +233,12 @@ void main() {
     test('locks the configured duration and maps the end reason', () {
       final payload = SharePayload.fromReview(
         _review(configuredDurationMinutes: 10),
-        languageId: 'zh-Hans',
-        themeId: 'd',
-        includeCallsign: true,
-        includeChallengeTarget: true,
+        preferences: const SharePreferences(
+          languageId: 'zh-Hans',
+          themeId: 'd',
+          includeCallsign: true,
+          includeChallengeTarget: true,
+        ),
         stationCallsign: 'bg1xxx',
       );
       expect(payload.durationMinutes, 10);
@@ -229,10 +251,12 @@ void main() {
     test('falls back to the rounded duration for legacy reviews', () {
       final payload = SharePayload.fromReview(
         _review(),
-        languageId: 'en',
-        themeId: 'l',
-        includeCallsign: false,
-        includeChallengeTarget: true,
+        preferences: const SharePreferences(
+          languageId: 'en',
+          themeId: 'l',
+          includeCallsign: false,
+          includeChallengeTarget: true,
+        ),
       );
       // 12 QSOs in 3600s -> one hour.
       expect(payload.durationMinutes, 60);
@@ -242,27 +266,29 @@ void main() {
 
     test('omits the opponent snapshot when the VS strip is turned off', () {
       const target = ChallengeTarget(
-        challengerCallsign: 'BA4YYY',
-        score: 1200,
-        qsoCount: 14,
-        correctCount: 13,
+        result: TrainingRunScore(score: 1200, qsoCount: 14, correctCount: 13),
         effectiveDurationSeconds: 3300,
+        challengerCallsign: 'BA4YYY',
         sourceAppVersion: '0.4.0',
       );
       final withVs = SharePayload.fromReview(
         _review(challengeTarget: target),
-        languageId: 'en',
-        themeId: 'd',
-        includeCallsign: true,
-        includeChallengeTarget: true,
+        preferences: const SharePreferences(
+          languageId: 'en',
+          themeId: 'd',
+          includeCallsign: true,
+          includeChallengeTarget: true,
+        ),
         stationCallsign: 'BG1XXX',
       );
       final withoutVs = SharePayload.fromReview(
         _review(challengeTarget: target),
-        languageId: 'en',
-        themeId: 'd',
-        includeCallsign: true,
-        includeChallengeTarget: false,
+        preferences: const SharePreferences(
+          languageId: 'en',
+          themeId: 'd',
+          includeCallsign: true,
+          includeChallengeTarget: false,
+        ),
         stationCallsign: 'BG1XXX',
       );
       expect(withVs.challengeTarget, isNotNull);

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 /// Marker stored when a persisted replay field is missing or unreadable. The
 /// value is never guessed: a replay armed with unknown fields is aborted at
@@ -12,36 +13,46 @@ const String unknownReplayField = 'unknown';
 /// It describes what to replay, not what the operator currently configured,
 /// so arming it never changes the ordinary contest/mode/difficulty settings.
 class PendingReplay {
-  const new({
+  new({
     required this.runId,
-    required this.contestId,
-    required this.contestName,
-    required this.modeId,
-    required this.difficultyId,
-    required this.questionSeed,
-    required this.audioSeed,
+    required TrainingSession session,
+    required TrainingSeeds seeds,
     required this.armedAtUtc,
-  });
+  }) : contestId = session.contestId,
+       contestName = session.contestName,
+       modeId = session.modeId,
+       difficultyId = session.difficultyId,
+       questionSeed = seeds.questionSeed,
+       audioSeed = seeds.audioSeed;
+
   factory fromReview(TrainingRunReview review, {DateTime? armedAtUtc}) =>
       PendingReplay(
         runId: review.metadata.runId,
-        contestId: review.metadata.contestId,
-        contestName: review.metadata.contestName,
-        modeId: review.metadata.modeId,
-        difficultyId: review.metadata.difficultyId,
-        questionSeed: review.metadata.questionSeed,
-        audioSeed: review.metadata.audioSeed,
+        session: TrainingSession(
+          contestId: review.metadata.contestId,
+          contestName: review.metadata.contestName,
+          modeId: review.metadata.modeId,
+          difficultyId: review.metadata.difficultyId,
+        ),
+        seeds: TrainingSeeds(
+          questionSeed: review.metadata.questionSeed,
+          audioSeed: review.metadata.audioSeed,
+        ),
         armedAtUtc: armedAtUtc ?? DateTime.now().toUtc(),
       );
 
-  factory fromJson(Map<String, dynamic> json) => PendingReplay(
+  factory fromJson(Map<String, Object?> json) => PendingReplay(
     runId: _stringOrUnknown(json['runId']),
-    contestId: _stringOrUnknown(json['contestId']),
-    contestName: _stringOrUnknown(json['contestName']),
-    modeId: _stringOrUnknown(json['modeId']),
-    difficultyId: _stringOrUnknown(json['difficultyId']),
-    questionSeed: json['questionSeed'] as int? ?? 0,
-    audioSeed: json['audioSeed'] as int? ?? 0,
+    session: TrainingSession(
+      contestId: _stringOrUnknown(json['contestId']),
+      contestName: _stringOrUnknown(json['contestName']),
+      modeId: _stringOrUnknown(json['modeId']),
+      difficultyId: _stringOrUnknown(json['difficultyId']),
+    ),
+    seeds: TrainingSeeds(
+      questionSeed: _intOrZero(json['questionSeed']),
+      audioSeed: _intOrZero(json['audioSeed']),
+    ),
     armedAtUtc: _parseDate(json['armedAtUtc']),
   );
 
@@ -75,6 +86,8 @@ class PendingReplay {
     if (value is String && value.isNotEmpty) return value;
     return unknownReplayField;
   }
+
+  static int _intOrZero(Object? value) => value == null ? 0 : value as int;
 
   static DateTime _parseDate(Object? value) {
     if (value is String) {
