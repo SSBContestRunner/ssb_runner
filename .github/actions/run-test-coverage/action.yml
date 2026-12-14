@@ -63,15 +63,19 @@ runs:
       # reruns below run in a separate step so they cannot crowd it out.
       #
       # package:test defaults to `numberOfProcessors ~/ 2` concurrent suites,
-      # which leaves half of a 4-vCPU runner idle and pushed this suite past
-      # the budget. Use every core instead (implementation design §6.4).
+      # which leaves the runner half idle: the suite mixes CPU-bound DSP tests
+      # with widget/timer tests that wait, so oversubscribing keeps every core
+      # busy and brings the run back under the budget (implementation design
+      # §6.4).
       shell: bash
       run: |
         set -euo pipefail
+        cores=$(nproc)
+        echo "### Test runners: $((cores * 2)) on ${cores} cores" >> "$GITHUB_STEP_SUMMARY"
         start=$(date +%s)
         flutter test --coverage --branch-coverage \
           --test-randomize-ordering-seed random \
-          --concurrency "$(nproc)"
+          --concurrency "$((cores * 2))"
         end=$(date +%s)
         elapsed=$((end - start))
         echo "### Full suite duration: ${elapsed}s (budget: 300s)" >> "$GITHUB_STEP_SUMMARY"
