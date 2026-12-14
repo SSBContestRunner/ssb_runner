@@ -1,37 +1,16 @@
-import 'dart:async';
-
-import 'package:drift/drift.dart' hide isNull;
 import 'package:flutter/rendering.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
-import 'package:ssb_runner/audio/audio_loader.dart';
-import 'package:ssb_runner/audio/audio_player.dart';
-import 'package:ssb_runner/callsign/callsign_loader.dart';
-import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
-import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
-import 'package:ssb_runner/contest_run/new/contest_manager.dart';
-import 'package:ssb_runner/db/app_database.dart';
-import 'package:ssb_runner/dxcc/dxcc_manager.dart';
-import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/ui/main_page/training_review_overlay.dart';
-import 'package:ssb_runner/ui/theme/app_theme.dart';
 
+import '../helpers/riverpod_test_harness.dart';
 import 'test_fonts.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  setUp(() {
-    SharedPreferencesAsyncPlatform.instance =
-        InMemorySharedPreferencesAsync.empty();
-  });
 
   const cases = [
     (locale: Locale('en'), label: '2 pauses'),
@@ -51,7 +30,7 @@ void main() {
     final language = item.locale.toString();
     testWidgets('暂停格在一行内显示时长与次数 ($language)', (tester) async {
       await _ensureAppFonts(tester);
-      final manager = await _pumpOverlay(
+      await _pumpOverlay(
         tester,
         item.locale,
         _review(paused: const Duration(minutes: 2, seconds: 14), count: 2),
@@ -88,13 +67,13 @@ void main() {
       expect(tester.getSize(cell.first).width, 125);
 
       expect(tester.takeException(), isNull);
-      await _tearDown(tester, manager);
+      await _tearDown(tester);
     });
   }
 
   testWidgets('暂停次数为零时不显示暂停格 (en)', (tester) async {
     await _ensureAppFonts(tester);
-    final manager = await _pumpOverlay(
+    await _pumpOverlay(
       tester,
       const Locale('en'),
       _review(paused: Duration.zero, count: 0),
@@ -114,12 +93,12 @@ void main() {
     expect(_lineCount(value, '00:05:00'), 1);
 
     expect(tester.takeException(), isNull);
-    await _tearDown(tester, manager);
+    await _tearDown(tester);
   });
 
   testWidgets('单次暂停的英文标签使用单数 (en)', (tester) async {
     await _ensureAppFonts(tester);
-    final manager = await _pumpOverlay(
+    await _pumpOverlay(
       tester,
       const Locale('en'),
       _review(paused: const Duration(seconds: 30), count: 1),
@@ -129,7 +108,7 @@ void main() {
     expect(find.text('00:00:30'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
-    await _tearDown(tester, manager);
+    await _tearDown(tester);
   });
 }
 
@@ -168,7 +147,7 @@ TrainingRunReview _review({required Duration paused, required int count}) =>
       pausedDuration: paused,
     );
 
-Future<_ReviewManager> _pumpOverlay(
+Future<void> _pumpOverlay(
   WidgetTester tester,
   Locale locale,
   TrainingRunReview review,
@@ -178,45 +157,20 @@ Future<_ReviewManager> _pumpOverlay(
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
 
-  final prefs = await SharedPreferencesWithCache.create(
-    cacheOptions: const SharedPreferencesWithCacheOptions(),
-  );
-  final settings = AppSettings(prefs: prefs);
-  final database = _neverOpenedDatabase;
-  final dataManager = ContestDataManager(
-    audioLoader: AudioLoader(),
-    audioPlayer: AudioPlayer(),
-    appSettings: settings,
-    appDatabase: database,
-    callsignLoader: CallsignLoader(),
-    dxccManager: DxccManager(database: database),
-    inputHandler: ContestInputHandler(),
-  );
-  final manager = _ReviewManager(contestDataManager: dataManager);
-
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      locale: locale,
-      localizationsDelegates: appLocalizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: RepositoryProvider<ContestManager>.value(
-        value: manager,
-        child: const Scaffold(body: TrainingReviewOverlay()),
-      ),
-    ),
+  await pumpScopedApp(
+    tester,
+    const Scaffold(body: TrainingReviewOverlay()),
+    locale: locale,
+    overrides: [
+      sessionReviewProvider.overrideWith(() => _StubReviewNotifier(review)),
+    ],
   );
   await tester.pump();
-  manager.emit(review);
-  await tester.pump();
-  await tester.pump();
-  return manager;
 }
 
-Future<void> _tearDown(WidgetTester tester, _ReviewManager manager) async {
+Future<void> _tearDown(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump();
-  manager.dispose();
 }
 
 bool _appFontsLoaded = false;
@@ -232,25 +186,12 @@ Future<void> _ensureAppFonts(WidgetTester tester) async {
   await tester.pump();
 }
 
-final AppDatabase _neverOpenedDatabase = AppDatabase(
-  LazyDatabase(
-    () async =>
-        throw StateError('The review overlay must not touch the database.'),
-  ),
-);
+/// Feeds the overlay a fixed review without starting a real contest session.
+class _StubReviewNotifier extends SessionReviewNotifier {
+  new(this._review);
 
-class _ReviewManager extends ContestManager {
-  new({required super.contestDataManager});
-
-  final _reviews = StreamController<TrainingRunReview>.broadcast();
+  final TrainingRunReview _review;
 
   @override
-  Stream<TrainingRunReview> get reviewStream => _reviews.stream;
-
-  @override
-  ContestSessionPhase get sessionPhase => ContestSessionPhase.idle;
-
-  void emit(TrainingRunReview review) => _reviews.add(review);
-
-  void dispose() => _reviews.close();
+  TrainingRunReview? build() => _review;
 }

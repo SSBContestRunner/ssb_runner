@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,7 +17,6 @@ import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
-import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/db/database_bootstrap.dart';
 import 'package:ssb_runner/db/history_maintenance.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
@@ -24,19 +24,19 @@ import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
-import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/compute/compute_pool.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
 import 'package:ssb_runner/platform/share/web_challenge_query.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/share_payload.dart';
-import 'package:ssb_runner/ui/main_app/home_page.dart';
+import 'package:ssb_runner/ui/main_app/deferred_ui_prefetch.dart';
 import 'package:ssb_runner/ui/main_app/main_app.dart';
 import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
-import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
 import '../../helpers/main_app_harness.dart';
@@ -58,6 +58,25 @@ Future<void> _configureViewportAndFonts(WidgetTester tester) async {
   // Flutter 3.50 engine; leaving `transientCallbackCount > 0` starves
   // `Priority.idle` tasks scheduled inside `runAsync`.
   await tester.pump();
+}
+
+/// Pumps [MainApp] under a root `ProviderScope` wired with [overrides].
+Future<void> _pumpMainApp(WidgetTester tester, List<Override> overrides) {
+  return tester.pumpWidget(
+    ProviderScope(
+      retry: (_, _) => null,
+      overrides: overrides,
+      child: const MainApp(),
+    ),
+  );
+}
+
+/// Resolves the app's provider container through a mounted widget.
+ProviderContainer _containerOf(WidgetTester tester, Type widgetType) {
+  return ProviderScope.containerOf(
+    tester.element(find.byType(widgetType)),
+    listen: false,
+  );
 }
 
 void main() {
@@ -94,8 +113,8 @@ void main() {
       );
       addTearDown(harness.dispose);
 
-      await tester.pumpWidget(MainApp(bootstrap: harness.bootstrap));
-      // First frame paints splash before _BootGate runs its post-frame boot.
+      await _pumpMainApp(tester, harness.providerOverrides);
+      // First frame paints splash before the first-frame callback runs boot.
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.text('Preparing…'), findsOneWidget);
 
@@ -151,7 +170,7 @@ void main() {
       );
       addTearDown(harness.dispose);
 
-      await tester.pumpWidget(MainApp(bootstrap: harness.bootstrap));
+      await _pumpMainApp(tester, harness.providerOverrides);
       await tester.pump();
       await tester.pump();
       await tester.pump();
@@ -182,7 +201,7 @@ void main() {
     );
     addTearDown(harness.dispose);
 
-    await tester.pumpWidget(MainApp(bootstrap: harness.bootstrap));
+    await _pumpMainApp(tester, harness.providerOverrides);
     await tester.pump();
     await tester.pump();
     await tester.pump();
@@ -212,7 +231,7 @@ void main() {
     );
     addTearDown(harness.dispose);
 
-    await tester.pumpWidget(MainApp(bootstrap: harness.bootstrap));
+    await _pumpMainApp(tester, harness.providerOverrides);
     await tester.pump();
     await tester.pump();
     await tester.pump();
@@ -231,7 +250,7 @@ void main() {
     final webHarness = TestMainAppHarness(startsAudioDuringBoot: () => false);
     addTearDown(webHarness.dispose);
 
-    await tester.pumpWidget(MainApp(bootstrap: webHarness.bootstrap));
+    await _pumpMainApp(tester, webHarness.providerOverrides);
     await tester.pump();
     await tester.pump();
     await tester.pump();
@@ -253,7 +272,7 @@ void main() {
 
     final nativeHarness = TestMainAppHarness();
     addTearDown(nativeHarness.dispose);
-    await tester.pumpWidget(MainApp(bootstrap: nativeHarness.bootstrap));
+    await _pumpMainApp(tester, nativeHarness.providerOverrides);
     await tester.pump();
     await tester.pump();
     await tester.pump();
@@ -282,7 +301,7 @@ void main() {
       );
       addTearDown(harness.dispose);
 
-      await tester.pumpWidget(MainApp(bootstrap: harness.bootstrap));
+      await _pumpMainApp(tester, harness.providerOverrides);
       await tester.pump();
       await tester.pump();
       await tester.pump();
@@ -308,8 +327,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('Browser storage is almost full'), findsOneWidget);
 
-      final homeContext = tester.element(find.byType(MainPage));
-      final settings = homeContext.read<AppSettings>()
+      final settings = _containerOf(tester, MainPage).read(appSettingsProvider)
         ..language = AppLanguage.japanese;
       await tester.pump();
       await tester.pump();
@@ -338,7 +356,7 @@ void main() {
       );
       addTearDown(harness.dispose);
 
-      await tester.pumpWidget(MainApp(bootstrap: harness.bootstrap));
+      await _pumpMainApp(tester, harness.providerOverrides);
       await tester.pump();
 
       final responseBytes = await TestDefaultBinaryMessengerBinding
@@ -417,7 +435,9 @@ void main() {
       prefetchDeferredUi: harness.bootstrap.prefetchDeferredUi,
     );
 
-    await tester.pumpWidget(MainApp(bootstrap: bundle));
+    await _pumpMainApp(tester, [
+      appBootstrapProvider.overrideWithValue(bundle),
+    ]);
     expect(triggeredDuringInit, isTrue);
     expect(find.text('Browser storage is almost full'), findsNothing);
 
@@ -449,52 +469,30 @@ void main() {
     expect(player, isA<AudioPlayer>());
   });
 
-  testWidgets('HomePage wires ContestManager and wraps MainPage', (
-    tester,
-  ) async {
-    await _configureViewportAndFonts(tester);
+  testWidgets(
+    'MainPage resolves ContestManager and ContestTimer from providers',
+    (tester) async {
+      await _configureViewportAndFonts(tester);
 
-    final prefs = await SharedPreferencesWithCache.create(
-      cacheOptions: const SharedPreferencesWithCacheOptions(),
-    );
-    final settings = AppSettings(prefs: prefs);
-    final harness = TestMainAppHarness();
-    addTearDown(harness.dispose);
+      final harness = TestMainAppHarness();
+      addTearDown(harness.dispose);
 
-    await tester.pumpWidget(
-      ToastificationWrapper(
-        child: MaterialApp(
-          theme: AppTheme.light,
-          localizationsDelegates: appLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: MultiRepositoryProvider(
-            providers: [
-              RepositoryProvider<AppDatabase>.value(value: harness.database),
-              RepositoryProvider<AudioLoader>(
-                create: (_) => harness.bootstrap.createAudioLoader(),
-              ),
-              RepositoryProvider<AudioPlayer>(
-                create: (_) => harness.bootstrap.createAudioPlayer(),
-              ),
-              RepositoryProvider<CallsignLoader>(
-                create: (_) => harness.callsignLoader,
-              ),
-              RepositoryProvider<DxccManager>(
-                create: (_) => harness.dxccManager,
-              ),
-            ],
-            child: wrapWithAudioMonitor(HomePage(settings: settings)),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
+      await _pumpMainApp(tester, harness.providerOverrides);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
 
-    final mainPageContext = tester.element(find.byType(MainPage));
-    expect(mainPageContext.read<ContestManager>(), isNotNull);
-    expect(mainPageContext.read<ContestTimer>(), isNotNull);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.byType(MainPage), findsOneWidget);
+      final container = _containerOf(tester, MainPage);
+      expect(container.read(contestManagerProvider), isA<ContestManager>());
+      expect(container.read(contestTimerProvider), isA<ContestTimer>());
+      expect(tester.takeException(), isNull);
+
+      toastification.dismissAll(delayForAnimation: false);
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pump();
+    },
+  );
 
   test(
     'requestAppExitWithBootstrap runs exit cleanup and logs errors',
@@ -637,14 +635,11 @@ void main() {
 
     final invalidHarness = TestMainAppHarness();
     addTearDown(invalidHarness.dispose);
-    await tester.pumpWidget(
-      MainApp(
-        bootstrap: buildBundle(
-          invalidHarness,
-          const WebChallengeQuery(present: true),
-        ),
+    await _pumpMainApp(tester, [
+      appBootstrapProvider.overrideWithValue(
+        buildBundle(invalidHarness, const WebChallengeQuery(present: true)),
       ),
-    );
+    ]);
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
@@ -656,19 +651,19 @@ void main() {
 
     final validHarness = TestMainAppHarness();
     addTearDown(validHarness.dispose);
-    await tester.pumpWidget(
-      MainApp(
-        bootstrap: buildBundle(
+    await _pumpMainApp(tester, [
+      appBootstrapProvider.overrideWithValue(
+        buildBundle(
           validHarness,
           WebChallengeQuery(present: true, payload: payload),
         ),
       ),
-    );
+    ]);
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text(AppL10n.current.shareWebChallengeLoaded), findsOneWidget);
-    final settings = tester.element(find.byType(MainPage)).read<AppSettings>();
+    final settings = _containerOf(tester, MainPage).read(appSettingsProvider);
     expect(settings.pendingChallenge?.questionSeed, 42);
 
     toastification.dismissAll(delayForAnimation: false);

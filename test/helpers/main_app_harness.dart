@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show AppExitResponse, Locale;
 
 import 'package:drift/native.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
@@ -13,6 +14,7 @@ import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/ui/main_app/exit_flow.dart';
 import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
 
@@ -175,6 +177,11 @@ class TestMainAppHarness {
   int computePoolInits = 0;
   int computePoolDisposals = 0;
   final List<AppSettings?> prefetchedSettings = <AppSettings?>[];
+
+  /// Wires the harness bootstrap into a root `ProviderScope`.
+  List<Override> get providerOverrides => <Override>[
+    appBootstrapProvider.overrideWithValue(bootstrap),
+  ];
 
   Future<void> dispose() async {
     await database.close();

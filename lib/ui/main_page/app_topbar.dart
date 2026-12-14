@@ -1,30 +1,28 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/common/app_info.dart';
-import 'package:ssb_runner/contest_run/new/contest_manager.dart';
-import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
-import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/settings/settings_readiness.dart';
+import 'package:ssb_runner/state/app_preferences_providers.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/settings_providers.dart';
+import 'package:ssb_runner/ui/main_page/audio_monitor_widgets.dart';
 import 'package:ssb_runner/ui/main_page/challenge_accept_dialog.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_launcher.dart';
 import 'package:ssb_runner/ui/main_page/release_channel_controls.dart';
-import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 
-class AppTopbar extends StatelessWidget {
+class AppTopbar extends ConsumerWidget {
   const new({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final settings = context.read<AppSettings>();
-    final contest = context.watch<ContestSettingCubit>().state;
-    final options = context.watch<TrainingOptionsCubit>().state;
-    final callsign = context.watch<StationCallsignCubit>().state;
+    final contest = ref.watch(effectiveContestProvider);
+    final options = ref.watch(trainingOptionsProvider);
+    final callsign = ref.watch(stationCallsignProvider);
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -78,16 +76,14 @@ class AppTopbar extends StatelessWidget {
               tooltip: l10n.keyboardReference,
               onPressed: () => showKeyReferenceDialog(
                 context,
-                settings: settings,
-                canCustomize: !context.read<ContestManager>().isContestRunning,
+                settings: ref.read(appSettingsProvider),
+                canCustomize: !ref.read(isContestRunningProvider),
               ),
               icon: const Icon(Icons.keyboard_outlined),
             ),
             IconButton(
               tooltip: l10n.toggleTheme,
-              onPressed: () {
-                settings.themeMode = isDark ? ThemeMode.light : ThemeMode.dark;
-              },
+              onPressed: () => ref.read(appThemeModeProvider.notifier).toggle(),
               icon: Icon(
                 isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
               ),
@@ -98,7 +94,7 @@ class AppTopbar extends StatelessWidget {
             const SizedBox(width: 4),
             // Settings live in a drawer now, so the entry point itself carries
             // the "something still needs attention" signal.
-            _buildSettingsButton(context, l10n, settings, scheme),
+            _buildSettingsButton(context, ref, l10n, scheme),
           ],
         ),
       ),
@@ -107,52 +103,46 @@ class AppTopbar extends StatelessWidget {
 
   Widget _buildSettingsButton(
     BuildContext context,
+    WidgetRef ref,
     AppLocalizations l10n,
-    AppSettings settings,
     ColorScheme scheme,
-  ) => ValueListenableBuilder<int>(
-    valueListenable: settings.settingsRevision,
-    builder: (context, _, _) {
-      final hasIssues = checkSettingsReadiness(
-        settings: settings,
-        dxccManager: context.read<DxccManager>(),
-      ).isNotEmpty;
+  ) {
+    final hasIssues = ref.watch(settingsReadinessProvider).isNotEmpty;
 
-      return Stack(
-        clipBehavior: Clip.none,
-        children: [
-          IconButton.filledTonal(
-            tooltip: l10n.settingsTitle,
-            style: IconButton.styleFrom(
-              backgroundColor: scheme.secondaryContainer,
-              foregroundColor: scheme.onSecondaryContainer,
-              minimumSize: const Size(40, 40),
-              fixedSize: const Size(40, 40),
-              shape: const CircleBorder(),
-            ),
-            onPressed: () => showSettingsSheet(context),
-            icon: const Icon(Icons.settings_outlined, size: 20),
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        IconButton.filledTonal(
+          tooltip: l10n.settingsTitle,
+          style: IconButton.styleFrom(
+            backgroundColor: scheme.secondaryContainer,
+            foregroundColor: scheme.onSecondaryContainer,
+            minimumSize: const Size(40, 40),
+            fixedSize: const Size(40, 40),
+            shape: const CircleBorder(),
           ),
-          if (hasIssues)
-            Positioned(
-              top: 2,
-              right: 2,
-              child: IgnorePointer(
-                child: Container(
-                  key: const Key('settingsIssueBadge'),
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.error,
-                  ),
+          onPressed: () => showSettingsSheet(context),
+          icon: const Icon(Icons.settings_outlined, size: 20),
+        ),
+        if (hasIssues)
+          Positioned(
+            top: 2,
+            right: 2,
+            child: IgnorePointer(
+              child: Container(
+                key: const Key('settingsIssueBadge'),
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: scheme.error,
                 ),
               ),
             ),
-        ],
-      );
-    },
-  );
+          ),
+      ],
+    );
+  }
 }
 
 class _BrandMark extends StatelessWidget {

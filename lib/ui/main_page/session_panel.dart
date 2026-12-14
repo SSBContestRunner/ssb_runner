@@ -1,70 +1,44 @@
 import 'dart:async';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/common/time_format.dart';
 import 'package:ssb_runner/contest_run/data/score_data.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_run/new/run_plan.dart';
-import 'package:ssb_runner/contest_run/score_manager.dart';
-import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/audio/audio_bootstrap.dart';
-import 'package:ssb_runner/platform/audio/audio_monitor_ui.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/input/immersive_input.dart';
-import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
-import 'package:ssb_runner/settings/settings_readiness.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/qso_log_providers.dart';
+import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/ui/main_page/audio_monitor_widgets.dart';
 import 'package:ssb_runner/ui/main_page/challenge_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/replay_armed_banner.dart';
-import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_page/settings_issues_dialog.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_cubit.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
-class SessionPanel extends StatelessWidget {
+class SessionPanel extends ConsumerWidget {
   const new({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider(create: (context) => _ScoreCubit(context: context)),
-        BlocProvider(
-          create: (context) => _TimerCubit(contestTimer: context.read()),
-        ),
-        BlocProvider(
-          create: (context) => _QsoSpeedCubit(
-            contestTimer: context.read(),
-            contestManager: context.read(),
-          ),
-        ),
-        BlocProvider(
-          create: (context) => _RunBtnCubit(contestManager: context.read()),
-        ),
-      ],
-      child: const _SessionCard(),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => const _SessionCard();
 }
 
-class _SessionCard extends StatelessWidget {
+class _SessionCard extends ConsumerWidget {
   const new();
 
   @override
-  Widget build(BuildContext context) {
-    return BlocBuilder<_RunBtnCubit, ContestSessionPhase>(
-      builder: (context, phase) => ValueListenableBuilder<int>(
-        valueListenable: context.read<AppSettings>().settingsRevision,
-        builder: (context, _, _) => _SessionCardBody(phase: phase),
-      ),
-    );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final phase = ref.watch(sessionPhaseProvider);
+    return _SessionCardBody(phase: phase);
   }
 }
 
@@ -81,24 +55,21 @@ class _SessionCardView {
     required this.totalDuration,
   });
 
-  factory _derive(BuildContext context, bool isActive) {
-    final settings = context.read<AppSettings>();
-    final dxccManager = context.read<DxccManager>();
-    final contestManager = context.read<ContestManager>();
-    final options = context.watch<TrainingOptionsCubit>().state;
+  factory _derive(WidgetRef ref, bool isActive) {
+    final snapshot = ref.watch(settingsStateProvider);
 
-    // Readiness is computed once per settings revision and shared by
-    // the status chip and the start button, so both always describe
-    // the same set of blockers. Active sessions (including paused
-    // ones) do not re-evaluate settings: editing them mid-run must not
-    // disturb the chip.
+    // Readiness is computed once and shared by the status chip and the start
+    // button, so both always describe the same set of blockers. Active
+    // sessions (including paused ones) do not re-evaluate settings: editing
+    // them mid-run must not disturb the chip.
     final issues = isActive
         ? const <SettingsIssue>[]
-        : checkSettingsReadiness(settings: settings, dxccManager: dxccManager);
-    final pendingReplay = isActive ? null : settings.pendingReplay;
-    // The armed snapshot only labels the idle start button. Once the
-    // run exists, its frozen metadata is the single display source.
-    final pendingChallenge = isActive ? null : settings.pendingChallenge;
+        : ref.watch(settingsReadinessProvider);
+    final pendingReplay = isActive ? null : snapshot.pendingReplay;
+    // The armed snapshot only labels the idle start button. Once the run
+    // exists, its frozen metadata is the single display source.
+    final pendingChallenge = isActive ? null : snapshot.pendingChallenge;
+    final contestManager = ref.read(contestManagerProvider);
     final activeRun = isActive ? contestManager.activeRun : null;
     final activeChallenge =
         activeRun != null && activeRun.challengeTarget != null
@@ -109,14 +80,9 @@ class _SessionCardView {
         (pendingChallenge != null
             ? ChallengeDisplayInfo.fromPending(pendingChallenge)
             : null);
-    // A paused or finished run keeps its frozen duration: the live
-    // setting must not re-scale the timer or the progress bar.
-    final frozenTotal = context.read<ContestTimer>().totalDuration;
-    final standbyMinutes =
-        pendingChallenge?.durationMinutes ?? options.duration;
-    final totalDuration = isActive && frozenTotal > Duration.zero
-        ? frozenTotal
-        : Duration(minutes: standbyMinutes);
+    // A paused or finished run keeps its frozen duration: the live setting
+    // must not re-scale the timer or the progress bar.
+    final totalDuration = ref.watch(sessionTotalDurationProvider);
 
     return _SessionCardView(
       issues: issues,
@@ -142,63 +108,69 @@ class _SessionCardBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final view = _SessionCardView._derive(
-      context,
-      phase != ContestSessionPhase.idle,
-    );
-    final scheme = Theme.of(context).colorScheme;
-    final contest = context.watch<ContestSettingCubit>().state;
+    return Consumer(
+      builder: (context, ref, _) {
+        final view = _SessionCardView._derive(
+          ref,
+          phase != ContestSessionPhase.idle,
+        );
+        final scheme = Theme.of(context).colorScheme;
+        final contest = ref.watch(effectiveContestProvider);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          _SessionHeader(
-            phase: phase,
-            issues: view.issues,
-            pendingReplay: view.pendingReplay,
-            displayChallenge: view.displayChallenge,
-            contestName: contest.name,
-            duration: view.totalDuration.inMinutes,
+        return Container(
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.6),
+            ),
           ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                0,
-                20,
-                view.activeChallenge != null ? 4 : 16,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              _SessionHeader(
+                phase: phase,
+                issues: view.issues,
+                pendingReplay: view.pendingReplay,
+                displayChallenge: view.displayChallenge,
+                contestName: contest.name,
+                duration: view.totalDuration.inMinutes,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _TimerBlock(totalDuration: view.totalDuration),
-                  const SizedBox(height: 10),
-                  _ProgressBlock(totalDuration: view.totalDuration),
-                  SizedBox(height: view.activeChallenge != null ? 8 : 14),
-                  _SessionStatsBlock(
-                    activeTarget: view.activeChallenge?.target,
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    0,
+                    20,
+                    view.activeChallenge != null ? 4 : 16,
                   ),
-                ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _TimerBlock(totalDuration: view.totalDuration),
+                      const SizedBox(height: 10),
+                      _ProgressBlock(totalDuration: view.totalDuration),
+                      SizedBox(height: view.activeChallenge != null ? 8 : 14),
+                      _SessionStatsBlock(
+                        activeTarget: view.activeChallenge?.target,
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+                child: _RunSection(
+                  phase: phase,
+                  issues: view.issues,
+                  hasPendingReplay: view.pendingReplay != null,
+                  hasPendingChallenge: view.pendingChallenge != null,
+                ),
+              ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
-            child: _RunSection(
-              phase: phase,
-              issues: view.issues,
-              hasPendingReplay: view.pendingReplay != null,
-              hasPendingChallenge: view.pendingChallenge != null,
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -541,7 +513,7 @@ class _HeaderMetadataLine extends StatelessWidget {
   }
 }
 
-class _StatusChip extends StatelessWidget {
+class _StatusChip extends ConsumerWidget {
   const new({required this.phase, required this.issues, this.compact = false});
 
   final ContestSessionPhase phase;
@@ -625,7 +597,7 @@ class _StatusChip extends StatelessWidget {
   }) => 20 + _indicatorWidth(phase, issues);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final semantic = context.semanticColors;
 
@@ -720,7 +692,7 @@ class _StatusChip extends StatelessWidget {
       // Pause time lives only in the tooltip: the panel must not show a
       // second, always-visible pause readout.
       return _PauseDurationTooltip(
-        contestTimer: context.read<ContestTimer>(),
+        contestTimer: ref.read(contestTimerProvider),
         label: label,
         child: chip,
       );
@@ -794,8 +766,9 @@ class _TimerBlock extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
 
-    return BlocBuilder<_TimerCubit, Duration>(
-      builder: (context, elapsed) {
+    return Consumer(
+      builder: (context, ref, _) {
+        final elapsed = ref.watch(sessionElapsedProvider);
         final remaining = Duration(
           seconds: (totalDuration.inSeconds - elapsed.inSeconds).clamp(
             0,
@@ -872,8 +845,9 @@ class _ProgressBlock extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
 
-    return BlocBuilder<_TimerCubit, Duration>(
-      builder: (context, elapsed) {
+    return Consumer(
+      builder: (context, ref, _) {
+        final elapsed = ref.watch(sessionElapsedProvider);
         final totalSeconds = totalDuration.inSeconds;
         final progress = totalSeconds <= 0
             ? 0.0
@@ -909,7 +883,7 @@ class _ProgressBlock extends StatelessWidget {
   }
 }
 
-class _SessionStatsBlock extends StatelessWidget {
+class _SessionStatsBlock extends ConsumerWidget {
   const new({required this.activeTarget});
 
   /// Opponent target of a live challenge; null for idle, ordinary and replay
@@ -917,20 +891,18 @@ class _SessionStatsBlock extends StatelessWidget {
   final ChallengeTarget? activeTarget;
 
   @override
-  Widget build(BuildContext context) {
-    final corrections = context
-        .watch<QsoRecordListCubit>()
-        .state
+  Widget build(BuildContext context, WidgetRef ref) {
+    final corrections = ref
+        .watch(qsoRecordListProvider)
         .where((qso) => qso.corrections.isNotEmpty)
         .length;
+    final data = ref.watch(sessionScoreProvider);
 
-    return BlocBuilder<_ScoreCubit, _ScoreData>(
-      builder: (context, data) => _SessionStatsContent(
-        activeTarget: activeTarget,
-        corrections: corrections,
-        score: data.verifiedScore,
-        raw: data.rawScore,
-      ),
+    return _SessionStatsContent(
+      activeTarget: activeTarget,
+      corrections: corrections,
+      score: data.verifiedScore,
+      raw: data.rawScore,
     );
   }
 }
@@ -1095,13 +1067,14 @@ class _SessionMetricsRow extends StatelessWidget {
 
 /// Live QSO rate readout; its own speed subscription keeps the score and
 /// QSO/multiplier columns from rebuilding on every tick.
-class _RateMetric extends StatelessWidget {
+class _RateMetric extends ConsumerWidget {
   const new();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final speed = ref.watch(qsoSpeedProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1118,40 +1091,38 @@ class _RateMetric extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        BlocBuilder<_QsoSpeedCubit, double?>(
-          builder: (context, speed) => Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    speed == null ? '---' : speed.toStringAsFixed(1),
-                    maxLines: 1,
-                    style: AppDataText.style(
-                      context,
-                      fontSize: 30,
-                      height: 38 / 30,
-                    ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  speed == null ? '---' : speed.toStringAsFixed(1),
+                  maxLines: 1,
+                  style: AppDataText.style(
+                    context,
+                    fontSize: 30,
+                    height: 38 / 30,
                   ),
                 ),
               ),
-              if (speed != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 3),
-                  child: Text(
-                    l10n.rateSuffix,
-                    style: AppDataText.style(
-                      context,
-                      fontSize: 11,
-                      color: scheme.onSurfaceVariant,
-                    ),
+            ),
+            if (speed != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 3),
+                child: Text(
+                  l10n.rateSuffix,
+                  style: AppDataText.style(
+                    context,
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ],
     );
@@ -1322,7 +1293,7 @@ class _RunSection extends StatelessWidget {
   }
 }
 
-class _RunButton extends StatefulWidget {
+class _RunButton extends ConsumerStatefulWidget {
   const new({
     required this.phase,
     required this.issues,
@@ -1336,16 +1307,16 @@ class _RunButton extends StatefulWidget {
   final bool hasPendingChallenge;
 
   @override
-  State<_RunButton> createState() => _RunButtonState();
+  ConsumerState<_RunButton> createState() => _RunButtonState();
 }
 
-class _RunButtonState extends State<_RunButton> {
+class _RunButtonState extends ConsumerState<_RunButton> {
   /// Blocks a second start while the pre-flight dialog or `startContest()` is
   /// in flight, so a double click cannot start two sessions (design §5 E1).
   bool _busy = false;
 
   Future<void> _onPressed() async {
-    final manager = context.read<ContestManager>();
+    final manager = ref.read(contestManagerProvider);
     switch (widget.phase) {
       case ContestSessionPhase.running:
         manager.pauseContest();
@@ -1367,7 +1338,7 @@ class _RunButtonState extends State<_RunButton> {
 
     // Desktop pre-flight: block on a mute, a missing device or an engine that
     // never started (design §5 E1). The browser has no endpoint to read.
-    final proceed = await confirmRunAudioPreflight(context);
+    final proceed = await confirmRunAudioPreflight(context, ref);
     if (!mounted) return;
 
     final l10n = AppLocalizations.of(context);
@@ -1467,13 +1438,13 @@ class _RunButtonState extends State<_RunButton> {
 /// "End this session" is always available once a run exists, including while
 /// paused. Ending always discards the remaining run, so both states ask first
 /// through the same dialog; only the body copy differs.
-class _EndButton extends StatelessWidget {
+class _EndButton extends ConsumerWidget {
   const new({required this.isPaused});
 
   final bool isPaused;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
 
@@ -1490,8 +1461,8 @@ class _EndButton extends StatelessWidget {
               ?.copyWith(fontWeight: FontWeight.w500, letterSpacing: 0.1),
         ),
         onPressed: () async {
-          final manager = context.read<ContestManager>();
-          final count = context.read<QsoRecordListCubit>().state.length;
+          final manager = ref.read(contestManagerProvider);
+          final count = ref.read(qsoRecordListProvider).length;
           final body = isPaused
               ? l10n.endPausedBody(count)
               : l10n.endRunningBody;
@@ -1543,14 +1514,14 @@ class _EndButton extends StatelessWidget {
 /// have: the hint moves to the tooltip and the semantics hint instead of
 /// occupying a second line, so the session body never has to scroll while the
 /// countdown runs.
-class _ResumeStrip extends StatefulWidget {
+class _ResumeStrip extends ConsumerStatefulWidget {
   const new();
 
   @override
-  State<_ResumeStrip> createState() => _ResumeStripState();
+  ConsumerState<_ResumeStrip> createState() => _ResumeStripState();
 }
 
-class _ResumeStripState extends State<_ResumeStrip> {
+class _ResumeStripState extends ConsumerState<_ResumeStrip> {
   static const _startSeconds = 3;
 
   int _seconds = _startSeconds;
@@ -1573,7 +1544,7 @@ class _ResumeStripState extends State<_ResumeStrip> {
 
   void _complete() {
     if (!mounted) return;
-    context.read<ContestManager>().completeResume();
+    ref.read(contestManagerProvider).completeResume();
   }
 
   void _skip() {
@@ -1677,165 +1648,6 @@ class _RunNote extends StatelessWidget {
       textAlign: TextAlign.center,
       style: Theme.of(context).textTheme.bodySmall,
     );
-  }
-}
-
-class _ScoreData {
-  const new({required this.rawScore, required this.verifiedScore});
-
-  final ScoreData rawScore;
-  final ScoreData verifiedScore;
-
-  _ScoreData copyWith({ScoreData? rawScore, ScoreData? verifiedScore}) {
-    return _ScoreData(
-      rawScore: rawScore ?? this.rawScore,
-      verifiedScore: verifiedScore ?? this.verifiedScore,
-    );
-  }
-}
-
-class _ScoreCubit extends Cubit<_ScoreData> {
-  new({required BuildContext context})
-    : super(
-        _ScoreData(
-          rawScore: ScoreData.initial(),
-          verifiedScore: ScoreData.initial(),
-        ),
-      ) {
-    final contestManager = context.read<ContestManager>();
-    _runSubscription = contestManager.contestRunIdStream.listen((_) {
-      _unsubscribeScoreUpdate();
-      emit(
-        _ScoreData(
-          rawScore: ScoreData.initial(),
-          verifiedScore: ScoreData.initial(),
-        ),
-      );
-
-      final contestRunningManager = contestManager.contestRunningManager;
-
-      if (contestRunningManager == null) {
-        return;
-      }
-
-      _subscribeScoreUpdate(contestRunningManager.scoreManager);
-    });
-  }
-
-  StreamSubscription<ScoreData>? _rawScoreDataSubscription;
-  StreamSubscription<ScoreData>? _verifiedScoreDataSubscription;
-  ScoreManager? _subscribedScoreManager;
-  late final StreamSubscription<String> _runSubscription;
-
-  void _subscribeScoreUpdate(ScoreManager scoreManager) {
-    if (identical(_subscribedScoreManager, scoreManager)) {
-      return;
-    }
-    _unsubscribeScoreUpdate();
-    _subscribedScoreManager = scoreManager;
-
-    _rawScoreDataSubscription = scoreManager.rawScoreDataStream.stream.listen((
-      scoreData,
-    ) {
-      emit(state.copyWith(rawScore: scoreData));
-    });
-
-    _verifiedScoreDataSubscription = scoreManager.verifiedScoreDataStream.stream
-        .listen((scoreData) {
-          emit(state.copyWith(verifiedScore: scoreData));
-        });
-  }
-
-  void _unsubscribeScoreUpdate() {
-    unawaited(_rawScoreDataSubscription?.cancel());
-    unawaited(_verifiedScoreDataSubscription?.cancel());
-    _rawScoreDataSubscription = null;
-    _verifiedScoreDataSubscription = null;
-    _subscribedScoreManager = null;
-  }
-
-  @override
-  Future<void> close() {
-    unawaited(_runSubscription.cancel());
-    _unsubscribeScoreUpdate();
-    return super.close();
-  }
-}
-
-class _TimerCubit extends Cubit<Duration> {
-  new({required ContestTimer contestTimer}) : super(Duration.zero) {
-    _subscription = contestTimer.elapseTimeStream.listen(emit);
-  }
-
-  late final StreamSubscription<Duration> _subscription;
-
-  @override
-  Future<void> close() {
-    unawaited(_subscription.cancel());
-    return super.close();
-  }
-}
-
-class _QsoSpeedCubit extends Cubit<double?> {
-  new({required this._contestTimer, required this._contestManager})
-    : super(null) {
-    _subscription = _contestTimer.elapseTimeStream.listen(_updateQsoSpeed);
-  }
-
-  final ContestTimer _contestTimer;
-  final ContestManager _contestManager;
-  late final StreamSubscription<Duration> _subscription;
-
-  Future<void> _updateQsoSpeed(Duration elapseTime) async {
-    final totalSeconds = elapseTime.inSeconds;
-
-    if (totalSeconds == 0) {
-      emit(null);
-      return;
-    }
-
-    final qsoTimes = await _contestManager.recentCurrentRunQsoTimes();
-    final qsoCount = qsoTimes.length;
-    if (qsoCount == 0) {
-      emit(null);
-      return;
-    }
-    // The first contacts use elapsed practice time. Once five intervals exist,
-    // display a rolling five-QSO rate rather than a diluted session rate.
-    final measuredSeconds = qsoCount >= 6
-        ? qsoTimes.last - qsoTimes.first
-        : totalSeconds;
-    if (measuredSeconds <= 0) return;
-    final measuredQsos = qsoCount >= 6 ? 5 : qsoCount;
-    final qsoSpeed = measuredQsos / measuredSeconds * 3600;
-
-    emit(qsoSpeed);
-  }
-
-  @override
-  Future<void> close() {
-    unawaited(_subscription.cancel());
-    return super.close();
-  }
-}
-
-class _RunBtnCubit extends Cubit<ContestSessionPhase> {
-  new({required ContestManager contestManager})
-    : super(contestManager.sessionPhase) {
-    _subscription = contestManager.sessionPhaseStream.listen((phase) {
-      emit(phase);
-      if (phase == ContestSessionPhase.idle) {
-        removeTrainingKeyGuard();
-      }
-    });
-  }
-
-  late final StreamSubscription<ContestSessionPhase> _subscription;
-
-  @override
-  Future<void> close() {
-    unawaited(_subscription.cancel());
-    return super.close();
   }
 }
 

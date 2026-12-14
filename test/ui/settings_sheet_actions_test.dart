@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,7 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -31,12 +30,16 @@ import 'package:ssb_runner/platform/database/database_status.dart';
 import 'package:ssb_runner/platform/navigation/external_link.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/ui/main_page/release_channel_controls.dart';
-import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
+
+import '../helpers/riverpod_test_harness.dart';
 
 void _mockFileSelector(Future<Object?> Function(MethodCall call) handler) {
   const channel = MethodChannel('plugins.flutter.io/file_selector');
@@ -137,16 +140,16 @@ Future<void> _pumpUntilFound(
   timeout: timeout,
 );
 
-typedef _SheetHarness = ({
+typedef _Scope = ({
   AppSettings settings,
   AppDatabase database,
-  ContestSettingCubit contestCubit,
+  ProviderContainer container,
 });
 
-Future<_SheetHarness> _pumpSheet(
+/// Pumps [home] inside the provider graph every settings surface expects.
+Future<_Scope> _pumpScope(
   WidgetTester tester, {
-  Key? sheetKey,
-  SettingsTab initialTab = SettingsTab.contestStation,
+  required WidgetBuilder home,
   bool loadDxcc = false,
   void Function(AppSettings settings)? configure,
 }) async {
@@ -161,49 +164,45 @@ Future<_SheetHarness> _pumpSheet(
   final settings = AppSettings(prefs: prefs);
   configure?.call(settings);
   final database = AppDatabase(NativeDatabase.memory());
+  addTearDown(database.close);
   final dxccManager = DxccManager(database: database);
   if (loadDxcc) {
     await dxccManager.loadDxcc();
   }
-  final inputHandler = ContestInputHandler();
-  final dataManager = ContestDataManager(
-    audioLoader: AudioLoader(),
-    audioPlayer: AudioPlayer(),
-    appSettings: settings,
-    appDatabase: database,
-    callsignLoader: CallsignLoader(),
-    dxccManager: dxccManager,
-    inputHandler: inputHandler,
+  final manager = ContestManager(
+    contestDataManager: ContestDataManager(
+      audioLoader: AudioLoader(),
+      audioPlayer: AudioPlayer(),
+      appSettings: settings,
+      appDatabase: database,
+      callsignLoader: CallsignLoader(),
+      dxccManager: dxccManager,
+      inputHandler: ContestInputHandler(),
+    ),
   );
-  final manager = ContestManager(contestDataManager: dataManager);
-  final runningCubit = MainSettingsCubit(contestManager: manager);
-  final contestCubit = ContestSettingCubit(appSettings: settings);
-  final stationCubit = StationCallsignCubit(appSettings: settings);
-  final optionsCubit = TrainingOptionsCubit(settings);
+
+  final container = createTestContainer(
+    overrides: [
+      appBootProvider.overrideWith(() => _ReadyBootNotifier(settings)),
+      appDatabaseProvider.overrideWithValue(database),
+      dxccManagerProvider.overrideWithValue(dxccManager),
+      contestManagerProvider.overrideWithValue(manager),
+    ],
+  );
 
   await tester.pumpWidget(
-    ToastificationWrapper(
-      child: MaterialApp(
-        theme: AppTheme.light,
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: MultiRepositoryProvider(
-          providers: [
-            RepositoryProvider<AppSettings>.value(value: settings),
-            RepositoryProvider<DxccManager>.value(value: dxccManager),
-            RepositoryProvider<ContestManager>.value(value: manager),
-          ],
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider<MainSettingsCubit>.value(value: runningCubit),
-              BlocProvider<ContestSettingCubit>.value(value: contestCubit),
-              BlocProvider<StationCallsignCubit>.value(value: stationCubit),
-              BlocProvider<TrainingOptionsCubit>.value(value: optionsCubit),
-            ],
-            child: Scaffold(
-              body: SettingsSheet(key: sheetKey, initialTab: initialTab),
-            ),
-          ),
+    UncontrolledProviderScope(
+      container: container,
+      child: ToastificationWrapper(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) {
+            AppL10n.current = AppLocalizations.of(context);
+            return child ?? const SizedBox.shrink();
+          },
+          home: Builder(builder: home),
         ),
       ),
     ),
@@ -211,16 +210,23 @@ Future<_SheetHarness> _pumpSheet(
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
 
-  addTearDown(() async {
-    await runningCubit.close();
-    await contestCubit.close();
-    await stationCubit.close();
-    await optionsCubit.close();
-    await database.close();
-  });
-
-  return (settings: settings, database: database, contestCubit: contestCubit);
+  return (settings: settings, database: database, container: container);
 }
+
+Future<_Scope> _pumpSheet(
+  WidgetTester tester, {
+  Key? sheetKey,
+  SettingsTab initialTab = SettingsTab.contestStation,
+  bool loadDxcc = false,
+  void Function(AppSettings settings)? configure,
+}) => _pumpScope(
+  tester,
+  loadDxcc: loadDxcc,
+  configure: configure,
+  home: (context) => Scaffold(
+    body: SettingsSheet(key: sheetKey, initialTab: initialTab),
+  ),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -252,71 +258,13 @@ void main() {
   testWidgets('showSettingsSheet opens the animated drawer on requested tab', (
     tester,
   ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(1280, 900);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-
-    final prefs = await SharedPreferencesWithCache.create(
-      cacheOptions: const SharedPreferencesWithCacheOptions(),
-    );
-    final settings = AppSettings(prefs: prefs);
-    final database = AppDatabase(NativeDatabase.memory());
-    addTearDown(database.close);
-    final dxccManager = DxccManager(database: database);
-    final dataManager = ContestDataManager(
-      audioLoader: AudioLoader(),
-      audioPlayer: AudioPlayer(),
-      appSettings: settings,
-      appDatabase: database,
-      callsignLoader: CallsignLoader(),
-      dxccManager: dxccManager,
-      inputHandler: ContestInputHandler(),
-    );
-    final manager = ContestManager(contestDataManager: dataManager);
-    final runningCubit = MainSettingsCubit(contestManager: manager);
-    final contestCubit = ContestSettingCubit(appSettings: settings);
-    final stationCubit = StationCallsignCubit(appSettings: settings);
-    final optionsCubit = TrainingOptionsCubit(settings);
-    addTearDown(() {
-      unawaited(runningCubit.close());
-      unawaited(contestCubit.close());
-      unawaited(stationCubit.close());
-      unawaited(optionsCubit.close());
-    });
-
-    await tester.pumpWidget(
-      ToastificationWrapper(
-        child: MaterialApp(
-          theme: AppTheme.light,
-          localizationsDelegates: appLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: MultiRepositoryProvider(
-            providers: [
-              RepositoryProvider<AppSettings>.value(value: settings),
-              RepositoryProvider<DxccManager>.value(value: dxccManager),
-              RepositoryProvider<ContestManager>.value(value: manager),
-            ],
-            child: MultiBlocProvider(
-              providers: [
-                BlocProvider<MainSettingsCubit>.value(value: runningCubit),
-                BlocProvider<ContestSettingCubit>.value(value: contestCubit),
-                BlocProvider<StationCallsignCubit>.value(value: stationCubit),
-                BlocProvider<TrainingOptionsCubit>.value(value: optionsCubit),
-              ],
-              child: Scaffold(
-                body: Builder(
-                  builder: (context) => TextButton(
-                    onPressed: () => showSettingsSheet(
-                      context,
-                      initialTab: SettingsTab.audio,
-                    ),
-                    child: const Text('Open'),
-                  ),
-                ),
-              ),
-            ),
-          ),
+    await _pumpScope(
+      tester,
+      home: (context) => Scaffold(
+        body: TextButton(
+          onPressed: () =>
+              showSettingsSheet(context, initialTab: SettingsTab.audio),
+          child: const Text('Open'),
         ),
       ),
     );
@@ -401,7 +349,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('ARRL DX').last);
       await tester.pumpAndSettle();
-      expect(harness.contestCubit.state.id, 'ARRL-DX');
+      expect(harness.container.read(effectiveContestProvider).id, 'ARRL-DX');
+      expect(harness.settings.contestId, 'ARRL-DX');
 
       await tester.enterText(
         find.byKey(const Key('station-callsign')),
@@ -409,6 +358,7 @@ void main() {
       );
       await tester.pump();
       expect(harness.settings.stationCallsign, 'K1TTT');
+      expect(harness.container.read(stationCallsignProvider), 'K1TTT');
 
       await tester.enterText(
         find.widgetWithText(TextField, 'State/Province'),
@@ -703,6 +653,7 @@ void main() {
       await tester.tap(find.text('CQ WPX · Run'));
       await tester.pumpAndSettle();
       expect(harness.settings.pendingReplay?.questionSeed, 77);
+      expect(harness.container.read(pendingReplayProvider)?.questionSeed, 77);
       expect(
         find.text('Next session will replay practice seed 77.'),
         findsOneWidget,
@@ -746,4 +697,15 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+}
+
+/// Boots straight to `AppBootReady` so the settings providers resolve the
+/// injected [AppSettings] without running the startup sequence.
+class _ReadyBootNotifier extends AppBootNotifier {
+  new(this._settings);
+
+  final AppSettings _settings;
+
+  @override
+  AppBootState build() => AppBootReady(AppBootDeps(settings: _settings));
 }

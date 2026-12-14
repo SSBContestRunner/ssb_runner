@@ -3,38 +3,40 @@ import 'package:ssb_runner/audio/audio_alert_state.dart';
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
 import 'package:ssb_runner/audio/audio_output_probe.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/ui/main_page/audio_status_badge.dart';
 
 /// Blocking pre-flight check in front of RUN (design §5 E1).
 ///
 /// Returns true when the session may start. Every abnormal state blocks; only
-/// a low volume can be dismissed permanently through
-/// [AppSettings.audioPreflightLowVolumeWarning] (decision D5).
+/// a low volume can be dismissed permanently through the injected
+/// [onDisableLowVolumeWarning] callback (decision D5).
 Future<bool> confirmAudioPreflight({
   required BuildContext context,
   required AudioOutputMonitor monitor,
-  required AppSettings settings,
+  required bool lowVolumeWarningEnabled,
+  VoidCallback? onDisableLowVolumeWarning,
 }) async {
   final reason = monitor.snapshot.value.reason;
   if (reason == AudioAlertReason.none) return true;
-  if (reason == AudioAlertReason.low &&
-      !settings.audioPreflightLowVolumeWarning) {
+  if (reason == AudioAlertReason.low && !lowVolumeWarningEnabled) {
     return true;
   }
 
   final result = await showDialog<bool>(
     context: context,
-    builder: (_) => _AudioPreflightDialog(monitor: monitor, settings: settings),
+    builder: (_) => _AudioPreflightDialog(
+      monitor: monitor,
+      onDisableLowVolumeWarning: onDisableLowVolumeWarning,
+    ),
   );
   return result ?? false;
 }
 
 class _AudioPreflightDialog extends StatefulWidget {
-  const new({required this.monitor, required this.settings});
+  const new({required this.monitor, this.onDisableLowVolumeWarning});
 
   final AudioOutputMonitor monitor;
-  final AppSettings settings;
+  final VoidCallback? onDisableLowVolumeWarning;
 
   @override
   State<_AudioPreflightDialog> createState() => _AudioPreflightDialogState();
@@ -119,7 +121,7 @@ class _AudioPreflightDialogState extends State<_AudioPreflightDialog> {
             FilledButton(
               onPressed: () {
                 if (isLow && _dontAskLowVolume) {
-                  widget.settings.audioPreflightLowVolumeWarning = false;
+                  widget.onDisableLowVolumeWarning?.call();
                 }
                 _closed = true;
                 Navigator.of(context).pop(true);

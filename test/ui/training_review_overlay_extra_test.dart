@@ -1,20 +1,16 @@
-import 'dart:async';
-
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
-import 'package:ssb_runner/contest_run/new/contest_manager.dart';
-import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/ui/main_page/training_review_overlay.dart';
-import 'package:ssb_runner/ui/theme/app_theme.dart';
 
-import 'qso_voice_replay_fakes.dart';
+import '../helpers/riverpod_test_harness.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -165,57 +161,36 @@ Future<_Harness> _pumpOverlay(
     cacheOptions: const SharedPreferencesWithCacheOptions(),
   );
   final settings = AppSettings(prefs: prefs);
-  final manager = _ReviewManager(
-    contestDataManager: buildTestDataManager(settings),
-  );
 
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      locale: const Locale('en'),
-      localizationsDelegates: appLocalizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: MultiRepositoryProvider(
-        providers: [
-          RepositoryProvider<ContestManager>.value(value: manager),
-          RepositoryProvider<AppSettings>.value(value: settings),
-        ],
-        child: const Scaffold(body: TrainingReviewOverlay()),
-      ),
-    ),
+  await pumpScopedApp(
+    tester,
+    const Scaffold(body: TrainingReviewOverlay()),
+    overrides: [
+      appSettingsProvider.overrideWithValue(settings),
+      sessionReviewProvider.overrideWith(() => _StubReviewNotifier(review)),
+    ],
   );
   await tester.pump();
-  manager.emit(review);
-  await tester.pump();
-  await tester.pump();
-  return _Harness(manager: manager, settings: settings);
+  return _Harness(settings: settings);
 }
 
 class _Harness {
-  new({required this.manager, required this.settings});
+  new({required this.settings});
 
-  final _ReviewManager manager;
   final AppSettings settings;
 
   Future<void> tearDown(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
-    manager.dispose();
   }
 }
 
-class _ReviewManager extends ContestManager {
-  new({required super.contestDataManager});
+/// Feeds the overlay a fixed review without starting a real contest session.
+class _StubReviewNotifier extends SessionReviewNotifier {
+  new(this._review);
 
-  final _reviews = StreamController<TrainingRunReview>.broadcast();
-
-  @override
-  Stream<TrainingRunReview> get reviewStream => _reviews.stream;
+  final TrainingRunReview _review;
 
   @override
-  ContestSessionPhase get sessionPhase => ContestSessionPhase.idle;
-
-  void emit(TrainingRunReview review) => _reviews.add(review);
-
-  void dispose() => unawaited(_reviews.close());
+  TrainingRunReview? build() => _review;
 }
