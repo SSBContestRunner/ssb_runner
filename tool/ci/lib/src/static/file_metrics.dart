@@ -16,9 +16,23 @@ class FileMetricsPolicy {
     required this.maxFunctions,
     required this.minPublicSymbolUsagePercent,
     required this.stableFaninThreshold,
+    this.frozen = const <String, FileLimit>{},
   });
 
   factory parse(YamlMap? yaml) {
+    final frozen = <String, FileLimit>{};
+    for (final entry in (yaml?['frozen'] as YamlList?) ?? YamlList()) {
+      final map = entry as YamlMap;
+      final limit = FileLimit(
+        file: map['file'] as String,
+        lines: (map['lines'] as num?)?.toInt() ?? 0,
+        fanout: (map['fanout'] as num?)?.toInt() ?? 0,
+        publicApi: (map['public_api'] as num?)?.toInt() ?? 0,
+        functions: (map['functions'] as num?)?.toInt() ?? 0,
+      );
+      frozen[limit.file] = limit;
+    }
+
     return FileMetricsPolicy(
       maxLines: (yaml?['max_lines'] as num?)?.toInt() ?? 300,
       maxFanout: (yaml?['max_fanout'] as num?)?.toInt() ?? 10,
@@ -29,6 +43,7 @@ class FileMetricsPolicy {
           80.0,
       stableFaninThreshold:
           (yaml?['stable_fanin_threshold'] as num?)?.toInt() ?? 20,
+      frozen: frozen,
     );
   }
 
@@ -38,6 +53,28 @@ class FileMetricsPolicy {
   final int maxFunctions;
   final double minPublicSymbolUsagePercent;
   final int stableFaninThreshold;
+
+  /// Files that were already over a limit when the gate landed, keyed by
+  /// repository-relative path. They may not get any worse, and the entry is
+  /// removed as the file is cleaned up.
+  final Map<String, FileLimit> frozen;
+}
+
+/// The recorded ceilings of one already-over-limit file.
+class FileLimit {
+  new({
+    required this.file,
+    required this.lines,
+    required this.fanout,
+    required this.publicApi,
+    required this.functions,
+  });
+
+  final String file;
+  final int lines;
+  final int fanout;
+  final int publicApi;
+  final int functions;
 }
 
 /// A single file's measured size and coupling.
@@ -76,6 +113,8 @@ StaticCheckResult checkFileMetrics({
 
   final findings = <StaticFinding>[];
   final notes = <String>[];
+  final measured = <String, FileMetrics>{};
+  final overLimitFiles = <String>{};
 
   for (final file in index.files.values) {
     if (!scope.any((glob) => glob.matches(file.path))) {
@@ -90,48 +129,112 @@ StaticCheckResult checkFileMetrics({
       functions: countFunctions(file.unit),
     );
     onMeasured(metrics);
+    measured[file.path] = metrics;
 
-    if (metrics.lines > policy.maxLines) {
+    final limit = policy.frozen[file.path];
+
+    /// Reports one dimension unless a frozen ceiling covers it.
+    void judge({
+      required int value,
+      required int max,
+      required int? ceiling,
+      required String exceededMessage,
+      required String Function(int ceiling) grewBeyond,
+    }) {
+      if (value <= max) {
+        return;
+      }
+      overLimitFiles.add(metrics.file);
+      if (ceiling == null) {
+        findings.add(
+          StaticFinding(
+            check: 'file-metrics',
+            file: metrics.file,
+            message: exceededMessage,
+          ),
+        );
+        return;
+      }
+      if (value > ceiling) {
+        findings.add(
+          StaticFinding(
+            check: 'file-metrics',
+            file: metrics.file,
+            message: grewBeyond(ceiling),
+          ),
+        );
+      }
+    }
+
+    judge(
+      value: metrics.lines,
+      max: policy.maxLines,
+      ceiling: limit?.lines,
+      exceededMessage:
+          'File has ${metrics.lines} logical lines > ${policy.maxLines}. '
+          'Split it into focused files.',
+      grewBeyond: (ceiling) =>
+          'File grew beyond its frozen ceiling: ${metrics.lines} logical '
+          'lines > recorded $ceiling. Existing debt may not grow.',
+    );
+    judge(
+      value: metrics.fanout,
+      max: policy.maxFanout,
+      ceiling: limit?.fanout,
+      exceededMessage:
+          'File imports ${metrics.fanout} internal modules > '
+          '${policy.maxFanout}. Reduce its dependencies.',
+      grewBeyond: (ceiling) =>
+          'File grew beyond its frozen ceiling: imports ${metrics.fanout} '
+          'internal modules > recorded $ceiling. Existing debt may not grow.',
+    );
+    judge(
+      value: metrics.publicApi,
+      max: policy.maxPublicApi,
+      ceiling: limit?.publicApi,
+      exceededMessage:
+          'File exposes ${metrics.publicApi} top-level public '
+          'declarations > ${policy.maxPublicApi}. Narrow its API.',
+      grewBeyond: (ceiling) =>
+          'File grew beyond its frozen ceiling: exposes ${metrics.publicApi} '
+          'top-level public declarations > recorded $ceiling. Existing debt '
+          'may not grow.',
+    );
+    judge(
+      value: metrics.functions,
+      max: policy.maxFunctions,
+      ceiling: limit?.functions,
+      exceededMessage:
+          'File declares ${metrics.functions} functions > '
+          '${policy.maxFunctions}. Split the class or file.',
+      grewBeyond: (ceiling) =>
+          'File grew beyond its frozen ceiling: declares '
+          '${metrics.functions} functions > recorded $ceiling. Existing debt '
+          'may not grow.',
+    );
+  }
+
+  for (final limit in policy.frozen.values) {
+    if (!measured.containsKey(limit.file)) {
       findings.add(
         StaticFinding(
           check: 'file-metrics',
-          file: file.path,
+          file: limit.file,
           message:
-              'File has ${metrics.lines} logical lines > ${policy.maxLines}. '
-              'Split it into focused files.',
+              'Stale `frozen` entry `${limit.file}`: no such file any more. '
+              'Remove it.',
         ),
       );
+      continue;
     }
-    if (metrics.fanout > policy.maxFanout) {
+    if (!overLimitFiles.contains(limit.file)) {
       findings.add(
         StaticFinding(
           check: 'file-metrics',
-          file: file.path,
+          file: limit.file,
           message:
-              'File imports ${metrics.fanout} internal modules > '
-              '${policy.maxFanout}. Reduce its dependencies.',
-        ),
-      );
-    }
-    if (metrics.publicApi > policy.maxPublicApi) {
-      findings.add(
-        StaticFinding(
-          check: 'file-metrics',
-          file: file.path,
-          message:
-              'File exposes ${metrics.publicApi} top-level public '
-              'declarations > ${policy.maxPublicApi}. Narrow its API.',
-        ),
-      );
-    }
-    if (metrics.functions > policy.maxFunctions) {
-      findings.add(
-        StaticFinding(
-          check: 'file-metrics',
-          file: file.path,
-          message:
-              'File declares ${metrics.functions} functions > '
-              '${policy.maxFunctions}. Split the class or file.',
+              'Stale `frozen` entry `${limit.file}`: the file is under every '
+              'limit now. Remove the entry.',
         ),
       );
     }
