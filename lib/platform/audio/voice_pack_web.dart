@@ -35,22 +35,36 @@ class VoicePackRepository {
     if (manifest == null) {
       return null;
     }
+    final entry = _entryFor(manifest, filePath);
+    if (entry == null) {
+      return null;
+    }
+
+    final bytes = await _packBytes(entry.$1);
+    if (bytes == null) {
+      return null;
+    }
+    return _slice(bytes, entry.$2, filePath);
+  }
+
+  /// Resolves the pack and its `[offset, length]` range for [filePath].
+  (_VoicePack, List<int>)? _entryFor(
+    _VoicePackManifest manifest,
+    String filePath,
+  ) {
     final slash = filePath.indexOf('/');
     if (slash <= 0) {
       return null;
     }
-    final accent = filePath.substring(0, slash);
-    final clip = filePath.substring(slash + 1);
-    final pack = manifest.packs[accent];
-    final range = pack?.entries[clip];
+    final pack = manifest.packs[filePath.substring(0, slash)];
+    final range = pack?.entries[filePath.substring(slash + 1)];
     if (pack == null || range == null || range.length != 2) {
       return null;
     }
+    return (pack, range);
+  }
 
-    final bytes = await _packBytes(pack);
-    if (bytes == null) {
-      return null;
-    }
+  Uint8List? _slice(Uint8List bytes, List<int> range, String filePath) {
     final start = range[0];
     final length = range[1];
     if (start < 0 || length < 0 || start + length > bytes.length) {
@@ -117,7 +131,7 @@ class VoicePackRepository {
     }
     try {
       final decoded = jsonDecode(utf8.decode(bytes));
-      if (decoded is! Map<String, dynamic>) {
+      if (decoded is! Map<String, Object?>) {
         return null;
       }
       return _VoicePackManifest.fromJson(decoded);
@@ -164,15 +178,18 @@ class VoicePackRepository {
 
 class _VoicePackManifest {
   const new(this.packs);
-  factory fromJson(Map<String, dynamic> json) {
+
+  factory fromJson(Map<String, Object?> json) {
     final rawPacks = json['packs'];
-    if (rawPacks is! Map<String, dynamic>) {
+    if (rawPacks is! Map<String, Object?>) {
       return const _VoicePackManifest(<String, _VoicePack>{});
     }
-    return _VoicePackManifest(<String, _VoicePack>{
-      for (final entry in rawPacks.entries)
-        entry.key: _VoicePack.fromJson(entry.value as Map<String, dynamic>),
-    });
+
+    final packs = <String, _VoicePack>{};
+    for (final entry in rawPacks.entries) {
+      packs[entry.key] = _VoicePack.fromJson(entry.value);
+    }
+    return _VoicePackManifest(packs);
   }
 
   final Map<String, _VoicePack> packs;
@@ -180,24 +197,49 @@ class _VoicePackManifest {
 
 class _VoicePack {
   const new({required this.file, required this.entries});
-  factory fromJson(Map<String, dynamic> json) {
-    final rawEntries = json['entries'];
-    return _VoicePack(
-      file: json['file'] as String,
-      entries: <String, List<int>>{
-        if (rawEntries is Map<String, dynamic>)
-          for (final entry in rawEntries.entries)
-            entry.key: (entry.value as List<dynamic>)
-                .map((value) => (value as num).toInt())
-                .toList(growable: false),
-      },
-    );
+
+  factory fromJson(Object? json) {
+    if (json is! Map<String, Object?>) {
+      throw const FormatException('voice pack is not an object');
+    }
+    final file = json['file'];
+    if (file is! String) {
+      throw const FormatException('voice pack file is missing');
+    }
+    return _VoicePack(file: file, entries: _rangesOf(json['entries']));
   }
 
   final String file;
 
   /// Clip path relative to the accent → `[offset, length]`.
   final Map<String, List<int>> entries;
+
+  static Map<String, List<int>> _rangesOf(Object? raw) {
+    if (raw is! Map<String, Object?>) {
+      return <String, List<int>>{};
+    }
+
+    final ranges = <String, List<int>>{};
+    for (final entry in raw.entries) {
+      ranges[entry.key] = _rangeOf(entry.value);
+    }
+    return ranges;
+  }
+
+  static List<int> _rangeOf(Object? raw) {
+    if (raw is! List<Object?>) {
+      throw const FormatException('voice pack range is not a list');
+    }
+
+    final range = <int>[];
+    for (final value in raw) {
+      if (value is! num) {
+        throw const FormatException('voice pack range is not numeric');
+      }
+      range.add(value.toInt());
+    }
+    return range;
+  }
 }
 
 final VoicePackRepository voicePackRepository = VoicePackRepository();

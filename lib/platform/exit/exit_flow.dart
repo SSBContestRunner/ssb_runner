@@ -6,6 +6,46 @@ typedef ExitCleanupErrorHandler = void Function(
   StackTrace stackTrace,
 );
 
+/// Time bounds for each step of the bounded exit cleanup.
+class ExitCleanupTimeouts {
+  const new({
+    this.deinit = const Duration(seconds: 2),
+    this.workers = const Duration(milliseconds: 500),
+    this.flush = const Duration(milliseconds: 1500),
+  });
+
+  /// Bound for the audio deinit.
+  final Duration deinit;
+
+  /// Bound for the compute-worker disposal.
+  final Duration workers;
+
+  /// Bound for the log flush.
+  final Duration flush;
+}
+
+/// The cleanup the exit path runs, plus the sink a failing step reports to.
+class ExitCleanupPlan {
+  const new({
+    required this.deinitAudio,
+    required this.flushLogs,
+    this.disposeWorkers,
+    this.onError,
+  });
+
+  /// Tears the audio engine down.
+  final AsyncAction deinitAudio;
+
+  /// Flushes the buffered log to disk.
+  final AsyncAction flushLogs;
+
+  /// Disposes the compute workers, when the platform has them.
+  final AsyncAction? disposeWorkers;
+
+  /// Called once for every step that times out or throws.
+  final ExitCleanupErrorHandler? onError;
+}
+
 /// Runs one exit step with a hard time bound.
 ///
 /// Returns `true` when [action] completed before [timeout] without throwing.
@@ -29,42 +69,38 @@ Future<bool> runBoundedExitStep({
 /// Runs the desktop exit cleanup with a hard time bound per step.
 ///
 /// Each step either completes, times out, or fails; a failure is reported
-/// through [onError] and never stops the steps that follow.
+/// through [ExitCleanupPlan.onError] and never stops the steps that follow.
 ///
 /// Returns `true` when the audio deinit completed. A `false` answer means the
 /// native engine may still be tearing down, so the caller must not answer the
 /// platform's exit request: `ExitProcess` would run the plugin's DLL detach
 /// while that teardown is still in flight.
 Future<bool> runBoundedExitCleanup({
-  required AsyncAction deinitAudio,
-  required AsyncAction flushLogs,
-  AsyncAction? disposeWorkers,
-  Duration deinitTimeout = const Duration(seconds: 2),
-  Duration workersTimeout = const Duration(milliseconds: 500),
-  Duration flushTimeout = const Duration(milliseconds: 1500),
-  ExitCleanupErrorHandler? onError,
+  required ExitCleanupPlan plan,
+  ExitCleanupTimeouts timeouts = const ExitCleanupTimeouts(),
 }) async {
   final disposed = await runBoundedExitStep(
     step: 'audio deinit',
-    action: deinitAudio,
-    timeout: deinitTimeout,
-    onError: onError,
+    action: plan.deinitAudio,
+    timeout: timeouts.deinit,
+    onError: plan.onError,
   );
 
-  if (disposeWorkers != null) {
+  final workers = plan.disposeWorkers;
+  if (workers != null) {
     await runBoundedExitStep(
       step: 'worker dispose',
-      action: disposeWorkers,
-      timeout: workersTimeout,
-      onError: onError,
+      action: workers,
+      timeout: timeouts.workers,
+      onError: plan.onError,
     );
   }
 
   await runBoundedExitStep(
     step: 'log flush',
-    action: flushLogs,
-    timeout: flushTimeout,
-    onError: onError,
+    action: plan.flushLogs,
+    timeout: timeouts.flush,
+    onError: plan.onError,
   );
 
   return disposed;

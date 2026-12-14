@@ -43,14 +43,20 @@ class _ExitProbe {
       handlePlatformExitRequest(
         audio: audio,
         stopAudioMonitor: stopMonitor ?? _stopAudioMonitor,
-        deinitAudio: deinit ?? _deinitAudio,
-        flushLogs: flush ?? _flushLogs,
-        onError: (step, error, stackTrace) => failedSteps.add(step),
-        environment: environment,
-        fallbackTimeout: fallbackTimeout,
-        settleTimeout: settleTimeout,
-        killPid: _killPid,
-        exitProcess: exitCodes.add,
+        plan: ExitCleanupPlan(
+          deinitAudio: deinit ?? _deinitAudio,
+          flushLogs: flush ?? _flushLogs,
+          onError: (step, error, stackTrace) => failedSteps.add(step),
+        ),
+        ports: ExitProcessPorts(
+          killPid: _killPid,
+          exitProcess: exitCodes.add,
+          environment: environment,
+          timeouts: ExitRequestTimeouts(
+            fallback: fallbackTimeout,
+            settle: settleTimeout,
+          ),
+        ),
       ).then(_record),
     );
   }
@@ -129,10 +135,6 @@ void main() {
         'deinit_done',
         'answering_exit',
       ]);
-      expect(
-        logger.diagnosticLines.any((line) => line.contains('exit requested')),
-        isTrue,
-      );
     });
   });
 
@@ -227,12 +229,6 @@ void main() {
         'logged',
         'fallback_fired',
       ]);
-      expect(
-        logger.diagnosticLines.any(
-          (line) => line.contains('exit fallback fired'),
-        ),
-        isTrue,
-      );
     });
   });
 

@@ -54,63 +54,45 @@ Map<String, Object?> _eventToJson(EventLogTableData row) => <String, Object?>{
 };
 
 QsoTableData _qsoFromJson(Object? value, int index) {
-  try {
-    final json = _requireMap(value, 'qso[$index]');
-    return QsoTableData(
-      id: _requirePositiveInt(json['id'], 'qso[$index].id'),
-      utcInSeconds: _requireInt(
-        json['utcInSeconds'],
-        'qso[$index].utcInSeconds',
-      ),
-      runId: _requireString(json['runId'], 'qso[$index].runId'),
-      stationCallsign: _requireString(
-        json['stationCallsign'],
-        'qso[$index].stationCallsign',
-      ),
-      callsign: _requireString(json['callsign'], 'qso[$index].callsign'),
-      callsignCorrect: _requireString(
-        json['callsignCorrect'],
-        'qso[$index].callsignCorrect',
-      ),
-      exchange: _requireString(json['exchange'], 'qso[$index].exchange'),
-      exchangeCorrect: _requireString(
-        json['exchangeCorrect'],
-        'qso[$index].exchangeCorrect',
-      ),
-      accentDir: _optionalString(json['accentDir']),
-      phonicType: _optionalString(json['phonicType']),
-      callPhonicDirs: _optionalString(json['callPhonicDirs']),
-      exchangePhonicDirs: _optionalString(json['exchangePhonicDirs']),
-    );
-  } on HistoryBackupException {
-    rethrow;
-  } on Object {
-    throw HistoryBackupException('qso[$index] is malformed');
-  }
+  final json = _requireMap(value, 'qso[$index]');
+  return QsoTableData(
+    id: _requirePositiveInt(json['id'], 'qso[$index].id'),
+    utcInSeconds: _requireInt(json['utcInSeconds'], 'qso[$index].utcInSeconds'),
+    runId: _requireString(json['runId'], 'qso[$index].runId'),
+    stationCallsign: _requireString(
+      json['stationCallsign'],
+      'qso[$index].stationCallsign',
+    ),
+    callsign: _requireString(json['callsign'], 'qso[$index].callsign'),
+    callsignCorrect: _requireString(
+      json['callsignCorrect'],
+      'qso[$index].callsignCorrect',
+    ),
+    exchange: _requireString(json['exchange'], 'qso[$index].exchange'),
+    exchangeCorrect: _requireString(
+      json['exchangeCorrect'],
+      'qso[$index].exchangeCorrect',
+    ),
+    accentDir: _optionalString(json['accentDir']),
+    phonicType: _optionalString(json['phonicType']),
+    callPhonicDirs: _optionalString(json['callPhonicDirs']),
+    exchangePhonicDirs: _optionalString(json['exchangePhonicDirs']),
+  );
 }
 
 EventLogTableData _eventFromJson(Object? value, int index) {
-  try {
-    final json = _requireMap(value, 'eventLog[$index]');
-    return EventLogTableData(
-      id: _requirePositiveInt(json['id'], 'eventLog[$index].id'),
-      runId: _requireString(json['runId'], 'eventLog[$index].runId'),
-      elapsedMs: _requireInt(json['elapsedMs'], 'eventLog[$index].elapsedMs'),
-      eventType: _requireString(
-        json['eventType'],
-        'eventLog[$index].eventType',
-      ),
-      payload: _requireString(json['payload'], 'eventLog[$index].payload'),
-      createdAtUtc: _requireInt(
-        json['createdAtUtc'],
-        'eventLog[$index].createdAtUtc',
-      ),
-    );
-  } on HistoryBackupException {
-    rethrow;
-  } on Object {
-    throw HistoryBackupException('eventLog[$index] is malformed');
-  }
+  final json = _requireMap(value, 'eventLog[$index]');
+  return EventLogTableData(
+    id: _requirePositiveInt(json['id'], 'eventLog[$index].id'),
+    runId: _requireString(json['runId'], 'eventLog[$index].runId'),
+    elapsedMs: _requireInt(json['elapsedMs'], 'eventLog[$index].elapsedMs'),
+    eventType: _requireString(json['eventType'], 'eventLog[$index].eventType'),
+    payload: _requireString(json['payload'], 'eventLog[$index].payload'),
+    createdAtUtc: _requireInt(
+      json['createdAtUtc'],
+      'eventLog[$index].createdAtUtc',
+    ),
+  );
 }
 
 TrainingRunReview _reviewFromJson(Object? value) {
@@ -125,9 +107,6 @@ TrainingRunReview _reviewFromJson(Object? value) {
 Map<String, Object?> _requireMap(Object? value, String path) {
   if (value is Map<String, Object?>) {
     return value;
-  }
-  if (value is Map) {
-    return value.map((key, item) => MapEntry<String, Object?>('$key', item));
   }
   throw HistoryBackupException('$path is not an object');
 }

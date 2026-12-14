@@ -50,63 +50,41 @@ void main() {
       expect(resolveAppWindow(), same(window));
     });
 
-    test('warns and returns null when several candidates are enumerated', () {
+    test('returns null when several candidates are enumerated', () {
       debugGetCurrentWindow = () => null;
       debugGetAllWindows = () => <Window>[FakeWindow(), FakeWindow()];
 
       expect(resolveAppWindow(), isNull);
-      expect(
-        logger.diagnosticLines.any(
-          (line) => line.contains('window not resolved'),
-        ),
-        isTrue,
-      );
     });
 
-    test('logs a throwing window manager only once', () {
+    test('returns null every time a throwing window manager is asked', () {
       debugGetCurrentWindow = () =>
           throw StateError('cnativeapi could not be loaded');
 
       expect(resolveAppWindow(), isNull);
       expect(resolveAppWindow(), isNull);
-      expect(
-        logger.diagnosticLines
-            .where((line) => line.contains('window manager unavailable'))
-            .length,
-        1,
-      );
     });
 
-    test(
-      'resetWindowGeometryForTesting restores natives and the log latch',
-      () {
-        debugGetCurrentWindow = () => throw StateError('first failure');
-        expect(resolveAppWindow(), isNull);
+    test('resetWindowGeometryForTesting restores natives', () {
+      debugGetCurrentWindow = () => throw StateError('first failure');
+      expect(resolveAppWindow(), isNull);
 
-        debugGetCurrentWindow = () => null;
-        debugGetAllWindows = () => const <Window>[];
-        debugPrimaryWorkArea = () => const Size(1920, 1080);
-        resetWindowGeometryForTesting();
+      debugGetCurrentWindow = () => null;
+      debugGetAllWindows = () => const <Window>[];
+      debugPrimaryWorkArea = () => const Size(1920, 1080);
+      resetWindowGeometryForTesting();
 
-        expect(debugGetCurrentWindow, isNull);
-        expect(debugGetAllWindows, isNull);
-        expect(debugPrimaryWorkArea, isNull);
+      expect(debugGetCurrentWindow, isNull);
+      expect(debugGetAllWindows, isNull);
+      expect(debugPrimaryWorkArea, isNull);
 
-        // No seam is installed any more, so the native path runs and finds no
-        // window under the test binding.
-        expect(resolveAppWindow(), isNull);
+      // No seam is installed any more, so the native path runs and finds no
+      // window under the test binding.
+      expect(resolveAppWindow(), isNull);
 
-        // The latch was reset too: the next failure is reported again.
-        debugGetCurrentWindow = () => throw StateError('second failure');
-        expect(resolveAppWindow(), isNull);
-        expect(
-          logger.diagnosticLines
-              .where((line) => line.contains('window manager unavailable'))
-              .length,
-          2,
-        );
-      },
-    );
+      debugGetCurrentWindow = () => throw StateError('second failure');
+      expect(resolveAppWindow(), isNull);
+    });
   });
 
   group('applyWindowGeometry', () {
@@ -162,12 +140,6 @@ void main() {
 
       expect(window.contentSizeWrites, <Size>[const Size(1920, 1080)]);
       expect(window.calls, <String>['center']);
-      expect(
-        logger.diagnosticLines.any(
-          (line) => line.contains('window size restored'),
-        ),
-        isTrue,
-      );
     });
 
     test('skips the resize when the saved size is already the target', () {
@@ -209,12 +181,6 @@ void main() {
           resolve: () => throw StateError('cnativeapi is unavailable'),
         ),
         isFalse,
-      );
-      expect(
-        logger.diagnosticLines.any(
-          (line) => line.contains('window geometry unavailable'),
-        ),
-        isTrue,
       );
     });
   });

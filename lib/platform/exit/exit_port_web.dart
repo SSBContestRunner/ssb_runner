@@ -14,18 +14,10 @@ import 'package:web/web.dart' as web;
 Future<AppExitResponse> handlePlatformExitRequest({
   required AudioInitTracker audio,
   required AsyncAction stopAudioMonitor,
-  required AsyncAction deinitAudio,
-  required AsyncAction flushLogs,
-  required ExitCleanupErrorHandler onError,
-  AsyncAction? disposeWorkers,
+  required ExitCleanupPlan plan,
 }) async {
   await stopAudioMonitor();
-  await runBoundedExitCleanup(
-    deinitAudio: deinitAudio,
-    disposeWorkers: disposeWorkers,
-    flushLogs: flushLogs,
-    onError: onError,
-  );
+  await runBoundedExitCleanup(plan: plan);
   return AppExitResponse.exit;
 }
 

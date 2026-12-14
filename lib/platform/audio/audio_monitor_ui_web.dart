@@ -7,12 +7,16 @@ import 'package:ssb_runner/platform/audio/web/web_audio_signals.dart';
 WebAudioMonitor? _monitor;
 
 WebAudioMonitor _sharedMonitor() => _monitor ??= WebAudioMonitor(
-  initialState: audioInitState,
-  engineReady: webAudioEngineInitialized,
-  deviceStateReader: webAudioDeviceState,
-  audioContextStateReader: webAudioContextState,
-  visible: webAudioPageVisible,
-  visibilityStream: webAudioVisibilityChanges(),
+  engine: WebAudioEngineSignals(
+    initState: audioInitState,
+    ready: webAudioEngineInitialized,
+    deviceState: webAudioDeviceState,
+    contextState: webAudioContextState,
+  ),
+  page: WebAudioPageSignals(
+    visible: webAudioPageVisible,
+    changes: webAudioVisibilityChanges(),
+  ),
   retry: retryAudioInitialized,
 );
 

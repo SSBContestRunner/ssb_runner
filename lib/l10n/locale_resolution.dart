@@ -2,21 +2,23 @@ import 'dart:ui';
 
 import 'package:ssb_runner/settings/app_settings.dart';
 
-/// Locale for an explicit language choice; `auto` leaves resolution to the
-/// platform (`MaterialApp.locale == null`).
-Locale? appLanguageLocale(AppLanguage language) => switch (language) {
-  AppLanguage.auto => null,
-  AppLanguage.english => const Locale('en'),
-  AppLanguage.simplifiedChinese => const Locale.fromSubtags(
+/// Explicit locale for every language the settings offer. `auto` is absent on
+/// purpose: it leaves resolution to the platform (`MaterialApp.locale == null`).
+const Map<AppLanguage, Locale> _languageLocales = {
+  AppLanguage.english: Locale('en'),
+  AppLanguage.simplifiedChinese: Locale.fromSubtags(
     languageCode: 'zh',
     scriptCode: 'Hans',
   ),
-  AppLanguage.traditionalChinese => const Locale.fromSubtags(
+  AppLanguage.traditionalChinese: Locale.fromSubtags(
     languageCode: 'zh',
     scriptCode: 'Hant',
   ),
-  AppLanguage.japanese => const Locale('ja'),
+  AppLanguage.japanese: Locale('ja'),
 };
+
+/// Locale for an explicit language choice; `auto` returns `null`.
+Locale? appLanguageLocale(AppLanguage language) => _languageLocales[language];
 
 /// Resolves the system locale list to one of the app's supported locales.
 ///

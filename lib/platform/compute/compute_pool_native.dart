@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 
 import 'package:ssb_runner/platform/compute/compute_pool_base.dart';
 
+part 'compute_pool_native_worker.dart';
+
 /// Process-wide fixed isolate pool for native platforms.
 final ComputePool computePool = NativeComputePool();
 
@@ -17,7 +19,7 @@ class NativeComputePool implements ComputePool {
 
   final int? _processorCountOverride;
   final List<_IsolateWorker> _workers = <_IsolateWorker>[];
-  final Queue<_QueuedTask<dynamic>> _queue = Queue<_QueuedTask<dynamic>>();
+  final Queue<_QueuedTask<Object?>> _queue = Queue<_QueuedTask<Object?>>();
 
   Future<void>? _initFuture;
   bool _initialized = false;
@@ -54,20 +56,11 @@ class NativeComputePool implements ComputePool {
     final spawned = <_IsolateWorker>[];
     try {
       await Future.wait(<Future<void>>[
-        for (var i = 0; i < count; i++)
-          _spawnWorker(epoch).then((worker) {
-            if (epoch != _epoch || _disposing) {
-              worker.kill();
-            } else {
-              spawned.add(worker);
-            }
-          }),
+        for (var i = 0; i < count; i++) _spawnInto(epoch, spawned),
       ]);
 
       if (epoch != _epoch || _disposing) {
-        for (final worker in spawned) {
-          worker.kill();
-        }
+        _killAll(spawned);
         return;
       }
 
@@ -75,14 +68,28 @@ class NativeComputePool implements ComputePool {
       _initialized = true;
       _drainQueue();
     } catch (_) {
-      for (final worker in spawned) {
-        worker.kill();
-      }
+      _killAll(spawned);
       rethrow;
     } finally {
       if (epoch == _epoch) {
         _initFuture = null;
       }
+    }
+  }
+
+  /// Spawns one worker, keeping it only while [epoch] is still the current one.
+  Future<void> _spawnInto(int epoch, List<_IsolateWorker> spawned) async {
+    final worker = await _spawnWorker(epoch);
+    if (epoch != _epoch || _disposing) {
+      worker.kill();
+      return;
+    }
+    spawned.add(worker);
+  }
+
+  void _killAll(List<_IsolateWorker> workers) {
+    for (final worker in workers) {
+      worker.kill();
     }
   }
 
@@ -175,9 +182,7 @@ class NativeComputePool implements ComputePool {
     try {
       final workers = List<_IsolateWorker>.of(_workers);
       _workers.clear();
-      for (final worker in workers) {
-        worker.kill();
-      }
+      _killAll(workers);
       _failAllQueued(StateError('ComputePool disposed'), StackTrace.current);
     } finally {
       _disposing = false;
@@ -190,227 +195,4 @@ class NativeComputePool implements ComputePool {
   void killWorkerForTest(int index) {
     _workers[index].simulateCrash();
   }
-}
-
-class _QueuedTask<R> {
-  new(this.task, this.completer);
-
-  final ComputeTask<R> task;
-  final Completer<R> completer;
-
-  void completeSuccess(Object? value) {
-    if (!completer.isCompleted) {
-      completer.complete(value as R);
-    }
-  }
-
-  void completeError(Object error, StackTrace stackTrace) {
-    if (!completer.isCompleted) {
-      completer.completeError(error, stackTrace);
-    }
-  }
-}
-
-typedef _WorkerResponse = (int id, bool ok, Object? payload, String? stack);
-
-class _IsolateWorker {
-  new _(
-    this._isolate,
-    this._sendPort,
-    this._receivePort,
-    this._exitPort, {
-    required this.onIdle,
-    required this.onUnexpectedExit,
-  });
-
-  final Isolate _isolate;
-  final SendPort _sendPort;
-  final RawReceivePort _receivePort;
-  final RawReceivePort _exitPort;
-  final void Function() onIdle;
-  final void Function(_IsolateWorker worker) onUnexpectedExit;
-
-  int _nextTaskId = 0;
-  int? _activeTaskId;
-  _QueuedTask<dynamic>? _activeTask;
-  bool _alive = true;
-  bool _disposed = false;
-
-  bool get isIdle => _alive && !_disposed && _activeTask == null;
-
-  static Future<_IsolateWorker> spawn({
-    required void Function() onIdle,
-    required void Function(_IsolateWorker worker) onUnexpectedExit,
-  }) async {
-    final receivePort = RawReceivePort();
-    final exitPort = RawReceivePort();
-    final handshake = Completer<SendPort>();
-    _IsolateWorker? worker;
-
-    void handleMessage(Object? message) {
-      final activeWorker = worker;
-      if (activeWorker == null) {
-        if (message is SendPort && !handshake.isCompleted) {
-          handshake.complete(message);
-        }
-        return;
-      }
-      activeWorker._handleMessage(message);
-    }
-
-    receivePort.handler = handleMessage;
-
-    exitPort.handler = (_) {
-      if (!handshake.isCompleted) {
-        handshake.completeError(
-          StateError('Compute worker isolate exited before handshake'),
-        );
-      }
-      worker?._handleUnexpectedExit();
-    };
-
-    try {
-      final isolate = await Isolate.spawn(
-        _workerMain,
-        receivePort.sendPort,
-        errorsAreFatal: false,
-        onExit: exitPort.sendPort,
-      );
-      final sendPort = await handshake.future;
-      final created = _IsolateWorker._(
-        isolate,
-        sendPort,
-        receivePort,
-        exitPort,
-        onIdle: onIdle,
-        onUnexpectedExit: onUnexpectedExit,
-      );
-      worker = created;
-      return created;
-    } catch (_) {
-      receivePort.close();
-      exitPort.close();
-      rethrow;
-    }
-  }
-
-  void run(_QueuedTask<dynamic> queued) {
-    final id = _nextTaskId++;
-    _activeTaskId = id;
-    _activeTask = queued;
-    try {
-      _sendPort.send((id, queued.task));
-    } on Object catch (error, stackTrace) {
-      _activeTaskId = null;
-      _activeTask = null;
-      queued.completeError(error, stackTrace);
-      onIdle();
-    }
-  }
-
-  void _handleMessage(Object? message) {
-    if (message is! _WorkerResponse) {
-      return;
-    }
-    final (id, ok, payload, stackText) = message;
-    if (id != _activeTaskId) {
-      return;
-    }
-
-    final queued = _activeTask;
-    _activeTaskId = null;
-    _activeTask = null;
-
-    if (queued != null) {
-      if (ok) {
-        queued.completeSuccess(payload);
-      } else {
-        final stackTrace = stackText == null
-            ? StackTrace.current
-            : StackTrace.fromString(stackText);
-        queued.completeError(
-          payload ?? StateError('Compute task failed'),
-          stackTrace,
-        );
-      }
-    }
-
-    if (isIdle) {
-      onIdle();
-    }
-  }
-
-  void _handleUnexpectedExit() {
-    if (_disposed || !_alive) {
-      return;
-    }
-    _alive = false;
-    _closePorts();
-
-    final queued = _activeTask;
-    _activeTaskId = null;
-    _activeTask = null;
-    queued?.completeError(
-      StateError('Compute worker isolate exited unexpectedly'),
-      StackTrace.current,
-    );
-
-    onUnexpectedExit(this);
-  }
-
-  void kill() {
-    if (_disposed) {
-      return;
-    }
-    _disposed = true;
-    _alive = false;
-    _closePorts();
-
-    final queued = _activeTask;
-    _activeTaskId = null;
-    _activeTask = null;
-    queued?.completeError(
-      StateError('ComputePool disposed'),
-      StackTrace.current,
-    );
-
-    _isolate.kill(priority: Isolate.immediate);
-  }
-
-  void simulateCrash() {
-    _isolate.kill(priority: Isolate.immediate);
-  }
-
-  void _closePorts() {
-    _receivePort.close();
-    _exitPort.close();
-  }
-}
-
-void _workerMain(SendPort mainPort) {
-  final receivePort = RawReceivePort();
-  mainPort.send(receivePort.sendPort);
-
-  Future<void> handleMessage(Object? message) async {
-    if (message is! (int, ComputeTask<dynamic>)) {
-      return;
-    }
-    final (id, task) = message;
-    try {
-      final result = await task();
-      try {
-        mainPort.send((id, true, result, null));
-      } on Object catch (sendError, sendStack) {
-        mainPort.send((id, false, sendError.toString(), sendStack.toString()));
-      }
-    } on Object catch (error, stackTrace) {
-      try {
-        mainPort.send((id, false, error, stackTrace.toString()));
-      } on Object catch (_) {
-        mainPort.send((id, false, error.toString(), stackTrace.toString()));
-      }
-    }
-  }
-
-  receivePort.handler = handleMessage;
 }

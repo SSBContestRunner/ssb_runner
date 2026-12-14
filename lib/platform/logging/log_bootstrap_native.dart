@@ -128,41 +128,44 @@ Future<void> _recordBootTimeline(Duration settleDelay) async {
 }
 
 void _logBootTimeline(NativeBootTrace trace) {
+  log.info('boot timeline', tag: 'boot', fields: _bootTimelineFields(trace));
+  _logBootWarnings(trace);
+}
+
+Map<String, Object?> _bootTimelineFields(NativeBootTrace trace) {
   final started = boot.startedAtUtc;
   final firstFrame = boot.firstFrameAtUtc;
   final entryUtcMs = trace.entryUtcMs;
   final phases = trace.phasesUs;
 
-  log.info(
-    'boot timeline',
-    tag: 'boot',
-    fields: <String, Object?>{
-      'process_to_main_ms': started != null && entryUtcMs != null
-          ? started
-                .difference(
-                  DateTime.fromMillisecondsSinceEpoch(entryUtcMs, isUtc: true),
-                )
-                .inMilliseconds
-          : null,
-      'main_to_first_frame_ms': started != null && firstFrame != null
-          ? firstFrame.difference(started).inMilliseconds
-          : null,
-      'process_to_first_frame_ms': phases['first_frame'] == null
-          ? null
-          : phases['first_frame']! ~/ 1000,
-      'entry_to_shown_ms': trace.elapsedUs == null
-          ? null
-          : trace.elapsedUs! ~/ 1000,
-      'window_us': phases['window'],
-      'controller_us': phases['controller'],
-      'plugins_us': phases['plugins'],
-      'first_frame_us': phases['first_frame'],
-      'native_state': trace.state,
-      'native_timeout': trace.timedOut,
-      'dart_stalled': trace.dartStalled,
-    },
-  );
+  return <String, Object?>{
+    'process_to_main_ms': started != null && entryUtcMs != null
+        ? started
+              .difference(
+                DateTime.fromMillisecondsSinceEpoch(entryUtcMs, isUtc: true),
+              )
+              .inMilliseconds
+        : null,
+    'main_to_first_frame_ms': started != null && firstFrame != null
+        ? firstFrame.difference(started).inMilliseconds
+        : null,
+    'process_to_first_frame_ms': phases['first_frame'] == null
+        ? null
+        : phases['first_frame']! ~/ 1000,
+    'entry_to_shown_ms': trace.elapsedUs == null
+        ? null
+        : trace.elapsedUs! ~/ 1000,
+    'window_us': phases['window'],
+    'controller_us': phases['controller'],
+    'plugins_us': phases['plugins'],
+    'first_frame_us': phases['first_frame'],
+    'native_state': trace.state,
+    'native_timeout': trace.timedOut,
+    'dart_stalled': trace.dartStalled,
+  };
+}
 
+void _logBootWarnings(NativeBootTrace trace) {
   if (trace.timedOut) {
     log.warn(
       'native startup timeout',

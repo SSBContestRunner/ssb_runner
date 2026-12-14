@@ -34,6 +34,39 @@ typedef WebAudioTimerScheduler = WebAudioTimer Function(
   void Function() callback,
 );
 
+/// Everything the monitor reads about the audio engine.
+class WebAudioEngineSignals {
+  const new({
+    required this.initState,
+    required this.ready,
+    required this.deviceState,
+    required this.contextState,
+  });
+
+  /// How far the deferred engine initialisation progressed.
+  final ValueListenable<AudioInitState> initState;
+
+  /// Whether SoLoud reports an initialised engine.
+  final bool Function() ready;
+
+  /// The engine's audio device state.
+  final WebAudioDeviceState Function() deviceState;
+
+  /// The Web Audio context state, or `null` when it cannot be read.
+  final String? Function() contextState;
+}
+
+/// The page visibility the monitor samples through.
+class WebAudioPageSignals {
+  const new({required this.visible, required this.changes});
+
+  /// Whether the page is visible right now.
+  final bool Function() visible;
+
+  /// Emits on every `visibilitychange`.
+  final Stream<bool> changes;
+}
+
 /// Turns the few signals a browser actually exposes into an
 /// [AudioMonitorSnapshot] (design `web_audio_alert_design.md` §5.2).
 ///
@@ -42,20 +75,16 @@ typedef WebAudioTimerScheduler = WebAudioTimer Function(
 /// claiming to know them would produce false alarms.
 class WebAudioMonitor implements WebAudioAlertSource {
   new({
-    required ValueListenable<AudioInitState> initialState,
-    required bool Function() engineReady,
-    required WebAudioDeviceState Function() deviceStateReader,
-    required String? Function() audioContextStateReader,
-    required bool Function() visible,
-    required Stream<bool> visibilityStream,
+    required WebAudioEngineSignals engine,
+    required WebAudioPageSignals page,
     required Future<bool> Function() retry,
     WebAudioTimerScheduler? timerScheduler,
-  }) : _initState = initialState,
-       _engineInitialized = engineReady,
-       _deviceState = deviceStateReader,
-       _audioContextState = audioContextStateReader,
-       _isVisible = visible,
-       _visibilityChanges = visibilityStream,
+  }) : _initState = engine.initState,
+       _engineInitialized = engine.ready,
+       _deviceState = engine.deviceState,
+       _audioContextState = engine.contextState,
+       _isVisible = page.visible,
+       _visibilityChanges = page.changes,
        _retryInitialization = retry,
        _scheduleTimer = timerScheduler ?? _scheduleWithTimer;
 
@@ -92,7 +121,9 @@ class WebAudioMonitor implements WebAudioAlertSource {
     _started = true;
     _visible = _readVisibility();
     _initState.addListener(_onInitStateChanged);
-    _visibilitySubscription = _visibilityChanges.listen(_onVisibilityChanged);
+    _visibilitySubscription = _visibilityChanges.listen(
+      (visible) => _applyVisibility(visible: visible),
+    );
     _publish(AudioAlertReason.none);
     _sample();
   }
@@ -135,7 +166,7 @@ class WebAudioMonitor implements WebAudioAlertSource {
 
   void _onInitStateChanged() => _sample();
 
-  void _onVisibilityChanged(bool visible) {
+  void _applyVisibility({required bool visible}) {
     if (_visible == visible) return;
     _visible = visible;
     // An invisible page keeps the last verdict; only the flag is refreshed.
@@ -198,35 +229,47 @@ class WebAudioMonitor implements WebAudioAlertSource {
         break;
     }
 
+    if (_engineDown()) {
+      return AudioAlertReason.engineDown;
+    }
+    return AudioAlertReason.none;
+  }
+
+  /// Whether a ready engine reports a fault.
+  ///
+  /// An unreadable engine reading is not evidence of a fault, so it is treated
+  /// as healthy instead of silently keeping the badge.
+  bool _engineDown() {
     final bool initialized;
     try {
       initialized = _engineInitialized();
     } on Object catch (_) {
-      // An unreadable engine is not evidence of a fault.
-      return AudioAlertReason.none;
+      return false;
     }
-    if (!initialized) return AudioAlertReason.engineDown;
+    if (!initialized) {
+      return true;
+    }
+    return _deviceDown() || _contextDown();
+  }
 
+  bool _deviceDown() {
     WebAudioDeviceState device;
     try {
       device = _deviceState();
     } on Object catch (_) {
       device = WebAudioDeviceState.unknown;
     }
-    if (device == WebAudioDeviceState.uninitialized) {
-      return AudioAlertReason.engineDown;
-    }
+    return device == WebAudioDeviceState.uninitialized;
+  }
 
+  bool _contextDown() {
     String? context;
     try {
       context = _audioContextState();
     } on Object catch (_) {
       context = null;
     }
-    if (context == 'suspended' || context == 'closed') {
-      return AudioAlertReason.engineDown;
-    }
-    return AudioAlertReason.none;
+    return context == 'suspended' || context == 'closed';
   }
 
   bool _readVisibility() {

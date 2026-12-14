@@ -1,5 +1,8 @@
 final _callsignSegmentPattern = RegExp(r'^[A-Z0-9]*[0-9][A-Z]+$');
 
+/// Letters that follow the last digit of a callsign, e.g. `KDT` in `2E0KDT`.
+final _suffixPattern = RegExp(r'[0-9]([A-Z]+)$');
+
 /// Structural breakdown of an amateur radio callsign for partial matching.
 ///
 /// Separates slash modifiers (e.g. `2E0KDT/P`, `9A/DF2AJ`, `9A/S51TA/P`) so
@@ -31,10 +34,6 @@ CallsignParts parseCallsignParts(String callsign) {
 }
 
 String _extractBaseCallsign(String full) {
-  if (!full.contains('/')) {
-    return full;
-  }
-
   final segments = _nonEmptySegments(full);
   if (segments.isEmpty) {
     return full;
@@ -72,25 +71,5 @@ String _longestSegment(List<String> segments, {bool tiesToLast = false}) {
   return best;
 }
 
-String _extractSuffix(String base) {
-  var lastDigit = -1;
-  for (var i = base.length - 1; i >= 0; i--) {
-    final code = base.codeUnitAt(i);
-    if (code >= 48 && code <= 57) {
-      lastDigit = i;
-      break;
-    }
-  }
-  if (lastDigit < 0 || lastDigit + 1 >= base.length) {
-    return '';
-  }
-
-  final tail = base.substring(lastDigit + 1);
-  for (var i = 0; i < tail.length; i++) {
-    final code = tail.codeUnitAt(i);
-    if (code < 65 || code > 90) {
-      return '';
-    }
-  }
-  return tail;
-}
+String _extractSuffix(String base) =>
+    _suffixPattern.firstMatch(base)?.group(1) ?? '';

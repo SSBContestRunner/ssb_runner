@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:ssb_runner/common/callsign_parts.dart';
 import 'package:ssb_runner/common/constants.dart';
 
@@ -28,36 +30,34 @@ int _lcsCell(List<List<int>> dp, String answer, String submit, (int, int) at) {
   return above > left ? above : left;
 }
 
-/// 计算去除 LCS 之后的最大差异，即为不匹配度
-/// LCS：最长公共子序列，两字符串中，顺序一致但无需连续的最长子序列
-/// 例如 answer="ABCDEFGHIJ", submit="CDXEFGHYW"
-/// LCS="CDEFGH"
+/// Largest difference left after removing the LCS, i.e. the number of
+/// characters that do not match.
 ///
+/// LCS is the longest common subsequence: the longest run of characters that
+/// keeps its order without needing to be contiguous. For
+/// `answer="ABCDEFGHIJ"` and `submit="CDXEFGHYW"` the LCS is `CDEFGH`.
 int calculateMismatch({required String answer, required String submit}) {
   final m = answer.length;
   final n = submit.length;
 
-  // 处理空字符串的情况
+  // Without characters on one side nothing can match.
   if (m == 0 || n == 0) {
-    return m > n ? m : n;
+    return math.max(m, n);
   }
 
   final lcsLength = calculateLcsLength(answer: answer, submit: submit);
 
-  // 计算剩余字符长度
-  final answerRemaining = m - lcsLength;
-  final submitRemaining = n - lcsLength;
-
-  // 返回较大的剩余长度
-  return answerRemaining > submitRemaining ? answerRemaining : submitRemaining;
+  // Whichever side has more characters left over after the LCS.
+  return math.max(m - lcsLength, n - lcsLength);
 }
 
-/// 判断对方是否需要重放（重发）呼号：
-/// - 我方抄到的呼号是对方呼号的开头（只抄到前缀，尚未抄全）
-/// - 或抄到对方呼号的完整后缀 / 末两位及以上后缀（兼容 `/P`、`/1` 等修饰符）
-/// - 或抄到的呼号与正确呼号的差异未超过阈值
+/// Whether the other station should repeat (re-transmit) its callsign:
+/// - what we copied is only the beginning of the callsign (a prefix, not all)
+/// - or it is the complete suffix / last two or more characters of the
+///   callsign (so `/P`, `/1` and other modifiers still match)
+/// - or the difference to the correct callsign is within the threshold.
 ///
-/// 完全抄对（相等）时不重放，直接进入下一环节。
+/// A perfect copy (equal strings) is not repeated; the run moves on instead.
 bool shouldRepeatCallsign({required String answer, required String submit}) {
   if (submit.isEmpty || submit == answer) {
     return false;

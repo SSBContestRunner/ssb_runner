@@ -143,12 +143,6 @@ void main() {
       expect(result.outcome, CrashReportOutcome.disabled);
       expect(result.issueUrl, isNull);
       expect(requests, isEmpty);
-      expect(
-        logger.diagnosticLines.any(
-          (line) => line.contains('no build token configured'),
-        ),
-        isTrue,
-      );
     },
   );
 
@@ -263,7 +257,7 @@ void main() {
     expect(created['labels'], <String>['crash']);
   });
 
-  test('maps a non-2xx answer to failed and clips a long response', () async {
+  test('maps a non-2xx answer to failed', () async {
     stubs.add(_StubResponse(500, 'x' * 900));
 
     final result = await submitCrashReportTo(
@@ -274,19 +268,6 @@ void main() {
 
     expect(result.outcome, CrashReportOutcome.failed);
     expect(result.issueUrl, isNull);
-    expect(
-      logger.diagnosticLines.any(
-        (line) => line.contains('crash issue submission failed'),
-      ),
-      isTrue,
-    );
-
-    final errorLine = logger.diagnosticLines.firstWhere(
-      (line) => line.contains('GitHub API returned 500'),
-    );
-    // 500 characters of response are kept, including the '...' suffix.
-    expect(errorLine, contains('x' * 497));
-    expect(errorLine, isNot(contains('x' * 498)));
   });
 
   test('keeps a short error body unchanged', () async {

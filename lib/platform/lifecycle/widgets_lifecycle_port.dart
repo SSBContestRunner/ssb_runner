@@ -5,7 +5,7 @@ import 'package:ssb_runner/platform/lifecycle/app_lifecycle_port.dart';
 /// [AppLifecyclePort] backed by `WidgetsBinding` and the hardware keyboard.
 class WidgetsAppLifecyclePort implements AppLifecyclePort {
   _LifecycleObserver? _observer;
-  RawKeyHandler? _onKey;
+  RawKeyHandler? _keyHandler;
 
   @override
   void attach({
@@ -15,9 +15,10 @@ class WidgetsAppLifecyclePort implements AppLifecyclePort {
     detach();
     final observer = _LifecycleObserver(onPhase);
     _observer = observer;
-    _onKey = onKey;
+    bool keyHandler(KeyEvent event) => onKey(event);
+    _keyHandler = keyHandler;
     WidgetsBinding.instance.addObserver(observer);
-    ServicesBinding.instance.keyboard.addHandler(_keyHandler);
+    ServicesBinding.instance.keyboard.addHandler(keyHandler);
   }
 
   @override
@@ -27,13 +28,12 @@ class WidgetsAppLifecyclePort implements AppLifecyclePort {
       WidgetsBinding.instance.removeObserver(observer);
       _observer = null;
     }
-    if (_onKey != null) {
-      ServicesBinding.instance.keyboard.removeHandler(_keyHandler);
-      _onKey = null;
+    final keyHandler = _keyHandler;
+    if (keyHandler != null) {
+      ServicesBinding.instance.keyboard.removeHandler(keyHandler);
+      _keyHandler = null;
     }
   }
-
-  bool _keyHandler(KeyEvent event) => _onKey?.call(event) ?? false;
 }
 
 class _LifecycleObserver with WidgetsBindingObserver {

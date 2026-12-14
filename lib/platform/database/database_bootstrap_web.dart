@@ -34,8 +34,7 @@ Future<DatabaseBootstrap> _prepare() async {
   final bootstrap = DatabaseBootstrap.web(
     implementation: 'wasm',
     persistent: persisted,
-    quota: estimate?.quota,
-    usage: estimate?.usage,
+    estimate: estimate,
   );
 
   log.info(
@@ -59,7 +58,7 @@ void _startQuotaMonitor() {
   _quotaTimer?.cancel();
   _quotaTimer = Timer.periodic(_quotaCheckInterval, (_) async {
     final estimate = await browserStorageEstimate();
-    final used = estimate?.usedFraction;
+    final used = storageUsedFraction(estimate);
     if (used == null) {
       return;
     }

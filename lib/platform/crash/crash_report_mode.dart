@@ -21,13 +21,6 @@ class CrashReportPageRequest {
   final VoidCallback onClose;
 }
 
-/// Shows the crash page and completes once it closed; the UI layer supplies it
-/// so this file stays free of `lib/ui/` imports.
-typedef CrashReportPresenter = Future<void> Function(
-  BuildContext context,
-  CrashReportPageRequest request,
-);
-
 /// Release report mode that shows a full error page with recovery actions
 /// instead of Catcher2's bare default page.
 class CrashReportMode extends ReportMode {
@@ -36,8 +29,13 @@ class CrashReportMode extends ReportMode {
   /// Whether the build can publish the report to the issue tracker.
   final bool canSendReport;
 
-  /// Renders the page once the mode decided to show it.
-  final CrashReportPresenter presenter;
+  /// Renders the page once the mode decided to show it. The UI layer supplies
+  /// it so this file stays free of `lib/ui/` imports.
+  final Future<void> Function(
+    BuildContext context,
+    CrashReportPageRequest request,
+  )
+  presenter;
 
   /// Called as soon as a report reaches the mode, before the page opens, so
   /// the crash is persisted independently of what the user does next.

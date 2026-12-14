@@ -54,44 +54,9 @@ Future<CrashSubmission> submitCrashReportTo({
     return const CrashSubmission(outcome: CrashReportOutcome.disabled);
   }
 
+  final api = _GitHubApi(base: apiBase, token: token, timeout: timeout);
   try {
-    final payload = await buildCrashIssuePayload(report);
-    final duplicate = await _findOpenDuplicate(
-      payload.title,
-      apiBase: apiBase,
-      token: token,
-      timeout: timeout,
-    );
-
-    if (duplicate != null) {
-      await _appendComment(
-        duplicate,
-        payload.duplicateComment,
-        apiBase: apiBase,
-        token: token,
-        timeout: timeout,
-      );
-      log.info(
-        'crash report appended to existing issue',
-        tag: 'crash',
-        fields: <String, Object?>{'issue': duplicate.number},
-      );
-      return CrashSubmission(
-        outcome: CrashReportOutcome.duplicate,
-        issueUrl: duplicate.htmlUrl,
-      );
-    }
-
-    final issueUrl = await _createIssue(
-      payload,
-      apiBase: apiBase,
-      token: token,
-      timeout: timeout,
-    );
-    return CrashSubmission(
-      outcome: CrashReportOutcome.created,
-      issueUrl: issueUrl,
-    );
+    return await _submit(report, api);
   } on Object catch (error, stackTrace) {
     log.error(
       'crash issue submission failed',
@@ -102,6 +67,52 @@ Future<CrashSubmission> submitCrashReportTo({
   }
 }
 
+/// Appends to an open duplicate, or files a new issue.
+Future<CrashSubmission> _submit(Report report, _GitHubApi api) async {
+  final payload = await buildCrashIssuePayload(report);
+  final duplicate = await _findOpenDuplicate(payload.title, api);
+  if (duplicate != null) {
+    return await _appendToDuplicate(duplicate, payload, api);
+  }
+
+  final issueUrl = await _createIssue(payload, api);
+  return CrashSubmission(
+    outcome: CrashReportOutcome.created,
+    issueUrl: issueUrl,
+  );
+}
+
+Future<CrashSubmission> _appendToDuplicate(
+  _ExistingIssue duplicate,
+  CrashIssuePayload payload,
+  _GitHubApi api,
+) async {
+  await _appendComment(duplicate, payload.duplicateComment, api);
+  log.info(
+    'crash report appended to existing issue',
+    tag: 'crash',
+    fields: <String, Object?>{'issue': duplicate.number},
+  );
+  return CrashSubmission(
+    outcome: CrashReportOutcome.duplicate,
+    issueUrl: duplicate.htmlUrl,
+  );
+}
+
+/// Endpoint, credentials and time bound of one GitHub API session.
+class _GitHubApi {
+  const new({required this.base, required this.token, required this.timeout});
+
+  final Uri base;
+  final String token;
+  final Duration timeout;
+
+  Uri get issues => base.replace(path: '/repos/$_repositorySlug/issues');
+
+  Uri comments(int number) =>
+      base.replace(path: '/repos/$_repositorySlug/issues/$number/comments');
+}
+
 class _ExistingIssue {
   const new({required this.number, required this.htmlUrl});
 
@@ -109,65 +120,57 @@ class _ExistingIssue {
   final Uri? htmlUrl;
 }
 
-Future<_ExistingIssue?> _findOpenDuplicate(
-  String title, {
-  required Uri apiBase,
-  required String token,
-  required Duration timeout,
-}) async {
+Future<_ExistingIssue?> _findOpenDuplicate(String title, _GitHubApi api) async {
   final response = await _request(
     'GET',
-    apiBase.replace(
-      path: '/repos/$_repositorySlug/issues',
+    api.issues.replace(
       queryParameters: <String, String>{'state': 'open', 'per_page': '100'},
     ),
-    token: token,
-    timeout: timeout,
+    api: api,
   );
-  if (response is! List) {
+  if (response is! List<Object?>) {
     return null;
   }
 
   for (final item in response) {
-    if (item is! Map<String, dynamic>) {
-      continue;
-    }
-    // The issues endpoint also returns pull requests.
-    if (item.containsKey('pull_request')) {
-      continue;
-    }
-
-    final number = item['number'];
-    if (item['title'] == title && number is int) {
-      return _ExistingIssue(
-        number: number,
-        htmlUrl: _parseUrl(item['html_url']),
-      );
+    final issue = _matchIssue(item, title);
+    if (issue != null) {
+      return issue;
     }
   }
 
   return null;
 }
 
-Future<Uri?> _createIssue(
-  CrashIssuePayload payload, {
-  required Uri apiBase,
-  required String token,
-  required Duration timeout,
-}) async {
+_ExistingIssue? _matchIssue(Object? item, String title) {
+  if (item is! Map<String, Object?>) {
+    return null;
+  }
+  // The issues endpoint also returns pull requests.
+  if (item.containsKey('pull_request')) {
+    return null;
+  }
+
+  final number = item['number'];
+  if (item['title'] != title || number is! int) {
+    return null;
+  }
+  return _ExistingIssue(number: number, htmlUrl: _parseUrl(item['html_url']));
+}
+
+Future<Uri?> _createIssue(CrashIssuePayload payload, _GitHubApi api) async {
   final response = await _request(
     'POST',
-    apiBase.replace(path: '/repos/$_repositorySlug/issues'),
+    api.issues,
     body: <String, Object?>{
       'title': payload.title,
       'body': payload.body,
       'labels': _issueLabels,
     },
-    token: token,
-    timeout: timeout,
+    api: api,
   );
 
-  if (response is Map<String, dynamic>) {
+  if (response is Map<String, Object?>) {
     return _parseUrl(response['html_url']);
   }
   return null;
@@ -175,35 +178,29 @@ Future<Uri?> _createIssue(
 
 Future<void> _appendComment(
   _ExistingIssue issue,
-  String comment, {
-  required Uri apiBase,
-  required String token,
-  required Duration timeout,
-}) async {
+  String comment,
+  _GitHubApi api,
+) async {
   await _request(
     'POST',
-    apiBase.replace(
-      path: '/repos/$_repositorySlug/issues/${issue.number}/comments',
-    ),
+    api.comments(issue.number),
     body: <String, Object?>{'body': comment},
-    token: token,
-    timeout: timeout,
+    api: api,
   );
 }
 
 Future<Object?> _request(
   String method,
   Uri uri, {
-  required String token,
-  required Duration timeout,
+  required _GitHubApi api,
   Map<String, Object?>? body,
 }) async {
-  final client = HttpClient()..connectionTimeout = timeout;
+  final client = HttpClient()..connectionTimeout = api.timeout;
 
   try {
-    final request = await client.openUrl(method, uri).timeout(timeout);
+    final request = await client.openUrl(method, uri).timeout(api.timeout);
     request.headers
-      ..set(HttpHeaders.authorizationHeader, 'Bearer $token')
+      ..set(HttpHeaders.authorizationHeader, 'Bearer ${api.token}')
       ..set(HttpHeaders.userAgentHeader, 'ssb-runner-crash-reporter')
       ..set(HttpHeaders.acceptHeader, 'application/vnd.github+json')
       ..set(HttpHeaders.contentTypeHeader, 'application/json; charset=utf-8')
@@ -213,16 +210,9 @@ Future<Object?> _request(
       request.write(jsonEncode(body));
     }
 
-    final response = await request.close().timeout(timeout);
-    final text = await utf8.decoder.bind(response).join().timeout(timeout);
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw HttpException(
-        'GitHub API returned ${response.statusCode}: '
-        '${_clip(text, 500, suffix: '...')}',
-        uri: uri,
-      );
-    }
+    final response = await request.close().timeout(api.timeout);
+    final text = await utf8.decoder.bind(response).join().timeout(api.timeout);
+    _throwOnError(response.statusCode, text, uri);
 
     if (text.trim().isEmpty) {
       return null;
@@ -231,6 +221,16 @@ Future<Object?> _request(
   } finally {
     client.close(force: true);
   }
+}
+
+void _throwOnError(int statusCode, String text, Uri uri) {
+  if (statusCode >= 200 && statusCode < 300) {
+    return;
+  }
+  throw HttpException(
+    'GitHub API returned $statusCode: ${_clip(text, 500, suffix: '...')}',
+    uri: uri,
+  );
 }
 
 Uri? _parseUrl(Object? value) {
