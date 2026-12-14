@@ -491,7 +491,11 @@ class _BodyMetrics extends RecursiveAstVisitor<void> {
   @override
   void visitIfStatement(IfStatement node) {
     decisions++;
-    _guardClauseViolation(node);
+    // Both rules describe the same defect for a node, so the short-circuit
+    // keeps the count at one violation per `if`.
+    if (_guardClauseViolation(node) || _nestedTailViolation(node)) {
+      guardClauseViolations++;
+    }
     final parent = node.parent;
     final isElseIf = parent is IfStatement && parent.elseStatement == node;
     if (isElseIf) {
@@ -607,15 +611,39 @@ class _BodyMetrics extends RecursiveAstVisitor<void> {
     _nested(() => super.visitTryStatement(node));
   }
 
-  void _guardClauseViolation(IfStatement node) {
+  /// Rule 1: an `if` that keeps an `else` branch which merely terminates
+  /// (`return`/`break`/`continue`/`throw`) while the `then` branch nests
+  /// control flow or holds several statements. Inverting the condition into an
+  /// early exit removes one level of nesting.
+  bool _guardClauseViolation(IfStatement node) {
     final elseStatement = node.elseStatement;
     if (elseStatement == null || elseStatement is IfStatement) {
-      return;
+      return false;
     }
-    if (_isTerminator(elseStatement) &&
-        _hasNestedOrMultiple(node.thenStatement)) {
-      guardClauseViolations++;
+    return _isTerminator(elseStatement) &&
+        _hasNestedOrMultiple(node.thenStatement);
+  }
+
+  /// Rule 2: an `if` nested at depth >= 2 that is the last statement of its
+  /// enclosing block and whose `then` branch still nests control flow. The tail
+  /// of the parent block is buried inside the nested branch; inverting the
+  /// condition into an early exit would flatten that tail back out.
+  ///
+  /// [_depth] is read before entering the branches, so it is the nesting depth
+  /// of the `if` itself. An ancestor other than a [Block] (for example a loop
+  /// body that is not braced, or an `else if` chain) is not counted, because
+  /// there is no tail to flatten.
+  bool _nestedTailViolation(IfStatement node) {
+    if (_depth < 2) {
+      return false;
     }
+    final parent = node.parent;
+    if (parent is! Block ||
+        parent.statements.isEmpty ||
+        !identical(parent.statements.last, node)) {
+      return false;
+    }
+    return _containsNestedControl(node.thenStatement);
   }
 
   static bool _isTerminator(Statement statement) {
