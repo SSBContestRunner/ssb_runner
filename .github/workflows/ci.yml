@@ -23,7 +23,10 @@ on:
       - 'img/**'
       - 'LICENSE'
   pull_request:
-    branches: [main, dev]
+    # `release/**` bases carry the release PRs, so they must run the same gates:
+    # every base-ref-dependent gate (ratchet guard, stable API, diff coverage,
+    # new_files 100%, changed-test reruns) silently never runs otherwise.
+    branches: [main, dev, 'release/**']
   # The merge queue is not enabled today. Registering it now keeps the required
   # packaging checks from going permanently pending once it is (decision D1 in
   # docs/research/ci-run-43702798064-failure-analysis.md).
