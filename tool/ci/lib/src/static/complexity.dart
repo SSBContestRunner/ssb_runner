@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:glob/glob.dart';
@@ -5,45 +7,86 @@ import 'package:ssb_ci/src/static/findings.dart';
 import 'package:ssb_ci/src/static/repo_index.dart';
 import 'package:yaml/yaml.dart';
 
-/// Cyclomatic-complexity and size guard rails
-/// (docs/design/ci_coverage_and_static_analysis_design.md §2.3).
+/// Function-level guard rails: cyclomatic and cognitive complexity, nesting,
+/// effective lines, parameter count, boolean-operator density, switch size,
+/// return points and guard clauses
+/// (docs/design/quality_gates_strict.md §2-§3).
 class ComplexityPolicy {
   new({
     required this.maxCyclomatic,
+    required this.maxCognitive,
     required this.maxNesting,
     required this.maxLines,
+    required this.maxWidgetBuildLines,
+    required this.maxParams,
+    required this.maxBooleanOps,
+    required this.maxSwitchCases,
+    required this.maxReturns,
+    required this.enforceGuardClauses,
     required this.baseline,
   });
 
   factory parse(YamlMap yaml) {
     final baseline = <String, FunctionLimit>{};
-    for (final entry in (yaml['baseline'] as YamlList?) ?? YamlList()) {
-      final map = entry as YamlMap;
-      final limit = FunctionLimit(
-        file: map['file'] as String,
-        name: map['name'] as String,
-        cyclomatic: (map['cyclomatic'] as num?)?.toInt() ?? 0,
-        nesting: (map['nesting'] as num?)?.toInt() ?? 0,
-        lines: (map['lines'] as num?)?.toInt() ?? 0,
-      );
-      baseline['${limit.file}|${limit.name}'] = limit;
+    for (final key in const ['baseline', 'frozen']) {
+      for (final entry in (yaml[key] as YamlList?) ?? YamlList()) {
+        final map = entry as YamlMap;
+        final limit = FunctionLimit(
+          file: map['file'] as String,
+          name: map['name'] as String,
+          cyclomatic: (map['cyclomatic'] as num?)?.toInt() ?? 0,
+          nesting: (map['nesting'] as num?)?.toInt() ?? 0,
+          lines: (map['lines'] as num?)?.toInt() ?? 0,
+          cognitive: (map['cognitive'] as num?)?.toInt(),
+          params: (map['params'] as num?)?.toInt(),
+          booleanOps: (map['boolean_ops'] as num?)?.toInt(),
+          switchCases: (map['switch_cases'] as num?)?.toInt(),
+          returns: (map['returns'] as num?)?.toInt(),
+        );
+        baseline['${limit.file}|${limit.name}'] = limit;
+      }
     }
 
+    final maxLines = (yaml['max_lines'] as num?)?.toInt() ?? 50;
     return ComplexityPolicy(
-      maxCyclomatic: (yaml['max_cyclomatic'] as num?)?.toInt() ?? 15,
-      maxNesting: (yaml['max_nesting'] as num?)?.toInt() ?? 4,
-      maxLines: (yaml['max_lines'] as num?)?.toInt() ?? 80,
+      maxCyclomatic: (yaml['max_cyclomatic'] as num?)?.toInt() ?? 10,
+      maxCognitive: (yaml['max_cognitive'] as num?)?.toInt(),
+      maxNesting: (yaml['max_nesting'] as num?)?.toInt() ?? 3,
+      maxLines: maxLines,
+      maxWidgetBuildLines: (yaml['max_widget_build_lines'] as num?)?.toInt(),
+      maxParams: (yaml['max_params'] as num?)?.toInt(),
+      maxBooleanOps: (yaml['max_boolean_ops'] as num?)?.toInt(),
+      maxSwitchCases: (yaml['max_switch_cases'] as num?)?.toInt(),
+      maxReturns: (yaml['max_returns'] as num?)?.toInt(),
+      enforceGuardClauses: (yaml['enforce_guard_clauses'] as bool?) ?? false,
       baseline: baseline,
     );
   }
 
   final int maxCyclomatic;
+  final int? maxCognitive;
   final int maxNesting;
+
+  /// Limit for ordinary functions, methods and constructors.
   final int maxLines;
+
+  /// Limit for a Widget/State `build` method; falls back to [maxLines] when
+  /// the policy does not set it.
+  final int? maxWidgetBuildLines;
+
+  final int? maxParams;
+  final int? maxBooleanOps;
+  final int? maxSwitchCases;
+  final int? maxReturns;
+  final bool enforceGuardClauses;
 
   /// Functions that were already over a limit when the gate landed. They may
   /// not get any worse, and the entry is lowered as they are cleaned up.
   final Map<String, FunctionLimit> baseline;
+
+  /// Every dimension of one function that exceeds the policy.
+  List<String> violationsOf(FunctionMetrics metrics) =>
+      metrics.violations(this);
 }
 
 /// The recorded ceiling of one already-over-limit function.
@@ -54,6 +97,11 @@ class FunctionLimit {
     required this.cyclomatic,
     required this.nesting,
     required this.lines,
+    this.cognitive,
+    this.params,
+    this.booleanOps,
+    this.switchCases,
+    this.returns,
   });
 
   final String file;
@@ -61,6 +109,33 @@ class FunctionLimit {
   final int cyclomatic;
   final int nesting;
   final int lines;
+  final int? cognitive;
+  final int? params;
+  final int? booleanOps;
+  final int? switchCases;
+  final int? returns;
+
+  /// True when [metrics] is worse than any recorded ceiling.
+  bool exceededBy(FunctionMetrics metrics) =>
+      metrics.cyclomatic > cyclomatic ||
+      metrics.nesting > nesting ||
+      metrics.lines > lines ||
+      (cognitive != null && metrics.cognitive > cognitive!) ||
+      (params != null && metrics.params > params!) ||
+      (booleanOps != null && metrics.booleanOps > booleanOps!) ||
+      (switchCases != null && metrics.switchCases > switchCases!) ||
+      (returns != null && metrics.returnPoints > returns!);
+
+  /// True when [metrics] dropped below any recorded ceiling.
+  bool tightenedBy(FunctionMetrics metrics) =>
+      metrics.cyclomatic < cyclomatic ||
+      metrics.nesting < nesting ||
+      metrics.lines < lines ||
+      (cognitive != null && metrics.cognitive < cognitive!) ||
+      (params != null && metrics.params < params!) ||
+      (booleanOps != null && metrics.booleanOps < booleanOps!) ||
+      (switchCases != null && metrics.switchCases < switchCases!) ||
+      (returns != null && metrics.returnPoints < returns!);
 }
 
 class FunctionMetrics {
@@ -72,6 +147,12 @@ class FunctionMetrics {
     required this.cognitive,
     required this.nesting,
     required this.lines,
+    required this.params,
+    required this.booleanOps,
+    required this.switchCases,
+    required this.returnPoints,
+    required this.guardClauseViolations,
+    required this.isWidgetBuild,
   });
 
   final String file;
@@ -81,13 +162,61 @@ class FunctionMetrics {
   final int cognitive;
   final int nesting;
   final int lines;
+  final int params;
+  final int booleanOps;
+  final int switchCases;
+  final int returnPoints;
+  final int guardClauseViolations;
+  final bool isWidgetBuild;
 
-  bool exceeds(ComplexityPolicy policy) =>
-      cyclomatic > policy.maxCyclomatic ||
-      nesting > policy.maxNesting ||
-      lines > policy.maxLines;
+  int get lineLimit => isWidgetBuild ? -1 : lines;
 
-  String get summary => 'CC $cyclomatic, nesting $nesting, $lines lines';
+  bool exceeds(ComplexityPolicy policy) => violations(policy).isNotEmpty;
+
+  List<String> violations(ComplexityPolicy policy) {
+    final result = <String>[];
+    if (cyclomatic > policy.maxCyclomatic) {
+      result.add('CC $cyclomatic > ${policy.maxCyclomatic}');
+    }
+    final maxCognitive = policy.maxCognitive;
+    if (maxCognitive != null && cognitive > maxCognitive) {
+      result.add('cognitive $cognitive > $maxCognitive');
+    }
+    if (nesting > policy.maxNesting) {
+      result.add('nesting $nesting > ${policy.maxNesting}');
+    }
+    final lineLimit = isWidgetBuild
+        ? (policy.maxWidgetBuildLines ?? policy.maxLines)
+        : policy.maxLines;
+    if (lines > lineLimit) {
+      result.add('$lines lines > $lineLimit');
+    }
+    final maxParams = policy.maxParams;
+    if (maxParams != null && params > maxParams) {
+      result.add('$params params > $maxParams');
+    }
+    final maxBooleanOps = policy.maxBooleanOps;
+    if (maxBooleanOps != null && booleanOps > maxBooleanOps) {
+      result.add('$booleanOps boolean ops > $maxBooleanOps');
+    }
+    final maxSwitchCases = policy.maxSwitchCases;
+    if (maxSwitchCases != null && switchCases > maxSwitchCases) {
+      result.add('$switchCases switch cases > $maxSwitchCases');
+    }
+    final maxReturns = policy.maxReturns;
+    if (maxReturns != null && returnPoints > maxReturns) {
+      result.add('$returnPoints returns > $maxReturns');
+    }
+    if (policy.enforceGuardClauses && guardClauseViolations > 0) {
+      result.add('$guardClauseViolations non-guard if/else branch(es)');
+    }
+    return result;
+  }
+
+  String get summary =>
+      'CC $cyclomatic, cognitive $cognitive, nesting $nesting, '
+      '$lines lines, $params params, $booleanOps boolean ops, '
+      '$switchCases switch cases, $returnPoints returns';
 }
 
 /// Measures every named function/method/constructor and applies the policy.
@@ -116,7 +245,8 @@ StaticCheckResult checkComplexity({
   for (final metrics in measured.values) {
     final limit = policy.baseline['${metrics.file}|${metrics.name}'];
     if (limit == null) {
-      if (!metrics.exceeds(policy)) {
+      final violations = metrics.violations(policy);
+      if (violations.isEmpty) {
         continue;
       }
       findings.add(
@@ -126,17 +256,13 @@ StaticCheckResult checkComplexity({
           line: metrics.line,
           message:
               '`${metrics.name}` exceeds the limits '
-              '(CC ${metrics.cyclomatic} > ${policy.maxCyclomatic}, nesting '
-              '${metrics.nesting} > ${policy.maxNesting}, '
-              '${metrics.lines} lines > ${policy.maxLines}). Split it up.',
+              '(${violations.join(', ')}). Split it up.',
         ),
       );
       continue;
     }
 
-    if (metrics.cyclomatic > limit.cyclomatic ||
-        metrics.nesting > limit.nesting ||
-        metrics.lines > limit.lines) {
+    if (limit.exceededBy(metrics)) {
       findings.add(
         StaticFinding(
           check: 'complexity',
@@ -151,9 +277,7 @@ StaticCheckResult checkComplexity({
       continue;
     }
 
-    if (metrics.cyclomatic < limit.cyclomatic ||
-        metrics.nesting < limit.nesting ||
-        metrics.lines < limit.lines) {
+    if (limit.tightenedBy(metrics)) {
       notes.add(
         '`${metrics.file}` `${metrics.name}` is under its recorded ceiling '
         '(${metrics.summary}); lower the `baseline` entry.',
@@ -186,13 +310,27 @@ class _FunctionCollector extends RecursiveAstVisitor<void> {
 
   @override
   void visitFunctionDeclaration(FunctionDeclaration node) {
-    _record(node.name.lexeme, node, node.functionExpression.body);
+    _record(
+      node.name.lexeme,
+      node,
+      node.functionExpression.body,
+      node.functionExpression.parameters,
+      node.returnType,
+      node,
+    );
     super.visitFunctionDeclaration(node);
   }
 
   @override
   void visitMethodDeclaration(MethodDeclaration node) {
-    _record('${_ownerOf(node)}.${node.name.lexeme}', node, node.body);
+    _record(
+      '${_ownerOf(node)}.${node.name.lexeme}',
+      node,
+      node.body,
+      node.parameters,
+      node.returnType,
+      node,
+    );
     super.visitMethodDeclaration(node);
   }
 
@@ -200,7 +338,7 @@ class _FunctionCollector extends RecursiveAstVisitor<void> {
   void visitConstructorDeclaration(ConstructorDeclaration node) {
     final owner = _ownerOf(node);
     final name = node.name == null ? owner : '$owner.${node.name!.lexeme}';
-    _record(name, node, node.body);
+    _record(name, node, node.body, node.parameters, null, node);
     super.visitConstructorDeclaration(node);
   }
 
@@ -219,7 +357,14 @@ class _FunctionCollector extends RecursiveAstVisitor<void> {
     };
   }
 
-  void _record(String name, AstNode node, FunctionBody? body) {
+  void _record(
+    String name,
+    AstNode node,
+    FunctionBody? body,
+    FormalParameterList? parameters,
+    TypeAnnotation? returnType,
+    AstNode declaration,
+  ) {
     if (body == null) {
       return;
     }
@@ -227,6 +372,12 @@ class _FunctionCollector extends RecursiveAstVisitor<void> {
     body.accept(visitor);
     final cognitiveVisitor = _CognitiveComplexityVisitor();
     body.accept(cognitiveVisitor);
+    final params = parameters?.parameters.length ?? 0;
+    final isWidgetBuild =
+        name.endsWith('.build') &&
+        (returnType is NamedType && returnType.name.lexeme == 'Widget' ||
+            _enclosingIsWidget(declaration));
+
     metrics.add(
       FunctionMetrics(
         file: file.path,
@@ -235,9 +386,41 @@ class _FunctionCollector extends RecursiveAstVisitor<void> {
         cyclomatic: visitor.decisions + 1,
         cognitive: cognitiveVisitor.score,
         nesting: visitor.maxDepth,
-        lines: _effectiveLines(file.content, body),
+        lines: countEffectiveLines(
+          file.content.substring(body.offset, body.end),
+        ),
+        params: params,
+        booleanOps: _BodyMetrics._maxLogicalOperators(body),
+        switchCases: visitor.maxSwitchCases,
+        returnPoints: _BodyMetrics._countReturns(body),
+        guardClauseViolations: visitor.guardClauseViolations,
+        isWidgetBuild: isWidgetBuild,
       ),
     );
+  }
+
+  bool _enclosingIsWidget(AstNode node) {
+    var current = node.parent;
+    while (current != null) {
+      if (current is ClassDeclaration) {
+        final superclass = current.extendsClause?.superclass.name.lexeme;
+        final interfaces = current.implementsClause?.interfaces.map(
+          (type) => type.name.lexeme,
+        );
+        const widgetBases = {
+          'StatelessWidget',
+          'StatefulWidget',
+          'State',
+          'ConsumerWidget',
+          'ConsumerStatefulWidget',
+          'ConsumerState',
+        };
+        return widgetBases.contains(superclass) ||
+            (interfaces?.any(widgetBases.contains) ?? false);
+      }
+      current = current.parent;
+    }
+    return false;
   }
 }
 
@@ -284,28 +467,17 @@ int countEffectiveLines(String source) {
   return count;
 }
 
-int _effectiveLines(String source, FunctionBody body) {
-  final text = source.substring(body.offset, body.end);
-  var count = 0;
-  for (final line in text.split('\n')) {
-    final trimmed = line.trim();
-    if (trimmed.isEmpty ||
-        trimmed.startsWith('//') ||
-        trimmed.startsWith('/*') ||
-        trimmed.startsWith('*')) {
-      continue;
-    }
-    count++;
-  }
-  return count;
-}
-
-/// Counts decision points and the deepest nesting of control flow and closures
-/// inside one function body.
+/// Counts decision points, boolean-operator density, switch size, return
+/// points, guard-clause violations and the deepest nesting of control flow and
+/// closures inside one function body.
 class _BodyMetrics extends RecursiveAstVisitor<void> {
   int decisions = 0;
   int maxDepth = 0;
   int _depth = 0;
+  int booleanOps = 0;
+  int maxSwitchCases = 0;
+  int returnPoints = 0;
+  int guardClauseViolations = 0;
 
   void _nested(void Function() visit) {
     _depth++;
@@ -319,13 +491,26 @@ class _BodyMetrics extends RecursiveAstVisitor<void> {
   @override
   void visitIfStatement(IfStatement node) {
     decisions++;
-    _nested(() => super.visitIfStatement(node));
+    _guardClauseViolation(node);
+    final parent = node.parent;
+    final isElseIf = parent is IfStatement && parent.elseStatement == node;
+    if (isElseIf) {
+      super.visitIfStatement(node);
+    } else {
+      _nested(() => super.visitIfStatement(node));
+    }
   }
 
   @override
   void visitIfElement(IfElement node) {
     decisions++;
-    _nested(() => super.visitIfElement(node));
+    final parent = node.parent;
+    final isElseIf = parent is IfElement && parent.elseElement == node;
+    if (isElseIf) {
+      super.visitIfElement(node);
+    } else {
+      _nested(() => super.visitIfElement(node));
+    }
   }
 
   @override
@@ -354,24 +539,32 @@ class _BodyMetrics extends RecursiveAstVisitor<void> {
 
   @override
   void visitSwitchStatement(SwitchStatement node) {
+    decisions += node.members.whereType<SwitchPatternCase>().length;
+    final cases = node.members.where((member) => member is! SwitchDefault);
+    maxSwitchCases = math.max(maxSwitchCases, cases.length);
     _nested(() => super.visitSwitchStatement(node));
   }
 
   @override
   void visitSwitchExpression(SwitchExpression node) {
+    final cases = node.cases
+        .where((member) => member.guardedPattern.pattern is! WildcardPattern)
+        .length;
+    decisions += cases;
+    maxSwitchCases = math.max(maxSwitchCases, cases);
     _nested(() => super.visitSwitchExpression(node));
   }
 
   @override
   void visitSwitchCase(SwitchCase node) {
     decisions++;
-    _nested(() => super.visitSwitchCase(node));
+    super.visitSwitchCase(node);
   }
 
   @override
   void visitSwitchPatternCase(SwitchPatternCase node) {
     decisions++;
-    _nested(() => super.visitSwitchPatternCase(node));
+    super.visitSwitchPatternCase(node);
   }
 
   @override
@@ -389,10 +582,19 @@ class _BodyMetrics extends RecursiveAstVisitor<void> {
   @override
   void visitBinaryExpression(BinaryExpression node) {
     if (node.operator.type.name == 'AMPERSAND_AMPERSAND' ||
-        node.operator.type.name == 'BAR_BAR') {
+        node.operator.type.name == 'BAR_BAR' ||
+        node.operator.type.name == 'QUESTION_QUESTION') {
       decisions++;
     }
     super.visitBinaryExpression(node);
+  }
+
+  @override
+  void visitAssignmentExpression(AssignmentExpression node) {
+    if (node.operator.type.name == 'QUESTION_QUESTION_EQ') {
+      decisions++;
+    }
+    super.visitAssignmentExpression(node);
   }
 
   @override
@@ -404,6 +606,144 @@ class _BodyMetrics extends RecursiveAstVisitor<void> {
   void visitTryStatement(TryStatement node) {
     _nested(() => super.visitTryStatement(node));
   }
+
+  void _guardClauseViolation(IfStatement node) {
+    final elseStatement = node.elseStatement;
+    if (elseStatement == null || elseStatement is IfStatement) {
+      return;
+    }
+    if (_isTerminator(elseStatement) &&
+        _hasNestedOrMultiple(node.thenStatement)) {
+      guardClauseViolations++;
+    }
+  }
+
+  static bool _isTerminator(Statement statement) {
+    final inner = statement is Block && statement.statements.length == 1
+        ? statement.statements.first
+        : statement;
+    if (inner is ReturnStatement ||
+        inner is BreakStatement ||
+        inner is ContinueStatement) {
+      return true;
+    }
+    return inner is ExpressionStatement && inner.expression is ThrowExpression;
+  }
+
+  static bool _hasNestedOrMultiple(Statement statement) {
+    if (statement is Block) {
+      if (statement.statements.length > 1) {
+        return true;
+      }
+      if (statement.statements.isEmpty) {
+        return false;
+      }
+      return _containsNestedControl(statement.statements.first);
+    }
+    return _containsNestedControl(statement);
+  }
+
+  static bool _containsNestedControl(AstNode node) {
+    final visitor = _NestedControlVisitor();
+    node.accept(visitor);
+    return visitor.found;
+  }
+
+  static int _countReturns(FunctionBody? body) {
+    if (body == null) {
+      return 0;
+    }
+    final visitor = _ReturnVisitor();
+    body.accept(visitor);
+    return visitor.count;
+  }
+
+  static int _maxLogicalOperators(AstNode root) {
+    final visitor = _LogicalOperatorVisitor();
+    root.accept(visitor);
+    return visitor.max;
+  }
+}
+
+/// Finds the largest connected tree of `&&` / `||` / `??`.
+class _LogicalOperatorVisitor extends RecursiveAstVisitor<void> {
+  int max = 0;
+
+  @override
+  void visitBinaryExpression(BinaryExpression node) {
+    if (_isLogical(node) && !_isLogicalChild(node)) {
+      max = math.max(max, _countLogical(node));
+    }
+    super.visitBinaryExpression(node);
+  }
+
+  static bool _isLogical(BinaryExpression node) {
+    final name = node.operator.type.name;
+    return name == 'AMPERSAND_AMPERSAND' ||
+        name == 'BAR_BAR' ||
+        name == 'QUESTION_QUESTION';
+  }
+
+  static bool _isLogicalChild(BinaryExpression node) {
+    var current = node.parent;
+    while (current is ParenthesizedExpression) {
+      current = current.parent;
+    }
+    return current is BinaryExpression && _isLogical(current);
+  }
+
+  static int _countLogical(Expression node) {
+    if (node is ParenthesizedExpression) {
+      return _countLogical(node.expression);
+    }
+    if (node is BinaryExpression && _isLogical(node)) {
+      return 1 +
+          _countLogical(node.leftOperand) +
+          _countLogical(node.rightOperand);
+    }
+    return 0;
+  }
+}
+
+class _ReturnVisitor extends RecursiveAstVisitor<void> {
+  int count = 0;
+
+  @override
+  void visitReturnStatement(ReturnStatement node) {
+    count++;
+  }
+
+  @override
+  void visitFunctionExpression(FunctionExpression node) {
+    // A nested closure owns its own returns.
+  }
+
+  @override
+  void visitFunctionDeclarationStatement(FunctionDeclarationStatement node) {
+    // A nested function owns its own returns.
+  }
+}
+
+class _NestedControlVisitor extends RecursiveAstVisitor<void> {
+  bool found = false;
+
+  @override
+  void visitIfStatement(IfStatement node) => found = true;
+
+  @override
+  void visitForStatement(ForStatement node) => found = true;
+
+  @override
+  void visitWhileStatement(WhileStatement node) => found = true;
+
+  @override
+  void visitDoStatement(DoStatement node) => found = true;
+
+  @override
+  void visitSwitchStatement(SwitchStatement node) => found = true;
+
+  @override
+  void visitTryStatement(TryStatement node) => found = true;
 }
 
 /// Computes pure-AST Sonar-style cognitive complexity inside one function body.
@@ -539,7 +879,9 @@ class _CognitiveComplexityVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitBinaryExpression(BinaryExpression node) {
     final opName = node.operator.type.name;
-    if (opName == 'AMPERSAND_AMPERSAND' || opName == 'BAR_BAR') {
+    if (opName == 'AMPERSAND_AMPERSAND' ||
+        opName == 'BAR_BAR' ||
+        opName == 'QUESTION_QUESTION') {
       final parentLogicalOp = _enclosingLogicalOperator(node);
       if (parentLogicalOp != opName) {
         score += 1;
@@ -555,7 +897,9 @@ class _CognitiveComplexityVisitor extends RecursiveAstVisitor<void> {
     }
     if (current is BinaryExpression) {
       final name = current.operator.type.name;
-      if (name == 'AMPERSAND_AMPERSAND' || name == 'BAR_BAR') {
+      if (name == 'AMPERSAND_AMPERSAND' ||
+          name == 'BAR_BAR' ||
+          name == 'QUESTION_QUESTION') {
         return name;
       }
     }

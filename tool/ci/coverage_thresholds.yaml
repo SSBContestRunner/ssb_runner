@@ -21,24 +21,43 @@ mode: enforce
 # compile-time schema DSL that never runs, so counting them would only dilute
 # the VM number.
 exclude:
-  - "lib/**/*.g.dart"
-  - "lib/dxcc/generated/**"
-  - "lib/l10n/generated/**"
-  - "lib/**/*_web.dart"
-  # Web-only implementations grouped in a `web/` directory instead of a
-  # `*_web.dart` filename (lib/platform/web/**, lib/platform/audio/web/**).
-  - "lib/**/web/**"
-  # Drift schema DSL, aligned with lib/db/app_database.g.dart (Phase E).
-  - "lib/db/table/**"
+  - pattern: "lib/**/*.g.dart"
+    category: generated
+    reason: "build_runner generated code"
+  - pattern: "lib/dxcc/generated/**"
+    category: generated
+    reason: "Generated DXCC prefix tables"
+  - pattern: "lib/l10n/generated/**"
+    category: generated
+    reason: "gen-l10n generated localization delegates"
+  - pattern: "lib/**/*_web.dart"
+    category: platform_unreachable
+    reason: "Web-only implementations unreachable on the Dart VM"
+  - pattern: "lib/**/web/**"
+    category: platform_unreachable
+    reason: "Web-only subdirectories unreachable on the Dart VM"
+  - pattern: "lib/db/table/**"
+    category: compile_time_dsl
+    reason: "Drift compile-time table schema DSL"
 
 # Dimension 1: coverage of the executable lines this PR adds or changes.
 diff:
-  min_percent: 92.0
+  min_percent: 95.0
   # Final value locked in Phase E (§5).
   #
   # A 1-4 line change can swing between 0% and 100%, so it is reported but not
   # gated.
   min_changed_lines: 5
+
+# PR-added files must be fully covered: a refactor that splits one large file
+# into many small ones must carry tests for each of them.
+new_files:
+  min_percent: 100.0
+
+# Conditional branches are gated independently of lines, so a pile of
+# exercised-but-not-branched code cannot pass on line coverage alone.
+branch:
+  min_percent: 90.0
 
 # Dimension 2: per-directory floors. Every floor is the measured baseline of
 # that tree minus a tolerance, which absorbs run-to-run noise and
@@ -95,4 +114,4 @@ directories:
 # platform tests does not fail a build while a real regression does. Raise it
 # whenever the baseline on `main` moves up; Phase E measures 98.5%.
 total:
-  min_percent: 95.5
+  min_percent: 97.0

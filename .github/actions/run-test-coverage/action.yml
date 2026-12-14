@@ -56,9 +56,23 @@ runs:
 
     - name: Test with coverage
       # A random order surfaces tests that depend on leaked global state; the
-      # runner prints the seed so a failure is reproducible locally.
+      # runner prints the seed so a failure is reproducible locally. Branch
+      # coverage is measured in the same run because the strict gate enforces
+      # it (docs/design/quality_gates_strict.md §6). The 300-second budget
+      # applies to this single full-suite run only; the changed-test flake
+      # reruns below run in a separate step so they cannot crowd it out.
       shell: bash
-      run: flutter test --coverage --test-randomize-ordering-seed random
+      run: |
+        set -euo pipefail
+        start=$(date +%s)
+        flutter test --coverage --branch-coverage --test-randomize-ordering-seed random
+        end=$(date +%s)
+        elapsed=$((end - start))
+        echo "### Full suite duration: ${elapsed}s (budget: 300s)" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$elapsed" -gt 300 ]; then
+          echo "::error::Full `flutter test` run took ${elapsed}s, over the 300s budget"
+          exit 1
+        fi
 
     - name: Remove the coverage anchor
       if: always()
@@ -73,6 +87,39 @@ runs:
       run: >-
         git fetch --no-tags --depth=1 origin
         "${{ github.event.pull_request.base.sha }}"
+
+    - name: Re-run changed tests for flake detection
+      # Five randomized reruns of the tests this PR touches. This is deliberately
+      # separate from the timed full-suite step above: a large refactor would
+      # otherwise blow the 300-second budget just by rerunning its own new
+      # tests. A PR with more than 30 touched test files is sharded.
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        set -euo pipefail
+        if [ -z "${BASE_SHA:-}" ]; then
+          echo "No base commit for flake detection; skipping."
+          exit 0
+        fi
+        mapfile -t changed < <(git diff --name-only --diff-filter=AM "${BASE_SHA}" HEAD -- 'test/**/*_test.dart')
+        count=${#changed[@]}
+        if [ "$count" -eq 0 ]; then
+          echo "No changed test files; flake detection skipped."
+          exit 0
+        fi
+        echo "Re-running ${count} changed test file(s) five times"
+        for round in $(seq 1 5); do
+          echo "::group::Flake round ${round}/5"
+          if [ "$count" -gt 30 ]; then
+            printf '%s\n' "${changed[@]}" | xargs -n 30 \
+              flutter test --test-randomize-ordering-seed random
+          else
+            flutter test --test-randomize-ordering-seed random "${changed[@]}"
+          fi
+          echo "::endgroup::"
+        done
 
     - name: Evaluate the coverage gates
       # A missed threshold fails this step and therefore the job: the policy
@@ -107,7 +154,7 @@ runs:
           exit 0
         fi
         if command -v genhtml >/dev/null; then
-          genhtml coverage/lcov.filtered.info \
+          genhtml coverage/lcov.filtered.info --branch-coverage \
             --output-directory coverage/html --quiet
         else
           echo "::warning::genhtml is not in ci-linux:22.04 yet; HTML report skipped until the image is rebuilt"

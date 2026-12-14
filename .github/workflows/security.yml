@@ -228,3 +228,38 @@ jobs:
         with:
           sarif_file: osv.sarif
           category: osv-scanner
+
+      - name: Block High and Critical vulnerabilities
+        # Upload first so the Security tab still records the findings, then fail
+        # the change. CVSS >= 7.0 or a HIGH/CRITICAL label is blocking
+        # (docs/design/quality_gates_strict.md §10).
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ ! -f osv.sarif ]; then
+            echo "::warning::osv.sarif is missing; severity gate skipped"
+            exit 0
+          fi
+          python3 tool/ci/check_osv_severity.py osv.sarif             --summary "$GITHUB_STEP_SUMMARY"
+
+  dependency-freshness:
+    name: Dependency freshness
+    needs: [changes]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter
+        uses: ./.github/actions/setup-flutter
+
+      - name: Block direct dependencies two majors behind
+        # `flutter pub outdated --json` is resolved by the script itself so the
+        # same command is reproducible locally
+        # (docs/design/quality_gates_strict.md §10).
+        run: |
+          set -euo pipefail
+          python3 tool/ci/check_outdated_deps.py --repo .             --summary "$GITHUB_STEP_SUMMARY"

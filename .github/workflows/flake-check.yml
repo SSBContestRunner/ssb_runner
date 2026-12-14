@@ -1,0 +1,52 @@
+name: Flake check
+
+# Weekly and on demand: replay the timing-sensitive and concurrency-heavy suites
+# 100 times with a random order to catch leaked global state and races that a
+# single PR run misses (docs/design/quality_gates_strict.md §9).
+on:
+  schedule:
+    # Monday 04:30 UTC, after the weekly dependency audit.
+    - cron: '30 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flake-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flake:
+    name: Flake check (100 rounds)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: ghcr.io/ssbcontestrunner/ci-linux:22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter
+        uses: ./.github/actions/setup-flutter
+        with:
+          trust-container: 'true'
+
+      - name: Replay the flake-prone suites 100 times
+        # The subset is the audio pipeline, the state machines, the contest
+        # coordinator and the Riverpod state layer: the four places where
+        # ordering and timing have historically mattered.
+        shell: bash
+        run: |
+          set -euo pipefail
+          suites=(
+            test/audio
+            test/contest_run/state_machine
+            test/contest_run
+            test/state
+          )
+          for round in $(seq 1 100); do
+            echo "::group::Round ${round}/100"
+            flutter test --test-randomize-ordering-seed random "${suites[@]}"
+            echo "::endgroup::"
+          done

@@ -105,9 +105,15 @@ void _runReport(List<String> arguments) {
 
   final baseRef = args['base-ref'] as String?;
   DiffResult? diff;
+  NewFilesResult? newFiles;
   if (baseRef != null && baseRef.isNotEmpty) {
     diff = diffCoverage(
       addedLines: addedLines(repoRoot: repoRoot, baseRef: baseRef),
+      filteredLcov: filtered,
+      excludes: thresholds.excludeGlobs,
+    );
+    newFiles = newFileCoverage(
+      addedFiles: addedFiles(repoRoot: repoRoot, baseRef: baseRef),
       filteredLcov: filtered,
       excludes: thresholds.excludeGlobs,
     );
@@ -117,6 +123,7 @@ void _runReport(List<String> arguments) {
     thresholds: thresholds,
     filteredLcov: filtered,
     diff: diff,
+    newFiles: newFiles,
   );
 
   final summary = buildSummaryMarkdown(
@@ -145,7 +152,9 @@ void _runReport(List<String> arguments) {
     ..writeln(
       'Filtered LCOV: ${filtered.records.length} files, '
       '${report.overall.covered}/${report.overall.total} lines covered '
-      '(${report.overall.percent.toStringAsFixed(1)}%)',
+      '(${report.overall.percent.toStringAsFixed(1)}%), '
+      '${report.branch.covered}/${report.branch.total} branches covered '
+      '(${report.branch.percent.toStringAsFixed(1)}%)',
     )
     ..writeln('Filtered LCOV written to $filteredPath')
     ..writeln('Summary written to $reportDir/summary.md');

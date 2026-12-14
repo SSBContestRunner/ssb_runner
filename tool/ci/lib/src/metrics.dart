@@ -149,3 +149,85 @@ DiffResult diffCoverage({
   results.sort((a, b) => a.path.compareTo(b.path));
   return DiffResult(results);
 }
+
+/// Covered / total conditional branches for one scope.
+class BranchStats {
+  const new(this.covered, this.total);
+
+  static const empty = BranchStats(0, 0);
+
+  final int covered;
+  final int total;
+
+  double get percent => total == 0 ? 100 : covered * 100 / total;
+
+  BranchStats operator +(BranchStats other) =>
+      BranchStats(covered + other.covered, total + other.total);
+}
+
+/// Dimension: branch coverage across the filtered LCOV.
+BranchStats overallBranchStats(LcovFile lcov) {
+  var stats = BranchStats.empty;
+  for (final record in lcov.records) {
+    stats += BranchStats(record.hitBranches, record.totalBranches);
+  }
+  return stats;
+}
+
+/// Dimension: every file the PR adds under `lib/` must be fully covered.
+class NewFilesResult {
+  new(this.files, this.missing);
+
+  final List<DiffFileResult> files;
+
+  /// Added files that never appear in the LCOV (not instrumented).
+  final List<String> missing;
+
+  CoverageStats get stats =>
+      files.fold(CoverageStats.empty, (sum, file) => sum + file.stats);
+
+  bool get hasUncoveredLines =>
+      files.any((file) => file.uncoveredLines.isNotEmpty);
+}
+
+NewFilesResult newFileCoverage({
+  required Set<String> addedFiles,
+  required LcovFile filteredLcov,
+  required List<Glob> excludes,
+}) {
+  final records = filteredLcov.byPath;
+  final files = <DiffFileResult>[];
+  final missing = <String>[];
+
+  for (final path in addedFiles.toList()..sort()) {
+    if (!path.startsWith('lib/')) {
+      continue;
+    }
+    if (excludes.any((glob) => glob.matches(path))) {
+      continue;
+    }
+    final record = records[path];
+    if (record == null) {
+      missing.add(path);
+      continue;
+    }
+    final lines = record.lines.keys.toList()..sort();
+    if (lines.isEmpty) {
+      continue;
+    }
+    final uncovered = [
+      for (final line in lines)
+        if ((record.lines[line] ?? 0) == 0) line,
+    ];
+    files.add(
+      DiffFileResult(
+        path: path,
+        executableLines: lines.length,
+        coveredLines: lines.length - uncovered.length,
+        uncoveredLines: uncovered,
+      ),
+    );
+  }
+
+  return NewFilesResult(files, missing);
+}

@@ -68,11 +68,33 @@ def _measures_payload(
     security: int = 0,
     new_violations: int | None = 0,
     new_security: int | None = 0,
+    hotspots: int = 0,
+    new_hotspots: int | None = 0,
+    duplication: float = 0.0,
+    new_duplication: float | None = 0.0,
+    debt: float = 0.0,
 ) -> dict[str, Any]:
     measures: list[dict[str, Any]] = [
         {"metric": csg.METRIC_VIOLATIONS, "value": str(violations)},
         {"metric": csg.METRIC_SECURITY_ISSUES, "value": str(security)},
+        {"metric": csg.METRIC_SECURITY_HOTSPOTS, "value": str(hotspots)},
+        {"metric": csg.METRIC_DUPLICATED_LINES, "value": str(duplication)},
+        {"metric": csg.METRIC_DEBT_RATIO, "value": str(debt)},
     ]
+    if new_hotspots is not None:
+        measures.append(
+            {
+                "metric": csg.METRIC_NEW_SECURITY_HOTSPOTS,
+                "periods": [{"index": 1, "value": str(new_hotspots)}],
+            }
+        )
+    if new_duplication is not None:
+        measures.append(
+            {
+                "metric": csg.METRIC_NEW_DUPLICATED_LINES,
+                "periods": [{"index": 1, "value": str(new_duplication)}],
+            }
+        )
     if new_violations is not None:
         measures.append(
             {
@@ -233,6 +255,11 @@ class CheckSonarGateTests(unittest.TestCase):
             ("security", _measures_payload(security=2)),
             ("new_violations", _measures_payload(new_violations=1)),
             ("new_security", _measures_payload(new_security=1)),
+            ("security_hotspots", _measures_payload(hotspots=1)),
+            ("new_security_hotspots", _measures_payload(new_hotspots=1)),
+            ("duplication", _measures_payload(duplication=1.5)),
+            ("new_duplication", _measures_payload(new_duplication=1.5)),
+            ("debt", _measures_payload(debt=5.5)),
         ]
         for label, payload in cases:
             with self.subTest(metric=label):

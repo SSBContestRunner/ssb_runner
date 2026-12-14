@@ -86,169 +86,394 @@ complexity:
   baseline:
     - file: lib/audio/audio_loader.dart
       name: AudioLoader.warmUp
-      cyclomatic: 23
+      cyclomatic: 26
+      cognitive: 45
       nesting: 4
       lines: 88
+      params: 6
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 1
     - file: lib/audio/audio_player.dart
       name: AudioPlayer._startNoiseBed
-      cyclomatic: 18
-      nesting: 5
+      cyclomatic: 19
+      cognitive: 17
+      nesting: 4
       lines: 70
+      params: 0
+      boolean_ops: 4
+      switch_cases: 0
+      returns: 4
     - file: lib/audio/channel_sim/app_integration.dart
       name: SsbChannelSession.processIncoming
-      cyclomatic: 24
+      cyclomatic: 27
+      cognitive: 32
       nesting: 3
       lines: 92
+      params: 4
+      boolean_ops: 2
+      switch_cases: 3
+      returns: 3
     - file: lib/audio/ssb_baseband_sim.dart
       name: SsbBasebandSimulator
       cyclomatic: 15
+      cognitive: 16
       nesting: 2
       lines: 85
+      params: 1
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 0
     - file: lib/audio/ssb_baseband_sim.dart
       name: SsbBasebandSimulator.generateBlock
       cyclomatic: 19
+      cognitive: 24
       nesting: 3
       lines: 57
+      params: 1
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 1
+    - file: lib/audio/ssb_baseband_sim.dart
+      name: SsbSimConfig.copyWith
+      cyclomatic: 35
+      cognitive: 34
+      nesting: 0
+      lines: 36
+      params: 34
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 0
     - file: lib/audio/ssb_baseband_sim.dart
       name: _VoiceSynthSource.process
       cyclomatic: 20
+      cognitive: 32
       nesting: 4
       lines: 124
+      params: 1
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 1
     - file: lib/audio/ssb_baseband_sim.dart
       name: _limitPeaksLookAheadAsync
       cyclomatic: 18
+      cognitive: 30
       nesting: 3
       lines: 59
+      params: 6
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 2
     - file: lib/audio/ssb_if_filter.dart
       name: designEllipticBandpassSos
       cyclomatic: 21
+      cognitive: 26
       nesting: 3
       lines: 106
+      params: 6
+      boolean_ops: 2
+      switch_cases: 0
+      returns: 2
     - file: lib/contest_run/new/contest_answer_generator.dart
       name: ContestAnswerGenerator._generatePileupAnswer
       cyclomatic: 19
-      nesting: 4
+      cognitive: 42
+      nesting: 3
       lines: 80
+      params: 3
+      boolean_ops: 0
+      switch_cases: 0
+      returns: 1
     - file: lib/contest_run/new/contest_manager.dart
       name: ContestManager.startContest
-      cyclomatic: 21
+      cyclomatic: 23
+      cognitive: 25
       nesting: 3
-      lines: 250
+      lines: 241
+      params: 0
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 3
     - file: lib/contest_run/new/contest_operation_event_handler.dart
       name: ContestOperationEventHandler._handleOperationEvent
-      cyclomatic: 17
-      nesting: 2
+      cyclomatic: 30
+      cognitive: 6
+      nesting: 1
       lines: 49
+      params: 1
+      boolean_ops: 1
+      switch_cases: 12
+      returns: 3
+    - file: lib/contest_run/new/contest_state_change_handler.dart
+      name: ContestStateChangeHandler._composeMyAudio
+      cyclomatic: 20
+      cognitive: 4
+      nesting: 3
+      lines: 56
+      params: 1
+      boolean_ops: 0
+      switch_cases: 9
+      returns: 9
     - file: lib/contest_run/new/contest_state_change_handler.dart
       name: ContestStateChangeHandler._composePileupPcm
       cyclomatic: 12
+      cognitive: 17
       nesting: 3
       lines: 112
+      params: 2
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 3
     - file: lib/contest_run/new/contest_state_change_handler.dart
       name: ContestStateChangeHandler._playAudioByPlayType
-      cyclomatic: 25
+      cyclomatic: 35
+      cognitive: 27
       nesting: 3
-      lines: 190
+      lines: 184
+      params: 8
+      boolean_ops: 2
+      switch_cases: 9
+      returns: 2
+    - file: lib/contest_run/new/contest_state_change_handler.dart
+      name: ContestStateChangeHandler._preparedKeyForPlayType
+      cyclomatic: 21
+      cognitive: 4
+      nesting: 2
+      lines: 26
+      params: 3
+      boolean_ops: 1
+      switch_cases: 9
+      returns: 5
+    - file: lib/contest_run/new/contest_state_change_handler.dart
+      name: ContestStateChangeHandler._runEffect
+      cyclomatic: 26
+      cognitive: 5
+      nesting: 2
+      lines: 33
+      params: 2
+      boolean_ops: 1
+      switch_cases: 11
+      returns: 1
     - file: lib/contest_run/pileup_matcher.dart
       name: matchPileupCallsign
-      cyclomatic: 44
-      nesting: 4
-      lines: 102
+      cyclomatic: 32
+      cognitive: 44
+      nesting: 3
+      lines: 88
+      params: 5
+      boolean_ops: 2
+      switch_cases: 0
+      returns: 11
     - file: lib/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart
       name: initSearchAndPounceRunStateMachine
-      cyclomatic: 10
+      cyclomatic: 14
+      cognitive: 38
       nesting: 4
-      lines: 255
+      lines: 249
+      params: 2
+      boolean_ops: 1
+      switch_cases: 3
+      returns: 1
     - file: lib/contest_run/state_machine/single_call/single_call_run_state_machine.dart
       name: initSingleCallRunStateMachine
-      cyclomatic: 33
-      nesting: 6
-      lines: 600
+      cyclomatic: 35
+      cognitive: 92
+      nesting: 5
+      lines: 537
+      params: 3
+      boolean_ops: 1
+      switch_cases: 4
+      returns: 1
+    - file: lib/l10n/locale_resolution.dart
+      name: resolveAppLocale
+      cyclomatic: 16
+      cognitive: 12
+      nesting: 2
+      lines: 26
+      params: 2
+      boolean_ops: 2
+      switch_cases: 3
+      returns: 5
+    - file: lib/logging/boot_trace_reader.dart
+      name: readBootTrace
+      cyclomatic: 20
+      cognitive: 27
+      nesting: 3
+      lines: 72
+      params: 1
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 5
     - file: lib/logging/crash_payload.dart
       name: buildCrashIssuePayload
-      cyclomatic: 6
+      cyclomatic: 10
+      cognitive: 7
       nesting: 1
       lines: 81
+      params: 1
+      boolean_ops: 2
+      switch_cases: 0
+      returns: 1
     - file: lib/platform/compute/compute_pool_native.dart
       name: _workerMain
       cyclomatic: 5
+      cognitive: 9
       nesting: 5
       lines: 25
+      params: 1
+      boolean_ops: 0
+      switch_cases: 0
+      returns: 0
     - file: lib/platform/crash/crash_verification_web.dart
       name: _CrashVerificationWidgetState._mountTurnstile
       cyclomatic: 25
+      cognitive: 29
       nesting: 4
       lines: 101
+      params: 0
+      boolean_ops: 3
+      switch_cases: 0
+      returns: 4
     - file: lib/ui/crash_report_page.dart
       name: _CrashReportPageState.build
-      cyclomatic: 5
+      cyclomatic: 7
+      cognitive: 9
       nesting: 2
       lines: 87
+      params: 1
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 1
     - file: lib/ui/main_page/key_reference_dialog.dart
       name: KeyReferenceDialog.build
-      cyclomatic: 4
+      cyclomatic: 5
+      cognitive: 5
       nesting: 2
       lines: 122
+      params: 1
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 1
     - file: lib/ui/main_page/key_reference_dialog.dart
       name: _KeyBindingsDialogState.build
       cyclomatic: 11
+      cognitive: 20
       nesting: 4
       lines: 91
+      params: 1
+      boolean_ops: 0
+      switch_cases: 0
+      returns: 1
     - file: lib/ui/main_page/release_channel_controls.dart
       name: ReleaseChannelBadge.build
-      cyclomatic: 23
-      nesting: 4
+      cyclomatic: 25
+      cognitive: 36
+      nesting: 3
       lines: 123
+      params: 2
+      boolean_ops: 1
+      switch_cases: 2
+      returns: 3
     - file: lib/ui/main_page/replay_armed_banner.dart
       name: ReplayArmedBanner.build
       cyclomatic: 2
+      cognitive: 1
       nesting: 1
       lines: 82
+      params: 1
+      boolean_ops: 0
+      switch_cases: 0
+      returns: 1
     - file: lib/ui/main_page/replay_armed_banner.dart
       name: _ReplayDetailsPanel.build
       cyclomatic: 1
+      cognitive: 0
       nesting: 1
       lines: 212
+      params: 1
+      boolean_ops: 0
+      switch_cases: 0
+      returns: 1
     - file: lib/ui/main_page/replay_armed_banner.dart
       name: _ReplayStatusCapsuleState.build
       cyclomatic: 8
+      cognitive: 10
       nesting: 3
       lines: 113
+      params: 1
+      boolean_ops: 0
+      switch_cases: 0
+      returns: 1
     - file: lib/ui/main_page/session_panel.dart
       name: _RunButtonState._onPressed
-      cyclomatic: 16
-      nesting: 2
-      lines: 50
+      cyclomatic: 20
+      cognitive: 13
+      nesting: 1
+      lines: 45
+      params: 0
+      boolean_ops: 1
+      switch_cases: 4
+      returns: 8
     - file: lib/ui/main_page/session_panel.dart
       name: _StatusChip.build
       cyclomatic: 14
+      cognitive: 19
       nesting: 1
       lines: 92
+      params: 2
+      boolean_ops: 2
+      switch_cases: 0
+      returns: 3
     - file: lib/ui/main_page/settings_sheet.dart
       name: _PracticeSeedDialogState.build
       cyclomatic: 2
+      cognitive: 2
       nesting: 2
       lines: 87
+      params: 1
+      boolean_ops: 0
+      switch_cases: 0
+      returns: 1
     - file: lib/ui/main_page/settings_sheet.dart
       name: _SystemPanelState._restoreHistory
       cyclomatic: 12
+      cognitive: 14
       nesting: 3
       lines: 98
+      params: 0
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 6
     - file: lib/ui/main_page/settings_sheet.dart
       name: _TrainingPanel.build
-      cyclomatic: 9
+      cyclomatic: 8
+      cognitive: 7
       nesting: 2
-      lines: 122
+      lines: 85
+      params: 2
+      boolean_ops: 1
+      switch_cases: 0
+      returns: 1
     - file: lib/ui/qso_result_table/qso_result_list/qso_result_row.dart
       name: QsoRecordRow._buildRow
       cyclomatic: 10
+      cognitive: 11
       nesting: 1
       lines: 108
+      params: 3
+      boolean_ops: 0
+      switch_cases: 0
+      returns: 1
     - file: lib/ui/theme/app_theme.dart
       name: AppTheme._build
       cyclomatic: 4
+      cognitive: 6
       nesting: 1
       lines: 344
+      params: 2
+      boolean_ops: 0
+      switch_cases: 0
+      returns: 1
 
 dead_files:
   # Everything under `lib/` must be reachable from the app entry point, a
