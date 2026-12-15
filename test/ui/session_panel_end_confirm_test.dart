@@ -21,6 +21,7 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 import 'package:ssb_runner/ui/main_page/session_panel.dart';
@@ -224,12 +225,16 @@ Future<_Harness> _createHarness() async {
   final settings = AppSettings(prefs: prefs);
   final database = _neverOpenedDatabase;
   final dataManager = ContestDataManager(
-    audioLoader: AudioLoader(),
-    audioPlayer: AudioPlayer(),
-    appSettings: settings,
-    appDatabase: database,
-    callsignLoader: CallsignLoader(),
-    dxccManager: DxccManager(database: database),
+    audio: ContestAudioPorts(
+      audioLoader: AudioLoader(),
+      audioPlayer: AudioPlayer(),
+      appSettings: settings,
+    ),
+    storage: ContestStoragePorts(
+      appDatabase: database,
+      callsignLoader: CallsignLoader(),
+      dxccManager: DxccManager(database: database),
+    ),
     inputHandler: ContestInputHandler(),
   );
   final manager = _PhaseContestManager(contestDataManager: dataManager);
@@ -298,12 +303,16 @@ Future<_PhaseContestManager> _pumpMainPage(
   final dxccManager = DxccManager(database: database);
   final inputHandler = ContestInputHandler();
   final dataManager = ContestDataManager(
-    audioLoader: AudioLoader(),
-    audioPlayer: AudioPlayer(),
-    appSettings: settings,
-    appDatabase: database,
-    callsignLoader: CallsignLoader(),
-    dxccManager: dxccManager,
+    audio: ContestAudioPorts(
+      audioLoader: AudioLoader(),
+      audioPlayer: AudioPlayer(),
+      appSettings: settings,
+    ),
+    storage: ContestStoragePorts(
+      appDatabase: database,
+      callsignLoader: CallsignLoader(),
+      dxccManager: dxccManager,
+    ),
     inputHandler: inputHandler,
   );
   final manager = _PhaseContestManager(
@@ -387,12 +396,13 @@ ContestSessionPhase _phaseFor(String state) => switch (state) {
 
 PendingReplay _armedReplay() => PendingReplay(
   runId: 'run-1',
-  contestId: 'CQ-WW-SSB',
-  contestName: 'CQ WW SSB',
-  modeId: 'single',
-  difficultyId: 'beginner',
-  questionSeed: 1,
-  audioSeed: 1,
+  session: const TrainingSession(
+    contestId: 'CQ-WW-SSB',
+    contestName: 'CQ WW SSB',
+    modeId: 'single',
+    difficultyId: 'beginner',
+  ),
+  seeds: const TrainingSeeds(questionSeed: 1, audioSeed: 1),
   armedAtUtc: DateTime.utc(2026, 11, 7, 12),
 );
 

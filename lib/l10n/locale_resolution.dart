@@ -2,21 +2,23 @@ import 'dart:ui';
 
 import 'package:ssb_runner/settings/app_settings.dart';
 
-/// Locale for an explicit language choice; `auto` leaves resolution to the
-/// platform (`MaterialApp.locale == null`).
-Locale? appLanguageLocale(AppLanguage language) => switch (language) {
-  AppLanguage.auto => null,
-  AppLanguage.english => const Locale('en'),
-  AppLanguage.simplifiedChinese => const Locale.fromSubtags(
+/// Explicit locale for every language the settings offer. `auto` is absent on
+/// purpose: it leaves resolution to the platform (`MaterialApp.locale == null`).
+const Map<AppLanguage, Locale> _languageLocales = {
+  AppLanguage.english: Locale('en'),
+  AppLanguage.simplifiedChinese: Locale.fromSubtags(
     languageCode: 'zh',
     scriptCode: 'Hans',
   ),
-  AppLanguage.traditionalChinese => const Locale.fromSubtags(
+  AppLanguage.traditionalChinese: Locale.fromSubtags(
     languageCode: 'zh',
     scriptCode: 'Hant',
   ),
-  AppLanguage.japanese => const Locale('ja'),
+  AppLanguage.japanese: Locale('ja'),
 };
+
+/// Locale for an explicit language choice; `auto` returns `null`.
+Locale? appLanguageLocale(AppLanguage language) => _languageLocales[language];
 
 /// Resolves the system locale list to one of the app's supported locales.
 ///
@@ -29,28 +31,33 @@ Locale resolveAppLocale(List<Locale>? preferred, Iterable<Locale> supported) {
   if (supportedList.isEmpty) return const Locale('en');
 
   for (final locale in preferred ?? const <Locale>[]) {
-    switch (locale.languageCode) {
-      case 'ja':
-        return _match(supportedList, const Locale('ja')) ??
-            _fallbackEnglish(supportedList);
-      case 'zh':
-        final traditional =
-            locale.scriptCode == 'Hant' ||
-            const {'TW', 'HK', 'MO'}.contains(locale.countryCode);
-        final target = Locale.fromSubtags(
-          languageCode: 'zh',
-          scriptCode: traditional ? 'Hant' : 'Hans',
-        );
-        return _match(supportedList, target) ??
-            _match(supportedList, const Locale('zh')) ??
-            _fallbackEnglish(supportedList);
-      case 'en':
-        return _match(supportedList, const Locale('en')) ??
-            _fallbackEnglish(supportedList);
+    final resolved = _resolve(locale, supportedList);
+    if (resolved != null) {
+      return resolved;
     }
   }
-
   return _fallbackEnglish(supportedList);
+}
+
+Locale? _resolve(Locale locale, List<Locale> supported) =>
+    switch (locale.languageCode) {
+      'ja' => _match(supported, const Locale('ja')),
+      'zh' => _resolveChinese(locale, supported),
+      'en' => _match(supported, const Locale('en')),
+      _ => null,
+    };
+
+Locale? _resolveChinese(Locale locale, List<Locale> supported) {
+  final traditional =
+      locale.scriptCode == 'Hant' ||
+      const {'TW', 'HK', 'MO'}.contains(locale.countryCode);
+  final target = Locale.fromSubtags(
+    languageCode: 'zh',
+    scriptCode: traditional ? 'Hant' : 'Hans',
+  );
+  return _match(supported, target) ??
+      _match(supported, const Locale('zh')) ??
+      _fallbackEnglish(supported);
 }
 
 Locale? _match(List<Locale> supported, Locale target) {

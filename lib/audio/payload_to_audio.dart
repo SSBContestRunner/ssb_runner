@@ -12,7 +12,14 @@ import 'package:ssb_runner/platform/audio/voice_pack.dart';
 /// caller passes one (tests and the rollback path), but release assets are MP3.
 const String _assetRoot = 'assets/voice';
 
-String obtainRstAudioFileName(bool isMe, {bool isCallsignCorrect = true}) {
+/// File name of the RST exchange clip for one QSO.
+///
+/// [isMe] selects my own exchange; [isCallsignCorrect] selects the full
+/// report versus the bare signal report.
+String obtainRstAudioFileName({
+  required bool isMe,
+  bool isCallsignCorrect = true,
+}) {
   if (isMe) {
     return 'EXCH.mp3';
   }
@@ -69,8 +76,7 @@ class AudioLoadStats {
     required this.requests,
     required this.hits,
     required this.loads,
-    required this.fetchMs,
-    required this.decodeMs,
+    required this.timings,
   });
 
   final int requests;
@@ -78,8 +84,9 @@ class AudioLoadStats {
 
   /// Actual fetches+decodes (a shared in-flight request counts once).
   final int loads;
-  final int fetchMs;
-  final int decodeMs;
+
+  /// Wall-clock cost of the fetch and the decode phases, in milliseconds.
+  final ({int fetchMs, int decodeMs}) timings;
 
   double get cacheHitRate => requests == 0 ? 0 : hits / requests;
 }
@@ -95,8 +102,7 @@ AudioLoadStats audioLoadStats() => AudioLoadStats(
   requests: _requestCount,
   hits: _hitCount,
   loads: _loadCount,
-  fetchMs: _fetchMicros ~/ 1000,
-  decodeMs: _decodeMicros ~/ 1000,
+  timings: (fetchMs: _fetchMicros ~/ 1000, decodeMs: _decodeMicros ~/ 1000),
 );
 
 /// Clears the counters at the start of a run.
@@ -237,8 +243,7 @@ Future<Uint8List> _loadCanonicalBytes(String filePath) async {
         'audio asset missing',
         tag: 'audio',
         fields: <String, Object?>{'path': filePath},
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       return Uint8List(0);
     }
@@ -265,6 +270,12 @@ Future<Uint8List> _decodeAsset(String filePath, Uint8List bytes) {
   return mp3ToPcm(bytes);
 }
 
+/// Categories whose missing clips fall back to the neutral `Global` bundle.
+const Set<String> _globalCategories = <String>{'Common', 'Number', 'ICAO'};
+
+/// Letter categories that keep their own accent and fall back to ICAO.
+const Set<String> _accentIcaoCategories = <String>{'Location', 'Alphabet'};
+
 /// Maps a missing accent-specific clip to a fallback clip.
 ///
 /// Common and number clips keep their category and use the neutral `Global`
@@ -273,26 +284,26 @@ Future<Uint8List> _decodeAsset(String filePath, Uint8List bytes) {
 /// missing ICAO clip uses the Global ICAO set.
 String? _fallbackAssetPath(String filePath) {
   final parts = filePath.split('/');
-
-  if (parts.length < 3 || parts.first == 'Global') {
+  if (parts.length < 3) {
     return null;
   }
 
   final accent = parts.first;
+  if (accent == 'Global') {
+    return null;
+  }
   final category = parts[1];
   final fileName = parts.sublist(2).join('/');
+  return _fallbackFor(accent, category, fileName);
+}
 
-  switch (category) {
-    case 'Common':
-    case 'Number':
-      return 'Global/$category/$fileName';
-    case 'ICAO':
-      return 'Global/ICAO/$fileName';
-    case 'Location':
-    case 'Alphabet':
-      return '$accent/ICAO/$fileName';
+String? _fallbackFor(String accent, String category, String fileName) {
+  if (_globalCategories.contains(category)) {
+    return 'Global/$category/$fileName';
   }
-
+  if (_accentIcaoCategories.contains(category)) {
+    return '$accent/ICAO/$fileName';
+  }
   return null;
 }
 

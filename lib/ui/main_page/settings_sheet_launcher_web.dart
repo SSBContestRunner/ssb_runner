@@ -27,8 +27,7 @@ Future<void> _open(
     log.error(
       'settings sheet failed to load',
       tag: 'ui',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
     return;
   }
@@ -51,8 +50,7 @@ Future<void> prefetchSettingsSheet() async {
     log.warn(
       'settings sheet prefetch failed',
       tag: 'ui',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
   }
 }

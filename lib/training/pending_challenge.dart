@@ -3,69 +3,79 @@ import 'dart:convert';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
+
+/// Empty opponent snapshot used when a stored challenge has no readable target.
+const ChallengeTarget _emptyTarget = ChallengeTarget(
+  result: TrainingRunScore(score: 0, qsoCount: 0, correctCount: 0),
+  effectiveDurationSeconds: 0,
+);
 
 /// The next session's challenge intent (design §6.2).
 ///
 /// Like an armed replay it describes the armed session without touching the
 /// operator's ordinary settings. It is mutually exclusive with an armed replay.
 class PendingChallenge {
-  const new({
-    required this.contestId,
-    required this.contestName,
-    required this.modeId,
-    required this.difficultyId,
-    required this.accentId,
-    required this.durationMinutes,
-    required this.questionSeed,
-    required this.audioSeed,
+  new({
+    required TrainingSession session,
+    required TrainingSetup setup,
     required this.target,
     required this.armedAtUtc,
-  });
+  }) : contestId = session.contestId,
+       contestName = session.contestName,
+       modeId = session.modeId,
+       difficultyId = session.difficultyId,
+       accentId = setup.accentId,
+       durationMinutes = setup.durationMinutes,
+       questionSeed = setup.seeds.questionSeed,
+       audioSeed = setup.seeds.audioSeed;
+
   factory fromPayload(SharePayload payload, {DateTime? armedAtUtc}) {
     final canonical =
         ContestRegistry.canonicalId(payload.contestId) ?? payload.contestId;
     final definition = ContestRegistry.byIdOrNull(canonical);
     return PendingChallenge(
-      contestId: canonical,
-      contestName: definition?.name ?? payload.contestId,
-      modeId: payload.modeId,
-      difficultyId: payload.difficultyId,
-      accentId: payload.accentId,
-      durationMinutes: payload.durationMinutes,
-      questionSeed: payload.questionSeed,
-      audioSeed: payload.audioSeed,
+      session: TrainingSession(
+        contestId: canonical,
+        contestName: definition?.name ?? payload.contestId,
+        modeId: payload.modeId,
+        difficultyId: payload.difficultyId,
+      ),
+      setup: TrainingSetup(
+        seeds: TrainingSeeds(
+          questionSeed: payload.questionSeed,
+          audioSeed: payload.audioSeed,
+        ),
+        accentId: payload.accentId,
+        durationMinutes: payload.durationMinutes,
+      ),
       target: payload.toChallengeTarget(),
       armedAtUtc: armedAtUtc ?? DateTime.now().toUtc(),
     );
   }
 
-  factory fromJson(Map<String, dynamic> json) {
-    final targetRaw = json['target'];
-    final target = targetRaw is Map<String, dynamic>
-        ? ChallengeTarget.fromJson(targetRaw)
-        : const ChallengeTarget(
-            score: 0,
-            qsoCount: 0,
-            correctCount: 0,
-            effectiveDurationSeconds: 0,
-          );
-    final duration = json['durationMinutes'] as int? ?? 1;
-    return PendingChallenge(
+  factory fromJson(Map<String, Object?> json) => PendingChallenge(
+    session: TrainingSession(
       contestId: _stringOrEmpty(json['contestId']),
       contestName: _stringOrEmpty(json['contestName']),
       modeId: _stringOrEmpty(json['modeId']),
       difficultyId: _stringOrEmpty(json['difficultyId']),
-      accentId: _stringOrEmpty(json['accentId']),
-      durationMinutes: duration.clamp(
-        SharePayload.minDurationMinutes,
-        SharePayload.maxDurationMinutes,
+    ),
+    setup: TrainingSetup(
+      seeds: TrainingSeeds(
+        questionSeed: _intOrZero(json['questionSeed']) & 0x7fffffff,
+        audioSeed: _intOrZero(json['audioSeed']) & 0x7fffffff,
       ),
-      questionSeed: (json['questionSeed'] as int? ?? 0) & 0x7fffffff,
-      audioSeed: (json['audioSeed'] as int? ?? 0) & 0x7fffffff,
-      target: target,
-      armedAtUtc: _parseDate(json['armedAtUtc']),
-    );
-  }
+      accentId: _stringOrEmpty(json['accentId']),
+      durationMinutes: _intOrDefault(
+        json['durationMinutes'],
+        1,
+      ).clamp(SharePayload.minDurationMinutes, SharePayload.maxDurationMinutes),
+    ),
+    target: _targetOrEmpty(json['target']),
+    armedAtUtc: _parseDate(json['armedAtUtc']),
+  );
 
   final String contestId;
   final String contestName;
@@ -111,6 +121,16 @@ class PendingChallenge {
   String encode() => jsonEncode(toJson());
 
   static String _stringOrEmpty(Object? value) => value is String ? value : '';
+
+  static int _intOrZero(Object? value) => value == null ? 0 : value as int;
+
+  static int _intOrDefault(Object? value, int fallback) =>
+      value == null ? fallback : value as int;
+
+  static ChallengeTarget _targetOrEmpty(Object? value) =>
+      value is Map<String, Object?>
+      ? ChallengeTarget.fromJson(value)
+      : _emptyTarget;
 
   static DateTime _parseDate(Object? value) {
     if (value is String) {

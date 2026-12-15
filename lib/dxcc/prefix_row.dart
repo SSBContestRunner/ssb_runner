@@ -8,15 +8,16 @@ class PrefixRow {
     required this.call,
     required this.dxccId,
     required this.continent,
-    this.cqz,
-    this.ituz,
+    this.zones = const (cqz: null, ituz: null),
   });
 
   final String call;
   final int dxccId;
   final String continent;
-  final int? cqz;
-  final int? ituz;
+  final ({int? cqz, int? ituz}) zones;
+
+  int? get cqz => zones.cqz;
+  int? get ituz => zones.ituz;
 
   @override
   String toString() => 'PrefixRow($call, $dxccId, $continent, $cqz, $ituz)';

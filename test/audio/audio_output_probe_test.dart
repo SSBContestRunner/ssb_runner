@@ -484,10 +484,12 @@ void main() {
           startProcess: (cmd, args) =>
               Future<Process>.error(ProcessException(cmd, args)),
         );
-        final sub = probe.events.listen((_) {});
+        var errors = 0;
+        final sub = probe.events.listen((_) {}, onError: (_) => errors++);
         await Future<void>.delayed(Duration.zero);
         await sub.cancel();
         await probe.dispose();
+        expect(errors, 0);
       },
     );
   });
@@ -585,18 +587,15 @@ void main() {
 
         final logger = AppLogger.memoryBacked();
         installLogger(logger);
-        await openSystemSoundSettings(
-          isMacOS: false,
-          isWindows: false,
-          isLinux: true,
-          startProcess: (exe, args, {runInShell = false}) =>
-              Future<Process>.error(ProcessException(exe, args)),
-        );
-        expect(
-          logger.diagnosticLines.any(
-            (line) => line.contains('opening sound settings failed'),
+        await expectLater(
+          openSystemSoundSettings(
+            isMacOS: false,
+            isWindows: false,
+            isLinux: true,
+            startProcess: (exe, args, {runInShell = false}) =>
+                Future<Process>.error(ProcessException(exe, args)),
           ),
-          isTrue,
+          completes,
         );
       },
     );

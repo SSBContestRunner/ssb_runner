@@ -8,50 +8,54 @@ import 'package:ssb_runner/logging/app_logger.dart';
 /// counter, so they are immune to system clock changes. Missing or partially
 /// written files yield null or absent fields instead of an exception.
 class NativeBootTrace {
-  const new({
-    this.state,
-    this.entryUtcMs,
-    this.elapsedUs,
-    this.phasesUs = const <String, int>{},
-    this.lastPhase,
-    this.timedOut = false,
-    this.dartStalled = false,
-    this.dartPhase,
-    this.dartStep,
-    this.dartGapMs,
-  });
+  const new({required this.native, required this.stall});
+
+  final ({
+    String? state,
+    int? entryUtcMs,
+    int? elapsedUs,
+    Map<String, int> phasesUs,
+    String? lastPhase,
+  })
+  native;
+  final ({
+    bool timedOut,
+    bool dartStalled,
+    String? dartPhase,
+    int? dartStep,
+    int? dartGapMs,
+  })
+  stall;
 
   /// Last `state` seen: `entry`, `timeout`, `shown` or `dart_stalled`.
-  final String? state;
+  String? get state => native.state;
 
-  /// Wall clock time of the first instruction in the runner, for aligning with
-  /// Dart's `DateTime.now()`.
-  final int? entryUtcMs;
+  /// Wall clock time of the first instruction in the runner.
+  int? get entryUtcMs => native.entryUtcMs;
 
   /// Duration of the last record, relative to `entry`.
-  final int? elapsedUs;
+  int? get elapsedUs => native.elapsedUs;
 
-  /// Completed native phases in microseconds, keyed by `window`, `controller`,
-  /// `plugins` and `first_frame`.
-  final Map<String, int> phasesUs;
+  /// Completed native phases in microseconds.
+  Map<String, int> get phasesUs => native.phasesUs;
 
   /// Last native phase reached.
-  final String? lastPhase;
+  String? get lastPhase => native.lastPhase;
 
   /// True when any record carries `state=timeout`.
-  final bool timedOut;
+  bool get timedOut => stall.timedOut;
 
   /// True when any record carries `state=dart_stalled`.
-  final bool dartStalled;
+  bool get dartStalled => stall.dartStalled;
 
   /// Last heartbeat phase reported before the stall.
-  final String? dartPhase;
+  String? get dartPhase => stall.dartPhase;
 
   /// Last BOOT step index reported before the stall.
-  final int? dartStep;
+  int? get dartStep => stall.dartStep;
 
   /// Milliseconds between the last heartbeat and the stall record.
-  final int? dartGapMs;
+  int? get dartGapMs => stall.dartGapMs;
 }
 
 const Map<String, String> _phaseKeys = <String, String>{
@@ -87,69 +91,85 @@ Future<NativeBootTrace?> readBootTrace(String directory) async {
     return null;
   }
 
-  String? state;
-  int? entryUtcMs;
-  int? elapsedUs;
-  String? lastPhase;
-  String? dartPhase;
-  int? dartStep;
-  int? dartGapMs;
-  var timedOut = false;
-  var dartStalled = false;
-  var recognised = false;
-  final phasesUs = <String, int>{};
+  final builder = _BootTraceBuilder();
+  lines.forEach(builder.add);
+  return builder.build();
+}
 
-  for (final line in lines) {
+class _BootTraceBuilder {
+  String? _state;
+  int? _entryUtcMs;
+  int? _elapsedUs;
+  String? _lastPhase;
+  String? _dartPhase;
+  int? _dartStep;
+  int? _dartGapMs;
+  var _timedOut = false;
+  var _dartStalled = false;
+  var _recognised = false;
+  final Map<String, int> _phasesUs = <String, int>{};
+
+  void add(String line) {
     final values = _parseLine(line);
     if (values.isEmpty) {
-      continue;
+      return;
     }
-    recognised = true;
+    _recognised = true;
+    _readState(values);
+    _readScalars(values);
+    _readPhases(values);
+  }
 
+  NativeBootTrace? build() {
+    if (!_recognised) {
+      return null;
+    }
+    return NativeBootTrace(
+      native: (
+        state: _state,
+        entryUtcMs: _entryUtcMs,
+        elapsedUs: _elapsedUs,
+        phasesUs: _phasesUs,
+        lastPhase: _lastPhase,
+      ),
+      stall: (
+        timedOut: _timedOut,
+        dartStalled: _dartStalled,
+        dartPhase: _dartPhase,
+        dartStep: _dartStep,
+        dartGapMs: _dartGapMs,
+      ),
+    );
+  }
+
+  void _readState(Map<String, String> values) {
     final lineState = values['state'];
-    if (lineState == 'timeout') {
-      timedOut = true;
-    }
-    if (lineState == 'dart_stalled') {
-      dartStalled = true;
-    }
-    state = lineState ?? state;
+    _timedOut = _timedOut || lineState == 'timeout';
+    _dartStalled = _dartStalled || lineState == 'dart_stalled';
+    _state = lineState ?? _state;
+  }
 
-    entryUtcMs = _toInt(values['entry_utc_ms']) ?? entryUtcMs;
-    elapsedUs = _toInt(values['elapsed_us']) ?? elapsedUs;
-    lastPhase = values['phase'] ?? lastPhase;
-    dartPhase = values['dart_phase'] ?? dartPhase;
-    dartStep = _toInt(values['dart_step']) ?? dartStep;
-    dartGapMs = _toInt(values['dart_gap_ms']) ?? dartGapMs;
+  void _readScalars(Map<String, String> values) {
+    _entryUtcMs = _toInt(values['entry_utc_ms']) ?? _entryUtcMs;
+    _elapsedUs = _toInt(values['elapsed_us']) ?? _elapsedUs;
+    _lastPhase = values['phase'] ?? _lastPhase;
+    _dartPhase = values['dart_phase'] ?? _dartPhase;
+    _dartStep = _toInt(values['dart_step']) ?? _dartStep;
+    _dartGapMs = _toInt(values['dart_gap_ms']) ?? _dartGapMs;
+  }
 
+  void _readPhases(Map<String, String> values) {
     for (final entry in _phaseKeys.entries) {
       final value = _toInt(values[entry.key]);
       if (value == null) {
         continue;
       }
-      final previous = phasesUs[entry.value];
+      final previous = _phasesUs[entry.value];
       if (previous == null || value > previous) {
-        phasesUs[entry.value] = value;
+        _phasesUs[entry.value] = value;
       }
     }
   }
-
-  if (!recognised) {
-    return null;
-  }
-
-  return NativeBootTrace(
-    state: state,
-    entryUtcMs: entryUtcMs,
-    elapsedUs: elapsedUs,
-    phasesUs: phasesUs,
-    lastPhase: lastPhase,
-    timedOut: timedOut,
-    dartStalled: dartStalled,
-    dartPhase: dartPhase,
-    dartStep: dartStep,
-    dartGapMs: dartGapMs,
-  );
 }
 
 /// Deletes the trace file of the current process. Best effort.

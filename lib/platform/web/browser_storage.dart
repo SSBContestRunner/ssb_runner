@@ -3,23 +3,6 @@ import 'dart:js_interop_unsafe';
 
 import 'package:web/web.dart' as web;
 
-/// Result of `navigator.storage.estimate()`.
-class BrowserStorageEstimate {
-  const new({this.quota, this.usage});
-
-  final int? quota;
-  final int? usage;
-
-  double? get usedFraction {
-    final quota = this.quota;
-    final usage = this.usage;
-    if (quota == null || usage == null || quota <= 0) {
-      return null;
-    }
-    return usage / quota;
-  }
-}
-
 JSObject? _storageManager() {
   final storage = (web.window.navigator as JSObject).getProperty<JSObject?>(
     'storage'.toJS,
@@ -28,7 +11,7 @@ JSObject? _storageManager() {
 }
 
 /// Reads the origin's storage quota and usage, or null when unavailable.
-Future<BrowserStorageEstimate?> browserStorageEstimate() async {
+Future<({int? quota, int? usage})?> browserStorageEstimate() async {
   try {
     final storage = _storageManager();
     if (storage == null) {
@@ -38,13 +21,23 @@ Future<BrowserStorageEstimate?> browserStorageEstimate() async {
     final estimate = await storage
         .callMethod<JSPromise<JSObject>>('estimate'.toJS)
         .toDart;
-    return BrowserStorageEstimate(
+    return (
       quota: estimate.getProperty<JSNumber?>('quota'.toJS)?.toDartInt,
       usage: estimate.getProperty<JSNumber?>('usage'.toJS)?.toDartInt,
     );
   } on Object catch (_) {
     return null;
   }
+}
+
+/// Share of the quota in use, or null when it cannot be computed.
+double? storageUsedFraction(({int? quota, int? usage})? estimate) {
+  final quota = estimate?.quota;
+  final usage = estimate?.usage;
+  if (quota == null || usage == null || quota <= 0) {
+    return null;
+  }
+  return usage / quota;
 }
 
 /// Requests persistent storage. Returns null when the API is unavailable.

@@ -37,33 +37,17 @@ class AudioCheckService {
 
     AudioSegment? segment;
     try {
-      if (!_engine.isInitialized) return false;
+      final started = await _startSegment();
+      if (started == null) return false;
+      segment = started.segment;
 
-      var pcm = await loadExactAssetsPcmData(_sampleAsset);
-      if (pcm.isEmpty) {
-        // The asset is part of the bundle, so this only happens on a broken
-        // install; a generated tone still confirms that audio works.
-        pcm = generateTestTonePcm();
-      }
-      if (pcm.isEmpty) return false;
-
-      segment = _engine.createSegment(pcm);
-      if (segment == null) return false;
-
-      // Subscribe first, like AudioPlayer does, so a short clip cannot finish
-      // before anyone listens.
-      final finished = segment.finished.first;
-      segment.start();
-      if (!segment.hasVoice) return false;
-
-      await finished.timeout(_playbackTimeout, onTimeout: () {});
+      await started.finished.timeout(_playbackTimeout, onTimeout: () {});
       return true;
     } on Object catch (error, stackTrace) {
       log.warn(
         'audio check playback failed',
         tag: 'audio.check',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       return false;
     } finally {
@@ -74,6 +58,38 @@ class AudioCheckService {
       }
       _playing = false;
     }
+  }
+
+  /// Loads the sample, creates its segment and starts it; null when nothing
+  /// could be played.
+  Future<({AudioSegment segment, Future<void> finished})?>
+  _startSegment() async {
+    if (!_engine.isInitialized) return null;
+
+    final pcm = await _samplePcm();
+    if (pcm.isEmpty) return null;
+
+    final segment = _engine.createSegment(pcm);
+    if (segment == null) return null;
+
+    // Subscribe first, like AudioPlayer does, so a short clip cannot finish
+    // before anyone listens.
+    final finished = segment.finished.first;
+    segment.start();
+    if (!segment.hasVoice) {
+      await segment.dispose();
+      return null;
+    }
+    return (segment: segment, finished: finished);
+  }
+
+  /// The shipped sample, or a generated tone when the asset is unreadable.
+  Future<Uint8List> _samplePcm() async {
+    final pcm = await loadExactAssetsPcmData(_sampleAsset);
+    if (pcm.isNotEmpty) return pcm;
+    // The asset is part of the bundle, so this only happens on a broken
+    // install; a generated tone still confirms that audio works.
+    return generateTestTonePcm();
   }
 }
 

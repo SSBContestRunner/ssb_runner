@@ -3,6 +3,7 @@ import 'package:ssb_runner/contest_type/cq_wpx/cq_wpx_score_calculator.dart';
 import 'package:ssb_runner/contest_type/exchange_manager.dart';
 import 'package:ssb_runner/contest_type/score_calculator.dart';
 import 'package:ssb_runner/contest_type/station_exchange.dart';
+import 'package:ssb_runner/contest_type/station_exchange_format.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/training/session_random.dart';
 
@@ -18,9 +19,11 @@ class CqWpxContestType implements ContestType {
     );
     _builder = StationExchangeBuilder(
       plan: const MyExchangePlan(fields: [], sendsSerial: true),
-      config: stationExchange,
-      stationCallsign: stationCallsign,
-      dxccManager: dxccManager,
+      context: StationExchangeContext(
+        config: stationExchange,
+        stationCallsign: stationCallsign,
+        dxccManager: dxccManager,
+      ),
       exchangeAudioDigits: 3,
     );
   }

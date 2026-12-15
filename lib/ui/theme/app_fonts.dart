@@ -91,8 +91,7 @@ Future<void> _load(AppFontScript script) async {
       'CJK font subset failed to load',
       tag: 'ui',
       fields: <String, Object?>{'script': script.name},
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
   } finally {
     // The pending entry is bookkeeping for the load above, so its completed

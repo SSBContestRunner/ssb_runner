@@ -30,8 +30,7 @@ class WindowManagerVisibility implements AudioWindowVisibility {
       log.warn(
         'window visibility unavailable',
         tag: 'audio.monitor',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       return null;
     }

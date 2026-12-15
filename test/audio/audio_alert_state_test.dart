@@ -5,7 +5,7 @@ const _engineReady = AudioEngineStatus(initialized: true);
 
 AudioOutputStatus _status({bool? muted, double? volume, bool? hasDevice}) {
   return AudioOutputStatus(
-    hasDevice: hasDevice ?? true,
+    device: AudioOutputDevice(hasDevice: hasDevice ?? true),
     volume: volume ?? 0.5,
     muted: muted ?? false,
     source: AudioProbeSource.coreAudio,

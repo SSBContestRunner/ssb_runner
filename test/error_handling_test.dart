@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/error_handling.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/crash_issue_reporter.dart';
-import 'package:ssb_runner/ui/crash_report_page.dart';
+import 'package:ssb_runner/platform/crash/crash_report_mode.dart';
 import 'package:toastification/toastification.dart';
 
 Report _report(

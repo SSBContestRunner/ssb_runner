@@ -9,7 +9,7 @@ const _engineReady = AudioEngineStatus(initialized: true);
 
 AudioOutputStatus _status({bool? muted, double volume = 0.5}) {
   return AudioOutputStatus(
-    hasDevice: true,
+    device: const AudioOutputDevice(hasDevice: true),
     volume: volume,
     muted: muted ?? false,
     source: AudioProbeSource.coreAudio,
@@ -84,13 +84,14 @@ AudioOutputMonitor _monitor(
   Future<void> Function(Future<void> Function() task)? sampleScheduler,
 }) {
   return AudioOutputMonitor(
-    probe: probe,
-    readEngine: () => _engineReady,
-    clock: clock,
+    sources: AudioMonitorSources(probe: probe, readEngine: () => _engineReady),
+    timing: AudioMonitorTiming(
+      clock: clock,
+      sampleScheduler: sampleScheduler,
+      pollInterval: const Duration(seconds: 2),
+    ),
     visibilityFactory: visibilityFactory,
-    sampleScheduler: sampleScheduler,
     disabled: disabled,
-    pollInterval: const Duration(seconds: 2),
   );
 }
 

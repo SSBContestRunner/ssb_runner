@@ -13,7 +13,7 @@ import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/platform/audio/noise_bed_renderer_base.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
-import 'package:ssb_runner/state/qso_log_providers.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 
 import '../helpers/riverpod_test_harness.dart';
@@ -130,8 +130,7 @@ void main() {
     final renderer = _SlowBedRenderer();
     final player = AudioPlayer(
       engine: engine,
-      noiseBedRenderer: renderer,
-      gateFirstSegmentOnBed: true,
+      bed: AudioBedSetup(renderer: renderer, gateFirstSegmentOnBed: true),
     );
     addTearDown(player.stopPlay);
 
@@ -273,7 +272,7 @@ class _RecordingEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}

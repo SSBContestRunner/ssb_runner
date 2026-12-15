@@ -7,14 +7,11 @@ import 'dart:math';
 /// [Random] is sequence-coupled). This is what makes `questionSeed` and
 /// `audioSeed` independently reproducible (design §5.2).
 class SessionRandom {
-  factory(int seed) => SessionRandom._(
-    Random(_derive(seed, 'callsign')),
-    Random(_derive(seed, 'exchange')),
-    Random(_derive(seed, 'phonic')),
-    Random(_derive(seed, 'audio')),
-    seed,
-  );
-  new _(this._callsign, this._exchange, this._phonic, this._audio, this.seed);
+  new(this.seed)
+    : _callsign = Random(_derive(seed, 'callsign')),
+      _exchange = Random(_derive(seed, 'exchange')),
+      _phonic = Random(_derive(seed, 'phonic')),
+      _audio = Random(_derive(seed, 'audio'));
 
   final Random _callsign;
   final Random _exchange;

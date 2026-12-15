@@ -7,13 +7,17 @@ import 'package:ssb_runner/platform/audio/web/web_audio_signals.dart';
 WebAudioMonitor? _monitor;
 
 WebAudioMonitor _sharedMonitor() => _monitor ??= WebAudioMonitor(
-  initState: audioInitState,
-  engineInitialized: webAudioEngineInitialized,
-  deviceState: webAudioDeviceState,
-  audioContextState: webAudioContextState,
-  isVisible: webAudioPageVisible,
-  visibilityChanges: webAudioVisibilityChanges(),
-  retryInitialization: retryAudioInitialized,
+  engine: WebAudioEngineSignals(
+    initState: audioInitState,
+    ready: webAudioEngineInitialized,
+    deviceState: webAudioDeviceState,
+    contextState: webAudioContextState,
+  ),
+  page: WebAudioPageSignals(
+    visible: webAudioPageVisible,
+    changes: webAudioVisibilityChanges(),
+  ),
+  retry: retryAudioInitialized,
 );
 
 /// The monitor shared with the web badge and toaster widgets.

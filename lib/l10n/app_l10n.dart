@@ -12,8 +12,8 @@ import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 /// `MaterialLocalizations`/`CupertinoLocalizations`. Flutter 3.50 moved the
 /// widget sets to material_ui/cupertino_ui, and those widgets require the
 /// localizations from their own packages instead.
-const List<LocalizationsDelegate<dynamic>> appLocalizationsDelegates =
-    <LocalizationsDelegate<dynamic>>[
+const List<LocalizationsDelegate<Object?>> appLocalizationsDelegates =
+    <LocalizationsDelegate<Object?>>[
       AppLocalizations.delegate,
       ...GlobalMaterialLocalizations.delegates,
     ];

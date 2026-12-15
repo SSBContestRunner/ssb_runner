@@ -5,6 +5,8 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -104,19 +106,20 @@ void main() {
 
 TrainingRunReview _review(String runId) => TrainingRunReview(
   metadata: TrainingRunMetadata(
-    runId: runId,
-    contestId: 'CQ-WPX',
-    contestName: 'CQ WPX',
-    modeId: 'run',
-    difficultyId: 'standard',
-    questionSeed: 1,
-    audioSeed: 2,
-    startedAt: DateTime.utc(2026),
+    session: const TrainingSession(
+      contestId: 'CQ-WPX',
+      contestName: 'CQ WPX',
+      modeId: 'run',
+      difficultyId: 'standard',
+    ),
+    environment: const TrainingRunEnvironment(
+      seeds: TrainingSeeds(questionSeed: 1, audioSeed: 2),
+    ),
+    start: TrainingRunStart(runId: runId, startedAt: DateTime.utc(2026)),
   ),
-  endedAt: DateTime.utc(2026, 1, 1, 1),
-  qsoCount: 0,
-  correctCount: 0,
-  callsignErrors: 0,
-  exchangeErrors: 0,
-  score: 0,
+  tally: const TrainingRunTally(
+    score: TrainingRunScore(score: 0, qsoCount: 0, correctCount: 0),
+    errors: TrainingRunErrors(callsignErrors: 0, exchangeErrors: 0),
+  ),
+  timing: TrainingRunTiming(endedAt: DateTime.utc(2026, 1, 1, 1)),
 );

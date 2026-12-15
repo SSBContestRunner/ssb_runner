@@ -2,12 +2,60 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show immutable, visibleForTesting;
 
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
-import 'package:ssb_runner/ui/main_app/exit_flow.dart';
+import 'package:ssb_runner/platform/exit/exit_flow.dart';
+
+/// Time bounds of the desktop exit request.
+@immutable
+class ExitRequestTimeouts {
+  const new({
+    this.fallback = const Duration(seconds: 5),
+    this.settle = const Duration(seconds: 2),
+  });
+
+  /// Bound for the whole cleanup before the process is terminated.
+  @visibleForTesting
+  final Duration fallback;
+
+  /// Bound for an in-flight audio initialisation to settle.
+  @visibleForTesting
+  final Duration settle;
+}
+
+/// Process-ending calls, environment and time bounds of the desktop exit path.
+///
+/// Each override replaces exactly one production behaviour, so a test can drive
+/// the fallback without ending the test process
+/// (docs/design/test_coverage_95_design.md §3, Seam #6).
+@immutable
+class ExitProcessPorts {
+  const new({
+    this.killPid = Process.killPid,
+    this.exitProcess = exit,
+    this.environment,
+    this.timeouts = const ExitRequestTimeouts(),
+  });
+
+  /// Sends a termination signal to a pid; false when the signal failed.
+  @visibleForTesting
+  final bool Function(int pid) killPid;
+
+  /// Ends the process through the VM.
+  @visibleForTesting
+  final void Function(int code) exitProcess;
+
+  /// Environment override; `null` reads the real one.
+  @visibleForTesting
+  final Map<String, String>? environment;
+
+  /// Bounds for the watchdog and the settle wait.
+  @visibleForTesting
+  final ExitRequestTimeouts timeouts;
+}
 
 /// Answers the desktop exit request with a hard bound.
 ///
@@ -22,22 +70,11 @@ import 'package:ssb_runner/ui/main_app/exit_flow.dart';
 /// disposed. Any other state ends in a forced termination instead, because
 /// `ExitProcess` runs the plugin's DLL detach and that wait can be permanent
 /// once the Dart VM is gone.
-///
-/// The process-ending calls and the two time bounds are test seams: each one
-/// defaults to the production behaviour, so callers are unaffected
-/// (docs/design/test_coverage_95_design.md §3, Seam #6).
 Future<AppExitResponse> handlePlatformExitRequest({
   required AudioInitTracker audio,
   required AsyncAction stopAudioMonitor,
-  required AsyncAction deinitAudio,
-  required AsyncAction flushLogs,
-  required ExitCleanupErrorHandler onError,
-  AsyncAction? disposeWorkers,
-  @visibleForTesting bool Function(int pid) killPid = Process.killPid,
-  @visibleForTesting void Function(int code) exitProcess = exit,
-  @visibleForTesting Map<String, String>? environment,
-  @visibleForTesting Duration fallbackTimeout = const Duration(seconds: 5),
-  @visibleForTesting Duration settleTimeout = const Duration(seconds: 2),
+  required ExitCleanupPlan plan,
+  ExitProcessPorts ports = const ExitProcessPorts(),
 }) async {
   // Ends the process when the bounded cleanup never answers.
   //
@@ -52,67 +89,69 @@ Future<AppExitResponse> handlePlatformExitRequest({
   void forceExit() {
     _trace('fallback_fired');
     log.warn('exit fallback fired', tag: 'exit');
-    if (killPid(pid)) {
+    if (ports.killPid(pid)) {
       return;
     }
-    exitProcess(0);
+    ports.exitProcess(0);
   }
 
   _trace('enter');
-  Timer(fallbackTimeout, forceExit);
+  // Held by reference so every answered path cancels it: a watchdog that
+  // outlives the request it guards would terminate whatever runs next in the
+  // process. Left armed after a clean answer it killed the `flutter test`
+  // process of the suite that covers this file, which surfaced as a
+  // flutter_tools teardown failure once the loaded runner pushed the remaining
+  // tests past the five-second bound.
+  final watchdog = Timer(ports.timeouts.fallback, forceExit);
+  try {
+    // CI only: keeps the request unanswered so the smoke test can prove that
+    // the fallback above ends the process on its own.
+    final environment = ports.environment ?? Platform.environment;
+    if (environment['SSB_RUNNER_TEST_EXIT_HANG'] == '1') {
+      await Completer<void>().future;
+    }
 
-  // CI only: keeps the request unanswered so the smoke test can prove that
-  // the fallback above ends the process on its own.
-  if ((environment ?? Platform.environment)['SSB_RUNNER_TEST_EXIT_HANG'] ==
-      '1') {
-    await Completer<void>().future;
+    log.info('exit requested', tag: 'exit');
+    _trace('logged');
+
+    // Stop probing before the engine is torn down, so no platform read can run
+    // concurrently with `deinitAsync()`.
+    await stopAudioMonitor();
+    _trace('audio_monitor_stopped');
+
+    // 1) Let an in-flight initialisation settle (normally 28-411 ms). Closing
+    // the window inside that window used to skip the deinit and answer `exit`,
+    // which hangs inside ExitProcess (mechanism B in the design doc).
+    final settled = await audio.settledWithin(ports.timeouts.settle);
+    _trace(settled ? 'settled' : 'settled_timeout');
+    if (!settled) {
+      return await _hardExit(
+        'hard_exit_init_running',
+        plan: plan,
+        ports: ports,
+      );
+    }
+
+    // 2) Always dispose, bounded, whether the engine is running, never
+    // initialised or failed to initialise; see §4.1 for why no state is allowed
+    // to skip this.
+    final disposed = await runBoundedExitCleanup(plan: plan);
+    _trace(disposed ? 'deinit_done' : 'deinit_unfinished');
+    if (!disposed) {
+      return await _hardExit(
+        'hard_exit_deinit_unfinished',
+        plan: plan,
+        ports: ports,
+      );
+    }
+
+    _trace('answering_exit');
+    return AppExitResponse.exit;
+  } finally {
+    // The hard exits never reach this point on purpose: they leave the watchdog
+    // armed because the process is terminated from inside them.
+    watchdog.cancel();
   }
-
-  log.info('exit requested', tag: 'exit');
-  _trace('logged');
-
-  // Stop probing before the engine is torn down, so no platform read can run
-  // concurrently with `deinitAsync()`.
-  await stopAudioMonitor();
-  _trace('audio_monitor_stopped');
-
-  // 1) Let an in-flight initialisation settle (normally 28-411 ms). Closing the
-  // window inside that window used to skip the deinit and answer `exit`, which
-  // hangs inside ExitProcess (mechanism B in the design doc).
-  final settled = await audio.settledWithin(settleTimeout);
-  _trace(settled ? 'settled' : 'settled_timeout');
-  if (!settled) {
-    return await _hardExit(
-      'hard_exit_init_running',
-      flushLogs: flushLogs,
-      onError: onError,
-      killPid: killPid,
-      exitProcess: exitProcess,
-    );
-  }
-
-  // 2) Always dispose, bounded, whether the engine is running, never
-  // initialised or failed to initialise; see §4.1 for why no state is allowed
-  // to skip this.
-  final disposed = await runBoundedExitCleanup(
-    deinitAudio: deinitAudio,
-    disposeWorkers: disposeWorkers,
-    flushLogs: flushLogs,
-    onError: onError,
-  );
-  _trace(disposed ? 'deinit_done' : 'deinit_unfinished');
-  if (!disposed) {
-    return await _hardExit(
-      'hard_exit_deinit_unfinished',
-      flushLogs: flushLogs,
-      onError: onError,
-      killPid: killPid,
-      exitProcess: exitProcess,
-    );
-  }
-
-  _trace('answering_exit');
-  return AppExitResponse.exit;
 }
 
 /// Ends the process without answering the exit request.
@@ -123,20 +162,18 @@ Future<AppExitResponse> handlePlatformExitRequest({
 /// Logs are flushed first so the trace survives the termination.
 Future<AppExitResponse> _hardExit(
   String reason, {
-  required AsyncAction flushLogs,
-  required ExitCleanupErrorHandler onError,
-  required bool Function(int pid) killPid,
-  required void Function(int code) exitProcess,
+  required ExitCleanupPlan plan,
+  required ExitProcessPorts ports,
 }) async {
   _trace(reason);
   await runBoundedExitStep(
     step: 'log flush',
-    action: flushLogs,
+    action: plan.flushLogs,
     timeout: const Duration(milliseconds: 500),
-    onError: onError,
+    onError: plan.onError,
   );
-  if (!killPid(pid)) {
-    exitProcess(1);
+  if (!ports.killPid(pid)) {
+    ports.exitProcess(1);
   }
   // The process is being terminated; never answer the request.
   return await Completer<AppExitResponse>().future;

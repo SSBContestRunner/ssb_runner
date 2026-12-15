@@ -8,7 +8,12 @@ import 'package:ssb_runner/audio/ssb_if_filter.dart';
 /// Shared by the receiver noise bed and the in-signal SNR noise so both are
 /// shaped by exactly the same SSB passband.
 class Biquad {
-  new _(this._b0, this._b1, this._b2, this._a1, this._a2);
+  new _(({double b0, double b1, double b2}) b, ({double a1, double a2}) a)
+    : _b0 = b.b0,
+      _b1 = b.b1,
+      _b2 = b.b2,
+      _a1 = a.a1,
+      _a2 = a.a2;
 
   factory lowPass(int sampleRate, double frequency, double q) {
     final omega = 2 * pi * frequency / sampleRate;
@@ -16,11 +21,12 @@ class Biquad {
     final alpha = sin(omega) / (2 * q);
     final a0 = 1 + alpha;
     return Biquad._(
-      (1 - cosOmega) / 2 / a0,
-      (1 - cosOmega) / a0,
-      (1 - cosOmega) / 2 / a0,
-      -2 * cosOmega / a0,
-      (1 - alpha) / a0,
+      (
+        b0: (1 - cosOmega) / 2 / a0,
+        b1: (1 - cosOmega) / a0,
+        b2: (1 - cosOmega) / 2 / a0,
+      ),
+      (a1: -2 * cosOmega / a0, a2: (1 - alpha) / a0),
     );
   }
 
@@ -30,11 +36,12 @@ class Biquad {
     final alpha = sin(omega) / (2 * q);
     final a0 = 1 + alpha;
     return Biquad._(
-      (1 + cosOmega) / 2 / a0,
-      -(1 + cosOmega) / a0,
-      (1 + cosOmega) / 2 / a0,
-      -2 * cosOmega / a0,
-      (1 - alpha) / a0,
+      (
+        b0: (1 + cosOmega) / 2 / a0,
+        b1: -(1 + cosOmega) / a0,
+        b2: (1 + cosOmega) / 2 / a0,
+      ),
+      (a1: -2 * cosOmega / a0, a2: (1 - alpha) / a0),
     );
   }
 
@@ -46,11 +53,8 @@ class Biquad {
     final alpha = sin(omega) / (2 * q);
     final a0 = 1 + alpha;
     return Biquad._(
-      alpha / a0,
-      0,
-      -alpha / a0,
-      -2 * cosOmega / a0,
-      (1 - alpha) / a0,
+      (b0: alpha / a0, b1: 0, b2: -alpha / a0),
+      (a1: -2 * cosOmega / a0, a2: (1 - alpha) / a0),
     );
   }
 
@@ -67,11 +71,12 @@ class Biquad {
     final a = pow(10, gainDb / 40).toDouble();
     final a0 = 1 + alpha / a;
     return Biquad._(
-      (1 + alpha * a) / a0,
-      -2 * cosOmega / a0,
-      (1 - alpha * a) / a0,
-      -2 * cosOmega / a0,
-      (1 - alpha / a) / a0,
+      (
+        b0: (1 + alpha * a) / a0,
+        b1: -2 * cosOmega / a0,
+        b2: (1 - alpha * a) / a0,
+      ),
+      (a1: -2 * cosOmega / a0, a2: (1 - alpha / a) / a0),
     );
   }
 
@@ -152,7 +157,9 @@ class Biquad {
 /// speech or a frequency-shifted pile-up voice) without changing its level.
 class SsbPassbandFilter {
   new({this.sampleRate = 24000})
-    : _ifFilter = SsbEllipticIfFilter(sampleRate: sampleRate);
+    : _ifFilter = SsbEllipticIfFilter(
+        passband: SsbIfPassband(sampleRate: sampleRate),
+      );
 
   final int sampleRate;
   final SsbEllipticIfFilter _ifFilter;
@@ -174,7 +181,9 @@ class SsbPassbandFilter {
 /// passband even though the out-of-band hiss is gone.
 class SsbNoiseShaper {
   new({this.sampleRate = 24000})
-    : _ifFilter = SsbEllipticIfFilter(sampleRate: sampleRate) {
+    : _ifFilter = SsbEllipticIfFilter(
+        passband: SsbIfPassband(sampleRate: sampleRate),
+      ) {
     // RMS of uniform white on [-1, 1], reduced by the fraction of its power
     // that lies inside the passband.
     _inBandWhiteRms =
@@ -275,6 +284,11 @@ class SsbNoiseShaper {
   static final Map<String, double> _gainCache = <String, double>{};
 }
 
+/// Center and Q of the pile-up timbre tilt.
+const double _tiltFrequencyHz = 1200;
+
+const double _tiltQ = 0.8;
+
 /// Applies a small peaking-EQ tilt to 16-bit mono PCM.
 ///
 /// Pile-up uses this to make two stations with the same accent sound like two
@@ -283,14 +297,12 @@ class SsbNoiseShaper {
 Uint8List applyTimbreTilt(
   Uint8List pcm, {
   required double gainDb,
-  double frequency = 1200,
-  double q = 0.8,
   int sampleRate = 24000,
 }) {
   final count = pcm.length ~/ 2;
   if (count == 0 || gainDb == 0) return Uint8List.fromList(pcm);
 
-  final filter = Biquad.peaking(sampleRate, frequency, q, gainDb);
+  final filter = Biquad.peaking(sampleRate, _tiltFrequencyHz, _tiltQ, gainDb);
   final input = ByteData.sublistView(pcm);
   final output = Uint8List(count * 2);
   final data = ByteData.sublistView(output);

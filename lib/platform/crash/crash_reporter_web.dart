@@ -34,8 +34,7 @@ Future<CrashSubmission> submitCrashReport(Report report) async {
     return const CrashSubmission(outcome: CrashReportOutcome.disabled);
   }
 
-  if (crashVerificationRequired &&
-      (turnstileToken == null || turnstileToken.isEmpty)) {
+  if (_verificationMissing(turnstileToken)) {
     log.warn(
       'crash report blocked: missing Turnstile verification token',
       tag: 'crash',
@@ -44,65 +43,88 @@ Future<CrashSubmission> submitCrashReport(Report report) async {
   }
 
   try {
-    final payload = await buildWebCrashPayload(report);
-    final headers = web.Headers()..set('content-type', 'application/json');
-    if (turnstileToken != null && turnstileToken.isNotEmpty) {
-      headers.set('x-turnstile-token', turnstileToken);
-      payload['cf-turnstile-response'] = turnstileToken;
-    }
-
-    final request = web.Request(
-      _proxyUrl.toJS,
-      web.RequestInit(
-        method: 'POST',
-        headers: headers,
-        body: jsonEncode(payload).toJS,
-      ),
-    );
-
-    final response = await web.window.fetch(request).toDart;
-    final text = (await response.text().toDart).toDart;
-
-    if (response.status == 429) {
-      log.warn('crash proxy rate limited', tag: 'crash');
-      return const CrashSubmission(outcome: CrashReportOutcome.failed);
-    }
-    if (response.status == 403) {
-      log.warn('crash proxy rejected verification', tag: 'crash');
-      return const CrashSubmission(outcome: CrashReportOutcome.failed);
-    }
-    if (!response.ok) {
-      log.error(
-        'crash proxy rejected the report',
-        tag: 'crash',
-        fields: <String, Object?>{'status': response.status},
-      );
-      return const CrashSubmission(outcome: CrashReportOutcome.failed);
-    }
-
-    if (text.trim().isEmpty) {
-      return const CrashSubmission(outcome: CrashReportOutcome.created);
-    }
-
-    final decoded = jsonDecode(text);
-    if (decoded is Map<String, dynamic>) {
-      final issueUrl = decoded['issueUrl'];
-      return CrashSubmission(
-        outcome: decoded['duplicate'] == true
-            ? CrashReportOutcome.duplicate
-            : CrashReportOutcome.created,
-        issueUrl: issueUrl is String ? Uri.tryParse(issueUrl) : null,
-      );
-    }
-
-    return const CrashSubmission(outcome: CrashReportOutcome.created);
+    return await _post(report, turnstileToken);
   } on Object catch (error, stackTrace) {
     log.error(
       'crash report submission failed',
       tag: 'crash',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
     return const CrashSubmission(outcome: CrashReportOutcome.failed);
   }
+}
+
+bool _verificationMissing(String? turnstileToken) {
+  if (!crashVerificationRequired) {
+    return false;
+  }
+  return turnstileToken == null || turnstileToken.isEmpty;
+}
+
+Future<CrashSubmission> _post(Report report, String? turnstileToken) async {
+  final payload = await buildWebCrashPayload(report);
+  final request = web.Request(
+    _proxyUrl.toJS,
+    web.RequestInit(
+      method: 'POST',
+      headers: _headers(turnstileToken, payload),
+      body: jsonEncode(payload).toJS,
+    ),
+  );
+
+  final response = await web.window.fetch(request).toDart;
+  final text = (await response.text().toDart).toDart;
+  return _outcome(response, text);
+}
+
+web.Headers _headers(String? turnstileToken, Map<String, Object?> payload) {
+  final headers = web.Headers()..set('content-type', 'application/json');
+  if (turnstileToken == null || turnstileToken.isEmpty) {
+    return headers;
+  }
+  headers.set('x-turnstile-token', turnstileToken);
+  payload['cf-turnstile-response'] = turnstileToken;
+  return headers;
+}
+
+CrashSubmission _outcome(web.Response response, String text) {
+  if (!response.ok) {
+    return _rejected(response.status);
+  }
+  if (text.trim().isEmpty) {
+    return const CrashSubmission(outcome: CrashReportOutcome.created);
+  }
+  return _submissionFrom(text);
+}
+
+CrashSubmission _rejected(int status) {
+  if (status == 429) {
+    log.warn('crash proxy rate limited', tag: 'crash');
+    return const CrashSubmission(outcome: CrashReportOutcome.failed);
+  }
+  if (status == 403) {
+    log.warn('crash proxy rejected verification', tag: 'crash');
+    return const CrashSubmission(outcome: CrashReportOutcome.failed);
+  }
+  log.error(
+    'crash proxy rejected the report',
+    tag: 'crash',
+    fields: <String, Object?>{'status': status},
+  );
+  return const CrashSubmission(outcome: CrashReportOutcome.failed);
+}
+
+CrashSubmission _submissionFrom(String text) {
+  final decoded = jsonDecode(text);
+  if (decoded is! Map<String, Object?>) {
+    return const CrashSubmission(outcome: CrashReportOutcome.created);
+  }
+
+  final issueUrl = decoded['issueUrl'];
+  return CrashSubmission(
+    outcome: decoded['duplicate'] == true
+        ? CrashReportOutcome.duplicate
+        : CrashReportOutcome.created,
+    issueUrl: issueUrl is String ? Uri.tryParse(issueUrl) : null,
+  );
 }

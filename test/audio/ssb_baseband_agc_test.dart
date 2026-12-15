@@ -42,40 +42,70 @@ double _peakOf(
 void main() {
   group('SsbSimConfig serialisation', () {
     test('an unknown sideband name falls back to USB', () {
-      final json = const SsbSimConfig(sideband: SsbSideband.lsb).toJson()
-        ..['sideband'] = 'data';
+      final json = const SsbSimConfig(
+        receiver: SsbReceiverConfig(
+          session: SsbSessionConfig(sideband: SsbSideband.lsb),
+        ),
+      ).toJson()..['sideband'] = 'data';
 
       final restored = SsbSimConfig.fromJson(json);
 
-      expect(restored.sideband, SsbSideband.usb);
+      expect(restored.receiver.session.sideband, SsbSideband.usb);
       expect(restored.sampleRate, 24000);
     });
 
-    test('copyWith replaces only the requested fields', () {
-      const original = SsbSimConfig(qrnRate: 5, noiseFloorRms: 0.13);
+    test('copyWith replaces only the requested sub-configs', () {
+      const original = SsbSimConfig(
+        receiver: SsbReceiverConfig(
+          passband: SsbPassbandConfig(noiseFloorRms: 0.13),
+        ),
+        qrn: SsbQrnConfig(sferic: SsbSfericConfig(rate: 5)),
+      );
 
-      final seeded = original.copyWith(seed: 4242, sideband: SsbSideband.lsb);
+      final seeded = original.copyWith(
+        receiver: SsbReceiverConfig(
+          session: const SsbSessionConfig(
+            seed: 4242,
+            sideband: SsbSideband.lsb,
+          ),
+          passband: original.receiver.passband,
+        ),
+      );
 
-      expect(seeded.seed, 4242);
-      expect(seeded.sideband, SsbSideband.lsb);
-      expect(seeded.qrnRate, 5);
-      expect(seeded.noiseFloorRms, 0.13);
-      // Untouched fields keep their values, so the default seed is preserved.
-      expect(original.copyWith(qrnRate: 1).seed, original.seed);
+      expect(seeded.receiver.session.seed, 4242);
+      expect(seeded.receiver.session.sideband, SsbSideband.lsb);
+      expect(seeded.qrn.sferic.rate, 5);
+      expect(seeded.receiver.passband.noiseFloorRms, 0.13);
+      // Untouched sub-configs keep their values, so the default seed stays.
+      expect(
+        original
+            .copyWith(qrn: const SsbQrnConfig(sferic: SsbSfericConfig(rate: 1)))
+            .receiver
+            .session
+            .seed,
+        original.receiver.session.seed,
+      );
     });
   });
 
   group('optional audio AGC', () {
     test('lifts a quiet floor towards the -18 dBFS target', () {
       const quiet = SsbSimConfig(
-        noiseFloorRms: 0.05,
-        qrnDb: ssbLayerOffDb,
-        qrnRate: 0,
+        receiver: SsbReceiverConfig(
+          passband: SsbPassbandConfig(noiseFloorRms: 0.05),
+        ),
+        qrn: SsbQrnConfig(sferic: SsbSfericConfig(db: ssbLayerOffDb, rate: 0)),
       );
 
       final withoutAgc = _steadyRms(SsbBasebandSimulator(quiet));
       final withAgc = _steadyRms(
-        SsbBasebandSimulator(quiet.copyWith(enableAgc: true)),
+        SsbBasebandSimulator(
+          quiet.copyWith(
+            output: const SsbOutputConfig(
+              guard: SsbOutputGuardConfig(enableAgc: true),
+            ),
+          ),
+        ),
       );
 
       expect(withAgc, greaterThan(withoutAgc * 2));
@@ -84,11 +114,21 @@ void main() {
     });
 
     test('keeps a very loud floor below full scale', () {
-      const loud = SsbSimConfig(noiseFloorRms: 0.95);
+      const loud = SsbSimConfig(
+        receiver: SsbReceiverConfig(
+          passband: SsbPassbandConfig(noiseFloorRms: 0.95),
+        ),
+      );
 
       final withoutAgc = _peakOf(SsbBasebandSimulator(loud));
       final withAgc = _peakOf(
-        SsbBasebandSimulator(loud.copyWith(enableAgc: true)),
+        SsbBasebandSimulator(
+          loud.copyWith(
+            output: const SsbOutputConfig(
+              guard: SsbOutputGuardConfig(enableAgc: true),
+            ),
+          ),
+        ),
       );
 
       // The unprocessed floor runs well past full scale; the AGC plus its
@@ -99,7 +139,9 @@ void main() {
   });
 
   group('time-budgeted render', () {
-    const config = SsbSimConfig(qrnRate: 0, qrnDb: ssbLayerOffDb);
+    const config = SsbSimConfig(
+      qrn: SsbQrnConfig(sferic: SsbSfericConfig(db: ssbLayerOffDb, rate: 0)),
+    );
 
     test(
       'matches the synchronous bytes when yielding to an idle callback',

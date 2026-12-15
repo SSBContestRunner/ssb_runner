@@ -224,7 +224,7 @@ void main() {
       // No active handle yet: all controls must be no-ops.
       engine
         ..setNoiseBedVolume(0.2)
-        ..setNoiseBedPaused(true)
+        ..setNoiseBedPaused(paused: true)
         ..fadeNoiseBedVolume(0.1, const Duration(milliseconds: 50));
       expect(client.setVolumeCalls, isEmpty);
       expect(client.setPauseCalls, isEmpty);
@@ -235,7 +235,7 @@ void main() {
 
       engine
         ..setNoiseBedVolume(0.8)
-        ..setNoiseBedPaused(true)
+        ..setNoiseBedPaused(paused: true)
         ..fadeNoiseBedVolume(0.25, const Duration(milliseconds: 120));
 
       expect(client.setVolumeCalls, [(handle: handle, volume: 0.8)]);
@@ -433,7 +433,7 @@ void main() {
       client
         ..fadeVolume(handle, 0.2, const Duration(milliseconds: 50))
         ..setVolume(handle, 0.3)
-        ..setPause(handle, true);
+        ..setPause(handle, pause: true);
       await client.stop(handle);
       await client.disposeSource(loaded);
       await client.disposeSource(stream);
