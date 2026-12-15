@@ -317,10 +317,11 @@ QualityReport buildQualityReport({
   );
 }
 
-/// Renders the Markdown report for `quality/report/summary.md` and
-/// `$GITHUB_STEP_SUMMARY`.
+/// Renders the Markdown report for `quality/report/summary.md`, the sticky PR
+/// comment and `$GITHUB_STEP_SUMMARY`.
 String renderQualitySummaryMarkdown(QualityReport report) {
   final buffer = StringBuffer()
+    ..writeln('<!-- ssb-runner-static-analysis-report -->')
     ..writeln('## Static checks')
     ..writeln()
     ..writeln('| Check | Result | Details |')
