@@ -186,6 +186,17 @@ const List<String> _requiredHeaders = <String>[
   'FLAC/all.h',
 ];
 
+/// Known digests of the pinned upstream prebuild tree (content only).
+///
+/// The digest is computed from the same files the upstream hook validates:
+/// headers, markers and target-architecture libraries. Entries are added per
+/// platform once observed in CI so the release content is fixed alongside its
+/// tag without writing any upstream marker ourselves.
+const Map<String, String> pinnedPrebuildDigests = <String, String>{
+  'v1.0.2/linux/x64':
+      '83794607b27909c05e7c4bc3fec5406d3dbb95cf7091a52b205ee82711abf247',
+};
+
 const String _versionFileName = 'flutter_soloud_prebuild_version.txt';
 const String _installMarkerFileName = 'flutter_soloud_prebuild_installed.txt';
 
@@ -197,6 +208,7 @@ const String _installMarkerFileName = 'flutter_soloud_prebuild_installed.txt';
 PrebuildValidation validatePrebuild({
   required String repoRoot,
   PrebuildTarget? target,
+  Map<String, String> expectedDigests = pinnedPrebuildDigests,
 }) {
   final resolvedTarget = target ?? PrebuildTarget.current();
   final errors = <String>[];
@@ -309,6 +321,16 @@ PrebuildValidation validatePrebuild({
   }
 
   final digestResult = _digestPrebuildTree(prebuildRoot);
+  final expectedDigest =
+      expectedDigests['$tag/${resolvedTarget.os}/${resolvedTarget.arch}'];
+  if (expectedDigest != null &&
+      digestResult.$1.isNotEmpty &&
+      digestResult.$1 != expectedDigest) {
+    errors.add(
+      'Prebuild digest ${digestResult.$1} does not match pinned digest '
+      '$expectedDigest for $tag/${resolvedTarget.os}/${resolvedTarget.arch}',
+    );
+  }
   return PrebuildValidation(
     tag: tag,
     digest: digestResult.$1,

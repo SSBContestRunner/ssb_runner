@@ -161,6 +161,7 @@ void main() {
       final first = validatePrebuild(
         repoRoot: repo.path,
         target: const PrebuildTarget(os: 'linux', arch: 'x64'),
+        expectedDigests: const <String, String>{},
       );
       expect(first.valid, isTrue, reason: first.errors.join('; '));
       expect(first.tag, 'v1.0.2');
@@ -169,6 +170,7 @@ void main() {
       final second = validatePrebuild(
         repoRoot: repo.path,
         target: const PrebuildTarget(os: 'linux', arch: 'x64'),
+        expectedDigests: const <String, String>{},
       );
       expect(second.digest, first.digest);
     });
@@ -178,6 +180,7 @@ void main() {
       final result = validatePrebuild(
         repoRoot: repo.path,
         target: const PrebuildTarget(os: 'linux', arch: 'x64'),
+        expectedDigests: const <String, String>{},
       );
       expect(result.valid, isFalse);
       expect(result.errors.join(), contains('latest'));
@@ -191,17 +194,35 @@ void main() {
       final result = validatePrebuild(
         repoRoot: repo.path,
         target: const PrebuildTarget(os: 'linux', arch: 'x64'),
+        expectedDigests: const <String, String>{},
       );
       expect(result.valid, isFalse);
       expect(result.staleInputs.join(), contains('opus/opus.h'));
       expect(result.staleInputs.join(), contains('libogg.so'));
     });
 
+    test(
+      'rejects a prebuild whose digest differs from the pinned value',
+      () async {
+        await createLayout();
+        final result = validatePrebuild(
+          repoRoot: repo.path,
+          target: const PrebuildTarget(os: 'linux', arch: 'x64'),
+          expectedDigests: const <String, String>{
+            'v1.0.2/linux/x64': '0000000000000000000000000000000000000000000000000000000000000000',
+          },
+        );
+        expect(result.valid, isFalse);
+        expect(result.errors.join(), contains('does not match pinned digest'));
+      },
+    );
+
     test('rejects a library built for the wrong architecture', () async {
       await createLayout(machine: 183);
       final result = validatePrebuild(
         repoRoot: repo.path,
         target: const PrebuildTarget(os: 'linux', arch: 'x64'),
+        expectedDigests: const <String, String>{},
       );
       expect(result.valid, isFalse);
       expect(result.errors.join(), contains('wrong ELF architecture'));
