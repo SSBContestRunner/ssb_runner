@@ -13,6 +13,7 @@ import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
+import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
@@ -617,6 +618,36 @@ void main() {
       });
 
       // Every seed mode resolves a warm-up without surfacing an error.
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'default noise warm-up forwards the selected difficulty and locked seed',
+    (tester) async {
+      final prefs = await SharedPreferencesWithCache.create(
+        cacheOptions: const SharedPreferencesWithCacheOptions(),
+      );
+      final settings = AppSettings(prefs: prefs)
+        ..difficulty = TrainingDifficulty.advanced
+        ..lockAudioSeed = true
+        ..audioSeed = 4242;
+      final beds = <(TrainingDifficulty, int)>[];
+      debugNoiseBedPrepareOverride = (difficulty, audioSeed) async {
+        beds.add((difficulty, audioSeed));
+      };
+      addTearDown(() => debugNoiseBedPrepareOverride = null);
+
+      await tester.runAsync(() async {
+        await prefetchDeferredUiForSettings(
+          settings,
+          audioLoader: () => _RecordingAudioLoader(<AudioWarmUpRequest>[]),
+        );
+      });
+
+      expect(beds, <(TrainingDifficulty, int)>[
+        (TrainingDifficulty.advanced, 4242),
+      ]);
       expect(tester.takeException(), isNull);
     },
   );
