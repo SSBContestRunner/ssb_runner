@@ -718,8 +718,8 @@ runs:
         pr-comment	${OUTCOME_COMMENT:-}
         EOF
         report_status="missing"
-        if [ -f ../coverage/report/manifest.json ]; then
-          report_status=$(jq -r '.status // "unknown"' ../coverage/report/manifest.json)
+        if [ -f ../../coverage/report/manifest.json ]; then
+          report_status=$(jq -r '.status // "unknown"' ../../coverage/report/manifest.json)
         fi
         artifact_name=""
         if [ "${PUBLISH_REPORTS}" = "true" ] && [ "${REPORT_VALID}" = "true" ] && [ "${OUTCOME_ARTIFACT:-}" = "success" ]; then
