@@ -234,10 +234,12 @@ jobs:
         uses: ./.github/actions/setup-flutter
 
       - name: Download coverage report
+        id: download-report
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        continue-on-error: true
         with:
-          name: coverage-report
+          # The attempt-qualified name prevents a rerun from downloading an
+          # artifact left by an earlier attempt of the same workflow run.
+          name: coverage-report-${{ github.run_id }}-${{ github.run_attempt }}
           path: coverage
 
       - name: Set up Node.js
@@ -265,8 +267,33 @@ jobs:
             deploy/cloudflare/crash-proxy/test/*.test.ts \
             deploy/cloudflare/test/*.test.ts
 
+      - name: Install coverage tool dependencies
+        shell: bash
+        working-directory: tool/ci
+        run: dart pub get
+
+      - name: Verify Sonar coverage inputs
+        # Reject missing, stale, corrupt or foreign-commit inputs before the
+        # scan: the same filtered LCOV and manifest identity the test job
+        # produced, plus this run's Cloudflare LCOV and sonar-project paths.
+        id: verify-inputs
+        shell: bash
+        working-directory: tool/ci
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+          EXPECTED_RUN_ID: ${{ github.run_id }}
+          EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          dart run bin/coverage.dart verify-sonar-inputs \
+            --repo ../.. \
+            --commit "$EXPECTED_COMMIT" \
+            --run-id "$EXPECTED_RUN_ID" \
+            --run-attempt "$EXPECTED_RUN_ATTEMPT"
+
       - name: Authenticate with SonarQube Cloud (OIDC)
         id: sonar-auth
+        if: steps.verify-inputs.outcome == 'success'
         continue-on-error: true
         uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
         with:
@@ -274,12 +301,43 @@ jobs:
 
       - name: Scan with SonarQube Cloud
         id: sonar-scan
-        if: steps.sonar-auth.outcome == 'success'
+        if: steps.verify-inputs.outcome == 'success' && steps.sonar-auth.outcome == 'success'
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
 
       - name: Enforce SonarQube Quality Gate (0 issues / 0 security issues)
-        if: steps.sonar-auth.outcome == 'success' && steps.sonar-scan.outcome == 'success'
+        id: sonar-gate
+        if: >-
+          steps.verify-inputs.outcome == 'success' &&
+          steps.sonar-auth.outcome == 'success' &&
+          steps.sonar-scan.outcome == 'success'
         run: python3 tool/ci/check_sonar_gate.py
+
+      - name: Fail when a required Sonar step was skipped or failed
+        # A missing required input must fail the required check explicitly,
+        # pointing at the upstream coverage job, instead of silently skipping
+        # the scan/gate steps.
+        if: always() && !cancelled()
+        shell: bash
+        env:
+          VERIFY_OUTCOME: ${{ steps.verify-inputs.outcome }}
+          DOWNLOAD_OUTCOME: ${{ steps.download-report.outcome }}
+          AUTH_OUTCOME: ${{ steps.sonar-auth.outcome }}
+          SCAN_OUTCOME: ${{ steps.sonar-scan.outcome }}
+          GATE_OUTCOME: ${{ steps.sonar-gate.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "${DOWNLOAD_OUTCOME}" != "success" ]; then
+            echo "::error::Coverage report artifact could not be downloaded; inspect the upstream Test & Coverage job."
+            exit 1
+          fi
+          if [ "${VERIFY_OUTCOME}" != "success" ]; then
+            echo "::error::Sonar coverage inputs are missing, stale or invalid; scan was not performed. Inspect the Test & Coverage job."
+            exit 1
+          fi
+          if [ "${AUTH_OUTCOME}" != "success" ] || [ "${SCAN_OUTCOME}" != "success" ] || [ "${GATE_OUTCOME}" != "success" ]; then
+            echo "::error::Sonar quality gate did not complete (auth=${AUTH_OUTCOME}, scan=${SCAN_OUTCOME}, gate=${GATE_OUTCOME})"
+            exit 1
+          fi
 
   # Static web bundle: build, prune, hash and validate the artifact described by
   # docs/design/web_static_deployment_design.md. It is deliberately not part of
