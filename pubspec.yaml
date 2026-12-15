@@ -107,6 +107,12 @@ hooks:
   user_defines:
     sqlite3:
       source: sqlite3
+    # Pin the upstream Xiph prebuild release so its headers and target
+    # libraries are deterministic across CI cache restores instead of
+    # resolving the moving `latest` release (docs/design/
+    # ci_native_hooks_and_coverage_gate_design.md §3.1).
+    flutter_soloud:
+      prebuild_tag: v1.0.2
 
 # Web WASM assets (web/sqlite3.wasm, web/drift_worker.js) must stay paired with
 # the resolved `drift` version:
