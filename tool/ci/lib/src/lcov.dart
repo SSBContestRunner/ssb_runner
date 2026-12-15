@@ -124,6 +124,13 @@ class LcovFile {
   }
 
   void write(String path) {
+    final file = File(path);
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(serialize());
+  }
+
+  /// Encodes this LCOV file in the canonical format used by [write].
+  String serialize() {
     final buffer = StringBuffer();
     for (final record in records) {
       final lines = record.lines.keys.toList()..sort();
@@ -146,9 +153,7 @@ class LcovFile {
         ..writeln('BRH:${record.hitBranches}')
         ..writeln('end_of_record');
     }
-    final file = File(path);
-    file.parent.createSync(recursive: true);
-    file.writeAsStringSync(buffer.toString());
+    return buffer.toString();
   }
 }
 

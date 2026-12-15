@@ -241,6 +241,29 @@ NewFilesResult newFileCoverage({
   return NewFilesResult(files, missing);
 }
 
+/// Whether [path] contains executable Dart declarations.
+///
+/// A record for a declaration-only file (for example a `part` holding only
+/// `static const` palette entries) legitimately has no `DA:` lines; a record
+/// with no lines for executable code is incomplete.
+bool sourceHasExecutableCode(String repoRoot, String path) {
+  final file = File(p.joinAll(<String>[repoRoot, ...path.split('/')]));
+  if (!file.existsSync()) {
+    return true;
+  }
+  final String source;
+  try {
+    source = file.readAsStringSync();
+  } on FileSystemException {
+    return true;
+  }
+  final parsed = parseString(content: source, throwIfDiagnostics: false);
+  if (parsed.errors.isNotEmpty) {
+    return true;
+  }
+  return parsed.unit.declarations.any(_declarationHasExecutableCode);
+}
+
 /// Whether [path] cannot produce an LCOV record at all.
 ///
 /// Two cases are not a coverage gap and must not fail `new_files`:

@@ -1,7 +1,11 @@
 # The test-and-coverage gate as one reusable action.
 #
 # Runs the suite exactly once and reports real, non-inflated coverage
-# (docs/design/ci_coverage_and_static_analysis_design.md §3-§4.3).
+# (docs/design/ci_coverage_and_static_analysis_design.md §3-§4.3), while
+# keeping native hook preparation, the timed budget, coverage analysis,
+# changed-test reruns and artifact publication independent so one failure can
+# never hide another result (docs/design/
+# ci_native_hooks_and_coverage_gate_design.md §3).
 #
 # Why an action rather than a reusable workflow: GitHub prefixes every check of
 # a called workflow with `<caller job> / <callee job>`, which would rename this
@@ -28,230 +32,520 @@ inputs:
     required: false
     default: ''
 
+outputs:
+  artifact-id:
+    description: ID of the published coverage report artifact; empty when nothing was published.
+    value: ${{ steps.mark-artifact-valid.outputs.artifact-id }}
+  artifact-name:
+    description: Name of the published coverage report artifact; empty when nothing was published.
+    value: ${{ steps.mark-artifact-valid.outputs.artifact-name }}
+
 runs:
   using: composite
   steps:
     # Runs inside the prebuilt ci-linux image, which already contains the
     # GTK3/X11 headers that window_manager's build hook links during
     # `flutter test`, so this job never runs apt-get
-    # (docs/design/ci_linux_deps_zero_apt_design.md).
+    # (docs/design/ci_linux_deps_zero_apt_design.md). `pub-get` is disabled
+    # here so the pub dependency cache can be restored before `pub get`.
     - name: Set up Flutter
       uses: ./.github/actions/setup-flutter
       with:
         trust-container: 'true'
+        pub-get: 'false'
+
+    - name: Initialize gate state and clean coverage outputs
+      id: init
+      if: always()
+      shell: bash
+      run: |
+        set -euo pipefail
+        export COVERAGE_GATE_DIR="${RUNNER_TEMP:-/tmp}/coverage-gate-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
+        echo "COVERAGE_GATE_DIR=${COVERAGE_GATE_DIR}" >> "$GITHUB_ENV"
+        # shellcheck source=tool/ci/gate_stage.sh
+        source tool/ci/gate_stage.sh
+        gate_init "$COVERAGE_GATE_DIR"
+        rm -rf coverage/lcov.info coverage/lcov.filtered.info coverage/report coverage/html
+        rm -f test/.coverage_all_files_test.dart
+
+    - name: Compute cache keys
+      id: cache-keys
+      shell: bash
+      run: |
+        set -euo pipefail
+        flutter_version=$(sed -n 's/.*"flutter": *"\([^"]*\)".*/\1/p' .fvmrc | head -1)
+        lock_sha=$(sha256sum pubspec.lock | cut -d' ' -f1)
+        hooks_sha=$(sha256sum pubspec.yaml | cut -d' ' -f1)
+        os_release=$( (sha256sum /etc/os-release 2>/dev/null || echo unknown) | cut -c1-8)
+        compiler_version=$( (cc --version 2>/dev/null || true) | head -1 | sha256sum | cut -c1-16)
+        prebuild_tag=$(sed -n 's/^[[:space:]]*prebuild_tag:[[:space:]]*\([^[:space:]#]*\).*/\1/p' pubspec.yaml | head -1)
+        if [ -z "$prebuild_tag" ] || [ "$prebuild_tag" = "latest" ]; then
+          echo "::error::pubspec.yaml must pin hooks.user_defines.flutter_soloud.prebuild_tag"
+          exit 1
+        fi
+        runner_os="${RUNNER_OS:-$(uname -s)}"
+        runner_arch="${RUNNER_ARCH:-$(uname -m)}"
+        material="${runner_os}-${runner_arch}-${os_release}-${compiler_version}-${flutter_version}-${lock_sha:0:16}-${hooks_sha:0:16}-${prebuild_tag}"
+        echo "pub-key=pub-deps-${material}" >> "$GITHUB_OUTPUT"
+        echo "native-key=native-hooks-${material}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the pub dependency cache
+      id: restore-deps
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.pub-cache
+        key: ${{ steps.cache-keys.outputs.pub-key }}
+
+    - name: Install dependencies
+      id: pub-get
+      shell: bash
+      run: flutter pub get
 
     - name: Install coverage tool dependencies
+      id: tool-deps
       shell: bash
       working-directory: tool/ci
       run: dart pub get
 
-    - name: Generate the full-coverage anchor
-      # Imports every VM-reachable lib/ library so `flutter test --coverage`
-      # also emits DA:<line>,0 for files no test loads. Without it the
-      # untested files disappear from the denominator and the percentage is
-      # inflated (docs/design/ci_coverage_and_static_analysis_design.md §3.1).
-      shell: bash
-      working-directory: tool/ci
-      run: dart run bin/coverage.dart anchor --repo ../..
-
-    - name: Restore the native plugin build
-      # Every `flutter test` run executes each dependency's Dart build hook
-      # before the first suite starts. Two dependencies compile large C/C++
-      # libraries for the host: cnativeapi (window/accessibility) and
-      # flutter_soloud (miniaudio + SoLoud), about 1,100 sources and ~140s on a
-      # 4-vCPU runner, even though every test injects a fake audio client and
-      # never loads those libraries. That is toolchain setup, not suite
-      # execution, so it is cached and built below instead of inside the
-      # 300-second gate (implementation design §3.5, §6.4).
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - name: Restore the native plugin build cache
+      id: restore-native
+      if: steps.pub-get.outcome == 'success'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           .dart_tool/hooks_runner
           build/native_assets
-        # A changed lockfile or Flutter pin rebuilds on the next run; the hook
-        # runner validates its own dependency hashes either way, so a stale
-        # entry can only cost time, never correctness.
-        key: native-hooks-${{ runner.os }}-${{ hashFiles('pubspec.lock', '.fvmrc') }}
-        restore-keys: |
-          native-hooks-${{ runner.os }}-
+        key: ${{ steps.cache-keys.outputs.native-key }}
 
     - name: Build native plugin assets
-      # Paying the hook build here keeps the timed step deterministic on a cold
-      # cache (a brand new branch or an evicted entry) as well. With a restored
-      # cache this is one trivial suite, about three seconds.
+      # The first light invocation lets upstream hooks install pinned inputs
+      # and compile the native plugins outside the timed window. A real compile
+      # or test failure is preserved and never retried away.
+      id: native-build
+      if: steps.pub-get.outcome == 'success'
       shell: bash
-      run: flutter test --no-pub -j 1 test/common/app_info_test.dart
-
-    - name: Test with coverage
-      # A random order surfaces tests that depend on leaked global state; the
-      # runner prints the seed so a failure is reproducible locally. Branch
-      # coverage is measured in the same run because the strict gate enforces
-      # it (docs/design/quality_gates_strict.md §6). The 300-second budget
-      # applies to this single full-suite run only; the coverage gate and the
-      # changed-test flake reruns below run in separate steps so they cannot
-      # crowd it out, and the gate is evaluated before the reruns.
-      #
-      # One runner per core: the suite mixes CPU-bound DSP tests with
-      # widget/timer tests that wait, so oversubscribing was measured on the
-      # 4-vCPU runner (8 runners vs 4: 363s vs 357s) and bought nothing, while
-      # doubling the per-suite compile work and making a widget test tear down
-      # while its neighbours were still starting.
-      shell: bash
+      continue-on-error: true
       run: |
         set -euo pipefail
-        cores=$(nproc)
-        echo "### Test runners: ${cores} on ${cores} cores" >> "$GITHUB_STEP_SUMMARY"
+        # shellcheck source=tool/ci/gate_stage.sh
+        source tool/ci/gate_stage.sh
         start=$(date +%s)
-        # --no-pub removes toolchain setup from the timed window: setup-flutter
-        # has already run `flutter pub get` for this workspace and the native
-        # hook build above already ran `flutter test --no-pub`, so the implicit
-        # pub get that `flutter test` otherwise performs is pure overhead. A
-        # stale lockfile still fails those earlier steps, so the scope, every
-        # gate flag and the 300-second budget are unchanged here.
-        flutter test --no-pub --coverage --branch-coverage \
-          --test-randomize-ordering-seed random \
-          --concurrency "$cores"
+        set +e
+        flutter test --no-pub -j 1 test/common/app_info_test.dart
+        code=$?
+        set -e
         end=$(date +%s)
-        elapsed=$((end - start))
-        echo "### Full suite duration: ${elapsed}s (budget: 300s)" >> "$GITHUB_STEP_SUMMARY"
-        if [ "$elapsed" -gt 300 ]; then
-          echo "::error::Full suite run took ${elapsed}s, over the 300s budget"
+        echo "duration-seconds=$((end - start))" >> "$GITHUB_OUTPUT"
+        if [ "$code" -ne 0 ]; then
+          gate_record native-prepare fail "Native warm-up build failed with exit code ${code}"
+          echo "native-built=false" >> "$GITHUB_OUTPUT"
+          exit "$code"
+        fi
+        echo "native-built=true" >> "$GITHUB_OUTPUT"
+
+    - name: Verify pinned prebuild and native cache reuse
+      # The prebuild tag and target libraries are validated first, then the
+      # lightweight suite is repeated to prove hook outputs are reused. One
+      # settling rebuild is allowed and re-verified once; a second rebuild is
+      # a hard native-preparation failure.
+      id: native-verify
+      if: steps.native-build.outcome == 'success'
+      shell: bash
+      continue-on-error: true
+      env:
+        DEPS_CACHE_HIT: ${{ steps.restore-deps.outputs.cache-hit }}
+        NATIVE_CACHE_HIT: ${{ steps.restore-native.outputs.cache-hit }}
+        WARMUP_SECONDS: ${{ steps.native-build.outputs.duration-seconds }}
+      run: |
+        set -euo pipefail
+        # shellcheck source=tool/ci/gate_stage.sh
+        source tool/ci/gate_stage.sh
+        start=$(date +%s)
+        set +e
+        (cd tool/ci && dart run bin/coverage.dart native-verify --repo ../.. --result "$COVERAGE_GATE_DIR/prebuild.json")
+        prebuild_code=$?
+        set -e
+        if [ "$prebuild_code" -ne 0 ]; then
+          gate_record native-prepare fail "Pinned Xiph prebuild validation failed"
           exit 1
         fi
+        verify_once() {
+          local result="$1"
+          (cd tool/ci && dart run bin/coverage.dart native-reuse --repo ../.. --flutter flutter --result "$result")
+        }
+        set +e
+        verify_once "$COVERAGE_GATE_DIR/reuse-1.json"
+        reuse_code=$?
+        set -e
+        if [ "$reuse_code" -eq 3 ]; then
+          echo "Native reuse validation observed one rebuild; re-verifying once."
+          set +e
+          verify_once "$COVERAGE_GATE_DIR/reuse-2.json"
+          reuse_code=$?
+          set -e
+        fi
+        if [ "$reuse_code" -eq 3 ]; then
+          stale=$(jq -r '.stale_inputs | if length > 0 then join(", ") else "no stale inputs recorded" end' "$COVERAGE_GATE_DIR/reuse-2.json" 2>/dev/null || echo "unknown")
+          changed=$(jq -r '.changed_records | length' "$COVERAGE_GATE_DIR/reuse-2.json" 2>/dev/null || echo "unknown")
+          gate_record native-prepare fail "Native hook still rebuilt after bounded re-verification (${changed} changed records; stale inputs: ${stale})"
+          exit 1
+        fi
+        if [ "$reuse_code" -ne 0 ]; then
+          gate_record native-prepare fail "Native reuse verification test invocation failed with exit code ${reuse_code}"
+          exit "$reuse_code"
+        fi
+        end=$(date +%s)
+        prebuild_tag=$(jq -r '.tag // "unknown"' "$COVERAGE_GATE_DIR/prebuild.json")
+        prebuild_digest=$(jq -r '.digest // "unknown"' "$COVERAGE_GATE_DIR/prebuild.json")
+        gate_record native-prepare pass "prebuild ${prebuild_tag} (${prebuild_digest:0:12}); deps cache hit=${DEPS_CACHE_HIT:-false}; native cache hit=${NATIVE_CACHE_HIT:-false}; warm-up ${WARMUP_SECONDS:-unknown}s; verification $((end - start))s; no recompilation"
 
-    - name: Remove the coverage anchor
-      if: always()
-      shell: bash
-      run: rm -f test/.coverage_all_files_test.dart
+    - name: Save the pub dependency cache
+      # Saved only after native validation succeeds so the pub-cache copy of
+      # the plugin's upstream-prepared Xiph inputs travels with its version.
+      if: >-
+        steps.native-verify.outcome == 'success' &&
+        steps.restore-deps.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.pub-cache
+        key: ${{ steps.cache-keys.outputs.pub-key }}
 
-    - name: Fetch the PR base for diff coverage
-      # A single shallow fetch is enough for `git diff <base> HEAD`; the job
-      # does not need the full history.
-      if: github.event_name == 'pull_request'
+    - name: Save the native plugin build cache
+      if: >-
+        steps.native-verify.outcome == 'success' &&
+        steps.restore-native.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          .dart_tool/hooks_runner
+          build/native_assets
+        key: ${{ steps.cache-keys.outputs.native-key }}
+
+    - name: Test with coverage
+      # Runs exactly once; the duration, coverage analysis, changed-test
+      # reruns and publication are separate stages whose results are collected
+      # independently and applied together by the finalizer.
+      id: full-suite
+      if: always() && !cancelled()
       shell: bash
-      run: >-
-        git fetch --no-tags --depth=1 origin
-        "${{ github.event.pull_request.base.sha }}"
+      continue-on-error: true
+      env:
+        NATIVE_READY: ${{ steps.native-verify.outcome == 'success' }}
+      run: |
+        set -euo pipefail
+        # shellcheck source=tool/ci/gate_stage.sh
+        source tool/ci/gate_stage.sh
+        if [ "${NATIVE_READY:-false}" != "true" ]; then
+          gate_record full-suite blocked "Native preparation failed; full suite was not run"
+          echo "tests-passed=false" >> "$GITHUB_OUTPUT"
+          exit 1
+        fi
+        set +e
+        (cd tool/ci && dart run bin/coverage.dart anchor --repo ../..)
+        anchor_code=$?
+        set -e
+        if [ "$anchor_code" -ne 0 ]; then
+          rm -f test/.coverage_all_files_test.dart
+          gate_record full-suite fail "Full-coverage anchor generation failed"
+          echo "tests-passed=false" >> "$GITHUB_OUTPUT"
+          exit "$anchor_code"
+        fi
+        cores=$(nproc)
+        echo "### Test runners: ${cores} on ${cores} cores" >> "$GITHUB_STEP_SUMMARY"
+        set +e
+        (cd tool/ci && dart run bin/coverage.dart run-full-suite --repo ../.. --result "$COVERAGE_GATE_DIR/full-suite.json" --concurrency "$cores" --budget-seconds 300)
+        code=$?
+        set -e
+        rm -f test/.coverage_all_files_test.dart
+        result="$COVERAGE_GATE_DIR/full-suite.json"
+        if [ ! -f "$result" ]; then
+          rm -rf coverage/lcov.info coverage/lcov.filtered.info coverage/report
+          gate_record full-suite fail "Full suite runner did not write a result (exit ${code})"
+          echo "tests-passed=false" >> "$GITHUB_OUTPUT"
+          exit 1
+        fi
+        duration_ms=$(jq -r '.duration_ms // 0' "$result")
+        exit_code=$(jq -r '.exit_code // 1' "$result")
+        seed=$(jq -r '.random_seed // "unknown"' "$result")
+        native_rebuilt=$(jq -r '.native_rebuild_detected // false' "$result")
+        echo "duration_ms=${duration_ms}" >> "$GITHUB_OUTPUT"
+        echo "random_seed=${seed}" >> "$GITHUB_OUTPUT"
+        echo "native-rebuild=${native_rebuilt}" >> "$GITHUB_OUTPUT"
+        if [ "$code" -ne 0 ] || [ "$exit_code" -ne 0 ]; then
+          # Never pass this run's partial or stale LCOV/report downstream.
+          rm -rf coverage/lcov.info coverage/lcov.filtered.info coverage/report
+          gate_record full-suite fail "Full test suite failed (exit ${exit_code}; ${duration_ms}ms; seed ${seed})"
+          echo "tests-passed=false" >> "$GITHUB_OUTPUT"
+          exit 1
+        fi
+        if [ "$native_rebuilt" = "true" ]; then
+          changed=$(jq -r '.changed_native_records | join(", ")' "$result")
+          stale=$(jq -r '.stale_inputs | if length > 0 then join(", ") else "none recorded" end' "$result")
+          gate_record native-prepare fail "Timed full suite recompiled native hooks (${changed}); stale inputs: ${stale}"
+        fi
+        echo "tests-passed=true" >> "$GITHUB_OUTPUT"
+        gate_record full-suite pass "All tests passed in ${duration_ms}ms; seed ${seed}"
+
+    - name: Judge the 300-second duration gate
+      id: duration-gate
+      if: always() && !cancelled()
+      shell: bash
+      continue-on-error: true
+      env:
+        TESTS_PASSED: ${{ steps.full-suite.outputs.tests-passed }}
+      run: |
+        set -euo pipefail
+        # shellcheck source=tool/ci/gate_stage.sh
+        source tool/ci/gate_stage.sh
+        result="$COVERAGE_GATE_DIR/full-suite.json"
+        if [ ! -f "$result" ]; then
+          gate_record duration-gate blocked "Full suite result is missing; duration gate not evaluated"
+          exit 1
+        fi
+        set +e
+        output=$(cd tool/ci && dart run bin/coverage.dart judge-duration --repo ../.. --result "$result" --budget-seconds 300 2>&1)
+        code=$?
+        set -e
+        echo "$output"
+        if [ "$code" -eq 0 ]; then
+          gate_record duration-gate pass "$output"
+          exit 0
+        fi
+        gate_record duration-gate fail "$output (tests passed: ${TESTS_PASSED:-unknown}; results recorded separately)"
+        exit "$code"
+
+    - name: Fetch and verify the PR base commit
+      id: base-ref
+      if: always() && !cancelled()
+      shell: bash
+      continue-on-error: true
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        set -euo pipefail
+        # shellcheck source=tool/ci/gate_stage.sh
+        source tool/ci/gate_stage.sh
+        if [ "${EVENT_NAME}" != "pull_request" ]; then
+          gate_record base-reference not_applicable "Non-PR event has no PR base commit"
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        if [ -z "${BASE_SHA:-}" ]; then
+          gate_record base-reference fail "PR event did not provide base.sha"
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          exit 1
+        fi
+        set +e
+        git fetch --no-tags --depth=1 origin "$BASE_SHA"
+        fetch_code=$?
+        if [ "$fetch_code" -eq 0 ]; then
+          git cat-file -e "${BASE_SHA}^{commit}"
+          verify_code=$?
+        else
+          verify_code=$fetch_code
+        fi
+        set -e
+        if [ "$fetch_code" -ne 0 ] || [ "$verify_code" -ne 0 ]; then
+          gate_record base-reference fail "Could not fetch and verify PR base ${BASE_SHA} (fetch=${fetch_code}, verify=${verify_code})"
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          exit 1
+        fi
+        gate_record base-reference pass "Verified PR base commit ${BASE_SHA}"
+        echo "ready=true" >> "$GITHUB_OUTPUT"
 
     - name: Evaluate the coverage gates
-      # Deliberately evaluated before the flake reruns below: the gate reads the
-      # coverage data of the timed run only, so it must never be skipped just
-      # because a late randomized rerun turned red. A missed threshold fails this
-      # step and therefore the job: the policy in
-      # tool/ci/coverage_thresholds.yaml runs in `enforce` mode. bash is
-      # requested explicitly because container steps default to sh, which has
-      # no arrays.
+      id: coverage-analysis
+      if: always() && !cancelled()
       shell: bash
-      working-directory: tool/ci
+      continue-on-error: true
       env:
+        EVENT_NAME: ${{ github.event_name }}
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        TESTS_PASSED: ${{ steps.full-suite.outputs.tests-passed }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         set -euo pipefail
-        args=(--repo ../..)
-        if [ -n "${BASE_SHA:-}" ]; then
+        # shellcheck source=tool/ci/gate_stage.sh
+        source tool/ci/gate_stage.sh
+        if [ "${TESTS_PASSED:-false}" != "true" ]; then
+          set +e
+          (cd tool/ci && dart run bin/coverage.dart unavailable --repo ../.. --reason "full test suite did not pass" --run-url "$RUN_URL")
+          set -e
+          gate_record coverage-analysis blocked "Full test suite failed; coverage report was not generated"
+          echo "report-valid=false" >> "$GITHUB_OUTPUT"
+          echo "report-status=blocked" >> "$GITHUB_OUTPUT"
+          exit 1
+        fi
+        args=(--repo ../.. --run-url "$RUN_URL")
+        if [ "${EVENT_NAME}" = "pull_request" ]; then
           args+=(--base-ref "$BASE_SHA")
         fi
-        if [ -n "${GITHUB_RUN_ID:-}" ]; then
-          args+=(--run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${GITHUB_RUN_ID}")
+        set +e
+        (cd tool/ci && dart run bin/coverage.dart report "${args[@]}")
+        code=$?
+        set -e
+        manifest="coverage/report/manifest.json"
+        status="missing"
+        valid="false"
+        if [ -f "$manifest" ]; then
+          status=$(jq -r '.status // "unknown"' "$manifest")
+          valid=$(jq -r '.report_valid // false' "$manifest")
         fi
-        dart run bin/coverage.dart report "${args[@]}"
+        echo "report-valid=${valid}" >> "$GITHUB_OUTPUT"
+        echo "report-status=${status}" >> "$GITHUB_OUTPUT"
+        if [ "$valid" != "true" ]; then
+          gate_record coverage-analysis fail "Coverage report generation failed (status: ${status})"
+          exit "${code:-2}"
+        fi
+        if [ "$code" -eq 0 ]; then
+          gate_record coverage-analysis pass "Complete report generated; all coverage thresholds passed"
+          exit 0
+        fi
+        if [ "$code" -eq 1 ]; then
+          gate_record coverage-analysis fail "Coverage thresholds not met; complete report retained for publication"
+          exit 1
+        fi
+        gate_record coverage-analysis fail "Coverage analysis exited with code ${code}"
+        exit "$code"
 
     - name: Re-run changed tests for flake detection
-      # Five randomized reruns of the tests this PR touches. This is deliberately
-      # separate from the timed full-suite step above: a large refactor would
-      # otherwise blow the 300-second budget just by rerunning its own new
-      # tests. A PR with more than 30 touched test files is sharded, and the
-      # shards of one round run concurrently (implementation design §3.5);
-      # only the five rounds themselves stay sequential.
-      #
-      # `always()` keeps this step running after a failed coverage gate: the
-      # flakes it detects and the thresholds it does not own are independent
-      # signals, and a red gate must not hide a flaky test.
-      if: always() && github.event_name == 'pull_request'
+      id: changed-tests
+      if: always() && !cancelled()
       shell: bash
+      continue-on-error: true
       env:
+        EVENT_NAME: ${{ github.event_name }}
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        BASE_READY: ${{ steps.base-ref.outputs.ready }}
+        NATIVE_READY: ${{ steps.native-verify.outcome == 'success' }}
       run: |
         set -euo pipefail
-        if [ -z "${BASE_SHA:-}" ]; then
-          echo "No base commit for flake detection; skipping."
+        # shellcheck source=tool/ci/gate_stage.sh
+        source tool/ci/gate_stage.sh
+        if [ "${EVENT_NAME}" != "pull_request" ]; then
+          gate_record changed-tests not_applicable "Non-PR event has no PR changed-test set"
           exit 0
         fi
-        mapfile -t changed < <(git diff --name-only --diff-filter=AM "${BASE_SHA}" HEAD -- 'test/**/*_test.dart')
-        count=${#changed[@]}
-        if [ "$count" -eq 0 ]; then
-          echo "No changed test files; flake detection skipped."
+        if [ "${BASE_READY:-false}" != "true" ]; then
+          gate_record changed-tests blocked "PR base commit unavailable; changed tests not selected"
+          exit 1
+        fi
+        if [ "${NATIVE_READY:-false}" != "true" ]; then
+          gate_record changed-tests blocked "Test environment was not prepared; changed tests not run"
+          exit 1
+        fi
+        mkdir -p coverage/report
+        set +e
+        (cd tool/ci && dart run bin/coverage.dart changed-tests --repo ../.. --base-ref "$BASE_SHA" --rounds 5 --shard-size 30 --parallelism "$(nproc)")
+        code=$?
+        set -e
+        result="coverage/report/changed-tests.json"
+        status="missing"
+        files=0
+        shards=0
+        rounds=0
+        if [ -f "$result" ]; then
+          status=$(jq -r '.status // "unknown"' "$result")
+          files=$(jq -r '.file_count // 0' "$result")
+          shards=$(jq -r '.shard_count // 0' "$result")
+          rounds=$(jq -r '.rounds_completed // 0' "$result")
+        fi
+        if [ "$code" -eq 0 ] && { [ "$status" = "passed" ] || [ "$status" = "no_changed_tests" ]; }; then
+          gate_record changed-tests pass "status=${status}; base=${BASE_SHA}; files=${files}; shards=${shards}; rounds=5"
           exit 0
         fi
-        # Shards are sized, not counted, so the parallelism is bounded by the
-        # core count as well: a round never runs more suite processes than the
-        # runner has CPUs, mirroring the one-runner-per-core choice of the timed
-        # step. Sharding changes wall-clock time only, never how many times a
-        # changed test file is executed.
-        SHARD_SIZE=30
-        parallelism=$(nproc)
-        shards=1
-        if [ "$count" -gt "$SHARD_SIZE" ]; then
-          shards=$(( (count + SHARD_SIZE - 1) / SHARD_SIZE ))
-        fi
-        if [ "$shards" -lt "$parallelism" ]; then
-          parallelism=$shards
-        fi
-        echo "Re-running ${count} changed test file(s) five times: ${shards} shard(s) of at most ${SHARD_SIZE} file(s), ${parallelism} shard(s) at a time"
-        for round in $(seq 1 5); do
-          echo "::group::Flake round ${round}/5 (shards: ${shards}, parallelism: ${parallelism})"
-          if [ "$shards" -gt 1 ]; then
-            # xargs propagates a failing invocation as exit status 123 and
-            # `set -euo pipefail` turns that into a failed step, so one red
-            # shard fails the gate even though the remaining shards finish.
-            printf '%s\n' "${changed[@]}" \
-              | xargs -n "$SHARD_SIZE" -P "$parallelism" \
-                  flutter test --test-randomize-ordering-seed random
-          else
-            flutter test --test-randomize-ordering-seed random "${changed[@]}"
-          fi
-          echo "::endgroup::"
-        done
+        gate_record changed-tests fail "status=${status}; base=${BASE_SHA}; files=${files}; shards=${shards}; rounds=${rounds}/5; failed seeds are in the changed-test summary"
+        exit 1
 
     - name: Render the HTML coverage report
-      # Runs even after a failed gate: the HTML report is the artefact a
-      # reviewer needs in order to see which lines are missing tests. The lcov
-      # package that provides genhtml ships in the ci-linux image; skip loudly
-      # if the rolling tag predates it so an image refresh cannot block CI.
-      if: always() && inputs.publish-reports == 'true'
+      id: render-html
+      if: >-
+        always() && !cancelled() &&
+        inputs.publish-reports == 'true' &&
+        steps.coverage-analysis.outputs.report-valid == 'true'
       shell: bash
       run: |
+        set -euo pipefail
         if [ ! -f coverage/lcov.filtered.info ]; then
           echo "::warning::coverage/lcov.filtered.info is missing; HTML report skipped"
           exit 0
         fi
         if command -v genhtml >/dev/null; then
-          genhtml coverage/lcov.filtered.info --branch-coverage \
-            --output-directory coverage/html --quiet
+          if ! genhtml coverage/lcov.filtered.info --branch-coverage \
+            --output-directory coverage/html --quiet; then
+            echo "::warning::genhtml failed; HTML report skipped"
+            rm -rf coverage/html
+          fi
         else
           echo "::warning::genhtml is not in ci-linux:22.04 yet; HTML report skipped until the image is rebuilt"
         fi
 
     - name: Upload the coverage report
-      if: always() && inputs.publish-reports == 'true'
+      id: artifact-upload
+      if: >-
+        always() && !cancelled() &&
+        inputs.publish-reports == 'true' &&
+        steps.coverage-analysis.outputs.report-valid == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: coverage-report
+        name: coverage-report-${{ github.run_id }}-${{ github.run_attempt }}
         path: |
           coverage/lcov.filtered.info
           coverage/report/**
           coverage/html/**
-        if-no-files-found: warn
+        if-no-files-found: error
         retention-days: 7
 
-    - name: Update the PR coverage comment
-      # One sticky comment, updated in place, and it must still be published
-      # when the gate fails so the reviewer sees why. Fork PRs get a read-only
-      # token, so they fall back to the job summary only (never
-      # pull_request_target, which would run untrusted PR code with a write
-      # token).
+    - name: Record artifact publication result
+      id: artifact-publish
+      if: always() && !cancelled()
+      shell: bash
+      env:
+        PUBLISH_REPORTS: ${{ inputs.publish-reports }}
+        REPORT_VALID: ${{ steps.coverage-analysis.outputs.report-valid }}
+        UPLOAD_OUTCOME: ${{ steps.artifact-upload.outcome }}
+      run: |
+        set -euo pipefail
+        # shellcheck source=tool/ci/gate_stage.sh
+        source tool/ci/gate_stage.sh
+        if [ "${PUBLISH_REPORTS}" != "true" ]; then
+          gate_record artifact-publish not_applicable "publish-reports is disabled"
+          exit 0
+        fi
+        if [ "${REPORT_VALID}" != "true" ]; then
+          gate_record artifact-publish blocked "Coverage report is not valid; artifact was not published"
+          exit 0
+        fi
+        if [ "${UPLOAD_OUTCOME}" = "success" ]; then
+          gate_record artifact-publish pass "Uploaded coverage-report-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          exit 0
+        fi
+        gate_record artifact-publish fail "Required coverage artifact upload failed (outcome: ${UPLOAD_OUTCOME:-missing})"
+        exit 1
+
+    - name: Mark the coverage artifact valid
+      id: mark-artifact-valid
       if: >-
-        always() &&
+        steps.artifact-upload.outcome == 'success' &&
+        steps.coverage-analysis.outputs.report-valid == 'true'
+      shell: bash
+      env:
+        UPLOAD_ARTIFACT_ID: ${{ steps.artifact-upload.outputs.artifact-id }}
+      run: |
+        set -euo pipefail
+        echo "artifact-id=${UPLOAD_ARTIFACT_ID:-}" >> "$GITHUB_OUTPUT"
+        echo "artifact-name=coverage-report-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+
+    - name: Update the PR coverage comment
+      # One sticky comment, updated in place, and it must still show the
+      # current commit when the report is unavailable so reviewers never read
+      # an old comment as the latest result. Fork PRs get a read-only token, so
+      # they fall back to the job summary only (never pull_request_target,
+      # which would run untrusted PR code with a write token).
+      id: pr-comment
+      if: >-
+        always() && !cancelled() &&
         inputs.publish-reports == 'true' &&
         github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository
@@ -261,16 +555,27 @@ runs:
           const fs = require('fs');
           const marker = '<!-- ssb-runner-coverage-report -->';
           const reportPath = 'coverage/report/pr-comment.md';
-          if (!fs.existsSync(reportPath)) {
-            core.warning(`${reportPath} is missing; no coverage comment is published`);
-            return;
-          }
-          const body = fs.readFileSync(reportPath, 'utf8');
-          if (!body.includes(marker)) {
-            core.setFailed('coverage/report/pr-comment.md is missing the sticky marker');
-            return;
-          }
           const {owner, repo} = context.repo;
+          const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+          let body;
+          if (fs.existsSync(reportPath)) {
+            body = fs.readFileSync(reportPath, 'utf8');
+            if (!body.includes(marker)) {
+              core.setFailed('coverage/report/pr-comment.md is missing the sticky marker');
+              return;
+            }
+          } else {
+            body = [
+              marker,
+              '## Test coverage',
+              '',
+              `**Commit:** \`${context.sha}\``,
+              '',
+              '**Coverage report unavailable:** report generation did not produce a summary for this commit.',
+              '',
+              'No coverage result or artifact is published for this commit. See the [job log](' + runUrl + ') for details.',
+            ].join('\n');
+          }
           const issue_number = context.issue.number;
           const comments = await github.paginate(github.rest.issues.listComments, {
             owner, repo, issue_number, per_page: 100,
@@ -287,6 +592,28 @@ runs:
               owner, repo, issue_number, body,
             });
           }
+
+    - name: Record PR comment result
+      id: pr-comment-record
+      if: always() && !cancelled()
+      shell: bash
+      env:
+        COMMENT_APPLICABLE: ${{ inputs.publish-reports == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        COMMENT_OUTCOME: ${{ steps.pr-comment.outcome }}
+      run: |
+        set -euo pipefail
+        # shellcheck source=tool/ci/gate_stage.sh
+        source tool/ci/gate_stage.sh
+        if [ "${COMMENT_APPLICABLE}" != "true" ]; then
+          gate_record pr-comment not_applicable "PR comment is not applicable to this event, fork or publish setting"
+          exit 0
+        fi
+        if [ "${COMMENT_OUTCOME}" = "success" ]; then
+          gate_record pr-comment pass "Updated the sticky PR coverage comment for the current commit"
+          exit 0
+        fi
+        gate_record pr-comment fail "Sticky PR comment update failed (outcome: ${COMMENT_OUTCOME:-missing})"
+        exit 1
 
     - name: Decide whether Codecov can verify its CLI
       id: codecov
@@ -305,15 +632,116 @@ runs:
 
     - name: Upload coverage to Codecov
       # Trend visualisation only: every pass/fail decision is made by the
-      # GitHub-native report above, so an outage or a missing token in a fork
-      # PR must never turn CI red. It still runs after a failed gate so the
-      # trend keeps a data point for the red build.
-      if: always() && inputs.publish-reports == 'true'
+      # GitHub-native report above, so an outage, an invalid report or a
+      # missing token in a fork PR must never turn CI red. It explicitly names
+      # the single filtered LCOV and disables auto-search so it can never fall
+      # back to the raw file or another language's report.
+      id: codecov-upload
+      if: >-
+        always() && !cancelled() &&
+        inputs.publish-reports == 'true' &&
+        steps.coverage-analysis.outputs.report-valid == 'true'
       continue-on-error: true
       uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
       with:
         files: coverage/lcov.filtered.info
+        disable_search: true
         flags: dart-vm
         fail_ci_if_error: false
         skip_validation: ${{ steps.codecov.outputs.skip_validation }}
         token: ${{ inputs.codecov-token }}
+
+    - name: Record Codecov outcome
+      if: always() && !cancelled()
+      shell: bash
+      env:
+        PUBLISH_REPORTS: ${{ inputs.publish-reports }}
+        REPORT_VALID: ${{ steps.coverage-analysis.outputs.report-valid }}
+        UPLOAD_OUTCOME: ${{ steps.codecov-upload.outcome }}
+      run: |
+        set -euo pipefail
+        if [ "${PUBLISH_REPORTS}" != "true" ]; then
+          exit 0
+        fi
+        if [ "${REPORT_VALID}" != "true" ]; then
+          echo "::warning::Codecov upload skipped: coverage report is invalid or missing"
+          echo "### Codecov: skipped because the coverage report is invalid or missing" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        if [ "${UPLOAD_OUTCOME}" != "success" ]; then
+          echo "::warning::Codecov upload failed (non-blocking trend upload)"
+          echo "### Codecov: upload failed (non-blocking)" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Remove the coverage anchor
+      if: always()
+      shell: bash
+      run: rm -f test/.coverage_all_files_test.dart
+
+    - name: Finalize the coverage gate
+      id: finalize
+      # Reads every stage record and the real step outcomes, then restores a
+      # failure state for any missing, failed, blocked or inconsistent result.
+      # Cancelled runs only clean up (this step is skipped).
+      if: always() && !cancelled()
+      shell: bash
+      working-directory: tool/ci
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        PUBLISH_REPORTS: ${{ inputs.publish-reports }}
+        PR_COMMENT_REQUIRED: ${{ inputs.publish-reports == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        REPORT_VALID: ${{ steps.coverage-analysis.outputs.report-valid }}
+        OUTCOME_BASE: ${{ steps.base-ref.outcome }}
+        OUTCOME_NATIVE_BUILD: ${{ steps.native-build.outcome }}
+        OUTCOME_NATIVE_VERIFY: ${{ steps.native-verify.outcome }}
+        OUTCOME_FULL_SUITE: ${{ steps.full-suite.outcome }}
+        OUTCOME_DURATION: ${{ steps.duration-gate.outcome }}
+        OUTCOME_COVERAGE: ${{ steps.coverage-analysis.outcome }}
+        OUTCOME_CHANGED: ${{ steps.changed-tests.outcome }}
+        OUTCOME_ARTIFACT: ${{ steps.artifact-upload.outcome }}
+        OUTCOME_COMMENT: ${{ steps.pr-comment.outcome }}
+      run: |
+        set -euo pipefail
+        # shellcheck source=gate_stage.sh
+        source gate_stage.sh
+        mkdir -p "$COVERAGE_GATE_DIR"
+        cat > "$COVERAGE_GATE_DIR/step-outcomes.tsv" <<EOF
+        base-reference	${OUTCOME_BASE:-}
+        native-build	${OUTCOME_NATIVE_BUILD:-}
+        native-verify	${OUTCOME_NATIVE_VERIFY:-}
+        full-suite	${OUTCOME_FULL_SUITE:-}
+        duration-gate	${OUTCOME_DURATION:-}
+        coverage-analysis	${OUTCOME_COVERAGE:-}
+        changed-tests	${OUTCOME_CHANGED:-}
+        artifact-upload	${OUTCOME_ARTIFACT:-}
+        pr-comment	${OUTCOME_COMMENT:-}
+        EOF
+        report_status="missing"
+        if [ -f ../../coverage/report/manifest.json ]; then
+          report_status=$(jq -r '.status // "unknown"' ../../coverage/report/manifest.json)
+        fi
+        artifact_name=""
+        if [ "${PUBLISH_REPORTS}" = "true" ] && [ "${REPORT_VALID}" = "true" ] && [ "${OUTCOME_ARTIFACT:-}" = "success" ]; then
+          artifact_name="coverage-report-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+        fi
+        args=(
+          --repo ../..
+          --state "$COVERAGE_GATE_DIR/stages.tsv"
+          --step-outcomes "$COVERAGE_GATE_DIR/step-outcomes.tsv"
+          --event-name "$EVENT_NAME"
+          --commit "$GITHUB_SHA"
+          --run-url "$RUN_URL"
+          --report-status "$report_status"
+          --json-output "$COVERAGE_GATE_DIR/result.json"
+        )
+        if [ "${PUBLISH_REPORTS}" = "true" ]; then
+          args+=(--publish-reports)
+        fi
+        if [ "${PR_COMMENT_REQUIRED}" = "true" ]; then
+          args+=(--pr-comment-required)
+        fi
+        if [ -n "$artifact_name" ]; then
+          args+=(--artifact-name "$artifact_name")
+        fi
+        dart run bin/coverage.dart finalize-gate "${args[@]}"
