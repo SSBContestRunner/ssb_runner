@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -6,6 +9,7 @@ import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart' show PhonicType;
 import 'package:ssb_runner/audio/qso_voice_replay_service.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
+import 'package:ssb_runner/platform/audio/audio_bootstrap.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
@@ -277,6 +281,69 @@ void main() {
       reason: 'an idle container tears the replay environment down',
     );
   });
+
+  test('a phase switch during audio initialization abandons once and ignores '
+      'the stale completion', () async {
+    final service = FakeReplayService();
+    final session = await _Session.create(service: service);
+    final gate = Completer<void>();
+    resetAudioBootstrapForTesting();
+    debugAudioBootstrapHooks = AudioBootstrapHooks(init: () => gate.future);
+    addTearDown(resetAudioBootstrapForTesting);
+
+    session.notifier.play(_row());
+    await pumpEventQueue();
+    expect(session.state.playingId, 1);
+    expect(service.prepareCalls, 0);
+
+    session.pushPhase(ContestSessionPhase.running);
+    await pumpEventQueue();
+    expect(session.state.playingId, isNull);
+    expect(service.abandonCalls, 1);
+
+    gate.complete();
+    await pumpEventQueue();
+    expect(service.abandonCalls, 1, reason: 'no double abandon');
+    expect(service.prepareCalls, 0);
+    expect(service.requests, isEmpty);
+    expect(service.isPlaying, isFalse);
+  });
+
+  test(
+    'a phase switch during composition is caught by token invalidation',
+    () async {
+      final service = _DelayedComposeService();
+      final session = await _Session.create(service: service);
+
+      session.notifier.play(_row());
+      await pumpEventQueue();
+      expect(service.requests, hasLength(1));
+      expect(service.prepareCalls, 1);
+      expect(session.state.playingId, 1);
+
+      session.pushPhase(ContestSessionPhase.running);
+      await pumpEventQueue();
+      expect(session.state.playingId, isNull);
+      expect(service.abandonCalls, 1);
+
+      service.gate.complete();
+      await pumpEventQueue();
+      expect(service.abandonCalls, 1, reason: 'must not abandon twice');
+      expect(service.isPlaying, isFalse);
+      expect(session.state.playingId, isNull);
+    },
+  );
+}
+
+class _DelayedComposeService extends FakeReplayService {
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  Future<Uint8List> compose(QsoVoiceReplayRequest request) async {
+    requests.add(request);
+    await gate.future;
+    return Uint8List.fromList(pcm);
+  }
 }
 
 QsoResult _row({
