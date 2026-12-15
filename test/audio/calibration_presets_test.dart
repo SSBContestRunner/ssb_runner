@@ -4,24 +4,30 @@ import 'package:ssb_runner/audio/ssb_passband.dart';
 
 /// Difficulty-level configs matching `SsbChannelSession.simConfigFor` for the
 /// parameters that affect calibration (passband + QRN + voice layers).
+const SsbQrmConfig _standardQrm = SsbQrmConfig(
+  cw: SsbCwQrmConfig(db: -5),
+  heterodyne: SsbHeterodyneConfig(db: -9),
+  voice: SsbVoiceQrmConfig(db: -5),
+);
+
 const Map<String, SsbSimConfig> _configs = <String, SsbSimConfig>{
-  'beginner': SsbSimConfig(qrnDb: -6, qrnRate: 1.5),
+  'beginner': SsbSimConfig(
+    qrn: SsbQrnConfig(sferic: SsbSfericConfig(db: -6, rate: 1.5)),
+  ),
   'standard': SsbSimConfig(
-    qrnDb: 0,
-    qrnRate: 3.5,
-    hetDb: -9,
-    cwDb: -5,
-    voiceDb: -5,
-    adjDb: 28,
+    qrn: SsbQrnConfig(sferic: SsbSfericConfig(rate: 3.5)),
+    qrm: _standardQrm,
+    output: SsbOutputConfig(adjacent: SsbAdjacentQrmConfig(db: 28)),
   ),
   'advanced': SsbSimConfig(
-    qrnDb: 2,
-    qrnRate: 5.5,
-    hetDb: -6,
-    cwDb: -1.5,
-    rttyDb: -5.5,
-    voiceDb: -2,
-    adjDb: 34,
+    qrn: SsbQrnConfig(sferic: SsbSfericConfig(db: 2, rate: 5.5)),
+    qrm: SsbQrmConfig(
+      cw: SsbCwQrmConfig(db: -1.5),
+      heterodyne: SsbHeterodyneConfig(db: -6),
+      rtty: SsbRttyQrmConfig(db: -5.5),
+      voice: SsbVoiceQrmConfig(db: -2),
+    ),
+    output: SsbOutputConfig(adjacent: SsbAdjacentQrmConfig(db: 34)),
   ),
 };
 
@@ -58,12 +64,9 @@ void main() {
 
   test('time-budgeted render is byte-identical to the sync render', () async {
     const config = SsbSimConfig(
-      qrnDb: 0,
-      qrnRate: 3.5,
-      hetDb: -9,
-      cwDb: -5,
-      voiceDb: -5,
-      adjDb: 28,
+      qrn: SsbQrnConfig(sferic: SsbSfericConfig(rate: 3.5)),
+      qrm: _standardQrm,
+      output: SsbOutputConfig(adjacent: SsbAdjacentQrmConfig(db: 28)),
     );
     const duration = Duration(milliseconds: 1500);
 

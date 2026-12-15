@@ -2,19 +2,26 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:path/path.dart' as p;
+import 'package:ssb_ci/src/static/aggregates.dart';
 import 'package:ssb_ci/src/static/architecture.dart';
 import 'package:ssb_ci/src/static/complexity.dart';
 import 'package:ssb_ci/src/static/cycles.dart';
 import 'package:ssb_ci/src/static/dead_files.dart';
+import 'package:ssb_ci/src/static/file_metrics.dart';
 import 'package:ssb_ci/src/static/findings.dart';
+import 'package:ssb_ci/src/static/hygiene.dart';
 import 'package:ssb_ci/src/static/ignores.dart';
+import 'package:ssb_ci/src/static/public_api.dart';
 import 'package:ssb_ci/src/static/quality_report.dart';
+import 'package:ssb_ci/src/static/ratchet_guard.dart';
 import 'package:ssb_ci/src/static/repo_index.dart';
+import 'package:ssb_ci/src/static/test_quality.dart';
 import 'package:yaml/yaml.dart';
 
 /// Entry point for the high-level static checks that do not fit a lint rule:
-/// layering, import cycles, complexity, dead files and `// ignore` governance
-/// (docs/design/ci_coverage_and_static_analysis_design.md §2.3).
+/// layering, import cycles, complexity, file metrics, public API, dead files,
+/// ignore governance, hygiene and test quality
+/// (docs/design/quality_gates_strict.md).
 void main(List<String> arguments) {
   final parser = ArgParser()
     ..addOption('repo', defaultsTo: '.', help: 'Repository root.')
@@ -24,9 +31,22 @@ void main(List<String> arguments) {
       help: 'Policy file, relative to the repository root.',
     )
     ..addOption(
+      'coverage-config',
+      defaultsTo: 'tool/ci/coverage_thresholds.yaml',
+      help: 'Coverage policy used by the ratchet guard.',
+    )
+    ..addOption(
       'report-dir',
       defaultsTo: 'quality/report',
       help: 'Where summary.md, metrics.json and index.html are written.',
+    )
+    ..addOption(
+      'base-ref',
+      help: 'PR base revision for the ratchet guard and stable API.',
+    )
+    ..addOption(
+      'as-of',
+      help: 'Fixed date (YYYY-MM-DD) for deterministic expiry tests.',
     )
     ..addFlag(
       'print-baseline',
@@ -42,6 +62,13 @@ void main(List<String> arguments) {
     exit(66);
   }
   final config = loadYaml(configFile.readAsStringSync()) as YamlMap;
+  final asOf =
+      DateTime.tryParse((args['as-of'] as String?) ?? '') ??
+      DateTime.now().toUtc();
+  final maxExceptionDays =
+      ((config['policy'] as YamlMap?)?['max_exception_days'] as num?)
+          ?.toInt() ??
+      90;
 
   final excludes = parseStrings(config['exclude']);
   final index = RepoIndex.load(
@@ -53,8 +80,11 @@ void main(List<String> arguments) {
   final architecture = config['architecture'] as YamlMap;
   final cycles = config['cycles'] as YamlMap? ?? YamlMap();
   final complexity = config['complexity'] as YamlMap;
+  final fileMetricsConfig = config['file_metrics'] as YamlMap? ?? YamlMap();
   final deadFiles = config['dead_files'] as YamlMap? ?? YamlMap();
   final ignores = config['ignores'] as YamlMap;
+  final hygiene = config['hygiene'] as YamlMap? ?? YamlMap();
+  final testQuality = config['test_quality'] as YamlMap? ?? YamlMap();
 
   final architecturePolicy = ArchitecturePolicy.parse(architecture);
   final allowedCycles = [
@@ -63,16 +93,50 @@ void main(List<String> arguments) {
   ];
   final complexityScope = parseGlobs(complexity['paths']);
   final complexityPolicy = ComplexityPolicy.parse(complexity);
+  final aggregatePolicy = AggregatePolicy.parse(
+    complexity['aggregates'] as YamlMap?,
+  );
+  final fileMetricsPolicy = FileMetricsPolicy.parse(fileMetricsConfig);
+  final ignoresPolicy = IgnoresPolicy.parse(ignores);
   final allFunctions = <FunctionMetrics>[];
+  final allFiles = <FileMetrics>[];
+  final baseRef = args['base-ref'] as String?;
 
   final results = <StaticCheckResult>[
-    checkArchitecture(index: index, policy: architecturePolicy),
+    checkArchitecture(
+      index: index,
+      policy: architecturePolicy,
+      asOf: asOf,
+      maxExceptionDays: maxExceptionDays,
+    ),
     checkCycles(index: index, allowed: allowedCycles),
     checkComplexity(
       index: index,
       scope: complexityScope,
       policy: complexityPolicy,
       onMeasured: allFunctions.add,
+    ),
+    if (complexity['aggregates'] != null)
+      checkAggregates(
+        functions: allFunctions,
+        policy: aggregatePolicy,
+        perFunctionPolicy: complexityPolicy,
+        ledgerEntries: complexityPolicy.baseline.length,
+      ),
+    checkFileMetrics(
+      index: index,
+      scope: parseGlobs(fileMetricsConfig['paths']),
+      policy: fileMetricsPolicy,
+      onMeasured: allFiles.add,
+    ),
+    checkPublicApi(
+      index: index,
+      scope: parseGlobs(fileMetricsConfig['paths']),
+      policy: PublicApiPolicy(
+        minUsagePercent: fileMetricsPolicy.minPublicSymbolUsagePercent,
+        stableFaninThreshold: fileMetricsPolicy.stableFaninThreshold,
+      ),
+      baseRef: baseRef,
     ),
     checkDeadFiles(
       index: index,
@@ -84,15 +148,52 @@ void main(List<String> arguments) {
       index: index,
       scope: parseGlobs(ignores['paths']),
       generated: parseGlobs(ignores['generated']),
-      sensitiveRules: parseStrings(ignores['sensitive_rules']),
+      policy: ignoresPolicy,
+    ),
+    checkHygiene(
+      index: index,
+      scope: parseGlobs(hygiene['paths']),
+      policy: HygienePolicy(
+        requireTodoIssue: (hygiene['require_todo_issue'] as bool?) ?? true,
+        banCommentedOutCode:
+            (hygiene['ban_commented_out_code'] as bool?) ?? true,
+        banPositionalBoolParams:
+            (hygiene['ban_positional_bool_params'] as bool?) ?? true,
+        banExplicitDynamic: (hygiene['ban_explicit_dynamic'] as bool?) ?? true,
+        banMirrors: (hygiene['ban_mirrors'] as bool?) ?? true,
+      ),
+    ),
+    checkTestQuality(
+      index: index,
+      scope: parseGlobs(testQuality['paths']),
+      policy: TestQualityPolicy(
+        minAssertionRatio:
+            (testQuality['min_assertion_ratio'] as num?)?.toDouble() ?? 1.5,
+        requireAssertionPerTest:
+            (testQuality['require_assertion_per_test'] as bool?) ?? true,
+        logAssertionExemptions: parseGlobs(
+          testQuality['ban_internal_log_assertions_outside'],
+        ),
+      ),
     ),
   ];
+
+  if (baseRef != null && baseRef.isNotEmpty) {
+    results.add(
+      checkRatchet(
+        repoRoot: repoRoot,
+        baseRef: baseRef,
+        staticConfigPath: args['config'] as String,
+        coverageConfigPath: args['coverage-config'] as String,
+      ),
+    );
+  }
 
   if (args['print-baseline'] as bool) {
     final offenders = allFunctions
         .where((metrics) => metrics.exceeds(complexityPolicy))
         .toList();
-    _printBaselineRows(complexityPolicy, offenders);
+    _printBaselineRows(offenders);
     return;
   }
 
@@ -136,30 +237,26 @@ void main(List<String> arguments) {
   }
 }
 
-void _printBaselineRows(
-  ComplexityPolicy policy,
-  List<FunctionMetrics> offenders,
-) {
+void _printBaselineRows(List<FunctionMetrics> offenders) {
   final sorted = [...offenders]
     ..sort((a, b) => '${a.file}|${a.name}'.compareTo('${b.file}|${b.name}'));
   stdout
     ..writeln('# `complexity.baseline` rows for the current offenders:')
     ..writeln('baseline:');
   for (final metrics in sorted) {
-    final recorded = policy.baseline['${metrics.file}|${metrics.name}'];
-    final cyclomatic = _max(metrics.cyclomatic, recorded?.cyclomatic ?? 0);
-    final nesting = _max(metrics.nesting, recorded?.nesting ?? 0);
-    final lines = _max(metrics.lines, recorded?.lines ?? 0);
     stdout
       ..writeln('  - file: ${metrics.file}')
       ..writeln('    name: ${metrics.name}')
-      ..writeln('    cyclomatic: $cyclomatic')
-      ..writeln('    nesting: $nesting')
-      ..writeln('    lines: $lines');
+      ..writeln('    cyclomatic: ${metrics.cyclomatic}')
+      ..writeln('    cognitive: ${metrics.cognitive}')
+      ..writeln('    nesting: ${metrics.nesting}')
+      ..writeln('    lines: ${metrics.lines}')
+      ..writeln('    params: ${metrics.params}')
+      ..writeln('    boolean_ops: ${metrics.booleanOps}')
+      ..writeln('    switch_cases: ${metrics.switchCases}')
+      ..writeln('    returns: ${metrics.returnPoints}');
   }
 }
-
-int _max(int a, int b) => a > b ? a : b;
 
 String _resolve(String repoRoot, String path) =>
     p.isAbsolute(path) ? path : p.join(repoRoot, path);

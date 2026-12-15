@@ -4,87 +4,128 @@ import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
+/// Resolves one localized string from the active [AppLocalizations].
+typedef _LabelOf = String Function(AppLocalizations l10n);
+
+/// `TrainingMode` -> one-line mode label.
+final Map<TrainingMode, _LabelOf> _modeLabels = {
+  TrainingMode.run: (l10n) => l10n.modeRun,
+  TrainingMode.searchAndPounce: (l10n) => l10n.modeSearchAndPounce,
+  TrainingMode.pileup: (l10n) => l10n.modePileup,
+};
+
+/// `TrainingMode` -> what the operator has to do in that mode.
+final Map<TrainingMode, _LabelOf> _modeDescriptions = {
+  TrainingMode.run: (l10n) => l10n.modeRunDescription,
+  TrainingMode.searchAndPounce: (l10n) => l10n.modeSearchAndPounceDescription,
+  TrainingMode.pileup: (l10n) => l10n.modePileupDescription,
+};
+
+/// `TrainingDifficulty` -> difficulty label.
+final Map<TrainingDifficulty, _LabelOf> _difficultyLabels = {
+  TrainingDifficulty.beginner: (l10n) => l10n.difficultyBeginner,
+  TrainingDifficulty.standard: (l10n) => l10n.difficultyStandard,
+  TrainingDifficulty.advanced: (l10n) => l10n.difficultyAdvanced,
+};
+
+/// `PhonicType` -> alphabet label.
+final Map<PhonicType, _LabelOf> _phonicLabels = {
+  PhonicType.standard: (l10n) => l10n.phonicStandard,
+  PhonicType.location: (l10n) => l10n.phonicLocation,
+  PhonicType.mixed: (l10n) => l10n.phonicMixed,
+};
+
+/// `IncomingAccent` -> accent label.
+final Map<IncomingAccent, _LabelOf> _accentLabels = {
+  IncomingAccent.auto: (l10n) => l10n.accentAuto,
+  IncomingAccent.us: (l10n) => l10n.accentUs,
+  IncomingAccent.uk: (l10n) => l10n.accentUk,
+  IncomingAccent.japan: (l10n) => l10n.accentJapan,
+  IncomingAccent.russia: (l10n) => l10n.accentRussia,
+  IncomingAccent.india: (l10n) => l10n.accentIndiaSea,
+};
+
+/// `SettingsTab` -> drawer tab label.
+final Map<SettingsTab, _LabelOf> _tabLabels = {
+  SettingsTab.contestStation: (l10n) => l10n.settingsTabContestStation,
+  SettingsTab.training: (l10n) => l10n.settingsTabTraining,
+  SettingsTab.audio: (l10n) => l10n.settingsTabAudio,
+  SettingsTab.system: (l10n) => l10n.settingsTabSystem,
+};
+
+/// Station exchange field id -> label. Unknown ids stay readable via the
+/// caller's fallback.
+final Map<String, _LabelOf> _fieldLabels = {
+  'cqZone': (l10n) => l10n.fieldCqZone,
+  'ituZone': (l10n) => l10n.fieldItuZone,
+  'stateProvince': (l10n) => l10n.fieldStateProvince,
+  'power': (l10n) => l10n.fieldPower,
+  'prefecture': (l10n) => l10n.fieldPrefecture,
+};
+
+/// Station exchange field id -> helper text; absent ids have no helper.
+final Map<String, _LabelOf> _fieldHelpers = {
+  'stateProvince': (l10n) => l10n.helperStateProvince,
+  'power': (l10n) => l10n.helperPower,
+  'prefecture': (l10n) => l10n.helperPrefecture,
+};
+
+/// Contest id -> exchange label. Unknown ids stay readable via the fallback.
+final Map<String, _LabelOf> _contestExchangeLabels = {
+  'CQ-WPX': (l10n) => l10n.contestExchangeCqWpx,
+  'CQ-WW-SSB': (l10n) => l10n.contestExchangeCqWw,
+  'ARRL-DX': (l10n) => l10n.contestExchangeArrlDx,
+  'IARU-HF': (l10n) => l10n.contestExchangeIaruHf,
+  'JIDX-SSB': (l10n) => l10n.contestExchangeJidx,
+};
+
+/// Contest id -> multi-line rule summary. Unknown ids stay readable via the
+/// fallback.
+final Map<String, _LabelOf> _contestRuleSummaries = {
+  'CQ-WPX': (l10n) => l10n.contestRulesCqWpx,
+  'CQ-WW-SSB': (l10n) => l10n.contestRulesCqWw,
+  'ARRL-DX': (l10n) => l10n.contestRulesArrlDx,
+  'IARU-HF': (l10n) => l10n.contestRulesIaruHf,
+  'JIDX-SSB': (l10n) => l10n.contestRulesJidx,
+};
+
 /// Localized labels for domain enums and station/contest metadata.
 ///
 /// Domain objects keep their stable ids so persisted history and settings stay
 /// valid; only the display text is resolved through these extensions.
 extension DomainL10n on AppLocalizations {
-  String trainingModeLabel(TrainingMode mode) => switch (mode) {
-    TrainingMode.run => modeRun,
-    TrainingMode.searchAndPounce => modeSearchAndPounce,
-    TrainingMode.pileup => modePileup,
-  };
+  String trainingModeLabel(TrainingMode mode) => _modeLabels[mode]!(this);
 
   String trainingModeLabelById(String? id) =>
       trainingModeLabel(TrainingMode.fromId(id));
 
   /// One-line explanation of what the selected training mode asks the operator
   /// to do. Pile-up users need the target cue: the first, strongest caller.
-  String trainingModeDescription(TrainingMode mode) => switch (mode) {
-    TrainingMode.run => modeRunDescription,
-    TrainingMode.searchAndPounce => modeSearchAndPounceDescription,
-    TrainingMode.pileup => modePileupDescription,
-  };
+  String trainingModeDescription(TrainingMode mode) =>
+      _modeDescriptions[mode]!(this);
 
   String trainingDifficultyLabel(TrainingDifficulty difficulty) =>
-      switch (difficulty) {
-        TrainingDifficulty.beginner => difficultyBeginner,
-        TrainingDifficulty.standard => difficultyStandard,
-        TrainingDifficulty.advanced => difficultyAdvanced,
-      };
+      _difficultyLabels[difficulty]!(this);
 
   String trainingDifficultyLabelById(String? id) =>
       trainingDifficultyLabel(TrainingDifficulty.fromId(id));
 
-  String phonicTypeLabel(PhonicType type) => switch (type) {
-    PhonicType.standard => phonicStandard,
-    PhonicType.location => phonicLocation,
-    PhonicType.mixed => phonicMixed,
-  };
+  String phonicTypeLabel(PhonicType type) => _phonicLabels[type]!(this);
 
-  String incomingAccentLabel(IncomingAccent accent) => switch (accent) {
-    IncomingAccent.auto => accentAuto,
-    IncomingAccent.us => accentUs,
-    IncomingAccent.uk => accentUk,
-    IncomingAccent.japan => accentJapan,
-    IncomingAccent.russia => accentRussia,
-    IncomingAccent.india => accentIndiaSea,
-  };
+  String incomingAccentLabel(IncomingAccent accent) =>
+      _accentLabels[accent]!(this);
 
   /// [fallback] keeps unknown/new contest fields readable if a translation is
   /// missing.
-  String stationFieldLabel(String id, String fallback) => switch (id) {
-    'cqZone' => fieldCqZone,
-    'ituZone' => fieldItuZone,
-    'stateProvince' => fieldStateProvince,
-    'power' => fieldPower,
-    'prefecture' => fieldPrefecture,
-    _ => fallback,
-  };
+  String stationFieldLabel(String id, String fallback) =>
+      _fieldLabels[id]?.call(this) ?? fallback;
 
-  String? stationFieldHelper(String id) => switch (id) {
-    'stateProvince' => helperStateProvince,
-    'power' => helperPower,
-    'prefecture' => helperPrefecture,
-    _ => null,
-  };
+  String? stationFieldHelper(String id) => _fieldHelpers[id]?.call(this);
 
   String contestExchangeLabel(String contestId, String fallback) =>
-      switch (contestId) {
-        'CQ-WPX' => contestExchangeCqWpx,
-        'CQ-WW-SSB' => contestExchangeCqWw,
-        'ARRL-DX' => contestExchangeArrlDx,
-        'IARU-HF' => contestExchangeIaruHf,
-        'JIDX-SSB' => contestExchangeJidx,
-        _ => fallback,
-      };
+      _contestExchangeLabels[contestId]?.call(this) ?? fallback;
 
-  String settingsTabLabel(SettingsTab tab) => switch (tab) {
-    SettingsTab.contestStation => settingsTabContestStation,
-    SettingsTab.training => settingsTabTraining,
-    SettingsTab.audio => settingsTabAudio,
-    SettingsTab.system => settingsTabSystem,
-  };
+  String settingsTabLabel(SettingsTab tab) => _tabLabels[tab]!(this);
 
   /// Section inside a drawer tab. Unknown ids stay readable as-is.
   String settingsSectionLabel(String id) => switch (id) {
@@ -119,12 +160,5 @@ extension DomainL10n on AppLocalizations {
   /// Multi-line rule summary for the Contest help dialog. Lines are separated
   /// by `\n`; unknown ids fall back to the definition's English text.
   String contestRulesSummary(String contestId, String fallback) =>
-      switch (contestId) {
-        'CQ-WPX' => contestRulesCqWpx,
-        'CQ-WW-SSB' => contestRulesCqWw,
-        'ARRL-DX' => contestRulesArrlDx,
-        'IARU-HF' => contestRulesIaruHf,
-        'JIDX-SSB' => contestRulesJidx,
-        _ => fallback,
-      };
+      _contestRuleSummaries[contestId]?.call(this) ?? fallback;
 }

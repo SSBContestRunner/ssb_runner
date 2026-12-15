@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/audio/noise_bed.dart';
 import 'package:ssb_runner/audio/pcm_level.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 void main() {
   test('the level model reproduces the target SNR for every difficulty', () {
@@ -16,7 +17,7 @@ void main() {
       final bed = generateNoiseBedPcm(
         seed: 61,
         duration: const Duration(seconds: 4),
-        qrnPerSecond: 0,
+        layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
       );
       final bedRms = pcmRms(bed);
 
@@ -24,9 +25,8 @@ void main() {
       for (final volume in volumes) {
         final profile = AudioTrainingProfile(
           difficulty: difficulty,
+          seeds: const TrainingSeeds(questionSeed: 0, audioSeed: 7),
           volume: volume,
-          questionSeed: 0,
-          audioSeed: 7,
         );
         final effects = AudioTrainingEffects(profile);
         final clipNoise = pcmRms(effects.apply(_silence(), normalize: false));
@@ -53,15 +53,13 @@ void main() {
     const difficulty = TrainingDifficulty.advanced;
     const runProfile = AudioTrainingProfile(
       difficulty: difficulty,
+      seeds: TrainingSeeds(questionSeed: 0, audioSeed: 7),
       volume: 1,
-      questionSeed: 0,
-      audioSeed: 7,
     );
     const pileupProfile = AudioTrainingProfile(
       difficulty: difficulty,
+      seeds: TrainingSeeds(questionSeed: 0, audioSeed: 7),
       volume: 1,
-      questionSeed: 0,
-      audioSeed: 7,
       mode: TrainingMode.pileup,
     );
 
@@ -84,9 +82,8 @@ void main() {
     for (final difficulty in TrainingDifficulty.values) {
       final profile = AudioTrainingProfile(
         difficulty: difficulty,
+        seeds: const TrainingSeeds(questionSeed: 0, audioSeed: 7),
         volume: 1,
-        questionSeed: 0,
-        audioSeed: 7,
         mode: TrainingMode.pileup,
       );
       final weakestGain = difficulty.pileupInterfererGains.reduce(min);
@@ -106,18 +103,21 @@ void main() {
     for (final difficulty in TrainingDifficulty.values) {
       final profile = AudioTrainingProfile(
         difficulty: difficulty,
+        seeds: const TrainingSeeds(questionSeed: 0, audioSeed: 7),
         volume: 1,
-        questionSeed: 0,
-        audioSeed: 7,
         mode: TrainingMode.pileup,
       );
       final bed = generateNoiseBedPcm(
         seed: 61,
         duration: const Duration(seconds: 4),
-        qrnPerSecond: difficulty.qrnRate,
-        qrnPeakDb: difficulty.qrnPeakDb,
-        interference: difficulty.interference,
-        adjacentBabbleDb: difficulty.adjacentBabbleDb,
+        layers: NoiseBedLayers(
+          qrn: NoiseBedQrn(
+            perSecond: difficulty.qrnRate,
+            peakDb: difficulty.qrnPeakDb,
+          ),
+          interference: difficulty.interference,
+          adjacentBabbleDb: difficulty.adjacentBabbleDb,
+        ),
       );
       expect(pcmRms(bed), greaterThan(0));
 

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/training_review_overlay.dart';
 
 import '../helpers/riverpod_test_harness.dart';
@@ -128,23 +130,29 @@ int _lineCount(RenderParagraph paragraph, String text) {
 TrainingRunReview _review({required Duration paused, required int count}) =>
     TrainingRunReview(
       metadata: TrainingRunMetadata(
-        runId: 'review-run',
-        contestId: 'CQ-WPX',
-        contestName: 'CQ WPX',
-        modeId: 'run',
-        difficultyId: 'standard',
-        questionSeed: 7,
-        audioSeed: 8,
-        startedAt: DateTime.utc(2026, 1, 1, 10),
+        session: const TrainingSession(
+          contestId: 'CQ-WPX',
+          contestName: 'CQ WPX',
+          modeId: 'run',
+          difficultyId: 'standard',
+        ),
+        environment: const TrainingRunEnvironment(
+          seeds: TrainingSeeds(questionSeed: 7, audioSeed: 8),
+        ),
+        start: TrainingRunStart(
+          runId: 'review-run',
+          startedAt: DateTime.utc(2026, 1, 1, 10),
+        ),
       ),
-      endedAt: DateTime.utc(2026, 1, 1, 10, 5),
-      qsoCount: 12,
-      correctCount: 10,
-      callsignErrors: 1,
-      exchangeErrors: 1,
-      score: 120,
-      pauseCount: count,
-      pausedDuration: paused,
+      tally: const TrainingRunTally(
+        score: TrainingRunScore(score: 120, qsoCount: 12, correctCount: 10),
+        errors: TrainingRunErrors(callsignErrors: 1, exchangeErrors: 1),
+      ),
+      timing: TrainingRunTiming(
+        endedAt: DateTime.utc(2026, 1, 1, 10, 5),
+        pauseCount: count,
+        pausedDuration: paused,
+      ),
     );
 
 Future<void> _pumpOverlay(

@@ -58,7 +58,12 @@ void main() {
   test('replacePrefixes rolls back when a row fails', () async {
     final dxcc = DxccManager(database: db);
     await dxcc.replacePrefixes(const <PrefixRow>[
-      PrefixRow(call: 'K', dxccId: 291, continent: 'NA', cqz: 5, ituz: 8),
+      PrefixRow(
+        call: 'K',
+        dxccId: 291,
+        continent: 'NA',
+        zones: (cqz: 5, ituz: 8),
+      ),
     ]);
     expect((await db.select(db.prefixTable).get()).length, 1);
 

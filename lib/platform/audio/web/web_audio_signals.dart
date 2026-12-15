@@ -5,6 +5,16 @@ import 'package:flutter_soloud/flutter_soloud.dart';
 import 'package:ssb_runner/platform/audio/web/web_audio_monitor.dart';
 import 'package:web/web.dart' as web;
 
+/// SoLoud device states mapped onto the monitor's own enum.
+const Map<AudioDeviceState, WebAudioDeviceState> _deviceStates =
+    <AudioDeviceState, WebAudioDeviceState>{
+      AudioDeviceState.uninitialized: WebAudioDeviceState.uninitialized,
+      AudioDeviceState.stopped: WebAudioDeviceState.stopped,
+      AudioDeviceState.started: WebAudioDeviceState.started,
+      AudioDeviceState.starting: WebAudioDeviceState.starting,
+      AudioDeviceState.stopping: WebAudioDeviceState.stopping,
+    };
+
 /// Browser-side implementation of the signals consumed by [WebAudioMonitor].
 ///
 /// This is the only web audio file that touches `package:web`, so the decision
@@ -14,18 +24,8 @@ bool webAudioEngineInitialized() => SoLoud.instance.isInitialized;
 /// Reads the engine's device state, mapping it onto the monitor's own enum.
 WebAudioDeviceState webAudioDeviceState() {
   try {
-    switch (SoLoud.instance.getAudioDeviceState()) {
-      case AudioDeviceState.uninitialized:
-        return WebAudioDeviceState.uninitialized;
-      case AudioDeviceState.stopped:
-        return WebAudioDeviceState.stopped;
-      case AudioDeviceState.started:
-        return WebAudioDeviceState.started;
-      case AudioDeviceState.starting:
-        return WebAudioDeviceState.starting;
-      case AudioDeviceState.stopping:
-        return WebAudioDeviceState.stopping;
-    }
+    return _deviceStates[SoLoud.instance.getAudioDeviceState()] ??
+        WebAudioDeviceState.unknown;
   } on Object catch (_) {
     return WebAudioDeviceState.unknown;
   }

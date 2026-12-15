@@ -1,19 +1,50 @@
 import 'package:glob/glob.dart';
 import 'package:ssb_ci/src/static/findings.dart';
 import 'package:ssb_ci/src/static/repo_index.dart';
+import 'package:yaml/yaml.dart';
 
-/// `// ignore` governance (docs/design/ci_coverage_and_static_analysis_design.md
-/// §2.3): `type=lint` is banned outside generated code, and every suppression of
-/// a high-risk rule must say why and is listed in the job summary.
+/// `// ignore` governance (docs/design/quality_gates_strict.md §8): generated
+/// code aside, no suppression is allowed. A frozen ledger can carry reviewed
+/// historical suppressions, but the strict target keeps it empty.
+class IgnoresPolicy {
+  new({
+    required this.allowIgnoreForFile,
+    required this.allowNewIgnores,
+    required this.sensitiveRules,
+    required this.frozen,
+  });
+
+  factory parse(YamlMap yaml) {
+    final frozen = <String>{};
+    for (final entry in (yaml['frozen'] as YamlList?) ?? YamlList()) {
+      final map = entry as YamlMap;
+      frozen.add('${map['file']}|${map['rule']}');
+    }
+    return IgnoresPolicy(
+      allowIgnoreForFile: (yaml['allow_ignore_for_file'] as bool?) ?? true,
+      allowNewIgnores: (yaml['allow_new_ignores'] as bool?) ?? true,
+      sensitiveRules: parseStrings(yaml['sensitive_rules']),
+      frozen: frozen,
+    );
+  }
+
+  final bool allowIgnoreForFile;
+  final bool allowNewIgnores;
+  final List<String> sensitiveRules;
+  final Set<String> frozen;
+}
+
+/// Audits every `// ignore` / `// ignore_for_file` directive in [scope].
 StaticCheckResult checkIgnores({
   required RepoIndex index,
   required List<Glob> scope,
   required List<Glob> generated,
-  required List<String> sensitiveRules,
+  required IgnoresPolicy policy,
 }) {
   final findings = <StaticFinding>[];
   final notes = <String>[];
   var suppressions = 0;
+  final usedFrozen = <String>{};
 
   for (final file in index.files.values) {
     if (!scope.any((glob) => glob.matches(file.path))) {
@@ -33,7 +64,30 @@ StaticCheckResult checkIgnores({
       final entries = _entries(directive.group(2) ?? '');
 
       for (final entry in entries) {
-        if (entry.rule == 'type=lint' && !isGenerated) {
+        if (isGenerated) {
+          continue;
+        }
+        suppressions++;
+        final key = '${file.path}|${entry.rule}';
+        final frozen = policy.frozen.contains(key);
+        if (frozen) {
+          usedFrozen.add(key);
+        }
+
+        if (isFileWide && !policy.allowIgnoreForFile && !frozen) {
+          findings.add(
+            StaticFinding(
+              check: 'ignores',
+              file: file.path,
+              line: comment.line,
+              message:
+                  '`ignore_for_file` is banned. Fix the code or scope a '
+                  'single-line suppression with a written reason.',
+            ),
+          );
+          continue;
+        }
+        if (entry.rule == 'type=lint') {
           findings.add(
             StaticFinding(
               check: 'ignores',
@@ -47,10 +101,22 @@ StaticCheckResult checkIgnores({
           );
           continue;
         }
-        if (!sensitiveRules.contains(entry.rule)) {
+        if (!policy.allowNewIgnores && !frozen) {
+          findings.add(
+            StaticFinding(
+              check: 'ignores',
+              file: file.path,
+              line: comment.line,
+              message:
+                  'New `// ignore` directives are banned. Fix the underlying '
+                  'issue instead of suppressing `${entry.rule}`.',
+            ),
+          );
           continue;
         }
-        suppressions++;
+        if (!policy.sensitiveRules.contains(entry.rule)) {
+          continue;
+        }
         final reason = entry.reason.isNotEmpty
             ? entry.reason
             : _reasonAbove(commentsByLine, comment.line);
@@ -72,6 +138,20 @@ StaticCheckResult checkIgnores({
           '${isFileWide ? '(file-wide) ' : ''}${entry.rule} — $reason',
         );
       }
+    }
+  }
+
+  for (final key in policy.frozen) {
+    if (!usedFrozen.contains(key)) {
+      findings.add(
+        StaticFinding(
+          check: 'ignores',
+          file: key.split('|').first,
+          message:
+              'Stale frozen ignore `$key`: no matching directive any more. '
+              'Remove the entry.',
+        ),
+      );
     }
   }
 

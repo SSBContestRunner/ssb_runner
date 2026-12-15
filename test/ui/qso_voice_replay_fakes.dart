@@ -18,8 +18,8 @@ import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/platform/audio/audio_bootstrap.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
-import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 
 /// Shared by every widget test in this suite so the process only ever holds
@@ -63,12 +63,16 @@ ContestDataManager buildTestDataManager(
   ContestInputHandler? inputHandler,
 }) {
   return ContestDataManager(
-    audioLoader: audioLoader ?? AudioLoader(),
-    audioPlayer: audioPlayer ?? AudioPlayer(),
-    appSettings: settings,
-    appDatabase: database ?? neverOpenedDatabase,
-    callsignLoader: CallsignLoader(),
-    dxccManager: DxccManager(database: database ?? neverOpenedDatabase),
+    audio: ContestAudioPorts(
+      audioLoader: audioLoader ?? AudioLoader(),
+      audioPlayer: audioPlayer ?? AudioPlayer(),
+      appSettings: settings,
+    ),
+    storage: ContestStoragePorts(
+      appDatabase: database ?? neverOpenedDatabase,
+      callsignLoader: CallsignLoader(),
+      dxccManager: DxccManager(database: database ?? neverOpenedDatabase),
+    ),
     inputHandler: inputHandler ?? ContestInputHandler(),
   );
 }
@@ -196,9 +200,7 @@ class FakeReplayAudioPlayer extends AudioPlayer {
   void addAudioData(
     Uint8List pcmData, {
     bool isResetCurrentStream = false,
-    bool isMyAudio = false,
-    bool isLevelNormalized = false,
-    bool isQsbApplied = false,
+    AudioClipOptions clip = const AudioClipOptions(),
     int? loadMs,
   }) {
     played.add(pcmData);

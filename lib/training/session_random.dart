@@ -1,5 +1,20 @@
 import 'dart:math';
 
+/// Parameters for deriving reproducible pile-up inter-station gaps.
+class PileupGapRequest {
+  const new({
+    required this.audioSeed,
+    required this.difficultyId,
+    required this.roundGeneration,
+    required this.callsigns,
+  });
+
+  final int audioSeed;
+  final String difficultyId;
+  final int roundGeneration;
+  final List<String> callsigns;
+}
+
 /// The single random source for a training session.
 ///
 /// The seed is split into independent sub-streams per domain, so drawing one
@@ -7,14 +22,11 @@ import 'dart:math';
 /// [Random] is sequence-coupled). This is what makes `questionSeed` and
 /// `audioSeed` independently reproducible (design §5.2).
 class SessionRandom {
-  factory(int seed) => SessionRandom._(
-    Random(_derive(seed, 'callsign')),
-    Random(_derive(seed, 'exchange')),
-    Random(_derive(seed, 'phonic')),
-    Random(_derive(seed, 'audio')),
-    seed,
-  );
-  new _(this._callsign, this._exchange, this._phonic, this._audio, this.seed);
+  new(this.seed)
+    : _callsign = Random(_derive(seed, 'callsign')),
+      _exchange = Random(_derive(seed, 'exchange')),
+      _phonic = Random(_derive(seed, 'phonic')),
+      _audio = Random(_derive(seed, 'audio'));
 
   final Random _callsign;
   final Random _exchange;
@@ -40,32 +52,28 @@ class SessionRandom {
   /// consume any of the four session streams, so both a live mix and its
   /// pre-synthesis share the same schedule without perturbing question or
   /// audio sequences.
-  static List<int> pileupGapsMs({
-    required int audioSeed,
-    required String difficultyId,
-    required int roundGeneration,
-    required List<String> callsigns,
-    required int minGapMs,
-    required int maxGapMs,
+  static List<int> pileupGapsMs(
+    PileupGapRequest request, {
+    required ({int min, int max}) gapRangeMs,
   }) {
-    final gapCount = callsigns.length - 1;
+    final gapCount = request.callsigns.length - 1;
     if (gapCount <= 0) {
       return const <int>[];
     }
 
     final tag =
-        'pileup-delay-v1|$difficultyId|$roundGeneration|'
-        '${callsigns.join(',')}';
-    var state = _derive(audioSeed, tag);
+        'pileup-delay-v1|${request.difficultyId}|${request.roundGeneration}|'
+        '${request.callsigns.join(',')}';
+    var state = _derive(request.audioSeed, tag);
     const modulus = 2147483647;
     if (state == modulus) {
       state = 1;
     }
-    final width = maxGapMs - minGapMs + 1;
+    final width = gapRangeMs.max - gapRangeMs.min + 1;
     final gaps = <int>[];
     for (var index = 0; index < gapCount; index++) {
       state = (state * 48271) % modulus;
-      gaps.add(minGapMs + state % width);
+      gaps.add(gapRangeMs.min + state % width);
     }
     return gaps;
   }

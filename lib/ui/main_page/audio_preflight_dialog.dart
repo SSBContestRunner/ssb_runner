@@ -66,71 +66,87 @@ class _AudioPreflightDialogState extends State<_AudioPreflightDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<AudioMonitorSnapshot>(
+        valueListenable: widget.monitor.snapshot,
+        builder: (context, snapshot, _) => _buildDialog(context, snapshot),
+      );
+
+  Widget _buildDialog(BuildContext context, AudioMonitorSnapshot snapshot) {
     final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final isLow = snapshot.reason == AudioAlertReason.low;
 
-    return ValueListenableBuilder<AudioMonitorSnapshot>(
-      valueListenable: widget.monitor.snapshot,
-      builder: (context, snapshot, _) {
-        final scheme = Theme.of(context).colorScheme;
-        final percent = snapshot.volume == null
-            ? null
-            : (snapshot.volume! * 100).round();
-        final isLow = snapshot.reason == AudioAlertReason.low;
-        final isEngineDown = snapshot.reason == AudioAlertReason.engineDown;
-
-        return AlertDialog(
-          icon: Icon(audioAlertIcon(snapshot.reason), color: scheme.error),
-          title: Text(audioAlertTooltip(l10n, snapshot)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (percent != null) Text(l10n.audioBadgeVolumeLabel(percent)),
-              if (snapshot.deviceName != null)
-                Text(
-                  snapshot.deviceName!,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              if (isLow)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: _dontAskLowVolume,
-                  title: Text(l10n.audioPreflightDontAskLowVolume),
-                  onChanged: (value) {
-                    setState(() => _dontAskLowVolume = value ?? false);
-                  },
-                ),
-            ],
-          ),
-          actions: [
-            if (!isEngineDown)
-              TextButton(
-                onPressed: openSystemSoundSettings,
-                child: Text(l10n.audioBadgeOpenSoundSettings),
-              ),
-            TextButton(
-              onPressed: () => widget.monitor.refresh(),
-              child: Text(
-                isEngineDown
-                    ? l10n.audioPreflightRetry
-                    : l10n.audioPreflightRecheck,
-              ),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (isLow && _dontAskLowVolume) {
-                  widget.onDisableLowVolumeWarning?.call();
-                }
-                _closed = true;
-                Navigator.of(context).pop(true);
-              },
-              child: Text(l10n.audioPreflightStartAnyway),
-            ),
-          ],
-        );
-      },
+    return AlertDialog(
+      icon: Icon(audioAlertIcon(snapshot.reason), color: scheme.error),
+      title: Text(audioAlertTooltip(l10n, snapshot)),
+      content: _buildContent(context, l10n, snapshot, isLow: isLow),
+      actions: _buildActions(context, l10n, snapshot),
     );
   }
+
+  Widget _buildContent(
+    BuildContext context,
+    AppLocalizations l10n,
+    AudioMonitorSnapshot snapshot, {
+    required bool isLow,
+  }) {
+    final volume = snapshot.volume;
+    final deviceName = snapshot.deviceName;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (volume != null) Text(l10n.audioBadgeVolumeLabel(_percent(volume))),
+        if (deviceName != null)
+          Text(deviceName, style: Theme.of(context).textTheme.bodySmall),
+        if (isLow)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _dontAskLowVolume,
+            title: Text(l10n.audioPreflightDontAskLowVolume),
+            onChanged: (value) {
+              setState(() => _dontAskLowVolume = value ?? false);
+            },
+          ),
+      ],
+    );
+  }
+
+  List<Widget> _buildActions(
+    BuildContext context,
+    AppLocalizations l10n,
+    AudioMonitorSnapshot snapshot,
+  ) {
+    final isLow = snapshot.reason == AudioAlertReason.low;
+    final isEngineDown = snapshot.reason == AudioAlertReason.engineDown;
+    return [
+      if (!isEngineDown)
+        TextButton(
+          onPressed: openSystemSoundSettings,
+          child: Text(l10n.audioBadgeOpenSoundSettings),
+        ),
+      TextButton(
+        onPressed: () => widget.monitor.refresh(),
+        child: Text(
+          isEngineDown ? l10n.audioPreflightRetry : l10n.audioPreflightRecheck,
+        ),
+      ),
+      FilledButton(
+        onPressed: () => _startAnyway(context, isLow: isLow),
+        child: Text(l10n.audioPreflightStartAnyway),
+      ),
+    ];
+  }
+
+  void _startAnyway(BuildContext context, {required bool isLow}) {
+    if (isLow && _dontAskLowVolume) {
+      widget.onDisableLowVolumeWarning?.call();
+    }
+    _closed = true;
+    Navigator.of(context).pop(true);
+  }
+
+  static int _percent(double volume) => (volume * 100).round();
 }

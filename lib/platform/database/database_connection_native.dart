@@ -20,7 +20,7 @@ Future<DatabaseConnection> _connect(
   Future<DatabaseBootstrap> Function() resolveBootstrap,
 ) async {
   final bootstrap = await resolveBootstrap();
-  final path = bootstrap.path;
+  final path = bootstrap.location?.path;
 
   if (path == null) {
     return DatabaseConnection(NativeDatabase.memory());

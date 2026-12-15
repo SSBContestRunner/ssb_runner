@@ -14,6 +14,7 @@ import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/exchange_manager.dart';
@@ -257,19 +258,25 @@ class _Harness {
     required AppSettings appSettings,
   }) {
     handler = ContestOperationEventHandler(
-      contestRunId: 'run-1',
-      contestDataManager: ContestDataManager(
-        audioLoader: AudioLoader(),
-        audioPlayer: AudioPlayer(engine: _SilentAudioEngine()),
-        appSettings: appSettings,
-        appDatabase: database,
-        callsignLoader: CallsignLoader(),
-        dxccManager: DxccManager(database: database),
-        inputHandler: input,
+      context: ContestOperationContext(
+        runId: 'run-1',
+        dataManager: ContestDataManager(
+          audio: ContestAudioPorts(
+            audioLoader: AudioLoader(),
+            audioPlayer: AudioPlayer(engine: _SilentAudioEngine()),
+            appSettings: appSettings,
+          ),
+          storage: ContestStoragePorts(
+            appDatabase: database,
+            callsignLoader: CallsignLoader(),
+            dxccManager: DxccManager(database: database),
+          ),
+          inputHandler: input,
+        ),
+        contestType: _FakeContestType(),
       ),
-      contestType: _FakeContestType(),
-      inputHandler: input,
-      dispatchCommand: (command) {
+      input: input,
+      onDispatch: (command) {
         if (failure != null) throw failure!;
         commands.add(command);
         return [
@@ -360,7 +367,7 @@ class _SilentAudioEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}

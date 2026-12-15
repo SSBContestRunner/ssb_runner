@@ -1,4 +1,5 @@
 import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_round.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
@@ -13,8 +14,10 @@ class ReplayAnswerSource implements AnswerSource {
           (event) => ContestAnswer(
             callSign: event.callsign,
             exchange: event.exchange,
-            pileupCallsigns: event.pileupCallsigns,
-            pileupExchanges: event.pileupExchanges,
+            pileup: PileupRound(
+              callsigns: event.pileupCallsigns,
+              exchanges: event.pileupExchanges,
+            ),
             mode: TrainingMode.fromId(event.modeId),
           ),
         )

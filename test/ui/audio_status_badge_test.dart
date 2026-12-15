@@ -18,8 +18,10 @@ Future<void> _pump(WidgetTester tester, {AudioOutputMonitor? monitor}) async {
 
 AudioOutputMonitor _monitor() {
   return AudioOutputMonitor(
-    probe: const UnsupportedAudioOutputProbe(),
-    readEngine: () => AudioEngineStatus.unknown,
+    sources: AudioMonitorSources(
+      probe: const UnsupportedAudioOutputProbe(),
+      readEngine: () => AudioEngineStatus.unknown,
+    ),
     disabled: true,
   );
 }
@@ -47,8 +49,8 @@ void main() {
     await _pump(tester, monitor: monitor);
 
     monitor.snapshot.value = const AudioMonitorSnapshot(
+      output: AudioOutputStatus(volume: 0.12),
       reason: AudioAlertReason.muted,
-      volume: 0.12,
     );
     await tester.pump();
 
@@ -68,8 +70,8 @@ void main() {
     await _pump(tester, monitor: monitor);
 
     monitor.snapshot.value = const AudioMonitorSnapshot(
+      output: AudioOutputStatus(volume: 0.05),
       reason: AudioAlertReason.low,
-      volume: 0.05,
     );
     await tester.pump();
 
@@ -89,9 +91,11 @@ void main() {
     await _pump(tester, monitor: monitor);
 
     monitor.snapshot.value = const AudioMonitorSnapshot(
+      output: AudioOutputStatus(
+        volume: 0.08,
+        device: AudioOutputDevice(deviceName: 'Speakers'),
+      ),
       reason: AudioAlertReason.low,
-      volume: 0.08,
-      deviceName: 'Speakers',
     );
     await tester.pump();
 

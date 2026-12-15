@@ -6,7 +6,8 @@ name: Packaging Verification
 # calls, with a stub bundle instead of `flutter build`. ISCC / dpkg-deb / appdmg
 # / appimagetool still run for real, which is what L0 cannot check (Liquid
 # rendering, Pascal syntax, control fields, dmg layout). Artifacts go to a
-# temporary directory and are discarded.
+# temporary directory, are measured against the binary-size baseline (3% budget)
+# and are then discarded.
 #
 # Split out of ci.yml so the release pipeline no longer shares one 21-node DAG
 # with the PR gates (docs/design/ci_workflow_split_design.md). The check names
@@ -17,6 +18,21 @@ name: Packaging Verification
 # chain. Deliberately no workflow-level `paths:` either -- a skipped workflow
 # would leave these required checks pending forever (decision D1 in
 # docs/research/ci-run-43702798064-failure-analysis.md).
+#
+# Seeding the dry-run size keys (windows-dry-run / linux-deb-dry-run /
+# linux-appimage-dry-run / macos-dry-run): a normal run only compares, and the
+# job deletes build/packaging-dry-run after a success, so seed from a local dry
+# run instead of a CI artifact. `--write-baseline` replaces the whole JSON with
+# the artifacts of one invocation, so seed one key and merge it by hand:
+#   (cd tool/packaging/dry_run && dart pub get &&
+#     dart run bin/dry_run_packaging.dart --platform=macos --keep-artifact)
+#   python3 tool/ci/check_binary_size.py \
+#     --artifact "macos-dry-run=<path to the .dmg>" \
+#     --baseline /tmp/size-seed.json --write-baseline
+#   # then merge that single key from /tmp/size-seed.json into
+#   # tool/ci/binary_size_baseline.json (sorted keys, trailing newline).
+# release.yml has a `write_baselines` dispatch input that does the same for the
+# compile and shipped-package keys.
 on:
   pull_request:
     branches: [main, dev]
@@ -128,7 +144,27 @@ jobs:
 
       - name: Dry-run the exe maker (ISCC compile)
         working-directory: tool/packaging/dry_run
-        run: dart run bin/dry_run_packaging.dart --platform=windows
+        run: dart run bin/dry_run_packaging.dart --platform=windows --keep-artifact
+
+      - name: Compare the dry-run artifact size
+        # The dry run exercises the real maker, so its artifact size catches a
+        # template or toolchain regression; the app-bundle sizes are gated in
+        # ci.yml and release.yml. The baseline key is distinct on purpose.
+        shell: pwsh
+        run: |
+          $artifact = Get-ChildItem -Path 'build/packaging-dry-run/windows/dist' `
+            -Recurse -Filter '*.exe' -File | Select-Object -First 1
+          if (-not $artifact) { throw 'the dry run produced no exe artifact' }
+          python tool/ci/check_binary_size.py `
+            --artifact "windows-dry-run=$($artifact.FullName)" `
+            --baseline tool/ci/binary_size_baseline.json `
+            --summary "$env:GITHUB_STEP_SUMMARY"
+
+      - name: Clean up the dry-run work directory
+        # Only on success: a failed dry run keeps its rendered templates for the
+        # evidence upload below.
+        shell: pwsh
+        run: Remove-Item -Recurse -Force build/packaging-dry-run -ErrorAction SilentlyContinue
 
       # On failure the rendered .iss and the packaging directory are left behind
       # (fastforge only deletes them after a successful compile), which is the
@@ -168,7 +204,7 @@ jobs:
 
       - name: Dry-run the deb maker (dpkg-deb)
         working-directory: tool/packaging/dry_run
-        run: dart run bin/dry_run_packaging.dart --platform=linux
+        run: dart run bin/dry_run_packaging.dart --platform=linux --keep-artifact
 
       - name: Dry-run the AppImage maker (appimagetool)
         # The runner has no libfuse2; extracting the AppImage before running it
@@ -176,7 +212,29 @@ jobs:
         working-directory: tool/packaging/dry_run
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
-        run: dart run bin/dry_run_packaging.dart --platform=linux --target=appimage
+        run: dart run bin/dry_run_packaging.dart --platform=linux --target=appimage --keep-artifact
+
+      - name: Compare the dry-run artifact sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb=$(find build/packaging-dry-run/linux/dist -name '*.deb' -type f -print -quit)
+          appimage=$(find build/packaging-dry-run/linux-appimage/dist -name '*.AppImage' -type f -print -quit)
+          if [ -z "$deb" ] || [ -z "$appimage" ]; then
+            echo "::error::the dry run did not produce both the deb and the AppImage"
+            exit 1
+          fi
+          python3 tool/ci/check_binary_size.py \
+            --artifact "linux-deb-dry-run=$deb" \
+            --artifact "linux-appimage-dry-run=$appimage" \
+            --baseline tool/ci/binary_size_baseline.json \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up the dry-run work directory
+        # Only on success: a failed dry run keeps its rendered templates for the
+        # evidence upload below.
+        shell: bash
+        run: rm -rf build/packaging-dry-run
 
       - name: Upload packaging evidence
         if: failure()
@@ -214,7 +272,27 @@ jobs:
 
       - name: Dry-run the dmg maker (appdmg + hdiutil)
         working-directory: tool/packaging/dry_run
-        run: dart run bin/dry_run_packaging.dart --platform=macos
+        run: dart run bin/dry_run_packaging.dart --platform=macos --keep-artifact
+
+      - name: Compare the dry-run artifact size
+        shell: bash
+        run: |
+          set -euo pipefail
+          dmg=$(find build/packaging-dry-run/macos/dist -name '*.dmg' -type f -print -quit)
+          if [ -z "$dmg" ]; then
+            echo "::error::the dry run produced no dmg artifact"
+            exit 1
+          fi
+          python3 tool/ci/check_binary_size.py \
+            --artifact "macos-dry-run=$dmg" \
+            --baseline tool/ci/binary_size_baseline.json \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up the dry-run work directory
+        # Only on success: a failed dry run keeps its rendered templates for the
+        # evidence upload below.
+        shell: bash
+        run: rm -rf build/packaging-dry-run
 
       - name: Upload packaging evidence
         if: failure()

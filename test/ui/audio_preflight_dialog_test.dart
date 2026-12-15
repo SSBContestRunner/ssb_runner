@@ -29,8 +29,10 @@ class _SilentProbe implements AudioOutputProbe {
 
 AudioOutputMonitor _monitor() {
   return AudioOutputMonitor(
-    probe: _SilentProbe(),
-    readEngine: () => AudioEngineStatus.unknown,
+    sources: AudioMonitorSources(
+      probe: _SilentProbe(),
+      readEngine: () => AudioEngineStatus.unknown,
+    ),
     disabled: true,
   );
 }
@@ -53,7 +55,10 @@ Future<_Harness> _pumpHarness(
   final settings = AppSettings(prefs: prefs)
     ..audioPreflightLowVolumeWarning = lowVolumeWarning;
   final monitor = _monitor();
-  monitor.snapshot.value = AudioMonitorSnapshot(reason: reason, volume: 0.05);
+  monitor.snapshot.value = AudioMonitorSnapshot(
+    output: const AudioOutputStatus(volume: 0.05),
+    reason: reason,
+  );
 
   final result = ValueNotifier<bool?>(null);
   await tester.pumpWidget(

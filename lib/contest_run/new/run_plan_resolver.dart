@@ -7,6 +7,7 @@ import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 /// Recorded events loaded for a replay, plus its optional run-start header.
 class ReplayLog {
@@ -25,45 +26,31 @@ class ReplayLog {
 /// verification only; a mismatch or a missing recording aborts the replay and
 /// falls back to the ordinary settings instead of silently merging the two.
 class RunPlanResolver {
+  /// Resolves the plan for the next start.
+  ///
+  /// [settingsPlan] is the plan built from the ordinary settings; it is also
+  /// the fallback of an abandoned replay or challenge, so a run never ends up
+  /// with a half-applied snapshot.
   static RunPlan resolve({
-    required PendingReplay? pendingReplay,
-    required ReplayLog? replayLog,
-    required String settingsContestId,
-    required String settingsModeId,
-    required String settingsDifficultyId,
-    required int questionSeed,
-    required int audioSeed,
+    required RunPlan settingsPlan,
+    PendingReplay? pendingReplay,
+    ReplayLog? replayLog,
     PendingChallenge? pendingChallenge,
-    String settingsAccentId = 'auto',
-    int settingsDurationMinutes = 0,
   }) {
-    final settingsContestCanonical = ContestRegistry.canonicalId(
-      settingsContestId,
-    );
-    if (settingsContestCanonical == null) {
+    if (!_isRegistered(settingsPlan.contestId)) {
       log.warn(
         'unknown contest id in settings, falling back to the registry default',
         tag: 'contest.replay',
-        fields: {'settingsContestId': settingsContestId},
+        fields: {'settingsContestId': settingsPlan.contestId},
       );
     }
-    final settingsPlan = RunPlan(
-      definition: ContestRegistry.byId(settingsContestId),
-      modeId: settingsModeId,
-      difficultyId: settingsDifficultyId,
-      questionSeed: questionSeed,
-      audioSeed: audioSeed,
-      accentId: settingsAccentId,
-      durationMinutes: settingsDurationMinutes,
-    );
 
     // A challenge is a complete plan of its own: the caller validates that it
     // is well formed, and an unusable one aborts back to the settings instead
     // of being merged with them.
     if (pendingChallenge != null) {
-      final challengePlan = _resolveChallenge(pendingChallenge, settingsPlan);
-      if (challengePlan != null) return challengePlan;
-      return _abortChallenge(settingsPlan, pendingChallenge);
+      return _resolveChallenge(pendingChallenge, settingsPlan) ??
+          _abortChallenge(pendingChallenge, settingsPlan);
     }
 
     if (pendingReplay == null) {
@@ -73,21 +60,19 @@ class RunPlanResolver {
     return _resolveReplay(pendingReplay, replayLog, settingsPlan);
   }
 
+  static bool _isRegistered(String contestId) =>
+      ContestRegistry.canonicalId(contestId) != null;
+
+  static ContestDefinition? _definitionOf(String contestId) =>
+      ContestRegistry.byIdOrNull(ContestRegistry.canonicalId(contestId));
+
   static RunPlan _resolveReplay(
     PendingReplay pendingReplay,
     ReplayLog? replayLog,
     RunPlan settingsPlan,
   ) {
-    final canonical = ContestRegistry.canonicalId(pendingReplay.contestId);
-    final definition = canonical == null
-        ? null
-        : ContestRegistry.byIdOrNull(canonical);
-
-    final snapshotIncomplete =
-        !pendingReplay.hasKnownContest ||
-        !pendingReplay.hasKnownMode ||
-        !pendingReplay.hasKnownDifficulty;
-    if (snapshotIncomplete) {
+    final definition = _definitionOf(pendingReplay.contestId);
+    if (_snapshotIncomplete(pendingReplay)) {
       return _resolveIncompleteSnapshot(pendingReplay, replayLog, settingsPlan);
     }
 
@@ -102,8 +87,8 @@ class RunPlanResolver {
       );
       return _abort(
         settingsPlan,
-        ReplayAbortReason.contestUnknown,
         pendingReplay,
+        ReplayAbortReason.contestUnknown,
         warnings: const ['replay_unknown_contest'],
       );
     }
@@ -111,50 +96,72 @@ class RunPlanResolver {
     if (replayLog == null || !replayLog.hasAnswers) {
       return _abort(
         settingsPlan,
-        ReplayAbortReason.eventsMissing,
         pendingReplay,
+        ReplayAbortReason.eventsMissing,
         warnings: const ['replay_events_missing'],
       );
     }
 
-    final header = replayLog.header;
-    if (header != null) {
-      final sameContest =
-          ContestRegistry.canonicalId(header.contestId) == definition.id;
-      final sameMode = header.modeId == pendingReplay.modeId;
-      final sameDifficulty = header.difficultyId == pendingReplay.difficultyId;
-      if (!sameContest || !sameMode || !sameDifficulty) {
-        log.warn(
-          'replay header does not match the pending snapshot',
-          tag: 'contest.replay',
-          fields: {
-            'replayRunId': pendingReplay.runId,
-            'pendingContestId': pendingReplay.contestId,
-            'pendingModeId': pendingReplay.modeId,
-            'pendingDifficultyId': pendingReplay.difficultyId,
-            'recordedContestId': header.contestId,
-            'recordedModeId': header.modeId,
-            'recordedDifficultyId': header.difficultyId,
-          },
-        );
-        return _abort(
-          settingsPlan,
-          ReplayAbortReason.headerMismatch,
-          pendingReplay,
-          warnings: const ['replay_header_mismatch'],
-        );
-      }
+    if (!_headerMatches(replayLog.header, pendingReplay, definition)) {
+      return _abort(
+        settingsPlan,
+        pendingReplay,
+        ReplayAbortReason.headerMismatch,
+        warnings: const ['replay_header_mismatch'],
+      );
     }
 
-    return RunPlan(
+    return _pendingPlan(
       definition: definition,
-      modeId: pendingReplay.modeId,
-      difficultyId: pendingReplay.difficultyId,
-      questionSeed: pendingReplay.questionSeed,
-      audioSeed: pendingReplay.audioSeed,
-      replayRunId: pendingReplay.runId,
-      source: RunPlanSource.pending,
+      session: RunPlanSession(
+        modeId: pendingReplay.modeId,
+        difficultyId: pendingReplay.difficultyId,
+      ),
+      seeds: TrainingSeeds(
+        questionSeed: pendingReplay.questionSeed,
+        audioSeed: pendingReplay.audioSeed,
+      ),
+      runId: pendingReplay.runId,
     );
+  }
+
+  static bool _snapshotIncomplete(PendingReplay pendingReplay) =>
+      !pendingReplay.hasKnownContest ||
+      !pendingReplay.hasKnownMode ||
+      !pendingReplay.hasKnownDifficulty;
+
+  /// Whether the recording header agrees with the pending snapshot. A recording
+  /// without a header proves nothing and is accepted.
+  static bool _headerMatches(
+    RecordedRunHeader? header,
+    PendingReplay pendingReplay,
+    ContestDefinition definition,
+  ) {
+    if (header == null) {
+      return true;
+    }
+    final session = header.session;
+    final sameContest =
+        ContestRegistry.canonicalId(session.contestId) == definition.id;
+    final sameMode = session.modeId == pendingReplay.modeId;
+    final sameDifficulty = session.difficultyId == pendingReplay.difficultyId;
+    if (sameContest && sameMode && sameDifficulty) {
+      return true;
+    }
+    log.warn(
+      'replay header does not match the pending snapshot',
+      tag: 'contest.replay',
+      fields: {
+        'replayRunId': pendingReplay.runId,
+        'pendingContestId': pendingReplay.contestId,
+        'pendingModeId': pendingReplay.modeId,
+        'pendingDifficultyId': pendingReplay.difficultyId,
+        'recordedContestId': session.contestId,
+        'recordedModeId': session.modeId,
+        'recordedDifficultyId': session.difficultyId,
+      },
+    );
+    return false;
   }
 
   /// Legacy pending snapshots can lose their history entry. In that case the
@@ -166,37 +173,30 @@ class RunPlanResolver {
     RunPlan settingsPlan,
   ) {
     final header = replayLog?.header;
-    final headerDefinition = header == null
+    final definition = header == null
         ? null
-        : ContestRegistry.byIdOrNull(
-            ContestRegistry.canonicalId(header.contestId),
-          );
-    final headerKnown =
-        header != null &&
-        header.modeId != unknownReplayField &&
-        header.difficultyId != unknownReplayField;
+        : _definitionOf(header.session.contestId);
     if (header != null &&
-        headerDefinition != null &&
-        headerKnown &&
-        replayLog!.hasAnswers) {
+        definition != null &&
+        _headerProvesOwnership(header, replayLog)) {
       log.info(
         'replay proven by the recording header',
         tag: 'contest.replay',
         fields: {
           'replayRunId': pendingReplay.runId,
-          'recordedContestId': header.contestId,
-          'recordedModeId': header.modeId,
-          'recordedDifficultyId': header.difficultyId,
+          'recordedContestId': header.session.contestId,
+          'recordedModeId': header.session.modeId,
+          'recordedDifficultyId': header.session.difficultyId,
         },
       );
-      return RunPlan(
-        definition: headerDefinition,
-        modeId: header.modeId,
-        difficultyId: header.difficultyId,
-        questionSeed: header.questionSeed,
-        audioSeed: header.audioSeed,
-        replayRunId: pendingReplay.runId,
-        source: RunPlanSource.pending,
+      return _pendingPlan(
+        definition: definition,
+        session: RunPlanSession(
+          modeId: header.session.modeId,
+          difficultyId: header.session.difficultyId,
+        ),
+        seeds: header.environment.seeds,
+        runId: pendingReplay.runId,
       );
     }
     log.warn(
@@ -211,11 +211,36 @@ class RunPlanResolver {
     );
     return _abort(
       settingsPlan,
-      ReplayAbortReason.contestUnknown,
       pendingReplay,
+      ReplayAbortReason.contestUnknown,
       warnings: const ['replay_unknown_contest'],
     );
   }
+
+  static bool _headerProvesOwnership(
+    RecordedRunHeader header,
+    ReplayLog? replayLog,
+  ) {
+    final known =
+        header.session.modeId != unknownReplayField &&
+        header.session.difficultyId != unknownReplayField;
+    return known && (replayLog?.hasAnswers ?? false);
+  }
+
+  static RunPlan _pendingPlan({
+    required ContestDefinition definition,
+    required RunPlanSession session,
+    required TrainingSeeds seeds,
+    required String runId,
+  }) => RunPlan(
+    definition: definition,
+    session: session,
+    setup: TrainingSetup(seeds: seeds, durationMinutes: 0),
+    origin: RunPlanOrigin(
+      source: RunPlanSource.pending,
+      replay: RunPlanReplay(runId: runId),
+    ),
+  );
 
   /// Builds the challenge plan, or null when the snapshot cannot drive a run.
   ///
@@ -225,88 +250,82 @@ class RunPlanResolver {
     PendingChallenge challenge,
     RunPlan settingsPlan,
   ) {
-    final canonical = ContestRegistry.canonicalId(challenge.contestId);
-    final definition = canonical == null
-        ? null
-        : ContestRegistry.byIdOrNull(canonical);
-    final validMode = TrainingMode.values.any(
-      (mode) => mode.id == challenge.modeId,
-    );
-    final validDifficulty = TrainingDifficulty.values.any(
-      (difficulty) => difficulty.id == challenge.difficultyId,
-    );
-    final validAccent = IncomingAccent.values.any(
-      (accent) => accent.id == challenge.accentId,
-    );
-    final validDuration =
-        challenge.durationMinutes >= SharePayload.minDurationMinutes &&
-        challenge.durationMinutes <= SharePayload.maxDurationMinutes;
-
-    if (definition == null ||
-        !validMode ||
-        !validDifficulty ||
-        !validAccent ||
-        !validDuration) {
-      log.warn(
-        'pending challenge cannot drive a run',
-        tag: 'contest.challenge',
-        fields: {
-          'contestId': challenge.contestId,
-          'modeId': challenge.modeId,
-          'difficultyId': challenge.difficultyId,
-          'accentId': challenge.accentId,
-          'durationMinutes': challenge.durationMinutes,
-        },
+    final definition = _definitionOf(challenge.contestId);
+    if (definition != null && _challengeValuesAreKnown(challenge)) {
+      return RunPlan(
+        definition: definition,
+        session: RunPlanSession(
+          modeId: challenge.modeId,
+          difficultyId: challenge.difficultyId,
+        ),
+        setup: TrainingSetup(
+          seeds: TrainingSeeds(
+            questionSeed: challenge.questionSeed,
+            audioSeed: challenge.audioSeed,
+          ),
+          durationMinutes: challenge.durationMinutes,
+          accentId: challenge.accentId,
+        ),
+        origin: RunPlanOrigin(
+          source: RunPlanSource.challenge,
+          challengeTarget: challenge.target,
+        ),
       );
-      return null;
     }
-
-    return RunPlan(
-      definition: definition,
-      modeId: challenge.modeId,
-      difficultyId: challenge.difficultyId,
-      questionSeed: challenge.questionSeed,
-      audioSeed: challenge.audioSeed,
-      accentId: challenge.accentId,
-      durationMinutes: challenge.durationMinutes,
-      challengeTarget: challenge.target,
-      source: RunPlanSource.challenge,
+    log.warn(
+      'pending challenge cannot drive a run',
+      tag: 'contest.challenge',
+      fields: {
+        'contestId': challenge.contestId,
+        'modeId': challenge.modeId,
+        'difficultyId': challenge.difficultyId,
+        'accentId': challenge.accentId,
+        'durationMinutes': challenge.durationMinutes,
+      },
     );
+    return null;
   }
 
+  /// Whether every value of [challenge] is one this build can run.
+  static bool _challengeValuesAreKnown(PendingChallenge challenge) {
+    final duration = challenge.durationMinutes;
+    final knownDuration =
+        duration >= SharePayload.minDurationMinutes &&
+        duration <= SharePayload.maxDurationMinutes;
+    final knownSession =
+        _isKnownMode(challenge.modeId) &&
+        _isKnownDifficulty(challenge.difficultyId);
+    return knownSession && _isKnownAccent(challenge.accentId) && knownDuration;
+  }
+
+  static bool _isKnownMode(String id) =>
+      TrainingMode.values.any((mode) => mode.id == id);
+
+  static bool _isKnownDifficulty(String id) =>
+      TrainingDifficulty.values.any((difficulty) => difficulty.id == id);
+
+  static bool _isKnownAccent(String id) =>
+      IncomingAccent.values.any((accent) => accent.id == id);
+
   static RunPlan _abortChallenge(
-    RunPlan settingsPlan,
     PendingChallenge challenge,
-  ) => RunPlan(
-    definition: settingsPlan.definition,
-    modeId: settingsPlan.modeId,
-    difficultyId: settingsPlan.difficultyId,
-    questionSeed: settingsPlan.questionSeed,
-    audioSeed: settingsPlan.audioSeed,
-    accentId: settingsPlan.accentId,
-    durationMinutes: settingsPlan.durationMinutes,
-    abortedReason: ReplayAbortReason.challengeInvalid,
-    abortedContestName: challenge.contestName.isNotEmpty
+    RunPlan settingsPlan,
+  ) => settingsPlan.aborted(
+    reason: ReplayAbortReason.challengeInvalid,
+    warnings: const ['challenge_invalid'],
+    contestName: challenge.contestName.isNotEmpty
         ? challenge.contestName
         : challenge.contestId,
-    warnings: const ['challenge_invalid'],
   );
 
   static RunPlan _abort(
     RunPlan settingsPlan,
-    ReplayAbortReason reason,
-    PendingReplay pendingReplay, {
+    PendingReplay pendingReplay,
+    ReplayAbortReason reason, {
     required List<String> warnings,
-  }) => RunPlan(
-    definition: settingsPlan.definition,
-    modeId: settingsPlan.modeId,
-    difficultyId: settingsPlan.difficultyId,
-    questionSeed: settingsPlan.questionSeed,
-    audioSeed: settingsPlan.audioSeed,
-    accentId: settingsPlan.accentId,
-    durationMinutes: settingsPlan.durationMinutes,
-    abortedReason: reason,
-    abortedContestName: pendingReplay.contestName,
+  }) => settingsPlan.aborted(
+    reason: reason,
     warnings: warnings,
+    contestName: pendingReplay.contestName,
   );
 }

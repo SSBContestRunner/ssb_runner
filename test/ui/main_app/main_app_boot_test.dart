@@ -51,7 +51,7 @@ void main() {
   tearDown(() {
     PlatformCapabilities.resetForTesting();
     boot.stage.value = null;
-    log.setVerbose(false);
+    log.setVerbose(verbose: false);
   });
 
   ProviderContainer createContainer(
@@ -120,9 +120,10 @@ void main() {
     () async {
       final harness = TestMainAppHarness(
         ensureDatabaseReady: () async => const DatabaseBootstrap(
-          directory: '/tmp/test',
-          path: '/tmp/test/history.sqlite',
-          fallbackIndex: 0,
+          location: DatabaseLocation(
+            directory: '/tmp/test',
+            path: '/tmp/test/history.sqlite',
+          ),
           warning: 'History copied from old path',
         ),
         dxccOnLoad: () => throw StateError('corrupt prefix table'),

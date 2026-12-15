@@ -6,14 +6,14 @@ import 'package:ssb_runner/settings/app_settings.dart';
 
 /// The default F1–F12 bindings, derived from [FunctionKey] so the keys and the
 /// settings share one source.
-List<FunctionKeyBinding> get defaultFunctionKeyBindings => [
+List<FunctionKeyBinding> get _defaultBindings => [
   for (final key in FunctionKey.values)
     FunctionKeyBinding(key, key.defaultAction),
 ];
 
 class KeyEventHandler {
   new({List<FunctionKeyBinding>? bindings, this.isPaused, this.isQsoComposing})
-    : _bindings = bindings ?? defaultFunctionKeyBindings;
+    : _bindings = bindings ?? _defaultBindings;
 
   /// Gates every shortcut while the session is paused. Pause and resume are
   /// button-only, and a paused run must not react to Enter/Esc/`;`/F-keys.
@@ -89,26 +89,28 @@ class KeyEventHandler {
     if (event is KeyDownEvent) {
       return _handleKeyPressed(event);
     }
-
     if (event is KeyRepeatEvent) {
-      if (_isBareFunctionKey(event.logicalKey)) {
-        return true;
-      }
-      if (!(isPaused?.call() ?? false) && !_hasModifierPressed) {
-        if (_matchesEnter(event) && !_isImeComposing()) {
-          return true;
-        }
-        if (_matchesSemicolon(event)) {
-          return true;
-        }
-      }
-      return false;
+      return _handleKeyRepeated(event);
     }
-
     if (event is KeyUpEvent) {
       return _handleFunctionKeyReleased(event.logicalKey);
     }
+    return false;
+  }
 
+  /// A repeat only reports consumption: it never dispatches a shortcut.
+  bool _handleKeyRepeated(KeyRepeatEvent event) {
+    if (_isBareFunctionKey(event.logicalKey)) {
+      return true;
+    }
+    if (!(isPaused?.call() ?? false) && !_hasModifierPressed) {
+      if (_matchesEnter(event) && !_isImeComposing()) {
+        return true;
+      }
+      if (_matchesSemicolon(event)) {
+        return true;
+      }
+    }
     return false;
   }
 
@@ -266,16 +268,23 @@ class KeyEventHandler {
 List<FunctionKeyBinding> functionKeysFromSettings(AppSettings settings) =>
     settings.functionKeyBindings;
 
-OperationEvent operationEventFor(OperationAction action) => switch (action) {
-  OperationAction.cq => OperationEvent.cq,
-  OperationAction.exchange => OperationEvent.exch,
-  OperationAction.tu => OperationEvent.tu,
-  OperationAction.myCall => OperationEvent.myCall,
-  OperationAction.hisCall => OperationEvent.hisCall,
-  OperationAction.before => OperationEvent.b4,
-  OperationAction.again => OperationEvent.agn,
-  OperationAction.noCopy => OperationEvent.nil,
-  OperationAction.wipe => OperationEvent.wipe,
+/// Shortcut event produced by [action].
+///
+/// A table instead of a switch keeps the mapping in one readable place and
+/// leaves the enum free to grow without widening any function.
+OperationEvent operationEventFor(OperationAction action) =>
+    _eventByAction[action]!;
+
+const Map<OperationAction, OperationEvent> _eventByAction = {
+  OperationAction.cq: OperationEvent.cq,
+  OperationAction.exchange: OperationEvent.exch,
+  OperationAction.tu: OperationEvent.tu,
+  OperationAction.myCall: OperationEvent.myCall,
+  OperationAction.hisCall: OperationEvent.hisCall,
+  OperationAction.before: OperationEvent.b4,
+  OperationAction.again: OperationEvent.agn,
+  OperationAction.noCopy: OperationEvent.nil,
+  OperationAction.wipe: OperationEvent.wipe,
 };
 
 enum OperationEvent {

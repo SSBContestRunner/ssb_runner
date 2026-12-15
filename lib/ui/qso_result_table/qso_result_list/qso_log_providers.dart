@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/qso_voice_replay_service.dart';
@@ -44,9 +43,7 @@ class QsoRecordListNotifier extends Notifier<List<QsoResult>> {
       return const [];
     }
 
-    final stream =
-        (database.qsoTable.select()..where((qso) => qso.runId.equals(runId)))
-            .watch();
+    final stream = database.watchQsosForRun(runId);
     final subscription = stream.listen((rows) {
       records = rows;
       if (ref.mounted) {
@@ -195,12 +192,7 @@ class QsoVoiceReplayNotifier extends Notifier<QsoVoiceReplayState> {
   Future<void> _run(QsoResult row, int token) async {
     final request = _requestFor(row);
     if (request == null) {
-      log.warn(
-        'replay skipped: missing replay metadata',
-        tag: 'qso.replay',
-        fields: <String, Object?>{'call': row.correctCall},
-      );
-      _finishState(token);
+      _skipReplay(row, token, 'replay skipped: missing replay metadata');
       return;
     }
 
@@ -215,14 +207,17 @@ class QsoVoiceReplayNotifier extends Notifier<QsoVoiceReplayState> {
       return;
     }
     if (!audioReady) {
-      log.warn(
-        'replay skipped: audio unavailable',
-        tag: 'qso.replay',
-        fields: <String, Object?>{'call': row.correctCall},
-      );
-      _finishState(token);
+      _skipReplay(row, token, 'replay skipped: audio unavailable');
       return;
     }
+    await _play(row, request, token);
+  }
+
+  Future<void> _play(
+    QsoResult row,
+    QsoVoiceReplayRequest request,
+    int token,
+  ) async {
     final service = _service!;
     final pcm =
         await (service
@@ -233,12 +228,7 @@ class QsoVoiceReplayNotifier extends Notifier<QsoVoiceReplayState> {
       return;
     }
     if (pcm.isEmpty) {
-      log.warn(
-        'replay produced no audio',
-        tag: 'qso.replay',
-        fields: <String, Object?>{'call': request.callsign},
-      );
-      _finishState(token);
+      _skipReplay(row, token, 'replay produced no audio');
       return;
     }
     if (!_sessionIdle) {
@@ -267,6 +257,15 @@ class QsoVoiceReplayNotifier extends Notifier<QsoVoiceReplayState> {
     }
 
     // Playback ended on its own: go straight back to ▶.
+    _finishState(token);
+  }
+
+  void _skipReplay(QsoResult row, int token, String reason) {
+    log.warn(
+      reason,
+      tag: 'qso.replay',
+      fields: <String, Object?>{'call': row.correctCall},
+    );
     _finishState(token);
   }
 
@@ -317,12 +316,14 @@ class QsoVoiceReplayNotifier extends Notifier<QsoVoiceReplayState> {
     final phonicTypeId = row.phonicTypeId;
     final callDirs = row.callPhonicDirs;
     final exchangeDirs = row.exchangePhonicDirs;
+    if (accentDir == null || phonicTypeId == null) {
+      return null;
+    }
+    if (callDirs == null || exchangeDirs == null) {
+      return null;
+    }
     final contestType = ref.read(contestManagerProvider).contestType;
-    if (accentDir == null ||
-        phonicTypeId == null ||
-        callDirs == null ||
-        exchangeDirs == null ||
-        contestType == null) {
+    if (contestType == null) {
       return null;
     }
 
@@ -332,14 +333,13 @@ class QsoVoiceReplayNotifier extends Notifier<QsoVoiceReplayState> {
     );
 
     return QsoVoiceReplayRequest(
-      callsign: row.correctCall,
-      exchangeAudioText: contestType.formatExchangeForAudio(
-        row.correctExchange,
-      ),
       accentDir: accentDir,
       phonicType: phonicType,
-      callPhonicDirs: callDirs,
-      exchangePhonicDirs: exchangeDirs,
+      call: QsoVoiceReplayClip(text: row.correctCall, phonicDirs: callDirs),
+      exchange: QsoVoiceReplayClip(
+        text: contestType.formatExchangeForAudio(row.correctExchange),
+        phonicDirs: exchangeDirs,
+      ),
     );
   }
 }

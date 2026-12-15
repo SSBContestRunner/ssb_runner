@@ -129,12 +129,16 @@ ContestManager _stubManager(AppSettings settings) {
   );
   return ContestManager(
     contestDataManager: ContestDataManager(
-      audioLoader: AudioLoader(),
-      audioPlayer: AudioPlayer(),
-      appSettings: settings,
-      appDatabase: database,
-      callsignLoader: CallsignLoader(),
-      dxccManager: DxccManager(database: database),
+      audio: ContestAudioPorts(
+        audioLoader: AudioLoader(),
+        audioPlayer: AudioPlayer(),
+        appSettings: settings,
+      ),
+      storage: ContestStoragePorts(
+        appDatabase: database,
+        callsignLoader: CallsignLoader(),
+        dxccManager: DxccManager(database: database),
+      ),
       inputHandler: ContestInputHandler(),
     ),
   );

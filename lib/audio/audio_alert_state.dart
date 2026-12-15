@@ -3,16 +3,36 @@ import 'package:flutter/foundation.dart';
 /// Which system API produced a reading.
 enum AudioProbeSource { coreAudio, wasapi, pactl, wpctl, unsupported, error }
 
-/// One reading of the system output state (volume, mute, device).
+/// The output device one reading resolved, if any.
 ///
-/// Every field is nullable on purpose: `null` means "this reading could not
+/// Both fields are nullable on purpose: `null` means "this reading could not
 /// determine the value", which the adjudicator treats as `unknown` and never
 /// as a fault (design §4.2.2, §4.3.3).
 @immutable
+class AudioOutputDevice {
+  const new({this.hasDevice, this.deviceName});
+
+  /// Whether an output device exists; `null` when the probe could not tell.
+  final bool? hasDevice;
+
+  /// Human-readable device name, when the probe could read one.
+  final String? deviceName;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AudioOutputDevice &&
+      other.hasDevice == hasDevice &&
+      other.deviceName == deviceName;
+
+  @override
+  int get hashCode => Object.hash(hasDevice, deviceName);
+}
+
+/// One reading of the system output state (volume, mute, device).
+@immutable
 class AudioOutputStatus {
   const new({
-    this.hasDevice,
-    this.deviceName,
+    this.device = const AudioOutputDevice(),
     this.volume,
     this.muted,
     this.source = AudioProbeSource.unsupported,
@@ -21,17 +41,36 @@ class AudioOutputStatus {
   /// The reading used when no platform probe is available.
   static const AudioOutputStatus unknown = AudioOutputStatus();
 
-  final bool? hasDevice;
-  final String? deviceName;
+  /// The output device the probe resolved.
+  final AudioOutputDevice device;
 
   /// Main output volume, 0.0–1.0.
   final double? volume;
   final bool? muted;
   final AudioProbeSource source;
 
+  /// Whether an output device exists; `null` when the probe could not tell.
+  bool? get hasDevice => device.hasDevice;
+
+  /// Human-readable device name, when the probe could read one.
+  String? get deviceName => device.deviceName;
+
   /// True when neither volume nor mute could be read; a device that exists but
   /// cannot be measured must not be treated as healthy.
   bool get isUnknown => volume == null && muted == null;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! AudioOutputStatus) return false;
+    return other.device == device &&
+        other.volume == volume &&
+        other.muted == muted &&
+        other.source == source;
+  }
+
+  @override
+  int get hashCode => Object.hash(device, volume, muted, source);
 
   @override
   String toString() =>
@@ -63,10 +102,7 @@ enum AudioAlertReason { none, low, muted, noDevice, engineDown }
 class AudioMonitorSnapshot {
   const new({
     this.reason = AudioAlertReason.none,
-    this.volume,
-    this.muted,
-    this.deviceName,
-    this.source = AudioProbeSource.unsupported,
+    this.output = AudioOutputStatus.unknown,
     this.windowVisible = true,
     this.disabled = false,
   });
@@ -74,10 +110,9 @@ class AudioMonitorSnapshot {
   static const AudioMonitorSnapshot initial = AudioMonitorSnapshot();
 
   final AudioAlertReason reason;
-  final double? volume;
-  final bool? muted;
-  final String? deviceName;
-  final AudioProbeSource source;
+
+  /// The output reading this snapshot was derived from.
+  final AudioOutputStatus output;
 
   /// Whether the app window is visible; invisible windows poll at 10 s.
   final bool windowVisible;
@@ -87,27 +122,30 @@ class AudioMonitorSnapshot {
 
   bool get hasAlert => reason != AudioAlertReason.none;
 
-  @override
-  bool operator ==(Object other) =>
-      other is AudioMonitorSnapshot &&
-      other.reason == reason &&
-      other.volume == volume &&
-      other.muted == muted &&
-      other.deviceName == deviceName &&
-      other.source == source &&
-      other.windowVisible == windowVisible &&
-      other.disabled == disabled;
+  /// Main output volume of [output], 0.0–1.0.
+  double? get volume => output.volume;
+
+  /// Mute flag of [output].
+  bool? get muted => output.muted;
+
+  /// Device name of [output].
+  String? get deviceName => output.device.deviceName;
+
+  /// Which platform API produced [output].
+  AudioProbeSource get source => output.source;
 
   @override
-  int get hashCode => Object.hash(
-    reason,
-    volume,
-    muted,
-    deviceName,
-    source,
-    windowVisible,
-    disabled,
-  );
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! AudioMonitorSnapshot) return false;
+    return other.reason == reason &&
+        other.output == output &&
+        other.windowVisible == windowVisible &&
+        other.disabled == disabled;
+  }
+
+  @override
+  int get hashCode => Object.hash(reason, output, windowVisible, disabled);
 
   @override
   String toString() =>
@@ -128,16 +166,16 @@ AudioAlertReason classifyAudioAlert({
 }) {
   if (engine.initialized == false) return AudioAlertReason.engineDown;
 
-  if (status.hasDevice == false) return AudioAlertReason.noDevice;
-  if (engine.deviceUninitialized) return AudioAlertReason.noDevice;
-
+  if (status.hasDevice == false || engine.deviceUninitialized) {
+    return AudioAlertReason.noDevice;
+  }
   if (status.muted == true) return AudioAlertReason.muted;
 
   final volume = status.volume;
-  if (volume != null && volume < lowVolumeThreshold) {
-    return AudioAlertReason.low;
-  }
-  return AudioAlertReason.none;
+  if (volume == null) return AudioAlertReason.none;
+  return volume < lowVolumeThreshold
+      ? AudioAlertReason.low
+      : AudioAlertReason.none;
 }
 
 /// Turns raw readings into a debounced alert state.

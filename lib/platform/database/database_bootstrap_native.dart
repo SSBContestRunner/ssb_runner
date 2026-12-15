@@ -62,50 +62,11 @@ Future<DatabaseBootstrap> _prepare({
       continue;
     }
 
-    final path = '${location.path}/$_databaseFileName';
-    final migration = await _migrateLegacyDatabase(
-      path,
+    return await _bootstrapFor(
+      location: location,
+      index: index,
       documentsProvider: documentsProvider,
     );
-
-    if (migration.error != null) {
-      log.warn(
-        'legacy database migration failed',
-        tag: 'db',
-        fields: <String, Object?>{
-          'from': migration.source,
-          'to': path,
-          'error': migration.error,
-        },
-      );
-    }
-
-    final warnings = <String>[
-      if (index > 0) 'History is stored in a fallback folder: ${location.path}',
-      if (migration.error != null)
-        'Could not migrate the existing history: ${migration.error}',
-    ];
-
-    final bootstrap = DatabaseBootstrap(
-      directory: location.path,
-      path: path,
-      fallbackIndex: index,
-      migratedFrom: migration.source,
-      warning: warnings.isEmpty ? null : warnings.join('\n'),
-    );
-
-    log.info(
-      'database directory resolved',
-      tag: 'db',
-      fields: <String, Object?>{
-        'db_dir': bootstrap.directory,
-        'fallback_index': bootstrap.fallbackIndex,
-        'migrated_from': bootstrap.migratedFrom,
-        'warning': bootstrap.warning,
-      },
-    );
-
-    return bootstrap;
   }
 
   log.error(
@@ -117,6 +78,80 @@ Future<DatabaseBootstrap> _prepare({
   return const DatabaseBootstrap.inMemory(
     warning: 'History is unavailable: no writable data folder was found.',
   );
+}
+
+/// Migrates the legacy database into [location] and describes the result.
+Future<DatabaseBootstrap> _bootstrapFor({
+  required WritableDirectory location,
+  required int index,
+  Future<String?> Function()? documentsProvider,
+}) async {
+  final path = '${location.path}/$_databaseFileName';
+  final migration = await _migrateLegacyDatabase(
+    path,
+    documentsProvider: documentsProvider,
+  );
+
+  _logMigration(migration, path: path);
+
+  final bootstrap = DatabaseBootstrap(
+    location: DatabaseLocation(
+      directory: location.path,
+      path: path,
+      fallbackIndex: index,
+      migratedFrom: migration.source,
+    ),
+    warning: _warningFor(
+      index: index,
+      directory: location.path,
+      migration: migration,
+    ),
+  );
+
+  log.info(
+    'database directory resolved',
+    tag: 'db',
+    fields: <String, Object?>{
+      'db_dir': bootstrap.location?.directory,
+      'fallback_index': bootstrap.location?.fallbackIndex,
+      'migrated_from': bootstrap.location?.migratedFrom,
+      'warning': bootstrap.warning,
+    },
+  );
+
+  return bootstrap;
+}
+
+void _logMigration(_Migration migration, {required String path}) {
+  if (migration.error == null) {
+    return;
+  }
+  log.warn(
+    'legacy database migration failed',
+    tag: 'db',
+    fields: <String, Object?>{
+      'from': migration.source,
+      'to': path,
+      'error': migration.error,
+    },
+  );
+}
+
+/// Combines the fallback-folder and migration warnings for the UI.
+String? _warningFor({
+  required int index,
+  required String directory,
+  required _Migration migration,
+}) {
+  final warnings = <String>[
+    if (index > 0) 'History is stored in a fallback folder: $directory',
+    if (migration.error != null)
+      'Could not migrate the existing history: ${migration.error}',
+  ];
+  if (warnings.isEmpty) {
+    return null;
+  }
+  return warnings.join('\n');
 }
 
 class _Migration {

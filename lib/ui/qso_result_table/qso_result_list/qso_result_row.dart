@@ -21,6 +21,27 @@ const double qsoCellPadding = 10;
 /// their guaranteed widths instead of overflowing.
 const double qsoReplayColumnMinWidth = 420;
 
+/// Highlight state of a [QsoRecordRow].
+enum QsoRowEmphasis {
+  /// Ordinary record.
+  none,
+
+  /// The newest record gets a weak primary-container highlight.
+  latest,
+
+  /// The record whose voice replay is currently playing.
+  playing,
+}
+
+/// Text styles of one row, derived once per build.
+typedef _QsoRowStyles = ({
+  TextStyle muted,
+  TextStyle call,
+  TextStyle rst,
+  TextStyle exchange,
+  TextStyle corrections,
+});
+
 /// A single row of the QSO result table.
 ///
 /// Long callsigns, corrections, or fallback glyphs must ellipsise instead of
@@ -29,18 +50,12 @@ class QsoRecordRow extends StatelessWidget {
   const new({
     super.key,
     required this.item,
-    this.isLatest = false,
-    this.isPlaying = false,
+    this.emphasis = QsoRowEmphasis.none,
     this.onReplay,
   });
 
   final QsoResult item;
-
-  /// The newest record gets a weak primary-container highlight.
-  final bool isLatest;
-
-  /// Row-level replay playback state. Only one row can be playing at a time.
-  final bool isPlaying;
+  final QsoRowEmphasis emphasis;
   final VoidCallback? onReplay;
 
   @override
@@ -49,12 +64,11 @@ class QsoRecordRow extends StatelessWidget {
       builder: (context, constraints) {
         final showReplayColumn =
             constraints.maxWidth >= qsoReplayColumnMinWidth;
-        final showReplayButton =
-            showReplayColumn && item.canReplay && onReplay != null;
         return _buildRow(
           context,
           showReplayColumn: showReplayColumn,
-          showReplayButton: showReplayButton,
+          showReplayButton:
+              showReplayColumn && item.canReplay && onReplay != null,
         );
       },
     );
@@ -66,37 +80,6 @@ class QsoRecordRow extends StatelessWidget {
     required bool showReplayButton,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    final baseStyle = AppDataText.style(context, fontSize: 14);
-    final mutedStyle = AppDataText.style(
-      context,
-      fontSize: 13,
-      color: scheme.onSurfaceVariant,
-    );
-    final callStyle = AppDataText.style(
-      context,
-      fontSize: 15,
-      fontWeight: FontWeight.w500,
-      letterSpacing: 0.6,
-      color: item.call.isCorrect ? scheme.onSurface : scheme.error,
-    );
-    final exchangeStyle = AppDataText.style(
-      context,
-      fontSize: 15,
-      fontWeight: FontWeight.w500,
-      letterSpacing: 0.6,
-      color: item.exchange.isCorrect ? scheme.onSurface : scheme.error,
-    );
-    final correctionsStyle = AppDataText.style(
-      context,
-      fontSize: 13,
-      fontWeight: FontWeight.w500,
-      color: item.corrections.isEmpty ? scheme.outline : scheme.onSurface,
-    );
-    final highlight = Color.alphaBlend(
-      scheme.primaryContainer.withValues(alpha: 0.48),
-      scheme.surfaceContainerLow,
-    );
-
     return SizedBox(
       height: 42,
       child: DecoratedBox(
@@ -109,11 +92,7 @@ class QsoRecordRow extends StatelessWidget {
         //    and pushing the centred text 1 dp off the row centre. Hence
         //    SizedBox + DecoratedBox instead of Container.
         decoration: BoxDecoration(
-          color: isPlaying
-              ? scheme.primaryContainer.withValues(alpha: 0.42)
-              : isLatest
-              ? highlight
-              : Colors.transparent,
+          color: _background(scheme),
           border: Border(
             bottom: BorderSide(
               color: scheme.outlineVariant.withValues(alpha: 0.55),
@@ -126,48 +105,13 @@ class QsoRecordRow extends StatelessWidget {
             fit: StackFit.passthrough,
             children: [
               Row(
-                children: [
-                  SizedBox(
-                    width: qsoUtcColumnWidth,
-                    child: _cell(item.utc, mutedStyle),
-                  ),
-                  Expanded(
-                    flex: qsoCallColumnFlex.toInt(),
-                    child: _cell(item.call.data, callStyle),
-                  ),
-                  SizedBox(
-                    width: qsoRstColumnWidth,
-                    child: _cell(
-                      item.rst,
-                      baseStyle.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ),
-                  Expanded(
-                    flex: qsoExchangeColumnFlex.toInt(),
-                    child: _cell(item.exchange.data, exchangeStyle),
-                  ),
-                  SizedBox(
-                    width: qsoCorrectionsColumnWidth,
-                    child: _cell(
-                      item.corrections.isEmpty ? '—' : item.corrections,
-                      correctionsStyle,
-                    ),
-                  ),
-                  if (showReplayColumn)
-                    SizedBox(
-                      width: qsoReplayColumnWidth,
-                      child: showReplayButton
-                          ? Center(
-                              child: QsoVoiceReplayButton(
-                                isPlaying: isPlaying,
-                                onTap: onReplay!,
-                              ),
-                            )
-                          : null,
-                    ),
-                ],
+                children: _cells(
+                  context,
+                  showReplayColumn: showReplayColumn,
+                  showReplayButton: showReplayButton,
+                ),
               ),
-              if (isPlaying)
+              if (emphasis == QsoRowEmphasis.playing)
                 Positioned(
                   left: 0,
                   top: 0,
@@ -178,6 +122,94 @@ class QsoRecordRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Color _background(ColorScheme scheme) {
+    return switch (emphasis) {
+      QsoRowEmphasis.playing => scheme.primaryContainer.withValues(alpha: 0.42),
+      QsoRowEmphasis.latest => Color.alphaBlend(
+        scheme.primaryContainer.withValues(alpha: 0.48),
+        scheme.surfaceContainerLow,
+      ),
+      QsoRowEmphasis.none => Colors.transparent,
+    };
+  }
+
+  List<Widget> _cells(
+    BuildContext context, {
+    required bool showReplayColumn,
+    required bool showReplayButton,
+  }) {
+    final styles = _stylesOf(context);
+    return [
+      SizedBox(width: qsoUtcColumnWidth, child: _cell(item.utc, styles.muted)),
+      Expanded(
+        flex: qsoCallColumnFlex.toInt(),
+        child: _cell(item.call.data, styles.call),
+      ),
+      SizedBox(width: qsoRstColumnWidth, child: _cell(item.rst, styles.rst)),
+      Expanded(
+        flex: qsoExchangeColumnFlex.toInt(),
+        child: _cell(item.exchange.data, styles.exchange),
+      ),
+      SizedBox(
+        width: qsoCorrectionsColumnWidth,
+        child: _cell(
+          item.corrections.isEmpty ? '—' : item.corrections,
+          styles.corrections,
+        ),
+      ),
+      if (showReplayColumn)
+        SizedBox(
+          width: qsoReplayColumnWidth,
+          child: showReplayButton
+              ? Center(
+                  child: QsoVoiceReplayButton(
+                    isPlaying: emphasis == QsoRowEmphasis.playing,
+                    onTap: onReplay!,
+                  ),
+                )
+              : null,
+        ),
+    ];
+  }
+
+  _QsoRowStyles _stylesOf(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    const strong = AppDataTextMetrics(
+      fontWeight: FontWeight.w500,
+      letterSpacing: 0.6,
+    );
+    return (
+      muted: AppDataText.style(
+        context,
+        fontSize: 13,
+        color: scheme.onSurfaceVariant,
+      ),
+      call: AppDataText.style(
+        context,
+        fontSize: 15,
+        color: item.call.isCorrect ? scheme.onSurface : scheme.error,
+        metrics: strong,
+      ),
+      rst: AppDataText.style(
+        context,
+        fontSize: 14,
+        color: scheme.onSurfaceVariant,
+      ),
+      exchange: AppDataText.style(
+        context,
+        fontSize: 15,
+        color: item.exchange.isCorrect ? scheme.onSurface : scheme.error,
+        metrics: strong,
+      ),
+      corrections: AppDataText.style(
+        context,
+        fontSize: 13,
+        color: item.corrections.isEmpty ? scheme.outline : scheme.onSurface,
+        metrics: const AppDataTextMetrics(fontWeight: FontWeight.w500),
       ),
     );
   }

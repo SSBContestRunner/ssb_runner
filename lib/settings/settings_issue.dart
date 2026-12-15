@@ -29,35 +29,31 @@ abstract final class SettingsFocusKeys {
 class SettingsIssue {
   const new({
     required this.kind,
-    required this.tab,
-    required this.fieldId,
-    required this.fieldLabel,
-    required this.focusKey,
-    this.sectionId,
-    this.min,
-    this.max,
-    this.currentValue,
+    required this.target,
+    this.value = (min: null, max: null, current: null),
   });
 
   final SettingsIssueKind kind;
-  final SettingsTab tab;
 
-  /// Section inside the tab, e.g. `myStation`; null when the field lives at the
-  /// top of the tab.
-  final String? sectionId;
+  /// Where the issue lives: drawer tab, section, field id/label and focus key.
+  final ({
+    SettingsTab tab,
+    String? sectionId,
+    String fieldId,
+    String fieldLabel,
+    String focusKey,
+  })
+  target;
 
-  /// Stable field id, e.g. `cqZone` / `power` / `stationCallsign`.
-  final String fieldId;
+  /// Range bounds and the failed value, only set for exchange issues.
+  final ({int? min, int? max, String? current}) value;
 
-  /// Untranslated fallback label, localized through `stationFieldLabel`.
-  final String fieldLabel;
-
-  final String focusKey;
-
-  /// Range bounds, only set for [SettingsIssueKind.exchangeOutOfRange].
-  final int? min;
-  final int? max;
-
-  /// The value that failed validation, shown so the user knows what to change.
-  final String? currentValue;
+  SettingsTab get tab => target.tab;
+  String? get sectionId => target.sectionId;
+  String get fieldId => target.fieldId;
+  String get fieldLabel => target.fieldLabel;
+  String get focusKey => target.focusKey;
+  int? get min => value.min;
+  int? get max => value.max;
+  String? get currentValue => value.current;
 }

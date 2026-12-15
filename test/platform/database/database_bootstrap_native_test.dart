@@ -40,11 +40,11 @@ void main() {
       documentsProvider: () async => null,
     );
 
-    expect(bootstrap.directory, '${root.path}/db');
-    expect(Directory(bootstrap.directory!).existsSync(), isTrue);
-    expect(bootstrap.path, endsWith('ssb_runner_database.sqlite'));
-    expect(bootstrap.fallbackIndex, 0);
-    expect(bootstrap.migratedFrom, isNull);
+    expect(bootstrap.location?.directory, '${root.path}/db');
+    expect(Directory('${bootstrap.location?.directory}').existsSync(), isTrue);
+    expect(bootstrap.location?.path, endsWith('ssb_runner_database.sqlite'));
+    expect(bootstrap.location?.fallbackIndex, 0);
+    expect(bootstrap.location?.migratedFrom, isNull);
     expect(bootstrap.warning, isNull);
     expect(bootstrap.persistent, isTrue);
     expect(bootstrap.implementation, 'native-file');
@@ -62,8 +62,8 @@ void main() {
       documentsProvider: () async => null,
     );
 
-    expect(bootstrap.directory, '${second.path}/db');
-    expect(bootstrap.fallbackIndex, 1);
+    expect(bootstrap.location?.directory, '${second.path}/db');
+    expect(bootstrap.location?.fallbackIndex, 1);
     expect(bootstrap.warning, contains('fallback folder'));
     expect(bootstrap.warning, isNot(contains('Could not migrate')));
     expect(loggedLines(), contains('msg="database directory unavailable"'));
@@ -84,11 +84,11 @@ void main() {
       documentsProvider: () async => documents.path,
     );
 
-    expect(bootstrap.migratedFrom, source.path);
+    expect(bootstrap.location?.migratedFrom, source.path);
     expect(bootstrap.warning, isNull);
-    expect(File(bootstrap.path!).readAsStringSync(), 'legacy');
-    expect(File('${bootstrap.path}-wal').readAsStringSync(), 'wal');
-    expect(File('${bootstrap.path}-shm').readAsStringSync(), 'shm');
+    expect(File('${bootstrap.location?.path}').readAsStringSync(), 'legacy');
+    expect(File('${bootstrap.location?.path}-wal').readAsStringSync(), 'wal');
+    expect(File('${bootstrap.location?.path}-shm').readAsStringSync(), 'shm');
     expect(loggedLines(), contains('msg="legacy database migrated"'));
   });
 
@@ -108,7 +108,7 @@ void main() {
       documentsProvider: () async => documents.path,
     );
 
-    expect(bootstrap.migratedFrom, isNull);
+    expect(bootstrap.location?.migratedFrom, isNull);
     expect(bootstrap.warning, isNull);
     expect(current.readAsStringSync(), 'current');
     expect(source.readAsStringSync(), 'legacy');
@@ -123,7 +123,7 @@ void main() {
       documentsProvider: () async => null,
     );
 
-    expect(bootstrap.migratedFrom, isNull);
+    expect(bootstrap.location?.migratedFrom, isNull);
     expect(bootstrap.warning, isNull);
   });
 
@@ -144,7 +144,7 @@ void main() {
       documentsProvider: () async => documents.path,
     );
 
-    expect(bootstrap.migratedFrom, source.path);
+    expect(bootstrap.location?.migratedFrom, source.path);
     expect(bootstrap.warning, contains('Could not migrate'));
     expect(loggedLines(), contains('msg="legacy database migration failed"'));
     expect(source.existsSync(), isTrue);
@@ -161,8 +161,8 @@ void main() {
 
     expect(bootstrap.implementation, 'memory');
     expect(bootstrap.persistent, isFalse);
-    expect(bootstrap.path, isNull);
-    expect(bootstrap.directory, isNull);
+    expect(bootstrap.location?.path, isNull);
+    expect(bootstrap.location?.directory, isNull);
     expect(bootstrap.warning, isNotNull);
     expect(loggedLines(), contains('in-memory database'));
   });
@@ -178,21 +178,21 @@ void main() {
     final first = await ensureDatabaseReady();
     final second = await ensureDatabaseReady();
 
-    expect(first.directory, '${support.path}/db');
+    expect(first.location?.directory, '${support.path}/db');
     expect(identical(first, second), isTrue);
 
     resetDatabaseBootstrapCache();
     final third = await ensureDatabaseReady();
 
     expect(identical(first, third), isFalse);
-    expect(third.directory, '${support.path}/db');
+    expect(third.location?.directory, '${support.path}/db');
 
     final injectedRoot = createTempDirectory('ssb_db_cache_injected');
     final injected = await ensureDatabaseReady(
       rootsProvider: () async => <String>[injectedRoot.path],
     );
 
-    expect(injected.directory, '${injectedRoot.path}/db');
+    expect(injected.location?.directory, '${injectedRoot.path}/db');
     expect(identical(injected, third), isFalse);
     expect(identical(await ensureDatabaseReady(), third), isTrue);
   });

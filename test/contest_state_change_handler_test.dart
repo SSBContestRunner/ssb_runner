@@ -26,10 +26,7 @@ import 'package:ssb_runner/contest_run/new/contest_state_change_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state_machine.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/exchange_manager.dart';
@@ -38,10 +35,10 @@ import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/state_machine/state_machine.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 const _reportPause = Duration(milliseconds: 650);
 
@@ -77,12 +74,13 @@ void main() {
         data.appSettings.armReplay(
           PendingReplay(
             runId: 'recorded-run',
-            contestId: 'CQ-WPX',
-            contestName: 'CQ WPX',
-            modeId: TrainingMode.searchAndPounce.id,
-            difficultyId: TrainingDifficulty.beginner.id,
-            questionSeed: 42,
-            audioSeed: 43,
+            session: TrainingSession(
+              contestId: 'CQ-WPX',
+              contestName: 'CQ WPX',
+              modeId: TrainingMode.searchAndPounce.id,
+              difficultyId: TrainingDifficulty.beginner.id,
+            ),
+            seeds: const TrainingSeeds(questionSeed: 42, audioSeed: 43),
             armedAtUtc: DateTime.now().toUtc(),
           ),
         );
@@ -652,16 +650,17 @@ void main() {
       final loader = _RecordingAccentLoader();
       final rig = await _rig(
         initialState: WaitingCallCopy(
-          currentCallAnswer: 'AB4LD',
-          currentExchangeAnswer: '208',
-          pileupCallsigns: const ['AB4LD', 'K7ZZ', 'WW7XX', 'JA1AAA'],
-          pileupExchanges: const {
-            'AB4LD': '208',
-            'K7ZZ': '104',
-            'WW7XX': '882',
-            'JA1AAA': '519',
-          },
-          pileupAccents: const {'AB4LD': 'US', 'K7ZZ': 'US', 'WW7XX': 'US'},
+          copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+          pileup: const PileupRound(
+            callsigns: ['AB4LD', 'K7ZZ', 'WW7XX', 'JA1AAA'],
+            exchanges: {
+              'AB4LD': '208',
+              'K7ZZ': '104',
+              'WW7XX': '882',
+              'JA1AAA': '519',
+            },
+            accents: {'AB4LD': 'US', 'K7ZZ': 'US', 'WW7XX': 'US'},
+          ),
         ),
         audioLoader: loader,
         accentResolver: resolver,
@@ -699,8 +698,7 @@ void main() {
       await player.startPlay();
       final rig = await _rig(
         initialState: WaitingHisExchange(
-          currentCallAnswer: 'B100IARU',
-          currentExchangeAnswer: '59 001',
+          copied: const QsoPair(call: 'B100IARU', exchange: '59 001'),
           lastSentCall: 'B100IARU',
           accentDir: 'US',
         ),
@@ -711,8 +709,10 @@ void main() {
           ContestAnswer(
             callSign: 'G3AB',
             exchange: '59 002',
-            pileupCallsigns: const ['G3AB', 'JA1AAA'],
-            pileupExchanges: const {'G3AB': '59 002', 'JA1AAA': '59 003'},
+            pileup: const PileupRound(
+              callsigns: ['G3AB', 'JA1AAA'],
+              exchanges: {'G3AB': '59 002', 'JA1AAA': '59 003'},
+            ),
             mode: TrainingMode.pileup,
           ),
         ),
@@ -819,8 +819,7 @@ void main() {
       final rig = await _rig(
         searchAndPounce: true,
         initialState: SpListeningCq(
-          currentCallAnswer: 'JA1AAA',
-          currentExchangeAnswer: '007',
+          copied: const QsoPair(call: 'JA1AAA', exchange: '007'),
           accentDir: 'JP',
         ),
         accentResolver: resolver,
@@ -1091,10 +1090,8 @@ void main() {
 
       await rig.handler.runEffects([
         CommitQso(
-          correctCall: 'K7ZZ',
-          correctExchange: '59 001',
-          submitCall: '',
-          submitExchange: '59 001',
+          correct: const QsoPair(call: 'K7ZZ', exchange: '59 001'),
+          submitted: const QsoPair(call: '', exchange: '59 001'),
         ),
       ]);
 
@@ -1111,10 +1108,8 @@ void main() {
 
       await rig.handler.runEffects([
         CommitQso(
-          correctCall: 'K7ZZ',
-          correctExchange: '59 001',
-          submitCall: 'K7ZZ',
-          submitExchange: '59 001',
+          correct: const QsoPair(call: 'K7ZZ', exchange: '59 001'),
+          submitted: const QsoPair(call: 'K7ZZ', exchange: '59 001'),
         ),
         ClearInput(),
       ]);
@@ -1215,10 +1210,8 @@ void main() {
 
         await rig.handler.runEffects([
           CommitQso(
-            correctCall: 'K7ZZ',
-            correctExchange: '59 001',
-            submitCall: 'K7ZZ',
-            submitExchange: '59 001',
+            correct: const QsoPair(call: 'K7ZZ', exchange: '59 001'),
+            submitted: const QsoPair(call: 'K7ZZ', exchange: '59 001'),
           ),
           ClearInput(),
         ]);
@@ -1341,7 +1334,7 @@ void main() {
           'WW7XX',
         ]);
         expect(waiting.narrowedCallsigns, isNull);
-        expect(waiting.pileupExchanges['2M0NZB'], '519');
+        expect(waiting.pileup.exchanges['2M0NZB'], '519');
         expect(waiting.pileupAccents['2M0NZB'], 'UK');
         expect(rig.input.hisCall, 'W9QQ');
         expect(rig.input.exchange, '');
@@ -1587,8 +1580,10 @@ void main() {
               nextAnswer: ContestAnswer(
                 callSign: 'C3CCC',
                 exchange: '59 002',
-                pileupCallsigns: const ['C3CCC'],
-                pileupExchanges: const {'C3CCC': '59 002'},
+                pileup: const PileupRound(
+                  callsigns: ['C3CCC'],
+                  exchanges: {'C3CCC': '59 002'},
+                ),
                 mode: TrainingMode.pileup,
               ),
               pileupAccents: const {'C3CCC': 'US'},
@@ -1762,8 +1757,10 @@ void main() {
             nextAnswer: ContestAnswer(
               callSign: 'C3CCC',
               exchange: '59 002',
-              pileupCallsigns: const ['C3CCC'],
-              pileupExchanges: const {'C3CCC': '59 002'},
+              pileup: const PileupRound(
+                callsigns: ['C3CCC'],
+                exchanges: {'C3CCC': '59 002'},
+              ),
               mode: TrainingMode.pileup,
             ),
             pileupAccents: const {'C3CCC': 'US'},
@@ -1899,21 +1896,22 @@ void main() {
       final scheduler = _ManualTimerScheduler();
       final rig = await _rig(
         initialState: WaitingCallCopy(
-          currentCallAnswer: 'AB4LD',
-          currentExchangeAnswer: '208',
-          pileupCallsigns: const ['AB4LD', '2M0NZB', 'K7ZZ', 'W7ZZ'],
-          pileupExchanges: const {
-            'AB4LD': '208',
-            '2M0NZB': '519',
-            'K7ZZ': '104',
-            'W7ZZ': '305',
-          },
-          pileupAccents: const {
-            'AB4LD': 'US',
-            '2M0NZB': 'UK',
-            'K7ZZ': 'US',
-            'W7ZZ': 'US',
-          },
+          copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+          pileup: const PileupRound(
+            callsigns: ['AB4LD', '2M0NZB', 'K7ZZ', 'W7ZZ'],
+            exchanges: {
+              'AB4LD': '208',
+              '2M0NZB': '519',
+              'K7ZZ': '104',
+              'W7ZZ': '305',
+            },
+            accents: {
+              'AB4LD': 'US',
+              '2M0NZB': 'UK',
+              'K7ZZ': 'US',
+              'W7ZZ': 'US',
+            },
+          ),
         ),
         audioLoader: loader,
         audioPlayer: player,
@@ -2256,7 +2254,7 @@ void main() {
           replay: DelayedRemoteAudio(
             delay: const Duration(milliseconds: 500),
             playType: PlayCall(callToPlay: 'W9QQ'),
-            targetCall: 'W9QQ',
+            voice: const RemoteVoice(targetCall: 'W9QQ'),
           ),
         );
 
@@ -2286,7 +2284,7 @@ void main() {
           replay: DelayedRemoteAudio(
             delay: const Duration(milliseconds: 500),
             playType: PlayCall(callToPlay: 'W9QQ'),
-            targetCall: 'W9QQ',
+            voice: const RemoteVoice(targetCall: 'W9QQ'),
           ),
         ),
       ]);
@@ -2340,7 +2338,7 @@ void main() {
         DelayedRemoteAudio(
           delay: const Duration(milliseconds: 500),
           playType: PlayCall(callToPlay: 'W9QQ'),
-          targetCall: 'W9QQ',
+          voice: const RemoteVoice(targetCall: 'W9QQ'),
         ),
       ]);
       await pumpEventQueue();
@@ -2408,7 +2406,7 @@ void main() {
           ContestAnswer(
             callSign: 'DL1ABC',
             exchange: '001',
-            pileupCallsigns: const ['DL1ABC'],
+            pileup: const PileupRound(callsigns: ['DL1ABC']),
             mode: TrainingMode.searchAndPounce,
           ),
         ),
@@ -2436,8 +2434,10 @@ void main() {
           ContestAnswer(
             callSign: 'B100IARU',
             exchange: '59 001',
-            pileupCallsigns: const ['B100IARU', 'C3CCC'],
-            pileupExchanges: const {'B100IARU': '59 001', 'C3CCC': '59 002'},
+            pileup: const PileupRound(
+              callsigns: ['B100IARU', 'C3CCC'],
+              exchanges: {'B100IARU': '59 001', 'C3CCC': '59 002'},
+            ),
             mode: TrainingMode.pileup,
           ),
         ),
@@ -2450,6 +2450,92 @@ void main() {
       final next = rig.machine.currentState;
       expect(next, isA<WaitingCallCopy>());
       expect((next as WaitingCallCopy).pileupCallsigns, hasLength(2));
+    });
+
+    test('a single caller without a locked accent reuses the prepared clip', () async {
+      final rig = await _rig(
+        initialState: _waitingHisExchange(call: 'DL1ABC', exchange: '001'),
+        answerSource: _StaticAnswerSource(
+          ContestAnswer(
+            callSign: 'DL1ABC',
+            exchange: '001',
+            pileup: const PileupRound(),
+            mode: TrainingMode.run,
+          ),
+        ),
+      );
+      addTearDown(rig.dispose);
+
+      await rig.submit('DL1ABC', '001');
+      await _settle();
+
+      final next = rig.machine.currentState;
+      expect(next, isA<WaitingCallCopy>());
+      // The round arrives without a locked accent, so the replay has to ask the
+      // resolver for one exactly like the pre-synthesis did.
+      expect((next as WaitingCallCopy).pileupCallsigns, isEmpty);
+      expect(rig.transitions.any((t) => t.event is EvtRoundReplaced), isTrue);
+    });
+  });
+
+  group('S&P 放弃换题与延迟重播故障', () {
+    test('SpListeningCq 按 NO COPY 让听到的台回到 CQ', () async {
+      final rig = await _rig(
+        searchAndPounce: true,
+        initialState: _spListening(),
+        answerSource: _StaticAnswerSource(_spAnswer()),
+      );
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.nil);
+      await _settle();
+
+      expect(rig.machine.currentState, isA<SpListeningCq>());
+      expect(rig.transitions.any((t) => t.event is EvtRoundReplaced), isTrue);
+    });
+
+    test('SpWaitingHisExchange 按 NO COPY 换成下一题 CQ', () async {
+      final rig = await _rig(
+        searchAndPounce: true,
+        initialState: _spWaitingHisExchange(),
+        answerSource: _StaticAnswerSource(_spAnswer()),
+      );
+      addTearDown(rig.dispose);
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.nil);
+      await _settle();
+
+      expect(rig.machine.currentState, isA<SpListeningCq>());
+      expect(rig.transitions.any((t) => t.event is EvtRoundReplaced), isTrue);
+    });
+
+    test('a delayed replay that cannot load keeps the round listening', () async {
+      final scheduler = _ManualTimerScheduler();
+      final loader = _ToggleFailingAudioLoader();
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+        delayedReplayTimerFactory: scheduler.create,
+        retryTimeout: const Duration(milliseconds: 20),
+      );
+      addTearDown(rig.dispose);
+
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      expect(scheduler.activeTimers, 1);
+
+      // The replay loads the same clip again: the backend is offline by then.
+      loader.failNow = true;
+      scheduler.advance(const Duration(milliseconds: 500));
+      await pumpEventQueue();
+
+      // A failed replay is swallowed: the phase is unchanged and the listening
+      // timeout is re-armed, so the group still repeats.
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await pumpEventQueue();
+      expect(rig.transitions.any((t) => t.event is EvtIdleTimeout), isTrue);
     });
   });
 
@@ -2632,12 +2718,13 @@ void main() {
       final subset = _pileupAdded(player).last.pcm;
       expect(subset, isNot(orderedEquals(full)));
       final subsetGaps = SessionRandom.pileupGapsMs(
-        audioSeed: 42,
-        difficultyId: 'standard',
-        roundGeneration: 0,
-        callsigns: const ['K7ZZ', 'W7ZZ'],
-        minGapMs: 350,
-        maxGapMs: 600,
+        const PileupGapRequest(
+          audioSeed: 42,
+          difficultyId: 'standard',
+          roundGeneration: 0,
+          callsigns: ['K7ZZ', 'W7ZZ'],
+        ),
+        gapRangeMs: const (min: 350, max: 600),
       );
       expect(subsetGaps, hasLength(1));
       final subsetOffset = (subsetGaps.single * 24 * 1.08).round();
@@ -2795,8 +2882,10 @@ void main() {
       final generator = ContestAnswerGenerator(
         callsignLoader: callsignLoader,
         contestType: _FixedContestType(),
-        mode: TrainingMode.pileup,
-        difficulty: TrainingDifficulty.standard,
+        profile: const AnswerProfile(
+          mode: TrainingMode.pileup,
+          difficulty: TrainingDifficulty.standard,
+        ),
         random: SessionRandom(42),
       );
       final first = generator.generateAnswer();
@@ -2831,12 +2920,13 @@ void main() {
       expect(next.pileupCallsigns, hasLength(3));
       expect(next.pileupCallsigns, isNot(orderedEquals(first.pileupCallsigns)));
       final gaps = SessionRandom.pileupGapsMs(
-        audioSeed: 42,
-        difficultyId: 'standard',
-        roundGeneration: 1,
-        callsigns: next.pileupCallsigns,
-        minGapMs: 350,
-        maxGapMs: 600,
+        PileupGapRequest(
+          audioSeed: 42,
+          difficultyId: 'standard',
+          roundGeneration: 1,
+          callsigns: next.pileupCallsigns,
+        ),
+        gapRangeMs: const (min: 350, max: 600),
       );
       final starts = _startsFromGaps(gaps);
       final offsets = _offsetsFromStarts(starts, 1.08);
@@ -2955,12 +3045,13 @@ void main() {
       expect(_pileupAdded(player), hasLength(1));
       expect(loader.pieces, 6);
       final gaps = SessionRandom.pileupGapsMs(
-        audioSeed: 42,
-        difficultyId: 'standard',
-        roundGeneration: 2,
-        callsigns: const ['K1ABC', 'JA1XYZ', 'DL2DEF'],
-        minGapMs: 350,
-        maxGapMs: 600,
+        const PileupGapRequest(
+          audioSeed: 42,
+          difficultyId: 'standard',
+          roundGeneration: 2,
+          callsigns: ['K1ABC', 'JA1XYZ', 'DL2DEF'],
+        ),
+        gapRangeMs: const (min: 350, max: 600),
       );
       _expectPileupStarts(
         _pileupAdded(player).single.pcm,
@@ -3203,6 +3294,13 @@ Future<_LoaderSetup> _rigWithLoader(
   );
 }
 
+ContestAnswer _spAnswer() => ContestAnswer(
+  callSign: 'DL1ABC',
+  exchange: '001',
+  pileup: const PileupRound(callsigns: ['DL1ABC']),
+  mode: TrainingMode.searchAndPounce,
+);
+
 // region rig
 
 class _Rig {
@@ -3309,12 +3407,16 @@ Future<_Rig> _rig({
   final answers = _FixedAnswerSource(_answers());
   final player = audioPlayer ?? AudioPlayer(engine: _SilentAudioEngine());
   final dataManager = ContestDataManager(
-    audioLoader: audioLoader ?? _SilentAudioLoader(),
-    audioPlayer: player,
-    appSettings: settings,
-    appDatabase: db,
-    callsignLoader: callsignLoader ?? CallsignLoader(),
-    dxccManager: DxccManager(database: db),
+    audio: ContestAudioPorts(
+      audioLoader: audioLoader ?? _SilentAudioLoader(),
+      audioPlayer: player,
+      appSettings: settings,
+    ),
+    storage: ContestStoragePorts(
+      appDatabase: db,
+      callsignLoader: callsignLoader ?? CallsignLoader(),
+      dxccManager: DxccManager(database: db),
+    ),
     inputHandler: input,
   );
   final timer = ContestTimer(onContestEnd: () {});
@@ -3322,12 +3424,14 @@ Future<_Rig> _rig({
   machine = searchAndPounce
       ? initSearchAndPounceRunStateMachine(
           initialState: SpListeningCq(
-            currentCallAnswer: initialState is SpListeningCq
-                ? initialState.currentCallAnswer
-                : 'A1AAA',
-            currentExchangeAnswer: initialState is SpListeningCq
-                ? initialState.currentExchangeAnswer
-                : '007',
+            copied: QsoPair(
+              call: initialState is SpListeningCq
+                  ? initialState.currentCallAnswer
+                  : 'A1AAA',
+              exchange: initialState is SpListeningCq
+                  ? initialState.currentExchangeAnswer
+                  : '007',
+            ),
             accentDir: initialState is SpListeningCq
                 ? initialState.accentDir
                 : null,
@@ -3340,32 +3444,43 @@ Future<_Rig> _rig({
         );
 
   handler = ContestStateChangeHandler(
-    contestRunId: 'run-1',
-    contestTimer: timer,
-    contestType: contestType,
-    contestDataManager: dataManager,
-    scoreManager: ScoreManager(
-      contestId: 'run-1',
-      stationCallsign: 'A1AAA',
-      scoreCalculator: _FixedScoreCalculator(),
+    core: ContestHandlerCore(
+      runId: 'run-1',
+      timer: timer,
+      type: contestType,
+      dataManager: dataManager,
     ),
-    audioSeed: audioSeed,
-    difficulty: difficulty,
-    contestAnswerGenerator: answerSource ?? answers,
-    onAnswersExhausted: onAnswersExhausted,
-    accentPolicy: const AccentPolicy(IncomingAccent.auto),
-    accentResolver: accentResolver,
-    dispatch: (command) => operationHandler.dispatch(command),
-    retryTimeout: retryTimeout ?? const Duration(seconds: 10),
-    delayedReplayTimerFactory: delayedReplayTimerFactory,
+    ports: ContestHandlerPorts(
+      scores: ScoreManager(
+        contestId: 'run-1',
+        stationCallsign: 'A1AAA',
+        scoreCalculator: _FixedScoreCalculator(),
+      ),
+      answerSource: answerSource ?? answers,
+      accents:
+          accentResolver ??
+          AccentResolver(
+            policy: const AccentPolicy(IncomingAccent.auto),
+            lookupDxccId: dataManager.dxccManager.findCallsignDxccId,
+          ),
+      dispatch: (command) => operationHandler.dispatch(command),
+    ),
+    options: ContestHandlerOptions(
+      answersExhausted: onAnswersExhausted,
+      retryDelay: retryTimeout ?? const Duration(seconds: 10),
+      replayTimerFactory: delayedReplayTimerFactory,
+      pileup: (audioSeed: audioSeed, difficulty: difficulty),
+    ),
   );
 
   operationHandler = ContestOperationEventHandler(
-    contestRunId: 'run-1',
-    contestDataManager: dataManager,
-    contestType: contestType,
-    inputHandler: input,
-    dispatchCommand: (command) =>
+    context: ContestOperationContext(
+      runId: 'run-1',
+      dataManager: dataManager,
+      contestType: contestType,
+    ),
+    input: input,
+    onDispatch: (command) =>
         machine.transition(command) == null ? null : transitions.last.effects,
   );
 
@@ -3406,11 +3521,12 @@ const _e1Accents = {
 };
 
 WaitingCallCopy _e1Waiting() => WaitingCallCopy(
-  currentCallAnswer: 'DO2SBS',
-  currentExchangeAnswer: '1758',
-  pileupCallsigns: _e1Calls,
-  pileupExchanges: _e1Exchanges,
-  pileupAccents: _e1Accents,
+  copied: const QsoPair(call: 'DO2SBS', exchange: '1758'),
+  pileup: const PileupRound(
+    callsigns: _e1Calls,
+    exchanges: _e1Exchanges,
+    accents: _e1Accents,
+  ),
 );
 
 const _e2Calls = ['OO4P', 'K4JH', 'P3Z', 'K8LS'];
@@ -3423,77 +3539,60 @@ const _e2Exchanges = {
 const _e2Accents = {'OO4P': 'US', 'K4JH': 'JP', 'P3Z': 'UK', 'K8LS': 'DE'};
 
 WaitingCallCopy _e2Waiting() => WaitingCallCopy(
-  currentCallAnswer: 'OO4P',
-  currentExchangeAnswer: '1104',
-  pileupCallsigns: _e2Calls,
-  pileupExchanges: _e2Exchanges,
-  pileupAccents: _e2Accents,
+  copied: const QsoPair(call: 'OO4P', exchange: '1104'),
+  pileup: const PileupRound(
+    callsigns: _e2Calls,
+    exchanges: _e2Exchanges,
+    accents: _e2Accents,
+  ),
 );
 
 HeRepeatingCall _heRepeating() => HeRepeatingCall(
-  currentCallAnswer: 'AB4LD',
-  currentExchangeAnswer: '208',
+  copied: const QsoPair(call: 'AB4LD', exchange: '208'),
   lastSentCall: 'AB4LD',
-  pileupCallsigns: const ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'],
-  pileupExchanges: const {
-    'AB4LD': '208',
-    '2M0NZB': '519',
-    'K7ZZ': '104',
-    'WW7XX': '882',
-  },
-  pileupAccents: const {
-    'AB4LD': 'US',
-    '2M0NZB': 'UK',
-    'K7ZZ': 'US',
-    'WW7XX': 'US',
-  },
+  pileup: const PileupRound(
+    callsigns: ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'],
+    exchanges: {'AB4LD': '208', '2M0NZB': '519', 'K7ZZ': '104', 'WW7XX': '882'},
+    accents: {'AB4LD': 'US', '2M0NZB': 'UK', 'K7ZZ': 'US', 'WW7XX': 'US'},
+  ),
   accentDir: 'US',
 );
 
 WaitingCallCopy _waitingCallCopy() {
   return WaitingCallCopy(
-    currentCallAnswer: 'AB4LD',
-    currentExchangeAnswer: '208',
-    pileupCallsigns: const ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'],
-    pileupExchanges: const {
-      'AB4LD': '208',
-      '2M0NZB': '519',
-      'K7ZZ': '104',
-      'WW7XX': '882',
-    },
-    pileupAccents: const {
-      'AB4LD': 'US',
-      '2M0NZB': 'UK',
-      'K7ZZ': 'US',
-      'WW7XX': 'US',
-    },
+    copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+    pileup: const PileupRound(
+      callsigns: ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'],
+      exchanges: {
+        'AB4LD': '208',
+        '2M0NZB': '519',
+        'K7ZZ': '104',
+        'WW7XX': '882',
+      },
+      accents: {'AB4LD': 'US', '2M0NZB': 'UK', 'K7ZZ': 'US', 'WW7XX': 'US'},
+    ),
   );
 }
 
 WaitingCallCopy _questionFive() {
   return WaitingCallCopy(
-    currentCallAnswer: 'SP2BYT',
-    currentExchangeAnswer: '2718',
-    pileupCallsigns: const ['SP2BYT', 'JA1DVN', 'RZ3Z', 'BD3QA'],
-    pileupExchanges: const {
-      'SP2BYT': '2718',
-      'JA1DVN': '1350',
-      'RZ3Z': '2989',
-      'BD3QA': '323',
-    },
-    pileupAccents: const {
-      'SP2BYT': 'US',
-      'JA1DVN': 'JP',
-      'RZ3Z': 'RU',
-      'BD3QA': 'IN',
-    },
+    copied: const QsoPair(call: 'SP2BYT', exchange: '2718'),
+    pileup: const PileupRound(
+      callsigns: ['SP2BYT', 'JA1DVN', 'RZ3Z', 'BD3QA'],
+      exchanges: {
+        'SP2BYT': '2718',
+        'JA1DVN': '1350',
+        'RZ3Z': '2989',
+        'BD3QA': '323',
+      },
+      accents: {'SP2BYT': 'US', 'JA1DVN': 'JP', 'RZ3Z': 'RU', 'BD3QA': 'IN'},
+    ),
   );
 }
 
 WaitingCallCopy _waitingCallCopySingle() {
   return WaitingCallCopy(
-    currentCallAnswer: 'YH7BAR',
-    currentExchangeAnswer: '59 001',
+    copied: const QsoPair(call: 'YH7BAR', exchange: '59 001'),
   );
 }
 
@@ -3501,15 +3600,16 @@ WaitingCallCopy _waitingCallCopySingle() {
 /// the injected resolver for each caller.
 WaitingCallCopy _waitingCallCopyNoAccents() {
   return WaitingCallCopy(
-    currentCallAnswer: 'AB4LD',
-    currentExchangeAnswer: '208',
-    pileupCallsigns: const ['AB4LD', 'K7ZZ', 'WW7XX', 'JA1AAA'],
-    pileupExchanges: const {
-      'AB4LD': '208',
-      'K7ZZ': '104',
-      'WW7XX': '882',
-      'JA1AAA': '519',
-    },
+    copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+    pileup: const PileupRound(
+      callsigns: ['AB4LD', 'K7ZZ', 'WW7XX', 'JA1AAA'],
+      exchanges: {
+        'AB4LD': '208',
+        'K7ZZ': '104',
+        'WW7XX': '882',
+        'JA1AAA': '519',
+      },
+    ),
   );
 }
 
@@ -3518,40 +3618,38 @@ WaitingHisExchange _waitingHisExchange({
   String exchange = '59 001',
 }) {
   return WaitingHisExchange(
-    currentCallAnswer: call,
-    currentExchangeAnswer: exchange,
+    copied: QsoPair(call: call, exchange: exchange),
     lastSentCall: call,
   );
 }
 
 HeAskingMyExchange _askingMyExchange() {
   return HeAskingMyExchange(
-    currentCallAnswer: 'B100IARU',
-    currentExchangeAnswer: '59 001',
+    copied: const QsoPair(call: 'B100IARU', exchange: '59 001'),
     lastSentCall: 'B100IARU',
     isPlayMyCall: false,
   );
 }
 
-SpListeningCq _spListening() =>
-    SpListeningCq(currentCallAnswer: 'A1AAA', currentExchangeAnswer: '007');
+SpListeningCq _spListening() => SpListeningCq(
+  copied: const QsoPair(call: 'A1AAA', exchange: '007'),
+);
 
 SpWaitingHisExchange _spWaitingHisExchange() => SpWaitingHisExchange(
-  currentCallAnswer: 'A1AAA',
-  currentExchangeAnswer: '007',
+  copied: const QsoPair(call: 'A1AAA', exchange: '007'),
 );
 
 List<ContestAnswer> _answers() => [
   ContestAnswer(
     callSign: 'B100IARU',
     exchange: '59 001',
-    pileupCallsigns: const ['B100IARU'],
+    pileup: const PileupRound(callsigns: ['B100IARU']),
     mode: TrainingMode.pileup,
   ),
   ContestAnswer(
     callSign: 'C3CCC',
     exchange: '59 002',
-    pileupCallsigns: const ['C3CCC'],
+    pileup: const PileupRound(callsigns: ['C3CCC']),
     mode: TrainingMode.pileup,
   ),
 ];
@@ -3882,7 +3980,7 @@ class _ControllableAudioEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}
@@ -3954,7 +4052,7 @@ class _SilentAudioEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}
@@ -4022,6 +4120,34 @@ class _FailingAudioLoader extends _SilentAudioLoader {
   }
 }
 
+/// Starts healthy and fails on demand, so a clip that loaded once (the round)
+/// can fail the second time (its delayed replay).
+class _ToggleFailingAudioLoader extends _SilentAudioLoader {
+  bool failNow = false;
+
+  @override
+  Future<Uint8List> loadAudio(
+    String accentDir,
+    AudioPayload audioPayload,
+  ) async {
+    if (failNow) {
+      throw StateError('audio backend offline');
+    }
+    return Uint8List(0);
+  }
+
+  @override
+  Future<List<Uint8List>> loadCallsignPieces(
+    String accentDir,
+    CallsignPayload callsignPayload,
+  ) {
+    if (failNow) {
+      return Future<List<Uint8List>>.error(StateError('audio backend offline'));
+    }
+    return super.loadCallsignPieces(accentDir, callsignPayload);
+  }
+}
+
 /// Always returns the same answer, regardless of how often it is drawn.
 class _StaticAnswerSource implements AnswerSource {
   new(this._answer);
@@ -4052,43 +4178,29 @@ const _abcCalls = ['K1ABC', 'JA1XYZ', 'DL2DEF'];
 ContestAnswer _abcAnswer() => ContestAnswer(
   callSign: 'K1ABC',
   exchange: '59 001',
-  pileupCallsigns: _abcCalls,
-  pileupExchanges: const {
-    'K1ABC': '59 001',
-    'JA1XYZ': '59 002',
-    'DL2DEF': '59 003',
-  },
+  pileup: const PileupRound(
+    callsigns: _abcCalls,
+    exchanges: {'K1ABC': '59 001', 'JA1XYZ': '59 002', 'DL2DEF': '59 003'},
+  ),
   mode: TrainingMode.pileup,
 );
 
 WaitingCallCopy _abcWaiting() => WaitingCallCopy(
-  currentCallAnswer: 'K1ABC',
-  currentExchangeAnswer: '59 001',
-  pileupCallsigns: _abcCalls,
-  pileupExchanges: const {
-    'K1ABC': '59 001',
-    'JA1XYZ': '59 002',
-    'DL2DEF': '59 003',
-  },
-  pileupAccents: const {'K1ABC': 'US', 'JA1XYZ': 'JP', 'DL2DEF': 'DE'},
+  copied: const QsoPair(call: 'K1ABC', exchange: '59 001'),
+  pileup: const PileupRound(
+    callsigns: _abcCalls,
+    exchanges: {'K1ABC': '59 001', 'JA1XYZ': '59 002', 'DL2DEF': '59 003'},
+    accents: {'K1ABC': 'US', 'JA1XYZ': 'JP', 'DL2DEF': 'DE'},
+  ),
 );
 
 WaitingCallCopy _zzWaiting() => WaitingCallCopy(
-  currentCallAnswer: 'AB4LD',
-  currentExchangeAnswer: '208',
-  pileupCallsigns: const ['AB4LD', '2M0NZB', 'K7ZZ', 'W7ZZ'],
-  pileupExchanges: const {
-    'AB4LD': '208',
-    '2M0NZB': '519',
-    'K7ZZ': '104',
-    'W7ZZ': '305',
-  },
-  pileupAccents: const {
-    'AB4LD': 'US',
-    '2M0NZB': 'UK',
-    'K7ZZ': 'US',
-    'W7ZZ': 'US',
-  },
+  copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+  pileup: const PileupRound(
+    callsigns: ['AB4LD', '2M0NZB', 'K7ZZ', 'W7ZZ'],
+    exchanges: {'AB4LD': '208', '2M0NZB': '519', 'K7ZZ': '104', 'W7ZZ': '305'},
+    accents: {'AB4LD': 'US', '2M0NZB': 'UK', 'K7ZZ': 'US', 'W7ZZ': 'US'},
+  ),
 );
 
 Uint8List _testTone({int samples = 2400, double frequency = 700}) {
@@ -4144,29 +4256,21 @@ class _RecordingAudioPlayer extends AudioPlayer {
   bool prepareNextAudio(
     Uint8List pcmData, {
     required Object key,
-    bool isMyAudio = false,
-    bool isLevelNormalized = false,
-    bool isQsbApplied = false,
+    AudioClipOptions clip = const AudioClipOptions(),
   }) {
     preparedCalls.add(
       _RecordedAudio(
         key: key,
         pcm: Uint8List.fromList(pcmData),
-        isMyAudio: isMyAudio,
-        isLevelNormalized: isLevelNormalized,
-        isQsbApplied: isQsbApplied,
+        isMyAudio: clip.isMyAudio,
+        isLevelNormalized: clip.isLevelNormalized,
+        isQsbApplied: clip.isQsbApplied,
       ),
     );
     if (failPrepare) {
       return false;
     }
-    return super.prepareNextAudio(
-      pcmData,
-      key: key,
-      isMyAudio: isMyAudio,
-      isLevelNormalized: isLevelNormalized,
-      isQsbApplied: isQsbApplied,
-    );
+    return super.prepareNextAudio(pcmData, key: key, clip: clip);
   }
 
   @override
@@ -4182,25 +4286,21 @@ class _RecordingAudioPlayer extends AudioPlayer {
   void addAudioData(
     Uint8List pcmData, {
     bool isResetCurrentStream = false,
-    bool isMyAudio = false,
-    bool isLevelNormalized = false,
-    bool isQsbApplied = false,
+    AudioClipOptions clip = const AudioClipOptions(),
     int? loadMs,
   }) {
     addedCalls.add(
       _RecordedAudio(
         pcm: Uint8List.fromList(pcmData),
-        isMyAudio: isMyAudio,
-        isLevelNormalized: isLevelNormalized,
-        isQsbApplied: isQsbApplied,
+        isMyAudio: clip.isMyAudio,
+        isLevelNormalized: clip.isLevelNormalized,
+        isQsbApplied: clip.isQsbApplied,
       ),
     );
     super.addAudioData(
       pcmData,
       isResetCurrentStream: isResetCurrentStream,
-      isMyAudio: isMyAudio,
-      isLevelNormalized: isLevelNormalized,
-      isQsbApplied: isQsbApplied,
+      clip: clip,
       loadMs: loadMs,
     );
   }

@@ -74,9 +74,9 @@ analyzer:
     dead_code: error
     unused_import: error
     unused_local_variable: error
-    unused_element: warning
+    unused_element: error
     unnecessary_ignore: error
-    document_ignores: warning
+    document_ignores: error
 
 include: package:very_good_analysis/analysis_options.yaml
 

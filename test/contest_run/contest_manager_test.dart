@@ -17,6 +17,7 @@ import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
+import 'package:ssb_runner/contest_run/new/contest_noise_bed.dart';
 import 'package:ssb_runner/contest_run/new/run_plan.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/db/app_database.dart';
@@ -24,10 +25,13 @@ import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/dxcc/prefix_row.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -52,17 +56,31 @@ void main() {
       ..callSigns.addAll(const ['K1ABC', 'DL1ABC']);
     dxccManager = DxccManager(database: database)
       ..reload(const [
-        PrefixRow(call: 'K', dxccId: 291, continent: 'NA', cqz: 5, ituz: 8),
-        PrefixRow(call: 'DL', dxccId: 230, continent: 'EU', cqz: 14, ituz: 28),
+        PrefixRow(
+          call: 'K',
+          dxccId: 291,
+          continent: 'NA',
+          zones: (cqz: 5, ituz: 8),
+        ),
+        PrefixRow(
+          call: 'DL',
+          dxccId: 230,
+          continent: 'EU',
+          zones: (cqz: 14, ituz: 28),
+        ),
       ]);
     manager = ContestManager(
       contestDataManager: ContestDataManager(
-        audioLoader: _SilentAudioLoader(),
-        audioPlayer: AudioPlayer(engine: _SilentAudioEngine()),
-        appSettings: settings,
-        appDatabase: database,
-        callsignLoader: callsignLoader,
-        dxccManager: dxccManager,
+        audio: ContestAudioPorts(
+          audioLoader: _SilentAudioLoader(),
+          audioPlayer: AudioPlayer(engine: _SilentAudioEngine()),
+          appSettings: settings,
+        ),
+        storage: ContestStoragePorts(
+          appDatabase: database,
+          callsignLoader: callsignLoader,
+          dxccManager: dxccManager,
+        ),
         inputHandler: ContestInputHandler(),
       ),
     );
@@ -334,12 +352,15 @@ void main() {
             eventType: 'run-start',
             payload: jsonEncode(
               const RecordedRunHeader(
-                contestId: 'CQ-WPX',
-                contestName: 'CQ WPX',
-                modeId: 'pileup',
-                difficultyId: 'standard',
-                questionSeed: 5,
-                audioSeed: 6,
+                session: TrainingSession(
+                  contestId: 'CQ-WPX',
+                  contestName: 'CQ WPX',
+                  modeId: 'pileup',
+                  difficultyId: 'standard',
+                ),
+                environment: TrainingRunEnvironment(
+                  seeds: TrainingSeeds(questionSeed: 5, audioSeed: 6),
+                ),
               ).toJson(),
             ),
             createdAtUtc: 1,
@@ -354,10 +375,12 @@ void main() {
             eventType: 'answer',
             payload: jsonEncode(
               const TrainingRunEvent(
-                type: 'answer',
                 elapsedMs: 0,
-                callsign: 'DL1ABC',
-                exchange: '001',
+                type: 'answer',
+                answer: TrainingRecordedAnswer(
+                  callsign: 'DL1ABC',
+                  exchange: '001',
+                ),
                 modeId: 'run',
               ).toJson(),
             ),
@@ -438,12 +461,16 @@ void main() {
       final player = _RecordingManagerPlayer(engine: _SilentAudioEngine());
       final runManager = ContestManager(
         contestDataManager: ContestDataManager(
-          audioLoader: loader,
-          audioPlayer: player,
-          appSettings: settings,
-          appDatabase: database,
-          callsignLoader: callsignLoader,
-          dxccManager: dxccManager,
+          audio: ContestAudioPorts(
+            audioLoader: loader,
+            audioPlayer: player,
+            appSettings: settings,
+          ),
+          storage: ContestStoragePorts(
+            appDatabase: database,
+            callsignLoader: callsignLoader,
+            dxccManager: dxccManager,
+          ),
           inputHandler: ContestInputHandler(),
         ),
       );
@@ -463,7 +490,7 @@ void main() {
       expect(running.difficulty, TrainingDifficulty.standard);
       final state = running.currentState as WaitingCallCopy;
       final calls = List<String>.of(state.pileupCallsigns);
-      final exchanges = Map<String, String>.of(state.pileupExchanges);
+      final exchanges = Map<String, String>.of(state.pileup.exchanges);
       expect(calls, hasLength(3));
       expect(loader.pieceCalls, calls);
 
@@ -481,12 +508,13 @@ void main() {
       expect(latest, contains('playbackRate=1.08'));
 
       final gaps = SessionRandom.pileupGapsMs(
-        audioSeed: seed,
-        difficultyId: 'standard',
-        roundGeneration: 0,
-        callsigns: calls,
-        minGapMs: 350,
-        maxGapMs: 600,
+        PileupGapRequest(
+          audioSeed: seed,
+          difficultyId: 'standard',
+          roundGeneration: 0,
+          callsigns: calls,
+        ),
+        gapRangeMs: const (min: 350, max: 600),
       );
       _expectSchedule(player.pileupPcm.single, _offsetsFromGaps(gaps, 1.08));
       observations[seed] = (calls: calls, exchanges: exchanges);
@@ -497,6 +525,112 @@ void main() {
 
     expect(observations[42]!.calls, observations[43]!.calls);
     expect(observations[42]!.exchanges, observations[43]!.exchanges);
+  });
+
+  test(
+    'an armed challenge runs on its own session and keeps the settings',
+    () async {
+      settings
+        ..contestModeId = TrainingMode.run.id
+        ..armChallenge(_challenge());
+
+      final result = await manager.startContest();
+
+      expect(result.started, isTrue);
+      expect(result.source, RunPlanSource.challenge);
+      expect(manager.contestRunningManager!.difficulty.id, 'advanced');
+      expect(manager.isActiveChallenge, isTrue);
+      // Only the armed snapshot is consumed; the ordinary settings stay as they
+      // were so the next free run is unaffected.
+      expect(settings.pendingChallenge, isNull);
+      expect(settings.contestModeId, TrainingMode.run.id);
+      manager.stopContest();
+    },
+  );
+
+  test(
+    'a challenge this build cannot run is cleared and the settings win',
+    () async {
+      settings.armChallenge(_challenge(accentId: 'xx'));
+
+      final result = await manager.startContest();
+
+      expect(result.started, isTrue);
+      expect(result.source, RunPlanSource.settings);
+      expect(result.abortedReason, ReplayAbortReason.challengeInvalid);
+      expect(result.notices, ['challenge_invalid']);
+      expect(result.replayContestName, 'CQ WPX');
+      expect(settings.pendingChallenge, isNull);
+      manager.stopContest();
+    },
+  );
+
+  test('the standby floor follows an armed challenge seed', () async {
+    settings.armChallenge(_challenge());
+
+    prepareNoiseBedForNextRun(settings: settings, isAudioActive: () => false);
+
+    final prepared = noiseBedPrewarmer.prepared;
+    expect(
+      noiseBedPrewarmer.isPreparing || prepared?.audioSeed == 4242,
+      isTrue,
+    );
+  });
+
+  test('the standby floor follows an armed replay seed', () async {
+    settings.armReplay(_pendingReplay('next-run'));
+
+    prepareNoiseBedForNextRun(settings: settings, isAudioActive: () => false);
+
+    final prepared = noiseBedPrewarmer.prepared;
+    expect(noiseBedPrewarmer.isPreparing || prepared?.audioSeed == 6, isTrue);
+  });
+
+  test('the standby floor follows a queued audio seed', () async {
+    settings.pendingAudioSeed = 12345;
+
+    prepareNoiseBedForNextRun(settings: settings, isAudioActive: () => false);
+
+    final prepared = noiseBedPrewarmer.prepared;
+    expect(
+      noiseBedPrewarmer.isPreparing || prepared?.audioSeed == 12345,
+      isTrue,
+    );
+  });
+
+  test('the public streams and getters expose the live session', () async {
+    final runningStates = <bool>[];
+    final contestTypes = <Object>[];
+    final runningSubscription = manager.isContestRunningStream.listen(
+      runningStates.add,
+    );
+    final typeSubscription = manager.contestTypeStream.listen(contestTypes.add);
+    addTearDown(runningSubscription.cancel);
+    addTearDown(typeSubscription.cancel);
+
+    expect(manager.audioLoader, isNotNull);
+    expect(manager.audioPlayer, isNotNull);
+    expect(manager.activeRun, isNull);
+    expect(manager.isActiveChallenge, isFalse);
+
+    await manager.startContest();
+    await pumpEventQueue();
+
+    expect(manager.activeRun, isNotNull);
+    expect(contestTypes, hasLength(1));
+    expect(runningStates, [true]);
+  });
+
+  test('dispose closes every broadcast stream', () async {
+    final phaseClosed = manager.sessionPhaseStream.toList();
+    final runIdClosed = manager.contestRunIdStream.toList();
+    final reviewClosed = manager.reviewStream.toList();
+
+    manager.dispose();
+
+    expect(await phaseClosed, isEmpty);
+    expect(await runIdClosed, isEmpty);
+    expect(await reviewClosed, isEmpty);
   });
 }
 
@@ -509,6 +643,19 @@ PendingReplay _pendingReplay(String runId) =>
       'difficultyId': 'standard',
       'questionSeed': 5,
       'audioSeed': 6,
+      'armedAtUtc': DateTime.utc(2026).toIso8601String(),
+    });
+
+PendingChallenge _challenge({String accentId = 'jp'}) =>
+    PendingChallenge.fromJson(<String, dynamic>{
+      'contestId': 'CQ-WPX',
+      'contestName': 'CQ WPX',
+      'modeId': 'pileup',
+      'difficultyId': 'advanced',
+      'accentId': accentId,
+      'durationMinutes': 15,
+      'questionSeed': 42,
+      'audioSeed': 4242,
       'armedAtUtc': DateTime.utc(2026).toIso8601String(),
     });
 
@@ -550,7 +697,7 @@ class _SilentAudioEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}
@@ -590,20 +737,16 @@ class _RecordingManagerPlayer extends AudioPlayer {
   void addAudioData(
     Uint8List pcmData, {
     bool isResetCurrentStream = false,
-    bool isMyAudio = false,
-    bool isLevelNormalized = false,
-    bool isQsbApplied = false,
+    AudioClipOptions clip = const AudioClipOptions(),
     int? loadMs,
   }) {
-    if (isLevelNormalized && isQsbApplied) {
+    if (clip.isLevelNormalized && clip.isQsbApplied) {
       pileupPcm.add(Uint8List.fromList(pcmData));
     }
     super.addAudioData(
       pcmData,
       isResetCurrentStream: isResetCurrentStream,
-      isMyAudio: isMyAudio,
-      isLevelNormalized: isLevelNormalized,
-      isQsbApplied: isQsbApplied,
+      clip: clip,
       loadMs: loadMs,
     );
   }

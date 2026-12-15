@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/platform/compute/compute_pool_base.dart';
@@ -277,6 +278,30 @@ void main() {
 
         expect(squared, 49);
         expect(pool.isInitialized, isTrue);
+        expect(pool.workerCount, 1);
+      },
+    );
+
+    test(
+      'rejects a task that cannot cross the isolate boundary and stays usable',
+      () async {
+        final pool = NativeComputePool(processorCount: 2);
+        addTearDown(pool.dispose);
+
+        await pool.init(maxWorkers: 1);
+
+        // A closure that captures a ReceivePort is not sendable, so handing the
+        // task to the worker fails before it runs; that task must fail on its
+        // own instead of poisoning the worker or the queue.
+        final unsendable = ReceivePort();
+        addTearDown(unsendable.close);
+
+        await expectLater(
+          pool.execute(() => unsendable.hashCode),
+          throwsA(isA<ArgumentError>()),
+        );
+
+        expect(await pool.execute(() => _square(7)), 49);
         expect(pool.workerCount, 1);
       },
     );

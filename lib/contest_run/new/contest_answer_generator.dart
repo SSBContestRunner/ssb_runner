@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/common/normalize_callsign.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_round.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
@@ -38,21 +39,32 @@ class AnswerSourceExhausted implements Exception {
   String toString() => 'AnswerSourceExhausted: $reason';
 }
 
+/// The training mode and difficulty an answer sequence is generated for.
+class AnswerProfile {
+  const new({required this.mode, required this.difficulty});
+
+  final TrainingMode mode;
+  final TrainingDifficulty difficulty;
+}
+
 class ContestAnswerGenerator implements AnswerSource {
   new({
-    required this._callsignLoader,
-    required this._contestType,
-    required this._mode,
-    required this._difficulty,
-    required this._random,
+    required this.callsignLoader,
+    required this.contestType,
+    required this.profile,
+    required this.random,
   });
 
-  final CallsignLoader _callsignLoader;
-  final ContestType _contestType;
-  final TrainingMode _mode;
-  final TrainingDifficulty _difficulty;
-  final SessionRandom _random;
-  late final List<String> _remainingCallsigns = _callsignLoader.callSigns
+  final CallsignLoader callsignLoader;
+  final ContestType contestType;
+  final AnswerProfile profile;
+  final SessionRandom random;
+
+  TrainingMode get _mode => profile.mode;
+
+  TrainingDifficulty get _difficulty => profile.difficulty;
+
+  late final List<String> _remainingCallsigns = callsignLoader.callSigns
       .map(normalizeCallsign)
       .where((call) => call.isNotEmpty)
       .toSet()
@@ -90,21 +102,13 @@ class ContestAnswerGenerator implements AnswerSource {
       if (requeued.isEmpty) {
         throw const AnswerSourceExhausted('callsign_pool_exhausted');
       }
-      final exchange = _generateExchange(requeued);
-      return ContestAnswer(
-        callSign: requeued,
-        exchange: exchange,
-        pileupCallsigns: [requeued],
-        pileupExchanges: {requeued: exchange},
-        mode: _mode,
-      );
+      return _singleAnswer(requeued);
     }
 
     // Swap-remove draws targets without replacement in O(1). Retry reuses the
     // current state and never draws here. The abandoned station is not back in
     // the pool yet, so it cannot become the target of this round.
     final callSign = _drawFromPool();
-    final exchange = _generateExchange(callSign);
 
     // Return the abandoned station to the pool so later rounds can draw it
     // again.
@@ -114,11 +118,19 @@ class ContestAnswerGenerator implements AnswerSource {
       _remainingCallsigns.add(requeued);
     }
 
+    return _singleAnswer(callSign);
+  }
+
+  /// A round with exactly one caller, whose exchange is generated on demand.
+  ContestAnswer _singleAnswer(String callSign) {
+    final exchange = _generateExchange(callSign);
     return ContestAnswer(
       callSign: callSign,
       exchange: exchange,
-      pileupCallsigns: [callSign],
-      pileupExchanges: {callSign: exchange},
+      pileup: PileupRound(
+        callsigns: [callSign],
+        exchanges: {callSign: exchange},
+      ),
       mode: _mode,
     );
   }
@@ -129,107 +141,127 @@ class ContestAnswerGenerator implements AnswerSource {
     required bool replacePileup,
   }) {
     final desiredCount = max(2, _difficulty.pileupCallers + 1);
-
     if (replacePileup) {
-      // F1 / F8 in `WaitingCallCopy`: drop the whole batch and draw a fresh
-      // one. The old batch is returned to the pool only *after* the new draw,
-      // so with a normal pool the next batch can never overlap the abandoned
-      // one (repeated F1/F8 always brings a brand-new set of callers).
-      final abandonedBatch = List<({String callSign, String exchange})>.of(
-        _activePileup,
-      );
-      _activePileup.clear();
-
-      _refillPileup(desiredCount);
-
-      for (final caller in abandonedBatch) {
-        _returnToPoolIfAbsent(caller.callSign);
-      }
-
-      if (_activePileup.isEmpty) {
-        // Pool completely exhausted: follow the degrade rule instead of
-        // ending the run early. Rotate so the primary still changes.
-        if (abandonedBatch.isEmpty) {
-          throw const AnswerSourceExhausted('callsign_pool_exhausted');
-        }
-        final rotated = abandonedBatch.length > 1
-            ? [...abandonedBatch.skip(1), abandonedBatch.first]
-            : abandonedBatch;
-        for (final caller in rotated) {
-          _removeFromPool(caller.callSign);
-          _activePileup.add(caller);
-        }
-      } else if (_activePileup.length < desiredCount) {
-        // Small pool: the fresh callers drawn above stay at the front (so the
-        // primary is always new); fill the remaining slots from the pool that
-        // just got the abandoned batch back.
-        _refillPileup(desiredCount);
-      }
+      _replaceBatch(desiredCount);
     } else if (requeued.isNotEmpty) {
-      // F1 / F8 during an in-flight QSO: keep the abandoned caller audible as
-      // an interferer in slot 1, but pull a brand-new primary so repeated
-      // abandons can never ping-pong between two callers.
-      ({String callSign, String exchange}) abandoned;
-      final existingIndex = _activePileup.indexWhere(
-        (caller) => caller.callSign == requeued,
-      );
-      if (existingIndex != -1) {
-        abandoned = _activePileup.removeAt(existingIndex);
-      } else {
-        _removeFromPool(requeued);
-        abandoned = (callSign: requeued, exchange: _generateExchange(requeued));
-      }
-
-      if (_remainingCallsigns.isNotEmpty) {
-        final freshCall = _drawFromPool();
-        final freshPrimary = (
-          callSign: freshCall,
-          exchange: _generateExchange(freshCall),
-        );
-        _activePileup
-          ..insert(0, freshPrimary)
-          ..insert(1, abandoned);
-        // Return any now-excess tail callers to the pool so the pile-up never
-        // grows past `desiredCount` and no caller leaks out of circulation.
-        while (_activePileup.length > desiredCount) {
-          final displaced = _activePileup.removeLast();
-          _returnToPoolIfAbsent(displaced.callSign);
-        }
-        _refillPileup(desiredCount);
-      } else {
-        // Pool exhausted (tiny pool): fall back to switching the primary
-        // within the current queue, or to the single-caller degrade.
-        if (_activePileup.isEmpty) {
-          _activePileup.add(abandoned);
-        } else {
-          _activePileup.insert(1, abandoned);
-        }
-      }
+      _requeueAbandoned(requeued, desiredCount);
     } else {
-      if (_activePileup.isNotEmpty) {
-        final removeIndex = worked.isEmpty
-            ? 0
-            : _activePileup.indexWhere((caller) => caller.callSign == worked);
-        _activePileup.removeAt(removeIndex == -1 ? 0 : removeIndex);
-      }
-
-      _refillPileup(desiredCount);
-
-      if (_activePileup.isEmpty) {
-        throw const AnswerSourceExhausted('callsign_pool_exhausted');
-      }
+      _advanceAfterWorked(worked, desiredCount);
     }
 
     final primary = _activePileup.first;
     return ContestAnswer(
       callSign: primary.callSign,
       exchange: primary.exchange,
-      pileupCallsigns: [for (final caller in _activePileup) caller.callSign],
-      pileupExchanges: {
-        for (final caller in _activePileup) caller.callSign: caller.exchange,
-      },
+      pileup: PileupRound(
+        callsigns: [for (final caller in _activePileup) caller.callSign],
+        exchanges: {
+          for (final caller in _activePileup) caller.callSign: caller.exchange,
+        },
+      ),
       mode: _mode,
     );
+  }
+
+  /// F1 / F8 in `WaitingCallCopy`: drop the whole batch and draw a fresh one.
+  ///
+  /// The old batch is returned to the pool only *after* the new draw, so with a
+  /// normal pool the next batch can never overlap the abandoned one (repeated
+  /// F1/F8 always brings a brand-new set of callers).
+  void _replaceBatch(int desiredCount) {
+    final abandonedBatch = List<({String callSign, String exchange})>.of(
+      _activePileup,
+    );
+    _activePileup.clear();
+
+    _refillPileup(desiredCount);
+
+    for (final caller in abandonedBatch) {
+      _returnToPoolIfAbsent(caller.callSign);
+    }
+
+    if (_activePileup.isEmpty) {
+      _rotateAbandonedBatch(abandonedBatch);
+    } else if (_activePileup.length < desiredCount) {
+      // Small pool: the fresh callers drawn above stay at the front (so the
+      // primary is always new); fill the remaining slots from the pool that
+      // just got the abandoned batch back.
+      _refillPileup(desiredCount);
+    }
+  }
+
+  /// Pool completely exhausted: follow the degrade rule instead of ending the
+  /// run early. Rotation keeps the primary changing.
+  void _rotateAbandonedBatch(
+    List<({String callSign, String exchange})> abandonedBatch,
+  ) {
+    if (abandonedBatch.isEmpty) {
+      throw const AnswerSourceExhausted('callsign_pool_exhausted');
+    }
+    final rotated = abandonedBatch.length > 1
+        ? [...abandonedBatch.skip(1), abandonedBatch.first]
+        : abandonedBatch;
+    for (final caller in rotated) {
+      _removeFromPool(caller.callSign);
+      _activePileup.add(caller);
+    }
+  }
+
+  /// F1 / F8 during an in-flight QSO: keep the abandoned caller audible as an
+  /// interferer in slot 1, but pull a brand-new primary so repeated abandons
+  /// can never ping-pong between two callers.
+  void _requeueAbandoned(String requeued, int desiredCount) {
+    final abandoned = _takeAbandoned(requeued);
+    if (_remainingCallsigns.isEmpty) {
+      // Pool exhausted (tiny pool): fall back to switching the primary within
+      // the current queue, or to the single-caller degrade.
+      if (_activePileup.isEmpty) {
+        _activePileup.add(abandoned);
+      } else {
+        _activePileup.insert(1, abandoned);
+      }
+      return;
+    }
+
+    final freshCall = _drawFromPool();
+    _activePileup
+      ..insert(0, (callSign: freshCall, exchange: _generateExchange(freshCall)))
+      ..insert(1, abandoned);
+    // Return any now-excess tail callers to the pool so the pile-up never
+    // grows past `desiredCount` and no caller leaks out of circulation.
+    while (_activePileup.length > desiredCount) {
+      final displaced = _activePileup.removeLast();
+      _returnToPoolIfAbsent(displaced.callSign);
+    }
+    _refillPileup(desiredCount);
+  }
+
+  /// Removes [requeued] from the active batch, or builds it from the pool.
+  ({String callSign, String exchange}) _takeAbandoned(String requeued) {
+    final existingIndex = _activePileup.indexWhere(
+      (caller) => caller.callSign == requeued,
+    );
+    if (existingIndex != -1) {
+      return _activePileup.removeAt(existingIndex);
+    }
+    _removeFromPool(requeued);
+    return (callSign: requeued, exchange: _generateExchange(requeued));
+  }
+
+  /// A completed QSO consumes the worked caller and refills the batch.
+  void _advanceAfterWorked(String worked, int desiredCount) {
+    if (_activePileup.isNotEmpty) {
+      final removeIndex = worked.isEmpty
+          ? 0
+          : _activePileup.indexWhere((caller) => caller.callSign == worked);
+      _activePileup.removeAt(removeIndex == -1 ? 0 : removeIndex);
+    }
+
+    _refillPileup(desiredCount);
+
+    if (_activePileup.isEmpty) {
+      throw const AnswerSourceExhausted('callsign_pool_exhausted');
+    }
   }
 
   void _refillPileup(int targetCount) {
@@ -244,7 +276,7 @@ class ContestAnswerGenerator implements AnswerSource {
   }
 
   String _drawFromPool() {
-    final index = _random.nextCallsignIndex(_remainingCallsigns.length);
+    final index = random.nextCallsignIndex(_remainingCallsigns.length);
     final callSign = _remainingCallsigns[index];
     _remainingCallsigns[index] = _remainingCallsigns.last;
     _remainingCallsigns.removeLast();
@@ -268,8 +300,8 @@ class ContestAnswerGenerator implements AnswerSource {
   }
 
   String _generateExchange(String callSign) {
-    return _contestType.exchangeManager.generateExchange(
-      _random,
+    return contestType.exchangeManager.generateExchange(
+      random,
       callerCallsign: callSign,
     );
   }
@@ -279,19 +311,18 @@ class ContestAnswer {
   new({
     required this.callSign,
     required this.exchange,
-    required this.pileupCallsigns,
+    required this.pileup,
     required this.mode,
-    this.pileupExchanges = const {},
   });
 
   final String callSign;
   final String exchange;
-  final List<String> pileupCallsigns;
 
-  /// Exchange for every caller in [pileupCallsigns] so working a non-primary
-  /// caller uses its own serial/zone. Empty on legacy recorded replays, which
-  /// fall back to only allowing the primary caller to be worked.
-  final Map<String, String> pileupExchanges;
+  /// Every caller audible this round, with its own exchange.
+  final PileupRound pileup;
   final TrainingMode mode;
+
+  List<String> get pileupCallsigns => pileup.callsigns;
+  Map<String, String> get pileupExchanges => pileup.exchanges;
   bool get isSearchAndPounce => mode == TrainingMode.searchAndPounce;
 }

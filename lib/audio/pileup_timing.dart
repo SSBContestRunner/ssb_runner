@@ -71,6 +71,23 @@ PileupTimingPlan planPileupTiming({
     );
   }
 
+  final latestStartMs = _computeLatestStartMs(durations, minGapMs);
+  final (:startMs, :compressed) = _scheduleStarts(drawnGapsMs, latestStartMs);
+  final offsetSamples = <int>[
+    for (final start in startMs)
+      (start * _samplesPerMillisecond * playbackRate).round(),
+  ];
+
+  return PileupTimingPlan(
+    startMs: startMs,
+    offsetSamples: offsetSamples,
+    compressed: compressed,
+    estimatedDurationMs: _estimateDurationMs(startMs, durations),
+  );
+}
+
+List<int> _computeLatestStartMs(List<int> durations, int minGapMs) {
+  final stationCount = durations.length;
   final latestStartMs = List<int>.filled(stationCount, 0);
   for (var index = stationCount - 1; index >= 1; index--) {
     var latest = _softTargetDurationMs - durations[index];
@@ -79,7 +96,14 @@ PileupTimingPlan planPileupTiming({
     }
     latestStartMs[index] = max(latest, index * minGapMs);
   }
+  return latestStartMs;
+}
 
+({List<int> startMs, bool compressed}) _scheduleStarts(
+  List<int> drawnGapsMs,
+  List<int> latestStartMs,
+) {
+  final stationCount = latestStartMs.length;
   final startMs = List<int>.filled(stationCount, 0);
   var compressed = false;
   for (var index = 1; index < stationCount; index++) {
@@ -89,24 +113,16 @@ PileupTimingPlan planPileupTiming({
       compressed = true;
     }
   }
+  return (startMs: startMs, compressed: compressed);
+}
 
-  final offsetSamples = <int>[
-    for (final start in startMs)
-      (start * _samplesPerMillisecond * playbackRate).round(),
-  ];
-
+int _estimateDurationMs(List<int> startMs, List<int> durations) {
   var estimatedDurationMs = 0;
-  for (var index = 0; index < stationCount; index++) {
+  for (var index = 0; index < startMs.length; index++) {
     estimatedDurationMs = max(
       estimatedDurationMs,
       startMs[index] + durations[index],
     );
   }
-
-  return PileupTimingPlan(
-    startMs: startMs,
-    offsetSamples: offsetSamples,
-    compressed: compressed,
-    estimatedDurationMs: estimatedDurationMs,
-  );
+  return estimatedDurationMs;
 }

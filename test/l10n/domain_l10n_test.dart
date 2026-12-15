@@ -50,12 +50,14 @@ void main() {
       int? max,
     }) => SettingsIssue(
       kind: kind,
-      tab: SettingsTab.contestStation,
-      fieldId: fieldId,
-      fieldLabel: 'Power',
-      focusKey: SettingsFocusKeys.exchangeField(fieldId),
-      min: min,
-      max: max,
+      target: (
+        tab: SettingsTab.contestStation,
+        sectionId: null,
+        fieldId: fieldId,
+        fieldLabel: 'Power',
+        focusKey: SettingsFocusKeys.exchangeField(fieldId),
+      ),
+      value: (min: min, max: max, current: null),
     );
 
     test('an invalid field reuses the localized "invalid" copy', () {

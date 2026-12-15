@@ -77,3 +77,31 @@ String? _pathFromHeader(String header) {
   }
   return value.endsWith('.dart') ? value : null;
 }
+
+/// The production files this change adds outright, used by the
+/// `new_files.min_percent` gate. Deleted and modified files are excluded.
+Set<String> addedFiles({required String repoRoot, required String baseRef}) {
+  final result = Process.runSync('git', <String>[
+    'diff',
+    '--diff-filter=A',
+    '--name-only',
+    baseRef,
+    'HEAD',
+    '--',
+    'lib',
+  ], workingDirectory: repoRoot);
+
+  if (result.exitCode != 0) {
+    throw ProcessException(
+      'git',
+      <String>['diff', '--diff-filter=A', baseRef, 'HEAD'],
+      '${result.stderr}',
+      result.exitCode,
+    );
+  }
+
+  return {
+    for (final line in (result.stdout as String).split('\n'))
+      if (line.trim().isNotEmpty) line.trim(),
+  };
+}

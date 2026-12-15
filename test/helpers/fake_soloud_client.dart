@@ -193,7 +193,7 @@ class FakeSoLoudClient implements SoLoudClient {
   }
 
   @override
-  void setPause(SoundHandle handle, bool pause) {
+  void setPause(SoundHandle handle, {required bool pause}) {
     setPauseCalls.add((handle: handle, pause: pause));
   }
 

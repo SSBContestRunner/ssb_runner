@@ -54,14 +54,58 @@ runs:
           https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash)
         ./actionlint -color
 
+    - name: Test the quality tooling
+      # The gate engine ships its own unit tests (tool/ci/test) so a policy
+      # change cannot silently break the measurement it enforces.
+      shell: bash
+      working-directory: tool/ci
+      run: dart test
+
+    - name: Fetch the PR base for the ratchet and stable-API checks
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: >-
+        git fetch --no-tags --depth=1 origin
+        "${{ github.event.pull_request.base.sha }}"
+
     - name: High-level static checks
-      # Architecture layering, import cycles, complexity guard rails, dead
-      # files and `// ignore` governance. The policy lives in
-      # tool/ci/static_checks.yaml (design §2.3); `dart pub get` already ran in
+      # Architecture layering, import cycles, complexity guard rails, file
+      # metrics, public API, dead files, `// ignore` governance, hygiene and
+      # test quality. The policy lives in tool/ci/static_checks.yaml
+      # (docs/design/quality_gates_strict.md); `dart pub get` already ran in
       # the step above.
       shell: bash
       working-directory: tool/ci
-      run: dart run bin/static_checks.dart --repo ../..
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        set -euo pipefail
+        args=(--repo ../..)
+        if [ -n "${BASE_SHA:-}" ]; then
+          args+=(--base-ref "$BASE_SHA")
+        fi
+        dart run bin/static_checks.dart "${args[@]}"
+
+    - name: Require a regression test for fix pull requests
+      # A `fix:` PR that changes production code but no test is the usual way a
+      # bug comes back (docs/design/quality_gates_strict.md §9).
+      if: >-
+        github.event_name == 'pull_request' &&
+        startsWith(github.event.pull_request.title, 'fix')
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        set -euo pipefail
+        if [ -z "${BASE_SHA:-}" ]; then
+          exit 0
+        fi
+        changed_lib=$(git diff --name-only "${BASE_SHA}" HEAD -- 'lib/**')
+        changed_test=$(git diff --name-only "${BASE_SHA}" HEAD -- 'test/**')
+        if [ -n "$changed_lib" ] && [ -z "$changed_test" ]; then
+          echo "::error::fix: PRs that change lib/ must also change test/"
+          exit 1
+        fi
 
     - name: Set up Cloudflare tooling
       uses: ./.github/actions/setup-cloudflare

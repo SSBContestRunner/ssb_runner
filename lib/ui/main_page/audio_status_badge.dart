@@ -129,18 +129,16 @@ IconData audioAlertIcon(AudioAlertReason reason) {
 }
 
 /// Tooltip / dialog headline for [snapshot].
-String audioAlertTooltip(AppLocalizations l10n, AudioMonitorSnapshot snapshot) {
-  switch (snapshot.reason) {
-    case AudioAlertReason.muted:
-      return l10n.audioBadgeMutedTooltip;
-    case AudioAlertReason.low:
-      final percent = ((snapshot.volume ?? 0) * 100).round();
-      return l10n.audioBadgeLowTooltip(percent);
-    case AudioAlertReason.noDevice:
-      return l10n.audioBadgeNoDeviceTooltip;
-    case AudioAlertReason.engineDown:
-      return l10n.audioBadgeEngineDownTooltip;
-    case AudioAlertReason.none:
-      return '';
-  }
-}
+String audioAlertTooltip(
+  AppLocalizations l10n,
+  AudioMonitorSnapshot snapshot,
+) => switch (snapshot.reason) {
+  AudioAlertReason.muted => l10n.audioBadgeMutedTooltip,
+  AudioAlertReason.low => l10n.audioBadgeLowTooltip(_volumePercent(snapshot)),
+  AudioAlertReason.noDevice => l10n.audioBadgeNoDeviceTooltip,
+  AudioAlertReason.engineDown => l10n.audioBadgeEngineDownTooltip,
+  AudioAlertReason.none => '',
+};
+
+int _volumePercent(AudioMonitorSnapshot snapshot) =>
+    ((snapshot.volume ?? 0) * 100).round();

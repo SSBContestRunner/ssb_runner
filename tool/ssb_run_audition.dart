@@ -6,6 +6,7 @@ import 'package:ssb_runner/audio/channel_sim/app_integration.dart';
 import 'package:ssb_runner/audio/pcm_level.dart';
 import 'package:ssb_runner/audio/pcm_to_wav.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 const int _sampleRate = 24000;
 
@@ -145,9 +146,8 @@ void main() {
   for (final difficulty in TrainingDifficulty.values) {
     final profile = AudioTrainingProfile(
       difficulty: difficulty,
+      seeds: const TrainingSeeds(questionSeed: 1, audioSeed: seed),
       volume: 1,
-      questionSeed: 1,
-      audioSeed: seed,
     );
 
     final watch = Stopwatch()..start();

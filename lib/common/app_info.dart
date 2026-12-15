@@ -129,7 +129,7 @@ abstract final class AppInfo {
       '',
     );
     final base = Uri.tryParse(repoRaw);
-    if (base == null || base.scheme != 'https' || base.host.isEmpty) {
+    if (!_isHttpsUrl(base)) {
       return null;
     }
     return Uri.tryParse('$repoRaw/commit/$full');
@@ -138,15 +138,13 @@ abstract final class AppInfo {
   /// URL of the counterpart release channel (e.g. Stable <-> Nightly), or `null`.
   static Uri? get channelSwitchUri {
     final raw = (_testChannelSwitchUrl ?? _envChannelSwitchUrl).trim();
-    if (raw.isEmpty) {
-      return null;
-    }
     final uri = Uri.tryParse(raw);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
-      return null;
-    }
-    return uri;
+    return _isHttpsUrl(uri) ? uri : null;
   }
+
+  /// True when [uri] is an absolute `https` URL that carries a host.
+  static bool _isHttpsUrl(Uri? uri) =>
+      uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
 
   /// `v0.2.1·201003`, or `—` when the metadata could not be read.
   static String get display {

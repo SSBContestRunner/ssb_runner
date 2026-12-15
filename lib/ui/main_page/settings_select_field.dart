@@ -9,54 +9,58 @@ class SettingsSelectOption<T> {
   final String label;
 }
 
+/// Everything a [SettingsSelectField] needs to render.
+typedef SettingsSelectSpec<T> = ({
+  String label,
+  T value,
+  List<SettingsSelectOption<T>> options,
+  ValueChanged<T?> onSelected,
+  bool enabled,
+});
+
 /// A select-only field whose displayed label always comes from the current
 /// build.
 ///
 /// `DropdownMenu` caches its text in an internal `TextEditingController` and
 /// only rewrites it when `initialSelection` changes. Localizing a mounted
 /// settings tab therefore leaves the label frozen until the user taps an
-/// item. This widget has no controller: [options] are rebuilt with the
-/// current `AppLocalizations`, so every mounted instance repaints in the same
-/// frame.
+/// item. This widget has no controller: `SettingsSelectSpec` options are
+/// rebuilt with the current `AppLocalizations`, so every mounted instance
+/// repaints in the same frame.
 class SettingsSelectField<T> extends StatelessWidget {
-  const new({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.options,
-    required this.onSelected,
-    this.enabled = true,
-  });
+  const new({super.key, required this.spec});
 
-  final String label;
-  final T value;
-  final List<SettingsSelectOption<T>> options;
-  final ValueChanged<T?> onSelected;
-  final bool enabled;
+  final SettingsSelectSpec<T> spec;
+
+  /// Whether user interaction is enabled on this field.
+  bool get enabled => spec.enabled;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
-      label: label,
+      label: spec.label,
       child: InputDecorator(
-        decoration: InputDecoration(labelText: label, enabled: enabled),
+        decoration: InputDecoration(
+          labelText: spec.label,
+          enabled: spec.enabled,
+        ),
         child: DropdownButtonHideUnderline(
           child: DropdownButton<T>(
-            value: value,
+            value: spec.value,
             isExpanded: true,
             isDense: true,
             dropdownColor: scheme.surfaceContainerLowest,
             borderRadius: BorderRadius.circular(12),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: enabled
+              color: spec.enabled
                   ? scheme.onSurface
                   : scheme.onSurface.withValues(alpha: 0.38),
             ),
             iconEnabledColor: scheme.onSurfaceVariant,
             iconDisabledColor: scheme.onSurface.withValues(alpha: 0.38),
-            onChanged: enabled ? onSelected : null,
-            items: options
+            onChanged: spec.enabled ? spec.onSelected : null,
+            items: spec.options
                 .map(
                   (option) => DropdownMenuItem<T>(
                     value: option.value,

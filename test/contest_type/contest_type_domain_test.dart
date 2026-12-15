@@ -5,6 +5,7 @@ import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/contest_type/cq_wpx/cq_wpx_score_calculator.dart';
 import 'package:ssb_runner/contest_type/received_exchange.dart';
 import 'package:ssb_runner/contest_type/station_exchange.dart';
+import 'package:ssb_runner/contest_type/station_exchange_validation.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/training/session_random.dart';
@@ -203,21 +204,24 @@ void main() {
   group('station exchange validation', () {
     const numeric = StationExchangeField(
       id: 'zone',
-      label: 'Zone',
-      min: 1,
-      max: 40,
+      text: StationExchangeText('Zone'),
+      value: StationExchangeValue(min: 1, max: 40),
     );
 
     MyExchangePlan planFor(StationExchangeField field) =>
         MyExchangePlan(fields: [field], sendsSerial: false);
 
+    StationExchangeContext contextOf(String value) => StationExchangeContext(
+      config: StationExchangeConfig({'zone': value}),
+      stationCallsign: 'A1AAA',
+      dxccManager: _MapDxccManager(),
+    );
+
     test('a non-numeric value is reported as invalid', () {
       expect(
         validateStationExchange(
           plan: planFor(numeric),
-          config: const StationExchangeConfig({'zone': 'AB'}),
-          stationCallsign: 'A1AAA',
-          dxccManager: _MapDxccManager(),
+          context: contextOf('AB'),
         ),
         isA<StationExchangeInvalid>(),
       );
@@ -226,9 +230,7 @@ void main() {
     test('a value below the minimum is reported with the full range', () {
       final error = validateStationExchange(
         plan: planFor(numeric),
-        config: const StationExchangeConfig({'zone': '0'}),
-        stationCallsign: 'A1AAA',
-        dxccManager: _MapDxccManager(),
+        context: contextOf('0'),
       );
 
       expect(error, isA<StationExchangeOutOfRange>());
