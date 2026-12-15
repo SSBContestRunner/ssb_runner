@@ -139,11 +139,20 @@ CoverageReport buildReport({
 }
 
 /// Markdown shared by `$GITHUB_STEP_SUMMARY` and the sticky PR comment.
-String buildSummaryMarkdown(CoverageReport report, {String? runUrl}) {
+String buildSummaryMarkdown(
+  CoverageReport report, {
+  String? runUrl,
+  String? commitSha,
+}) {
   final buffer = StringBuffer()
     ..writeln('<!-- ssb-runner-coverage-report -->')
     ..writeln('## Test coverage')
     ..writeln();
+  if (commitSha != null && commitSha.isNotEmpty) {
+    buffer
+      ..writeln('**Commit:** `$commitSha`')
+      ..writeln();
+  }
 
   if (report.thresholds.enforce) {
     buffer.writeln(

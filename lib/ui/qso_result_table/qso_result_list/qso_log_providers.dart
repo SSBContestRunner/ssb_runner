@@ -200,10 +200,8 @@ class QsoVoiceReplayNotifier extends Notifier<QsoVoiceReplayState> {
     // replay after a page refresh may arrive before that init finished.
     final audioReady = await ensureAudioInitialized();
     if (!ref.mounted || token != _token) {
-      return;
-    }
-    if (!_sessionIdle) {
-      _service?.abandon();
+      // A phase change during initialization invalidates the token and
+      // abandons the service in `_onPhase`; nothing else may run for it.
       return;
     }
     if (!audioReady) {
@@ -225,14 +223,11 @@ class QsoVoiceReplayNotifier extends Notifier<QsoVoiceReplayState> {
               ..prepare())
             .compose(request);
     if (!ref.mounted || token != _token) {
+      // The same token guard covers a phase change during composition.
       return;
     }
     if (pcm.isEmpty) {
       _skipReplay(row, token, 'replay produced no audio');
-      return;
-    }
-    if (!_sessionIdle) {
-      service.abandon();
       return;
     }
 
@@ -304,11 +299,9 @@ class QsoVoiceReplayNotifier extends Notifier<QsoVoiceReplayState> {
     }
     state = const QsoVoiceReplayState();
     _current = null;
-    if (_sessionIdle) {
-      _service?.finish();
-    } else {
-      _service?.abandon();
-    }
+    // A still-valid token means no non-idle phase change occurred, so the
+    // replay environment belongs to this idle session and can be finished.
+    _service?.finish();
   }
 
   QsoVoiceReplayRequest? _requestFor(QsoResult row) {

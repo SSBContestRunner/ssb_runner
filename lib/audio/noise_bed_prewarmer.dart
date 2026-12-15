@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:ssb_runner/audio/channel_sim/app_integration.dart';
 import 'package:ssb_runner/platform/audio/noise_bed_renderer.dart';
 import 'package:ssb_runner/training/training_profile.dart';
@@ -127,6 +128,10 @@ class NoiseBedPrewarmer {
     required int audioSeed,
     bool Function()? isAudioActive,
   }) {
+    final override = debugNoiseBedPrepareOverride;
+    if (override != null) {
+      return override(difficulty, audioSeed);
+    }
     final current = _prepared;
     if (current != null &&
         current.matches(difficulty, audioSeed) &&
@@ -218,6 +223,14 @@ class NoiseBedPrewarmer {
     }
   }
 }
+
+/// Test seam that intercepts the process-wide prewarmer before any render.
+///
+/// Lets the default idle warm-up path be asserted without starting a real
+/// background render isolate.
+@visibleForTesting
+Future<void> Function(TrainingDifficulty difficulty, int audioSeed)?
+debugNoiseBedPrepareOverride;
 
 /// Process-wide prewarmer shared by the app and the contest manager.
 final NoiseBedPrewarmer noiseBedPrewarmer = NoiseBedPrewarmer();
