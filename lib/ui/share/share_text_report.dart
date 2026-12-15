@@ -4,7 +4,7 @@ import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
-import 'package:ssb_runner/ui/share/share_poster_painter.dart';
+import 'package:ssb_runner/ui/share/share_poster_formatters.dart';
 
 /// Plain-text battle report plus the challenge link (design §9.3).
 ///
@@ -15,76 +15,62 @@ String buildShareTextReport(
   AppLocalizations l10n, {
   String? baseUrl,
 }) {
-  final definition = ContestRegistry.byIdOrNull(payload.contestId);
-  final contest = definition?.name ?? payload.contestId;
-  final callsign = payload.callsign ?? l10n.challengeAnonymous;
-  final duration = formatShareDuration(payload.effectiveDurationSeconds);
-  final paused = formatShareDuration(payload.pausedSeconds);
-  final rate = payload.qsosPerHour.toStringAsFixed(1);
-  final accuracy = (payload.accuracy * 100).toStringAsFixed(1);
+  final contest =
+      ContestRegistry.byIdOrNull(payload.contestId)?.name ?? payload.contestId;
+  final target = payload.challengeTarget;
 
   final lines = <String>[
     l10n.shareTextHeader(
-      callsign,
+      payload.callsign ?? l10n.challengeAnonymous,
       contest,
       l10n.trainingModeLabelById(payload.modeId),
       l10n.trainingDifficultyLabelById(payload.difficultyId),
       l10n.incomingAccentLabel(IncomingAccent.fromId(payload.accentId)),
     ),
+    // The PK line sits right below the header so a group chat reads the duel
+    // before the raw metrics.
+    if (target != null) _vsLine(payload, l10n, target),
+    _metricsLine(payload, l10n),
+    _detailsLine(payload, l10n),
+    l10n.shareTextChallenge(payload.shareUrl(baseUrl: baseUrl)),
   ];
-
-  // The PK line sits right below the header so a group chat reads the duel
-  // before the raw metrics.
-  final target = payload.challengeTarget;
-  if (target != null) {
-    final delta = payload.score - target.score;
-    final result = delta > 0
-        ? l10n.challengeVsWin(delta)
-        : delta < 0
-        ? l10n.challengeVsBehind(-delta)
-        : l10n.challengeVsTie;
-    lines.add(
-      l10n.shareTextVs(
-        target.challengerCallsign ?? l10n.challengeAnonymous,
-        result,
-        formatShareNumber(target.score),
-      ),
-    );
-  }
-
-  lines
-    ..add(
-      l10n.shareTextMetrics(
-        formatShareNumber(payload.score),
-        payload.qsoCount,
-        rate,
-        accuracy,
-        duration,
-      ),
-    )
-    ..add(
-      l10n.shareTextDetails(
-        payload.callsignErrors,
-        payload.exchangeErrors,
-        payload.duplicateCount,
-        payload.pauseCount,
-        paused,
-        payload.questionSeed,
-      ),
-    )
-    ..add(l10n.shareTextChallenge(payload.shareUrl(baseUrl: baseUrl)));
 
   return lines.join('\n');
 }
 
-/// The same comparison string used by the review card, text report and dialog.
-String challengeResultLabel(
+String _vsLine(
+  SharePayload payload,
   AppLocalizations l10n,
-  int playerScore,
   ChallengeTarget target,
 ) {
-  final delta = playerScore - target.score;
-  if (delta > 0) return l10n.challengeVsWin(delta);
-  if (delta < 0) return l10n.challengeVsBehind(-delta);
-  return l10n.challengeVsTie;
+  final delta = payload.score - target.score;
+  final result = delta > 0
+      ? l10n.challengeVsWin(delta)
+      : delta < 0
+      ? l10n.challengeVsBehind(-delta)
+      : l10n.challengeVsTie;
+  return l10n.shareTextVs(
+    target.challengerCallsign ?? l10n.challengeAnonymous,
+    result,
+    formatShareNumber(target.score),
+  );
 }
+
+String _metricsLine(SharePayload payload, AppLocalizations l10n) =>
+    l10n.shareTextMetrics(
+      formatShareNumber(payload.score),
+      payload.qsoCount,
+      payload.qsosPerHour.toStringAsFixed(1),
+      (payload.accuracy * 100).toStringAsFixed(1),
+      formatShareDuration(payload.effectiveDurationSeconds),
+    );
+
+String _detailsLine(SharePayload payload, AppLocalizations l10n) =>
+    l10n.shareTextDetails(
+      payload.callsignErrors,
+      payload.exchangeErrors,
+      payload.duplicateCount,
+      payload.pauseCount,
+      formatShareDuration(payload.pausedSeconds),
+      payload.questionSeed,
+    );

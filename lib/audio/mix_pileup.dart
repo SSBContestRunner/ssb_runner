@@ -16,6 +16,20 @@ const double pileupPeakCeiling = 0.891;
 /// would click; the fade is short enough not to eat a copyable syllable.
 const int pileupFadeMs = 15;
 
+/// Sample rate every pile-up clip is rendered at.
+const int pileupSampleRate = 24000;
+
+/// Where one interferer sits in the receiver passband and when it arrives.
+class PileupSlot {
+  const new({this.frequencyOffsetHz = 0, this.offsetSamples = 0});
+
+  /// Carrier offset in Hz; positive moves up in frequency.
+  final double frequencyOffsetHz;
+
+  /// Delay before this station starts, at [pileupSampleRate].
+  final int offsetSamples;
+}
+
 /// One interferer in a pile-up.
 ///
 /// Every station occupies its own frequency slot and arrives with its own gain,
@@ -24,22 +38,18 @@ const int pileupFadeMs = 15;
 class PileupInterferer {
   const new({
     required this.pcm,
-    this.frequencyOffsetHz = 0,
+    this.slot = const PileupSlot(),
     this.gain = 0.5,
-    this.offsetSamples = 0,
     this.speechRate = 1.0,
   });
 
   final Uint8List pcm;
 
-  /// Carrier offset in Hz; positive moves up in frequency.
-  final double frequencyOffsetHz;
+  /// Carrier offset and start delay of this station.
+  final PileupSlot slot;
 
   /// Gain relative to the target caller.
   final double gain;
-
-  /// Delay before this station starts, at the project's 24 kHz rate.
-  final int offsetSamples;
 
   /// Relative speech rate for this station (1.0 = unchanged).
   ///
@@ -49,10 +59,28 @@ class PileupInterferer {
   final double speechRate;
 }
 
+/// Mix-level controls of [mixPileup].
+class PileupMixOptions {
+  const new({
+    this.targetGain = 1.0,
+    this.targetSpeechRate = 1.0,
+    this.peakCeiling = pileupPeakCeiling,
+  });
+
+  /// Gain kept by the target caller.
+  final double targetGain;
+
+  /// Playback rate applied to the target caller.
+  final double targetSpeechRate;
+
+  /// Peak ceiling of the final look-ahead limiter.
+  final double peakCeiling;
+}
+
 /// Builds a pile-up by shifting each interferer in frequency and summing every
 /// channel linearly in the float domain.
 ///
-/// The target keeps [targetGain] instead of being divided by the caller count:
+/// The target keeps its own gain instead of being divided by the caller count:
 /// the point of pile-up training is to copy the target. Each channel gets a
 /// short fade at its edges, and the sum is protected by a look-ahead peak
 /// limiter instead of the old whole-buffer scale-down. A global scale would
@@ -62,81 +90,98 @@ class PileupInterferer {
 Uint8List mixPileup(
   Uint8List target,
   List<PileupInterferer> interferers, {
-  double targetGain = 1.0,
-  double targetSpeechRate = 1.0,
-  double peakCeiling = pileupPeakCeiling,
-  int sampleRate = 24000,
-  int fadeMs = pileupFadeMs,
+  PileupMixOptions options = const PileupMixOptions(),
 }) {
   if (interferers.isEmpty) return target;
 
   final channels = <_MixChannel>[
     _MixChannel(
-      pcm: targetSpeechRate == 1.0
+      pcm: options.targetSpeechRate == 1.0
           ? target
-          : resamplePcmLinear(target, targetSpeechRate),
-      gain: targetGain,
+          : resamplePcmLinear(target, options.targetSpeechRate),
+      gain: options.targetGain,
       offsetSamples: 0,
     ),
     for (final interferer in interferers)
       _MixChannel(
         pcm: _prepareInterferer(interferer),
         gain: interferer.gain,
-        offsetSamples: max(0, interferer.offsetSamples),
+        offsetSamples: max(0, interferer.slot.offsetSamples),
       ),
   ];
 
-  var lengthSamples = 0;
-  for (final channel in channels) {
-    final end = channel.pcm.length ~/ 2 + channel.offsetSamples;
-    if (end > lengthSamples) lengthSamples = end;
-  }
+  final lengthSamples = _longestChannel(channels);
   if (lengthSamples == 0) return Uint8List(0);
 
   final accumulator = Float64List(lengthSamples);
-  final fadeSamples = max(1, sampleRate * fadeMs ~/ 1000);
-
+  final fadeSamples = max(1, pileupSampleRate * pileupFadeMs ~/ 1000);
   for (final channel in channels) {
-    final pcm = channel.pcm;
-    final data = ByteData.sublistView(pcm);
-    final samples = pcm.length ~/ 2;
-    if (samples == 0) continue;
-    final offset = channel.offsetSamples;
-    final edge = min(fadeSamples, samples ~/ 2);
-    for (var sample = 0; sample < samples; sample++) {
-      var envelope = 1.0;
-      if (sample < edge) {
-        envelope = 0.5 - 0.5 * cos(pi * sample / edge);
-      } else if (sample >= samples - edge) {
-        envelope = 0.5 - 0.5 * cos(pi * (samples - sample) / edge);
-      }
-      accumulator[offset + sample] +=
-          data.getInt16(sample * 2, Endian.little) /
-          32768.0 *
-          channel.gain *
-          envelope;
-    }
+    _accumulate(accumulator, channel, fadeSamples);
   }
 
-  _limitPeaks(accumulator, peakCeiling, sampleRate);
-
-  final bytes = Uint8List(lengthSamples * 2);
-  final data = ByteData.sublistView(bytes);
-  for (var sample = 0; sample < lengthSamples; sample++) {
-    final value = (accumulator[sample] * 32767).round().clamp(-32768, 32767);
-    data.setInt16(sample * 2, value, Endian.little);
-  }
-  return bytes;
+  _limitPeaks(accumulator, options.peakCeiling, pileupSampleRate);
+  return _toPcm16(accumulator);
 }
 
 Uint8List _prepareInterferer(PileupInterferer interferer) {
   var pcm = interferer.speechRate == 1.0
       ? interferer.pcm
       : resamplePcmLinear(interferer.pcm, interferer.speechRate);
-  if (interferer.frequencyOffsetHz != 0) {
-    pcm = frequencyShiftPcm(pcm, shiftHz: interferer.frequencyOffsetHz);
+  if (interferer.slot.frequencyOffsetHz != 0) {
+    pcm = frequencyShiftPcm(pcm, shiftHz: interferer.slot.frequencyOffsetHz);
   }
   return pcm;
+}
+
+int _longestChannel(List<_MixChannel> channels) {
+  var length = 0;
+  for (final channel in channels) {
+    final end = channel.pcm.length ~/ 2 + channel.offsetSamples;
+    if (end > length) length = end;
+  }
+  return length;
+}
+
+void _accumulate(
+  Float64List accumulator,
+  _MixChannel channel,
+  int fadeSamples,
+) {
+  final pcm = channel.pcm;
+  final samples = pcm.length ~/ 2;
+  if (samples == 0) return;
+  final data = ByteData.sublistView(pcm);
+  final offset = channel.offsetSamples;
+  final edge = min(fadeSamples, samples ~/ 2);
+  for (var sample = 0; sample < samples; sample++) {
+    final envelope = _edgeEnvelope(sample, samples, edge);
+    accumulator[offset + sample] +=
+        data.getInt16(sample * 2, Endian.little) /
+        32768.0 *
+        channel.gain *
+        envelope;
+  }
+}
+
+/// Raised-cosine fade at both ends of one station.
+double _edgeEnvelope(int sample, int samples, int edge) {
+  if (sample < edge) {
+    return 0.5 - 0.5 * cos(pi * sample / edge);
+  }
+  if (sample >= samples - edge) {
+    return 0.5 - 0.5 * cos(pi * (samples - sample) / edge);
+  }
+  return 1;
+}
+
+Uint8List _toPcm16(Float64List samples) {
+  final bytes = Uint8List(samples.length * 2);
+  final data = ByteData.sublistView(bytes);
+  for (var sample = 0; sample < samples.length; sample++) {
+    final value = (samples[sample] * 32767).round().clamp(-32768, 32767);
+    data.setInt16(sample * 2, value, Endian.little);
+  }
+  return bytes;
 }
 
 /// Look-ahead peak limiter.
@@ -147,9 +192,16 @@ Uint8List _prepareInterferer(PileupInterferer interferer) {
 /// pumping. Unlike a whole-buffer scale this leaves the average level — and
 /// therefore the target's RMS — almost untouched.
 void _limitPeaks(Float64List samples, double ceiling, int sampleRate) {
-  final count = samples.length;
-  if (count == 0) return;
+  final desiredGain = _desiredGains(samples, ceiling);
+  if (desiredGain == null) return;
+  final lookAhead = max(1, sampleRate * 5 ~/ 1000);
+  final windowGain = _windowMinimum(desiredGain, lookAhead);
+  _applyGain(samples, windowGain, exp(-1 / (0.2 * sampleRate)));
+}
 
+/// Required gain per sample, or null when nothing has to be limited.
+Float64List? _desiredGains(Float64List samples, double ceiling) {
+  final count = samples.length;
   final desiredGain = Float64List(count);
   var needsLimiting = false;
   for (var index = 0; index < count; index++) {
@@ -161,11 +213,13 @@ void _limitPeaks(Float64List samples, double ceiling, int sampleRate) {
       desiredGain[index] = 1.0;
     }
   }
-  if (!needsLimiting) return;
+  return needsLimiting ? desiredGain : null;
+}
 
-  // Sliding-window minimum over [index, index + lookAhead], so gain reduction
-  // is already in place when a peak arrives.
-  final lookAhead = max(1, sampleRate * 5 ~/ 1000);
+/// Sliding-window minimum over `[index, index + lookAhead]`, so gain reduction
+/// is already in place when a peak arrives.
+Float64List _windowMinimum(Float64List desiredGain, int lookAhead) {
+  final count = desiredGain.length;
   final windowGain = Float64List(count);
   final deque = Int32List(count);
   var head = 0;
@@ -181,10 +235,12 @@ void _limitPeaks(Float64List samples, double ceiling, int sampleRate) {
     deque[tail++] = index;
     windowGain[index] = desiredGain[deque[head]];
   }
+  return windowGain;
+}
 
-  final release = exp(-1 / (0.2 * sampleRate));
+void _applyGain(Float64List samples, Float64List windowGain, double release) {
   var gain = 1.0;
-  for (var index = 0; index < count; index++) {
+  for (var index = 0; index < samples.length; index++) {
     final target = windowGain[index];
     if (target < gain) {
       // Attack immediately: never let a peak through.

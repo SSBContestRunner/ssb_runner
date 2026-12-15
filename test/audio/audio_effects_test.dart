@@ -7,6 +7,7 @@ import 'package:ssb_runner/audio/audio_engine.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/pcm_level.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 Uint8List _pcm([int samples = 60]) {
   final bytes = Uint8List(samples * 2);
@@ -19,9 +20,8 @@ Uint8List _pcm([int samples = 60]) {
 
 const _advanced = AudioTrainingProfile(
   difficulty: TrainingDifficulty.advanced,
+  seeds: TrainingSeeds(questionSeed: 7, audioSeed: 7),
   volume: 1,
-  questionSeed: 7,
-  audioSeed: 7,
 );
 
 void main() {
@@ -59,9 +59,8 @@ void main() {
     final player = AudioPlayer(engine: engine);
     const profile = AudioTrainingProfile(
       difficulty: TrainingDifficulty.advanced,
+      seeds: TrainingSeeds(questionSeed: 1, audioSeed: 1),
       volume: 1,
-      questionSeed: 1,
-      audioSeed: 1,
     );
     player.setTrainingProfile(profile);
     unawaited(player.startPlay());
@@ -69,7 +68,7 @@ void main() {
     final mine = _pcm();
     final theirs = _pcm();
     player
-      ..addAudioData(mine, isMyAudio: true)
+      ..addAudioData(mine, clip: const AudioClipOptions(isMyAudio: true))
       ..addAudioData(theirs);
 
     expect(engine.createdPcm, hasLength(2));
@@ -196,7 +195,7 @@ class _RecordingEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}

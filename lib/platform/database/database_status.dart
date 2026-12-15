@@ -3,7 +3,6 @@ class DatabaseStorageStatus {
   const new({
     this.applicable = false,
     this.persistent = false,
-    this.implementation = '',
     this.quota,
     this.usage,
   });
@@ -14,9 +13,6 @@ class DatabaseStorageStatus {
 
   /// Whether persistent storage was granted.
   final bool persistent;
-
-  /// Storage implementation reported by the database layer.
-  final String implementation;
 
   /// `navigator.storage.estimate()` quota in bytes, when known.
   final int? quota;

@@ -1,4 +1,3 @@
-import 'package:collection/collection.dart';
 import 'package:ssb_runner/dxcc/prefix_row.dart';
 import 'package:xml/xml.dart';
 
@@ -10,51 +9,55 @@ List<PrefixRow> parseDxccXml(String xmlString) {
   final document = XmlDocument.parse(xmlString);
   final root = document.rootElement;
 
-  final prefixes = document.rootElement.getElement('prefixes');
-
-  if (prefixes == null) {
-    return [];
-  }
-
-  final notEndPrefix = prefixes.childElements.whereNot(
-    (element) => element.childElements.any(
-      (childElement) => childElement.name.local == 'end',
-    ),
-  );
-
+  final prefixes = root.getElement('prefixes');
   final entities = root.getElement('entities');
-
-  if (entities == null) {
+  if (prefixes == null || entities == null) {
     return [];
   }
 
-  final deletedEntitieIds = entities.childElements
-      .where(
-        (element) => element.childElements.any(
-          (childElement) =>
-              childElement.name.local == 'deleted' &&
-              childElement.value == 'true',
-        ),
-      )
-      .map((element) => element.getElement('adif')?.value ?? '')
-      .whereNot((id) => id.isEmpty)
-      .toSet();
-
-  final validPrefixes = notEndPrefix.whereNot((prefix) {
-    final dxccId = prefix.getElement('adif')?.innerText;
-    if (dxccId == null) {
-      return true;
+  final deletedIds = _deletedEntityIds(entities);
+  final rows = <PrefixRow>[];
+  for (final element in prefixes.childElements) {
+    if (_hasEndMarker(element) || _isDeleted(element, deletedIds)) {
+      continue;
     }
-    return deletedEntitieIds.contains(dxccId);
-  });
-
-  return validPrefixes.map((element) {
-    return PrefixRow(
-      call: element.getElement('call')?.innerText ?? '',
-      dxccId: int.tryParse(element.getElement('adif')?.innerText ?? '') ?? 0,
-      continent: element.getElement('cont')?.innerText ?? '',
-      cqz: int.tryParse(element.getElement('cqz')?.innerText ?? ''),
-      ituz: int.tryParse(element.getElement('ituz')?.innerText ?? ''),
-    );
-  }).toList();
+    rows.add(_rowFromElement(element));
+  }
+  return rows;
 }
+
+Set<String> _deletedEntityIds(XmlElement entities) {
+  final ids = <String>{};
+  for (final element in entities.childElements) {
+    if (!_isDeletedElement(element)) {
+      continue;
+    }
+    final id = element.getElement('adif')?.value ?? '';
+    if (id.isNotEmpty) {
+      ids.add(id);
+    }
+  }
+  return ids;
+}
+
+bool _isDeletedElement(XmlElement element) => element.childElements.any(
+  (child) => child.name.local == 'deleted' && child.value == 'true',
+);
+
+bool _hasEndMarker(XmlElement element) =>
+    element.childElements.any((child) => child.name.local == 'end');
+
+bool _isDeleted(XmlElement element, Set<String> deletedIds) {
+  final dxccId = element.getElement('adif')?.innerText;
+  return dxccId != null && deletedIds.contains(dxccId);
+}
+
+PrefixRow _rowFromElement(XmlElement element) => PrefixRow(
+  call: element.getElement('call')?.innerText ?? '',
+  dxccId: int.tryParse(element.getElement('adif')?.innerText ?? '') ?? 0,
+  continent: element.getElement('cont')?.innerText ?? '',
+  zones: (
+    cqz: int.tryParse(element.getElement('cqz')?.innerText ?? ''),
+    ituz: int.tryParse(element.getElement('ituz')?.innerText ?? ''),
+  ),
+);

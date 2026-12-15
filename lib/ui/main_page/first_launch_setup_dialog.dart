@@ -12,7 +12,7 @@ import 'package:ssb_runner/training/training_profile.dart';
 /// First-launch setup: callsign and practice duration on one screen.
 ///
 /// Closing the dialog by any path other than "Finish setup" (later button,
-/// `Esc`, barrier tap) persists [AppSettings.firstLaunchSetupDismissed] so the
+/// `Esc`, barrier tap) persists `AppSettings.firstLaunchSetupDismissed` so the
 /// prompt never opens automatically again. Its values are left untouched.
 Future<void> showFirstLaunchSetupDialog(
   BuildContext context, {

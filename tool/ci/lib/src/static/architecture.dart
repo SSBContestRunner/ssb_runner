@@ -1,16 +1,22 @@
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:glob/glob.dart';
+import 'package:ssb_ci/src/static/expiry.dart';
 import 'package:ssb_ci/src/static/findings.dart';
 import 'package:ssb_ci/src/static/repo_index.dart';
 import 'package:yaml/yaml.dart';
 
 /// Layering policy for `lib/`: which layer may import what, and which calls are
-/// banned outright (docs/design/ci_coverage_and_static_analysis_design.md §2.3).
+/// banned outright (docs/design/quality_gates_strict.md §7).
 class ArchitecturePolicy {
   new({
     required this.domainPaths,
     required this.domainForbidden,
+    required this.statePaths,
+    required this.stateForbidden,
+    required this.uiPaths,
+    required this.uiForbidden,
+    required this.moduleInternalGlobs,
     required this.nativePaths,
     required this.nativeExcept,
     required this.nativeForbidden,
@@ -28,6 +34,7 @@ class ArchitecturePolicy {
           file: map['file'] as String,
           rule: map['rule'] as String,
           reason: (map['reason'] as String?) ?? '',
+          yaml: map,
         ),
       );
     }
@@ -35,6 +42,11 @@ class ArchitecturePolicy {
     return ArchitecturePolicy(
       domainPaths: parseGlobs(yaml['domain_paths']),
       domainForbidden: parseGlobs(yaml['domain_forbidden']),
+      statePaths: parseGlobs(yaml['state_paths']),
+      stateForbidden: parseGlobs(yaml['state_forbidden']),
+      uiPaths: parseGlobs(yaml['ui_paths']),
+      uiForbidden: parseGlobs(yaml['ui_forbidden']),
+      moduleInternalGlobs: parseGlobs(yaml['module_internal_globs']),
       nativePaths: parseGlobs(yaml['native_paths']),
       nativeExcept: parseGlobs(yaml['native_except']),
       nativeForbidden: parseGlobs(yaml['native_forbidden']),
@@ -50,11 +62,21 @@ class ArchitecturePolicy {
   /// Imports the domain core must never make.
   final List<Glob> domainForbidden;
 
+  /// State-management files and the presentation/storage imports they forbid.
+  final List<Glob> statePaths;
+  final List<Glob> stateForbidden;
+
+  /// UI files and the low-level package imports they forbid.
+  final List<Glob> uiPaths;
+  final List<Glob> uiForbidden;
+
+  /// Cross-module imports of another module's `internal/` or `src/` subtree.
+  final List<Glob> moduleInternalGlobs;
+
   /// Files the native/browser import ban applies to.
   final List<Glob> nativePaths;
 
-  /// Files exempt from the native/browser import ban (the platform layer and
-  /// web conditional implementations are exactly where those APIs belong).
+  /// Files exempt from the native/browser import ban.
   final List<Glob> nativeExcept;
 
   final List<Glob> nativeForbidden;
@@ -67,17 +89,25 @@ class ArchitecturePolicy {
 }
 
 class ArchitectureException {
-  new({required this.file, required this.rule, required this.reason});
+  new({
+    required this.file,
+    required this.rule,
+    required this.reason,
+    required this.yaml,
+  });
 
   final String file;
   final String rule;
   final String reason;
+  final YamlMap yaml;
 }
 
-/// Runs the three layering rules from the design over [index].
+/// Runs every layering rule from the design over [index].
 StaticCheckResult checkArchitecture({
   required RepoIndex index,
   required ArchitecturePolicy policy,
+  required DateTime asOf,
+  required int maxExceptionDays,
 }) {
   final findings = <StaticFinding>[];
   final usedExceptions = <String>{};
@@ -100,53 +130,90 @@ StaticCheckResult checkArchitecture({
     ];
 
     if (_matchesAny(policy.domainPaths, file.path)) {
-      for (final import in imports) {
-        if (!_matchesAnyUri(
-          policy.domainForbidden,
-          import.uri,
-          import.resolved,
-        )) {
-          continue;
-        }
-        if (allowed(file.path, 'domain_layer')) {
-          continue;
-        }
-        findings.add(
-          StaticFinding(
-            check: 'architecture',
-            file: file.path,
-            message:
-                'The domain layer must not depend on presentation code '
-                '(`${import.uri}`). Move the shared type down or keep the '
-                'widget concern in `lib/ui/`.',
-          ),
-        );
+      _checkForbidden(
+        file: file,
+        imports: imports,
+        forbidden: policy.domainForbidden,
+        rule: 'domain_layer',
+        allowed: allowed,
+        findings: findings,
+        message:
+            'The domain layer must not depend on presentation or state code '
+            '(`%s`).',
+      );
+    }
+
+    if (_matchesAny(policy.statePaths, file.path)) {
+      _checkForbidden(
+        file: file,
+        imports: imports,
+        forbidden: policy.stateForbidden,
+        rule: 'state_layer',
+        allowed: allowed,
+        findings: findings,
+        message:
+            'The state layer must not import UI, widgets or persistence '
+            'packages (`%s`).',
+      );
+    }
+
+    if (_matchesAny(policy.uiPaths, file.path)) {
+      _checkForbidden(
+        file: file,
+        imports: imports,
+        forbidden: policy.uiForbidden,
+        rule: 'ui_layer',
+        allowed: allowed,
+        findings: findings,
+        message:
+            'The UI layer must not import low-level packages directly '
+            '(`%s`). Route through a port in `lib/state/` or `lib/platform/`.',
+      );
+    }
+
+    final importerModule = _moduleOf(file.path);
+    for (final import in imports) {
+      final resolved = import.resolved;
+      if (resolved == null) {
+        continue;
       }
+      if (!_matchesAny(policy.moduleInternalGlobs, resolved)) {
+        continue;
+      }
+      final targetModule = _moduleOf(resolved);
+      if (importerModule == null ||
+          targetModule == null ||
+          importerModule == targetModule) {
+        continue;
+      }
+      if (allowed(file.path, 'module_internal')) {
+        continue;
+      }
+      findings.add(
+        StaticFinding(
+          check: 'architecture',
+          file: file.path,
+          message:
+              'Cross-module import of internal code (`${import.uri}` -> '
+              '`$resolved`). Move the shared type into a public module '
+              'surface.',
+        ),
+      );
     }
 
     if (_matchesAny(policy.nativePaths, file.path) &&
         !_matchesAny(policy.nativeExcept, file.path)) {
-      for (final import in imports) {
-        if (!_matchesAnyUri(
-          policy.nativeForbidden,
-          import.uri,
-          import.resolved,
-        )) {
-          continue;
-        }
-        if (allowed(file.path, 'native_imports')) {
-          continue;
-        }
-        findings.add(
-          StaticFinding(
-            check: 'architecture',
-            file: file.path,
-            message:
-                'Only `lib/platform/**` and `*_web.dart` implementations may '
-                'bind to browser/desktop APIs (`${import.uri}`).',
-          ),
-        );
-      }
+      _checkForbidden(
+        file: file,
+        imports: imports,
+        forbidden: policy.nativeForbidden,
+        rule: 'native_imports',
+        allowed: allowed,
+        findings: findings,
+        message:
+            'Only `lib/platform/**` and `*_web.dart` implementations may bind '
+            'to browser/desktop APIs (`%s`).',
+      );
     }
 
     if (_matchesAny(policy.callPaths, file.path) &&
@@ -169,6 +236,21 @@ StaticCheckResult checkArchitecture({
   }
 
   for (final exception in policy.allow) {
+    final hasMeta =
+        exception.yaml.containsKey('owner') ||
+        exception.yaml.containsKey('issue') ||
+        exception.yaml.containsKey('expires');
+    final meta = hasMeta
+        ? ExceptionMeta.parse(
+            yaml: exception.yaml,
+            file: exception.file,
+            rule: exception.rule,
+            asOf: asOf,
+            maxDays: maxExceptionDays,
+            findings: findings,
+            notes: notes,
+          )
+        : null;
     if (!usedExceptions.contains('${exception.file}|${exception.rule}')) {
       findings.add(
         StaticFinding(
@@ -180,10 +262,14 @@ StaticCheckResult checkArchitecture({
               '`tool/ci/static_checks.yaml`.',
         ),
       );
-    } else {
+      continue;
+    }
+    if (meta != null) {
       notes.add(
         'Tracked architecture exception: `${exception.file}` '
-        '(${exception.rule}) — ${exception.reason}',
+        '(${exception.rule}) owned by ${meta.owner}, ${meta.issue}, until '
+        '${meta.expires.toIso8601String().substring(0, 10)} — '
+        '${exception.reason}',
       );
     }
   }
@@ -196,11 +282,48 @@ StaticCheckResult checkArchitecture({
   );
 }
 
+void _checkForbidden({
+  required SourceFile file,
+  required List<({String uri, String? resolved})> imports,
+  required List<Glob> forbidden,
+  required String rule,
+  required bool Function(String file, String rule) allowed,
+  required List<StaticFinding> findings,
+  required String message,
+}) {
+  for (final import in imports) {
+    if (!_matchesAnyUri(forbidden, import.uri, import.resolved)) {
+      continue;
+    }
+    if (allowed(file.path, rule)) {
+      continue;
+    }
+    findings.add(
+      StaticFinding(
+        check: 'architecture',
+        file: file.path,
+        message: message.replaceFirst('%s', import.uri),
+      ),
+    );
+  }
+}
+
 bool _matchesAny(List<Glob> globs, String path) =>
     globs.any((glob) => glob.matches(path));
 
 bool _matchesAnyUri(List<Glob> globs, String uri, String? resolvedPath) =>
     globs.any((glob) => matchesAnyUri(glob, uri, resolvedPath));
+
+/// The top-level `lib/<module>` a file belongs to, or null for `lib/` root
+/// files.
+String? _moduleOf(String path) {
+  if (!path.startsWith('lib/')) {
+    return null;
+  }
+  final rest = path.substring(4);
+  final slash = rest.indexOf('/');
+  return slash == -1 ? null : 'lib/${rest.substring(0, slash)}';
+}
 
 /// Collects `print()` and `debugPrint()` invocations.
 class _ForbiddenCallVisitor extends RecursiveAstVisitor<void> {

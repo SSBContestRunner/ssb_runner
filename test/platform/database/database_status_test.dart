@@ -6,53 +6,46 @@ void main() {
   group('DatabaseBootstrap', () {
     test('native defaults describe a persistent file', () {
       const bootstrap = DatabaseBootstrap(
-        directory: '/data/db',
-        path: '/data/db/ssb_runner_database.sqlite',
-        fallbackIndex: 2,
+        location: DatabaseLocation(
+          directory: '/data/db',
+          path: '/data/db/ssb_runner_database.sqlite',
+          fallbackIndex: 2,
+        ),
       );
 
-      expect(bootstrap.directory, '/data/db');
-      expect(bootstrap.path, '/data/db/ssb_runner_database.sqlite');
-      expect(bootstrap.fallbackIndex, 2);
-      expect(bootstrap.migratedFrom, isNull);
+      expect(bootstrap.location?.directory, '/data/db');
+      expect(bootstrap.location?.path, '/data/db/ssb_runner_database.sqlite');
+      expect(bootstrap.location?.fallbackIndex, 2);
+      expect(bootstrap.location?.migratedFrom, isNull);
       expect(bootstrap.warning, isNull);
       expect(bootstrap.implementation, 'native-file');
       expect(bootstrap.persistent, isTrue);
-      expect(bootstrap.quota, isNull);
-      expect(bootstrap.usage, isNull);
+      expect(bootstrap.estimate, isNull);
     });
 
     test('in-memory keeps the warning but drops every path', () {
       const bootstrap = DatabaseBootstrap.inMemory(warning: 'no writable root');
 
-      expect(bootstrap.directory, isNull);
-      expect(bootstrap.path, isNull);
-      expect(bootstrap.fallbackIndex, -1);
-      expect(bootstrap.migratedFrom, isNull);
+      expect(bootstrap.location, isNull);
       expect(bootstrap.warning, 'no writable root');
       expect(bootstrap.implementation, 'memory');
       expect(bootstrap.persistent, isFalse);
-      expect(bootstrap.quota, isNull);
-      expect(bootstrap.usage, isNull);
+      expect(bootstrap.estimate, isNull);
     });
 
     test('web reports browser storage metadata without a filesystem path', () {
       const bootstrap = DatabaseBootstrap.web(
         implementation: 'opfs',
         persistent: true,
-        quota: 1024,
-        usage: 256,
+        estimate: (quota: 1024, usage: 256),
         warning: 'storage is full',
       );
 
-      expect(bootstrap.directory, isNull);
-      expect(bootstrap.path, isNull);
-      expect(bootstrap.fallbackIndex, -1);
-      expect(bootstrap.migratedFrom, isNull);
+      expect(bootstrap.location, isNull);
       expect(bootstrap.implementation, 'opfs');
       expect(bootstrap.persistent, isTrue);
-      expect(bootstrap.quota, 1024);
-      expect(bootstrap.usage, 256);
+      expect(bootstrap.estimate?.quota, 1024);
+      expect(bootstrap.estimate?.usage, 256);
       expect(bootstrap.warning, 'storage is full');
     });
   });
@@ -63,7 +56,6 @@ void main() {
 
       expect(status.applicable, isFalse);
       expect(status.persistent, isFalse);
-      expect(status.implementation, isEmpty);
       expect(status.quota, isNull);
       expect(status.usage, isNull);
       expect(status.usedFraction, isNull);
@@ -92,7 +84,6 @@ void main() {
         const DatabaseStorageStatus(
           applicable: true,
           persistent: true,
-          implementation: 'opfs',
           quota: 100,
           usage: 100,
         ).usedFraction,

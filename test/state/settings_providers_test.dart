@@ -23,6 +23,8 @@ import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 import '../helpers/riverpod_test_harness.dart';
 
@@ -81,12 +83,13 @@ void main() {
       settings.armReplay(
         PendingReplay(
           runId: 'wpx-run',
-          contestId: 'CQ-WPX',
-          contestName: 'CQ WPX',
-          modeId: TrainingMode.pileup.id,
-          difficultyId: TrainingDifficulty.beginner.id,
-          questionSeed: 42,
-          audioSeed: 43,
+          session: TrainingSession(
+            contestId: 'CQ-WPX',
+            contestName: 'CQ WPX',
+            modeId: TrainingMode.pileup.id,
+            difficultyId: TrainingDifficulty.beginner.id,
+          ),
+          seeds: const TrainingSeeds(questionSeed: 42, audioSeed: 43),
           armedAtUtc: DateTime.utc(2026),
         ),
       );
@@ -193,6 +196,18 @@ void main() {
       expect(options.incomingAccent, IncomingAccent.auto);
     },
   );
+
+  test('the state notifier writes the language through', () async {
+    final settings = await _settings();
+    final container = _container(settings);
+    addTearDown(container.dispose);
+
+    container.read(settingsStateProvider.notifier).language =
+        AppLanguage.japanese;
+
+    expect(settings.language, AppLanguage.japanese);
+    expect(settings.languageNotifier.value, AppLanguage.japanese);
+  });
 }
 
 ProviderContainer _container(AppSettings settings, {ContestManager? manager}) {
@@ -214,49 +229,62 @@ _StubContestManager _stubManager(AppSettings settings) {
     ),
   );
   final dataManager = ContestDataManager(
-    audioLoader: AudioLoader(),
-    audioPlayer: AudioPlayer(),
-    appSettings: settings,
-    appDatabase: database,
-    callsignLoader: CallsignLoader(),
-    dxccManager: DxccManager(database: database),
+    audio: ContestAudioPorts(
+      audioLoader: AudioLoader(),
+      audioPlayer: AudioPlayer(),
+      appSettings: settings,
+    ),
+    storage: ContestStoragePorts(
+      appDatabase: database,
+      callsignLoader: CallsignLoader(),
+      dxccManager: DxccManager(database: database),
+    ),
     inputHandler: ContestInputHandler(),
   );
   return _StubContestManager(contestDataManager: dataManager);
 }
 
 PendingChallenge _challenge() => PendingChallenge(
-  contestId: 'CQ-WPX',
-  contestName: 'CQ WPX',
-  modeId: TrainingMode.pileup.id,
-  difficultyId: TrainingDifficulty.advanced.id,
-  accentId: IncomingAccent.japan.id,
-  durationMinutes: 15,
-  questionSeed: 778899,
-  audioSeed: 112233,
+  session: TrainingSession(
+    contestId: 'CQ-WPX',
+    contestName: 'CQ WPX',
+    modeId: TrainingMode.pileup.id,
+    difficultyId: TrainingDifficulty.advanced.id,
+  ),
+  setup: TrainingSetup(
+    seeds: const TrainingSeeds(questionSeed: 778899, audioSeed: 112233),
+    durationMinutes: 15,
+    accentId: IncomingAccent.japan.id,
+  ),
   target: const ChallengeTarget(
-    challengerCallsign: 'BA4YYY',
-    score: 9870,
-    qsoCount: 33,
-    correctCount: 32,
+    result: TrainingRunScore(score: 9870, qsoCount: 33, correctCount: 32),
     effectiveDurationSeconds: 900,
+    challengerCallsign: 'BA4YYY',
   ),
   armedAtUtc: DateTime.utc(2026, 12, 13),
 );
 
 TrainingRunMetadata _runFromChallenge(PendingChallenge challenge) =>
     TrainingRunMetadata(
-      runId: 'challenge-run',
-      contestId: challenge.contestId,
-      contestName: challenge.contestName,
-      modeId: challenge.modeId,
-      difficultyId: challenge.difficultyId,
-      questionSeed: challenge.questionSeed,
-      audioSeed: challenge.audioSeed,
-      accentId: challenge.accentId,
-      configuredDurationMinutes: challenge.durationMinutes,
+      session: TrainingSession(
+        contestId: challenge.contestId,
+        contestName: challenge.contestName,
+        modeId: challenge.modeId,
+        difficultyId: challenge.difficultyId,
+      ),
+      environment: TrainingRunEnvironment(
+        seeds: TrainingSeeds(
+          questionSeed: challenge.questionSeed,
+          audioSeed: challenge.audioSeed,
+        ),
+        accentId: challenge.accentId,
+        configuredDurationMinutes: challenge.durationMinutes,
+      ),
+      start: TrainingRunStart(
+        runId: 'challenge-run',
+        startedAt: DateTime.utc(2026, 12, 13),
+      ),
       challengeTarget: challenge.target,
-      startedAt: DateTime.utc(2026, 12, 13),
     );
 
 /// Drives `activeRun` and the session phase the way `ContestManager` does, so

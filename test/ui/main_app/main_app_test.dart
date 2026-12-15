@@ -13,7 +13,6 @@ import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
-import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
@@ -29,14 +28,16 @@ import 'package:ssb_runner/platform/compute/compute_pool.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
 import 'package:ssb_runner/platform/share/web_challenge_query.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app/main_app_bootstrap.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/share_payload.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_app/deferred_ui_prefetch.dart';
 import 'package:ssb_runner/ui/main_app/main_app.dart';
-import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 import 'package:ssb_runner/ui/main_page/settings_select_field.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
@@ -98,7 +99,7 @@ void main() {
     PlatformCapabilities.resetForTesting();
     AppL10n.current = lookupAppLocalizations(const Locale('en'));
     boot.stage.value = null;
-    log.setVerbose(false);
+    log.setVerbose(verbose: false);
     toastification.dismissAll(delayForAnimation: false);
     toastification.managers.clear();
   });
@@ -165,9 +166,10 @@ void main() {
       final harness = TestMainAppHarness(
         bootstrapLogging: () => throw StateError('log dir read-only'),
         ensureDatabaseReady: () async => const DatabaseBootstrap(
-          directory: '/tmp/test',
-          path: '/tmp/test/history.sqlite',
-          fallbackIndex: 0,
+          location: DatabaseLocation(
+            directory: '/tmp/test',
+            path: '/tmp/test/history.sqlite',
+          ),
           warning: 'Using fallback storage location',
         ),
       );
@@ -297,9 +299,10 @@ void main() {
 
       final harness = TestMainAppHarness(
         ensureDatabaseReady: () async => const DatabaseBootstrap(
-          directory: '/tmp/test',
-          path: '/tmp/test/history.sqlite',
-          fallbackIndex: 0,
+          location: DatabaseLocation(
+            directory: '/tmp/test',
+            path: '/tmp/test/history.sqlite',
+          ),
         ),
       );
       addTearDown(harness.dispose);
@@ -398,44 +401,33 @@ void main() {
     late final TestMainAppHarness harness;
     harness = TestMainAppHarness(
       ensureDatabaseReady: () async => const DatabaseBootstrap(
-        directory: '/tmp/test',
-        path: '/tmp/test/history.sqlite',
-        fallbackIndex: 0,
+        location: DatabaseLocation(
+          directory: '/tmp/test',
+          path: '/tmp/test/history.sqlite',
+        ),
       ),
     );
     addTearDown(harness.dispose);
 
+    final base = harness.bootstrap;
     final bundle = MainAppBootstrap(
-      createDatabase: harness.bootstrap.createDatabase,
-      createAudioLoader: harness.bootstrap.createAudioLoader,
-      createAudioPlayer: harness.bootstrap.createAudioPlayer,
-      createCallsignLoader: harness.bootstrap.createCallsignLoader,
-      createDxccManager: harness.bootstrap.createDxccManager,
-      createGeometry: harness.bootstrap.createGeometry,
-      bootstrapLogging: harness.bootstrap.bootstrapLogging,
-      flushLogs: harness.bootstrap.flushLogs,
-      ensureDatabaseReady: harness.bootstrap.ensureDatabaseReady,
-      verifyDatabaseHealth: harness.bootstrap.verifyDatabaseHealth,
-      initAudio: harness.bootstrap.initAudio,
-      deinitAudio: harness.bootstrap.deinitAudio,
-      startsAudioDuringBoot: harness.bootstrap.startsAudioDuringBoot,
-      revealWindow: harness.bootstrap.revealWindow,
-      installExitHooks: harness.bootstrap.installExitHooks,
-      requestAppExit: harness.bootstrap.requestAppExit,
-      scheduleTestWindowClose: () {
-        // initState has registered the listener, but the first-frame callback
-        // that flips `_uiReady` has not run yet.
-        triggeredDuringInit = true;
-        storagePressureRevision.value++;
-      },
-      startAudioMonitor: harness.bootstrap.startAudioMonitor,
-      stopAudioMonitor: harness.bootstrap.stopAudioMonitor,
-      disposeAudioMonitor: harness.bootstrap.disposeAudioMonitor,
-      restartApplication: harness.bootstrap.restartApplication,
-      loadFonts: harness.bootstrap.loadFonts,
-      initComputePool: harness.bootstrap.initComputePool,
-      disposeComputePool: harness.bootstrap.disposeComputePool,
-      prefetchDeferredUi: harness.bootstrap.prefetchDeferredUi,
+      runtime: base.runtime,
+      media: base.media,
+      host: AppHostBootstrap(
+        window: AppWindowBootstrap(
+          createGeometry: base.host.window.createGeometry,
+          revealWindow: base.host.window.revealWindow,
+          scheduleTestWindowClose: () {
+            // initState has registered the listener, but the first-frame
+            // callback that flips `_uiReady` has not run yet.
+            triggeredDuringInit = true;
+            storagePressureRevision.value++;
+          },
+        ),
+        exit: base.host.exit,
+        process: base.host.process,
+      ),
+      ui: base.ui,
     );
 
     await _pumpMainApp(tester, [
@@ -458,17 +450,23 @@ void main() {
     final harness = TestMainAppHarness();
     addTearDown(harness.dispose);
 
-    expect(bundle.createAudioLoader(), isA<AudioLoader>());
-    expect(bundle.createCallsignLoader(), isA<CallsignLoader>());
-    expect(bundle.createDxccManager(harness.database), isA<DxccManager>());
-    expect(bundle.createGeometry(), isNotNull);
-    expect(bundle.startsAudioDuringBoot(), isTrue);
-    expect(bundle.takeWebChallengeQuery().present, isFalse);
+    expect(bundle.media.engine.createAudioLoader(), isA<AudioLoader>());
+    expect(
+      bundle.runtime.catalog.createCallsignLoader(),
+      isA<CallsignLoader>(),
+    );
+    expect(
+      bundle.runtime.catalog.createDxccManager(harness.database),
+      isA<DxccManager>(),
+    );
+    expect(bundle.host.window.createGeometry(), isNotNull);
+    expect(bundle.media.monitor.startsAudioDuringBoot(), isTrue);
+    expect(bundle.host.process.takeWebChallengeQuery().present, isFalse);
   });
 
   test('MainAppBootstrap default audio player factory can be invoked', () {
     const bundle = MainAppBootstrap();
-    final player = bundle.createAudioPlayer();
+    final player = bundle.media.engine.createAudioPlayer();
     expect(player, isA<AudioPlayer>());
   });
 
@@ -515,10 +513,20 @@ void main() {
       expect(harness.logsFlushed, 1);
 
       final failing = MainAppBootstrap(
-        stopAudioMonitor: () {},
-        deinitAudio: () async {},
-        disposeComputePool: () async => throw StateError('pool boom'),
-        flushLogs: () async => throw StateError('flush boom'),
+        runtime: AppRuntimeBootstrap(
+          logging: AppLoggingBootstrap(
+            flushLogs: () async => throw StateError('flush boom'),
+          ),
+        ),
+        media: AppMediaBootstrap(
+          engine: AppAudioBootstrap(deinitAudio: () async {}),
+          monitor: AppAudioMonitorBootstrap(stopAudioMonitor: () {}),
+        ),
+        host: AppHostBootstrap(
+          process: AppProcessBootstrap(
+            disposeComputePool: () async => throw StateError('pool boom'),
+          ),
+        ),
       );
       final failingResponse = await requestAppExitWithBootstrap(
         failing,
@@ -531,40 +539,62 @@ void main() {
   testWidgets(
     'prefetchDeferredUiForSettings schedules idle warm-up across seed modes',
     (tester) async {
-      addTearDown(noiseBedPrewarmer.cancel);
-
       final prefs = await SharedPreferencesWithCache.create(
         cacheOptions: const SharedPreferencesWithCacheOptions(),
       );
       final settings = AppSettings(prefs: prefs)
         ..incomingAccent = IncomingAccent.uk;
+      final warmUps = <AudioWarmUpRequest>[];
+      // A seam instead of the real prewarmer: a genuine render keeps a
+      // background isolate alive past the last test, which makes the suite
+      // flaky ("failed after test completion") under a loaded runner.
+      final beds = <(TrainingDifficulty, int)>[];
+      Future<void> prefetch() => prefetchDeferredUiForSettings(
+        settings,
+        audioLoader: () => _RecordingAudioLoader(warmUps),
+        prepareNoiseBed: (difficulty, audioSeed) async {
+          beds.add((difficulty, audioSeed));
+        },
+      );
 
       await tester.runAsync(() async {
         // Null settings skips audio/bed warmup.
         await prefetchDeferredUiForSettings(null);
+        expect(beds, isEmpty);
 
         // Armed replay uses replay.audioSeed.
         settings.armReplay(
           PendingReplay(
             runId: 'r-1',
-            contestId: 'CQ-WW-SSB',
-            contestName: 'CQ WW SSB',
-            modeId: 'run',
-            difficultyId: 'standard',
-            questionSeed: 101,
-            audioSeed: 202,
+            session: const TrainingSession(
+              contestId: 'CQ-WW-SSB',
+              contestName: 'CQ WW SSB',
+              modeId: 'run',
+              difficultyId: 'standard',
+            ),
+            seeds: const TrainingSeeds(questionSeed: 101, audioSeed: 202),
             armedAtUtc: DateTime.utc(2026, 12),
           ),
         );
-        await prefetchDeferredUiForSettings(settings);
-        noiseBedPrewarmer.cancel();
+        await prefetch();
+        // The second stage is chained on the first one, so it only starts once
+        // the default-accent warm-up has finished.
+        expect(warmUps.map((request) => request.progress.stage), <String>[
+          'idle_primary',
+          'idle_secondary',
+        ]);
+        expect(warmUps.first.accentDirs, <String>['Global', 'UK']);
+        expect(warmUps.last.concurrency, 2);
+        expect(warmUps.last.accentDirs, isNot(contains('UK')));
+        expect(beds.single.$2, 202);
+        expect(beds.single.$1, TrainingDifficulty.standard);
 
         // Pending one-shot audio seed branch.
         settings
           ..clearPendingReplay()
           ..pendingAudioSeed = 303;
-        await prefetchDeferredUiForSettings(settings);
-        noiseBedPrewarmer.cancel();
+        await prefetch();
+        expect(beds.last.$2, 303);
 
         // Locked audio seed fallback branch (both audioSeed set and null).
         settings
@@ -572,14 +602,24 @@ void main() {
           ..lockAudioSeed = true
           ..audioSeed = null
           ..questionSeed = 404;
-        await prefetchDeferredUiForSettings(settings);
-        noiseBedPrewarmer.cancel();
+        await prefetch();
+        expect(beds.last.$2, 404);
+
+        // A locked seed with no pinned value leaves nothing to warm up.
+        final before = beds.length;
+        settings.questionSeed = null;
+        await prefetch();
+        expect(beds.length, before);
 
         // Unlocked default random seed branch.
         settings.lockAudioSeed = false;
-        await prefetchDeferredUiForSettings(settings);
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await prefetch();
+        expect(beds.length, before + 1);
+        expect(beds.last.$1, settings.difficulty);
       });
+
+      // Every seed mode resolves a warm-up without surfacing an error.
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -588,53 +628,48 @@ void main() {
   ) async {
     await _configureViewportAndFonts(tester);
     final payload = SharePayload(
-      contestId: 'CQ-WPX',
-      modeId: 'pileup',
-      difficultyId: 'advanced',
-      accentId: 'jp',
-      questionSeed: 42,
-      audioSeed: 4242,
-      durationMinutes: 15,
-      score: 9870,
-      qsoCount: 33,
-      correctCount: 32,
-      callsignErrors: 1,
-      exchangeErrors: 0,
-      effectiveDurationSeconds: 900,
-      endedAtUtc: DateTime.utc(2026, 12, 10, 12),
+      session: const ShareSession(
+        contestId: 'CQ-WPX',
+        modeId: 'pileup',
+        difficultyId: 'advanced',
+      ),
+      setup: const TrainingSetup(
+        seeds: TrainingSeeds(questionSeed: 42, audioSeed: 4242),
+        accentId: 'jp',
+        durationMinutes: 15,
+      ),
+      result: ShareResult(
+        tally: const TrainingRunTally(
+          score: TrainingRunScore(score: 9870, qsoCount: 33, correctCount: 32),
+          errors: TrainingRunErrors(callsignErrors: 1, exchangeErrors: 0),
+        ),
+        effectiveDurationSeconds: 900,
+        timing: ShareTiming(endedAtUtc: DateTime.utc(2026, 12, 10, 12)),
+      ),
+      origin: const ShareOrigin(presentation: SharePresentation()),
     );
 
     MainAppBootstrap buildBundle(
       TestMainAppHarness harness,
       WebChallengeQuery query,
-    ) => MainAppBootstrap(
-      createDatabase: harness.bootstrap.createDatabase,
-      createAudioLoader: harness.bootstrap.createAudioLoader,
-      createAudioPlayer: harness.bootstrap.createAudioPlayer,
-      createCallsignLoader: harness.bootstrap.createCallsignLoader,
-      createDxccManager: harness.bootstrap.createDxccManager,
-      createGeometry: harness.bootstrap.createGeometry,
-      bootstrapLogging: harness.bootstrap.bootstrapLogging,
-      flushLogs: harness.bootstrap.flushLogs,
-      ensureDatabaseReady: harness.bootstrap.ensureDatabaseReady,
-      verifyDatabaseHealth: harness.bootstrap.verifyDatabaseHealth,
-      initAudio: harness.bootstrap.initAudio,
-      deinitAudio: harness.bootstrap.deinitAudio,
-      startsAudioDuringBoot: harness.bootstrap.startsAudioDuringBoot,
-      revealWindow: harness.bootstrap.revealWindow,
-      installExitHooks: harness.bootstrap.installExitHooks,
-      requestAppExit: harness.bootstrap.requestAppExit,
-      scheduleTestWindowClose: harness.bootstrap.scheduleTestWindowClose,
-      startAudioMonitor: harness.bootstrap.startAudioMonitor,
-      stopAudioMonitor: harness.bootstrap.stopAudioMonitor,
-      disposeAudioMonitor: harness.bootstrap.disposeAudioMonitor,
-      restartApplication: harness.bootstrap.restartApplication,
-      loadFonts: harness.bootstrap.loadFonts,
-      initComputePool: harness.bootstrap.initComputePool,
-      disposeComputePool: harness.bootstrap.disposeComputePool,
-      prefetchDeferredUi: harness.bootstrap.prefetchDeferredUi,
-      takeWebChallengeQuery: () => query,
-    );
+    ) {
+      final base = harness.bootstrap;
+      return MainAppBootstrap(
+        runtime: base.runtime,
+        media: base.media,
+        host: AppHostBootstrap(
+          window: base.host.window,
+          exit: base.host.exit,
+          process: AppProcessBootstrap(
+            restartApplication: base.host.process.restartApplication,
+            initComputePool: base.host.process.initComputePool,
+            disposeComputePool: base.host.process.disposeComputePool,
+            takeWebChallengeQuery: () => query,
+          ),
+        ),
+        ui: base.ui,
+      );
+    }
 
     final invalidHarness = TestMainAppHarness();
     addTearDown(invalidHarness.dispose);
@@ -891,4 +926,17 @@ void main() {
       await tester.pump();
     });
   });
+}
+
+/// Records warm-up requests instead of decoding real clips, so the two-stage
+/// idle warm-up is observable without touching the asset bundle.
+class _RecordingAudioLoader extends AudioLoader {
+  new(this.requests);
+
+  final List<AudioWarmUpRequest> requests;
+
+  @override
+  Future<void> warmUp(AudioWarmUpRequest request) async {
+    requests.add(request);
+  }
 }

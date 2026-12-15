@@ -10,27 +10,32 @@ import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_run_spec.dart';
 import 'package:ssb_runner/contest_run/new/contest_running_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_run/new/run_plan.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_type/score_calculator.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
+import 'package:ssb_runner/platform/lifecycle/app_lifecycle_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
-import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
 import 'package:ssb_runner/ui/main_page/session_panel.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
+import '../helpers/qso_result_fixture.dart';
 import 'qso_voice_replay_fakes.dart';
 
 void main() {
@@ -358,9 +363,11 @@ class _PanelManager extends ContestManager {
     startCalls++;
     return const RunStartResult(
       started: true,
-      source: RunPlanSource.settings,
-      abortedReason: ReplayAbortReason.eventsMissing,
-      replayContestName: 'CQ WPX',
+      outcome: RunStartOutcome(
+        source: RunPlanSource.settings,
+        abortedReason: ReplayAbortReason.eventsMissing,
+        replayContestName: 'CQ WPX',
+      ),
     );
   }
 
@@ -381,15 +388,7 @@ class _FakeRecordNotifier extends QsoRecordListNotifier {
   List<QsoResult> build() => _rows;
 
   void setRows(int count) {
-    _rows = [
-      for (var index = 0; index < count; index++)
-        QsoResult(
-          call: QsoResultField(data: 'A1AAA', isCorrect: true),
-          exchange: QsoResultField(data: '001', isCorrect: true),
-          utc: '00:00',
-          corrections: '',
-        ),
-    ];
+    _rows = [for (var index = 0; index < count; index++) qsoResultFixture()];
     state = _rows;
   }
 }
@@ -501,12 +500,28 @@ class _FakeRunning
   final String runId = 'run-1';
 
   @override
+  ContestRunSpec get spec => ContestRunSpec(
+    runId: runId,
+    mode: TrainingMode.run,
+    difficulty: difficulty,
+    seeds: const TrainingSeeds(questionSeed: 0, audioSeed: 0),
+  );
+
+  @override
+  ContestEngineDeps get deps => throw UnimplementedError();
+
+  @override
+  ContestRunCallbacks get callbacks => throw UnimplementedError();
+
+  @override
+  AppLifecyclePort get lifecycle => throw UnimplementedError();
+
+  @override
   TrainingDifficulty get difficulty => TrainingDifficulty.standard;
 
   @override
   SingleCallRunState get currentState => WaitingCallCopy(
-    currentCallAnswer: 'A1AAA',
-    currentExchangeAnswer: '59 001',
+    copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
   );
 
   @override

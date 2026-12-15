@@ -30,8 +30,10 @@ void main() {
     late AudioOutputMonitor created;
     debugMonitorFactory = () {
       return created = AudioOutputMonitor(
-        probe: const UnsupportedAudioOutputProbe(),
-        readEngine: () => const AudioEngineStatus(initialized: true),
+        sources: AudioMonitorSources(
+          probe: const UnsupportedAudioOutputProbe(),
+          readEngine: () => const AudioEngineStatus(initialized: true),
+        ),
         disabled: true,
       );
     };
@@ -48,8 +50,10 @@ void main() {
     'buildAudioStatusBadge, buildAudioAlertToaster, and confirmRunAudioPreflight work together',
     (tester) async {
       debugMonitorFactory = () => AudioOutputMonitor(
-        probe: const UnsupportedAudioOutputProbe(),
-        readEngine: () => const AudioEngineStatus(initialized: true),
+        sources: AudioMonitorSources(
+          probe: const UnsupportedAudioOutputProbe(),
+          readEngine: () => const AudioEngineStatus(initialized: true),
+        ),
         disabled: true,
       );
 
@@ -115,4 +119,55 @@ void main() {
       expect(result, isTrue);
     },
   );
+
+  testWidgets('disabling the low-volume warning clears the setting', (
+    tester,
+  ) async {
+    final prefs = await SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(),
+    );
+    final settings = AppSettings(prefs: prefs)
+      ..audioPreflightLowVolumeWarning = true;
+    final monitor = AudioOutputMonitor(
+      sources: AudioMonitorSources(
+        probe: const UnsupportedAudioOutputProbe(),
+        readEngine: () => const AudioEngineStatus(initialized: true),
+      ),
+      disabled: true,
+    );
+    addTearDown(monitor.dispose);
+    monitor.snapshot.value = const AudioMonitorSnapshot(
+      output: AudioOutputStatus(volume: 0.05),
+      reason: AudioAlertReason.low,
+    );
+
+    var result = false;
+    await pumpScopedApp(
+      tester,
+      Scaffold(
+        body: Consumer(
+          builder: (context, ref, _) => ElevatedButton(
+            onPressed: () async {
+              result = await confirmRunAudioPreflight(context, ref);
+            },
+            child: const Text('Run'),
+          ),
+        ),
+      ),
+      overrides: [
+        appSettingsProvider.overrideWithValue(settings),
+        audioOutputMonitorProvider.overrideWithValue(monitor),
+      ],
+    );
+
+    await tester.tap(find.text('Run'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Don't warn about low volume"));
+    await tester.pump();
+    await tester.tap(find.text('Start anyway'));
+    await tester.pumpAndSettle();
+
+    expect(result, isTrue);
+    expect(settings.audioPreflightLowVolumeWarning, isFalse);
+  });
 }

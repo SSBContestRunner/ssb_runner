@@ -71,6 +71,7 @@ if [[ "${1:-}" == "--in-container" ]]; then
   # libc6 < 2.35) fails here instead of at runtime.
   apt-get install -y --no-install-recommends "$deb"
   apt-get install -y --no-install-recommends binutils   # readelf / strings
+  apt-get install -y --no-install-recommends python3-minimal   # cold-start gate
 
   # Resolve the install dir from the package's file list rather than assuming a name: the
   # deb maker copies the bundle to /opt/<binary> and postinst symlinks
@@ -208,6 +209,36 @@ if [[ "${1:-}" == "--in-container" ]]; then
     echo "AppImage close smoke: exited after window close (rc=$rc)"
   fi
 
+  # (6) Cold start: the bootstrap writes one `boot timeline` record per launch.
+  # Growth above 10% against the committed baseline fails the release
+  # (docs/design/quality_gates_strict.md §10). The log lives in the container's
+  # HOME, so the comparison runs here rather than on the host.
+  #
+  # --platform scopes the baseline key to `linux:<metric>`, so a macOS or
+  # Windows sample is neither read nor overwritten here.
+  #
+  # SSB_SMOKE_WRITE_BASELINE=1 records this run's measurement as the baseline
+  # instead of comparing it; the runner side then mounts /tool-ci writable so the
+  # seeded file lands in the host workspace. Only the dispatched release workflow
+  # sets it; a normal run always compares.
+  echo 'cold start check:'
+  cold_start_log="$HOME/.local/share/com.ssbrunner.app/log/latest.log"
+  if [[ ! -f "$cold_start_log" ]]; then
+    echo "::error::no latest.log for the cold-start gate at $cold_start_log"
+    exit 1
+  fi
+  cold_start_flags=''
+  if [[ "${SSB_SMOKE_WRITE_BASELINE:-}" == 1 ]]; then cold_start_flags='--write-baseline'; fi
+  # The gate only reads paths under the working directory, the temp directory or
+  # tool/ci (tool/ci/path_guard.py). The log lives under the container's HOME, so
+  # copy it into /tmp; the baseline stays in /tool-ci, the script's own directory.
+  cold_start_copy_dir=$(mktemp -d)
+  cp "$cold_start_log" "$cold_start_copy_dir/latest.log"
+  # shellcheck disable=SC2086 # $cold_start_flags is empty or exactly one word.
+  python3 /tool-ci/check_cold_start.py --platform linux \
+    --log "$cold_start_copy_dir/latest.log" \
+    --baseline /tool-ci/cold_start_baseline.json $cold_start_flags
+
   exit 0
 fi
 
@@ -224,8 +255,14 @@ deb_rel=${deb#artifacts/}
 appimage_rel=${appimage#artifacts/}
 script_dir=$(cd "$(dirname "$0")" && pwd)
 echo "smoke-testing $deb_rel and $appimage_rel on debian:12"
+# The cold-start baseline is written from inside the container when seeding, so
+# /tool-ci is mounted writable only for that dispatch.
+tool_ci_mount=ro
+if [[ "${SSB_SMOKE_WRITE_BASELINE:-}" == 1 ]]; then tool_ci_mount=rw; fi
 # The packages are amd64 (built on the x86_64 Linux runner), so pin the container too.
 docker run --rm --platform linux/amd64 \
+  -e SSB_SMOKE_WRITE_BASELINE \
   -v "$PWD/artifacts:/artifacts:ro" \
   -v "$script_dir/$(basename "$0"):/smoke.sh:ro" \
+  -v "$script_dir/../../tool/ci:/tool-ci:$tool_ci_mount" \
   debian:12 bash /smoke.sh --in-container "/artifacts/$deb_rel" "/artifacts/$appimage_rel"

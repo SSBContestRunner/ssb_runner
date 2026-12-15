@@ -520,7 +520,10 @@ String renderQualitySummaryMarkdown(QualityReport report) {
 /// Renders the machine-readable JSON snapshot for `quality/report/metrics.json`.
 String renderQualityMetricsJson(QualityReport report) {
   final payload = <String, Object?>{
-    'schemaVersion': 1,
+    // Version 2 adds the strict-gate dimensions: per-file metrics, public API
+    // surface, hygiene and test-quality results, plus the debt ledgers
+    // (docs/design/quality_gates_strict.md §7).
+    'schemaVersion': 2,
     'generatedAt': report.generatedAt.toIso8601String(),
     'checks': [
       for (final result in report.results)

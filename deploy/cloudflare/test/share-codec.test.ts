@@ -12,6 +12,7 @@ import {
   LOCALE_ARB_FILES,
   OUTPUT_REL_PATH,
   parseContestNames,
+  readContestDefinitionSource,
   runSyncShareI18n,
   SHARED_ENUM_KEYS,
   SHARED_STATIC_KEYS,
@@ -317,10 +318,7 @@ test('i18n_shared.generated.js stays in sync with Dart ContestRegistry and ARB S
     'Run: cd deploy/cloudflare && npm run sync:share-i18n',
   );
 
-  const contestDefSrc = fs.readFileSync(
-    path.join(REPO_ROOT, 'lib', 'contest_type', 'contest_definition.dart'),
-    'utf8',
-  );
+  const contestDefSrc = readContestDefinitionSource(REPO_ROOT);
   const expectedContests = parseContestNames(contestDefSrc);
   assert.deepEqual(plain(CONTEST_NAMES), expectedContests);
 

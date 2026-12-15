@@ -17,67 +17,73 @@ void main() {
     test('matches the fixed input table', () {
       expect(
         SessionRandom.pileupGapsMs(
-          audioSeed: 42,
-          difficultyId: 'beginner',
-          roundGeneration: 0,
-          callsigns: const [_a, _b],
-          minGapMs: 500,
-          maxGapMs: 800,
+          const PileupGapRequest(
+            audioSeed: 42,
+            difficultyId: 'beginner',
+            roundGeneration: 0,
+            callsigns: [_a, _b],
+          ),
+          gapRangeMs: (min: 500, max: 800),
         ),
         const [782],
       );
       expect(
         SessionRandom.pileupGapsMs(
-          audioSeed: 42,
-          difficultyId: 'standard',
-          roundGeneration: 0,
-          callsigns: const [_a, _b, _c],
-          minGapMs: 350,
-          maxGapMs: 600,
+          const PileupGapRequest(
+            audioSeed: 42,
+            difficultyId: 'standard',
+            roundGeneration: 0,
+            callsigns: [_a, _b, _c],
+          ),
+          gapRangeMs: (min: 350, max: 600),
         ),
         const [357, 449],
       );
       expect(
         SessionRandom.pileupGapsMs(
-          audioSeed: 42,
-          difficultyId: 'standard',
-          roundGeneration: 1,
-          callsigns: const [_a, _b, _c],
-          minGapMs: 350,
-          maxGapMs: 600,
+          const PileupGapRequest(
+            audioSeed: 42,
+            difficultyId: 'standard',
+            roundGeneration: 1,
+            callsigns: [_a, _b, _c],
+          ),
+          gapRangeMs: (min: 350, max: 600),
         ),
         const [514, 404],
       );
       expect(
         SessionRandom.pileupGapsMs(
-          audioSeed: 43,
-          difficultyId: 'standard',
-          roundGeneration: 0,
-          callsigns: const [_a, _b, _c],
-          minGapMs: 350,
-          maxGapMs: 600,
+          const PileupGapRequest(
+            audioSeed: 43,
+            difficultyId: 'standard',
+            roundGeneration: 0,
+            callsigns: [_a, _b, _c],
+          ),
+          gapRangeMs: (min: 350, max: 600),
         ),
         const [406, 362],
       );
       expect(
         SessionRandom.pileupGapsMs(
-          audioSeed: 42,
-          difficultyId: 'standard',
-          roundGeneration: 0,
-          callsigns: const [_b, _c],
-          minGapMs: 350,
-          maxGapMs: 600,
+          const PileupGapRequest(
+            audioSeed: 42,
+            difficultyId: 'standard',
+            roundGeneration: 0,
+            callsigns: [_b, _c],
+          ),
+          gapRangeMs: (min: 350, max: 600),
         ),
         const [549],
       );
       expect(
         SessionRandom.pileupGapsMs(
-          audioSeed: 42,
-          difficultyId: 'advanced',
-          roundGeneration: 0,
-          callsigns: const [_a, _b, _c, _d],
-          minGapMs: 250,
-          maxGapMs: 450,
+          const PileupGapRequest(
+            audioSeed: 42,
+            difficultyId: 'advanced',
+            roundGeneration: 0,
+            callsigns: [_a, _b, _c, _d],
+          ),
+          gapRangeMs: (min: 250, max: 450),
         ),
         const [371, 395, 306],
       );
@@ -86,23 +92,25 @@ void main() {
     test('empty and single groups draw no gaps', () {
       expect(
         SessionRandom.pileupGapsMs(
-          audioSeed: 42,
-          difficultyId: 'standard',
-          roundGeneration: 0,
-          callsigns: const [],
-          minGapMs: 350,
-          maxGapMs: 600,
+          const PileupGapRequest(
+            audioSeed: 42,
+            difficultyId: 'standard',
+            roundGeneration: 0,
+            callsigns: [],
+          ),
+          gapRangeMs: (min: 350, max: 600),
         ),
         isEmpty,
       );
       expect(
         SessionRandom.pileupGapsMs(
-          audioSeed: 42,
-          difficultyId: 'standard',
-          roundGeneration: 0,
-          callsigns: const [_a],
-          minGapMs: 350,
-          maxGapMs: 600,
+          const PileupGapRequest(
+            audioSeed: 42,
+            difficultyId: 'standard',
+            roundGeneration: 0,
+            callsigns: [_a],
+          ),
+          gapRangeMs: (min: 350, max: 600),
         ),
         isEmpty,
       );
@@ -110,12 +118,13 @@ void main() {
 
     test('fewer callers than the full group still get one gap per pair', () {
       final gaps = SessionRandom.pileupGapsMs(
-        audioSeed: 42,
-        difficultyId: 'advanced',
-        roundGeneration: 7,
-        callsigns: const [_b, _d],
-        minGapMs: 250,
-        maxGapMs: 450,
+        const PileupGapRequest(
+          audioSeed: 42,
+          difficultyId: 'advanced',
+          roundGeneration: 7,
+          callsigns: [_b, _d],
+        ),
+        gapRangeMs: (min: 250, max: 450),
       );
       expect(gaps, hasLength(1));
       expect(gaps.single, inInclusiveRange(250, 450));
@@ -124,23 +133,25 @@ void main() {
     test('minimum and maximum bounds are inclusive', () {
       expect(
         SessionRandom.pileupGapsMs(
-          audioSeed: 42,
-          difficultyId: 'standard',
-          roundGeneration: 0,
-          callsigns: const [_a, _b, _c],
-          minGapMs: 350,
-          maxGapMs: 350,
+          const PileupGapRequest(
+            audioSeed: 42,
+            difficultyId: 'standard',
+            roundGeneration: 0,
+            callsigns: [_a, _b, _c],
+          ),
+          gapRangeMs: (min: 350, max: 350),
         ),
         const [350, 350],
       );
       expect(
         SessionRandom.pileupGapsMs(
-          audioSeed: 42,
-          difficultyId: 'standard',
-          roundGeneration: 0,
-          callsigns: const [_a, _b, _c],
-          minGapMs: 600,
-          maxGapMs: 600,
+          const PileupGapRequest(
+            audioSeed: 42,
+            difficultyId: 'standard',
+            roundGeneration: 0,
+            callsigns: [_a, _b, _c],
+          ),
+          gapRangeMs: (min: 600, max: 600),
         ),
         const [600, 600],
       );
@@ -148,22 +159,24 @@ void main() {
 
     test('repeated and interleaved calls are reproducible', () {
       List<int> draw() => SessionRandom.pileupGapsMs(
-        audioSeed: 42,
-        difficultyId: 'standard',
-        roundGeneration: 0,
-        callsigns: const [_a, _b, _c],
-        minGapMs: 350,
-        maxGapMs: 600,
+        const PileupGapRequest(
+          audioSeed: 42,
+          difficultyId: 'standard',
+          roundGeneration: 0,
+          callsigns: [_a, _b, _c],
+        ),
+        gapRangeMs: (min: 350, max: 600),
       );
 
       final first = draw();
       SessionRandom.pileupGapsMs(
-        audioSeed: 99,
-        difficultyId: 'advanced',
-        roundGeneration: 5,
-        callsigns: const [_d, _b],
-        minGapMs: 250,
-        maxGapMs: 450,
+        const PileupGapRequest(
+          audioSeed: 99,
+          difficultyId: 'advanced',
+          roundGeneration: 5,
+          callsigns: [_d, _b],
+        ),
+        gapRangeMs: (min: 250, max: 450),
       );
       final second = draw();
 
@@ -173,20 +186,22 @@ void main() {
 
     test('reordering callers derives a different schedule', () {
       final forward = SessionRandom.pileupGapsMs(
-        audioSeed: 42,
-        difficultyId: 'standard',
-        roundGeneration: 0,
-        callsigns: const [_a, _b, _c],
-        minGapMs: 350,
-        maxGapMs: 600,
+        const PileupGapRequest(
+          audioSeed: 42,
+          difficultyId: 'standard',
+          roundGeneration: 0,
+          callsigns: [_a, _b, _c],
+        ),
+        gapRangeMs: (min: 350, max: 600),
       );
       final reverse = SessionRandom.pileupGapsMs(
-        audioSeed: 42,
-        difficultyId: 'standard',
-        roundGeneration: 0,
-        callsigns: const [_c, _b, _a],
-        minGapMs: 350,
-        maxGapMs: 600,
+        const PileupGapRequest(
+          audioSeed: 42,
+          difficultyId: 'standard',
+          roundGeneration: 0,
+          callsigns: [_c, _b, _a],
+        ),
+        gapRangeMs: (min: 350, max: 600),
       );
 
       expect(forward, const [357, 449]);
@@ -213,22 +228,24 @@ void main() {
       final mixedPhonics = <int>[];
       final mixedAudio = <double>[];
       SessionRandom.pileupGapsMs(
-        audioSeed: 42,
-        difficultyId: 'standard',
-        roundGeneration: 0,
-        callsigns: const [_a, _b, _c],
-        minGapMs: 350,
-        maxGapMs: 600,
+        const PileupGapRequest(
+          audioSeed: 42,
+          difficultyId: 'standard',
+          roundGeneration: 0,
+          callsigns: [_a, _b, _c],
+        ),
+        gapRangeMs: (min: 350, max: 600),
       );
       for (var index = 0; index < 2; index++) {
         mixedCalls.add(mixed.nextCallsignIndex(30));
         SessionRandom.pileupGapsMs(
-          audioSeed: 43,
-          difficultyId: 'beginner',
-          roundGeneration: index,
-          callsigns: const [_a, _b],
-          minGapMs: 500,
-          maxGapMs: 800,
+          PileupGapRequest(
+            audioSeed: 43,
+            difficultyId: 'beginner',
+            roundGeneration: index,
+            callsigns: const [_a, _b],
+          ),
+          gapRangeMs: (min: 500, max: 800),
         );
         mixedExchanges.add(mixed.nextExchange(3000));
         mixedPhonics.add(mixed.nextPhonicType(5));
@@ -396,12 +413,13 @@ void main() {
 
       for (final row in rows) {
         final gaps = SessionRandom.pileupGapsMs(
-          audioSeed: row.seed,
-          difficultyId: row.difficulty,
-          roundGeneration: row.round,
-          callsigns: row.calls,
-          minGapMs: row.minGap,
-          maxGapMs: row.maxGap,
+          PileupGapRequest(
+            audioSeed: row.seed,
+            difficultyId: row.difficulty,
+            roundGeneration: row.round,
+            callsigns: row.calls,
+          ),
+          gapRangeMs: (min: row.minGap, max: row.maxGap),
         );
         expect(gaps, row.gaps, reason: '${row.difficulty} gaps');
         final plan = planPileupTiming(
@@ -542,12 +560,16 @@ void main() {
         final distinct = <int>{};
         for (var round = 0; round < 100; round++) {
           final gaps = SessionRandom.pileupGapsMs(
-            audioSeed: 42,
-            difficultyId: difficulty.id,
-            roundGeneration: round,
-            callsigns: calls,
-            minGapMs: difficulty.pileupMinGapMs,
-            maxGapMs: difficulty.pileupMaxGapMs,
+            PileupGapRequest(
+              audioSeed: 42,
+              difficultyId: difficulty.id,
+              roundGeneration: round,
+              callsigns: calls,
+            ),
+            gapRangeMs: (
+              min: difficulty.pileupMinGapMs,
+              max: difficulty.pileupMaxGapMs,
+            ),
           );
           expect(gaps, hasLength(calls.length - 1));
           for (final gap in gaps) {
@@ -640,12 +662,13 @@ void main() {
         var latestStartMs = 0;
         for (var round = 0; round < 100; round++) {
           final gaps = SessionRandom.pileupGapsMs(
-            audioSeed: 42,
-            difficultyId: 'standard',
-            roundGeneration: round,
-            callsigns: calls,
-            minGapMs: minGapMs,
-            maxGapMs: maxGapMs,
+            PileupGapRequest(
+              audioSeed: 42,
+              difficultyId: 'standard',
+              roundGeneration: round,
+              callsigns: calls,
+            ),
+            gapRangeMs: (min: minGapMs, max: maxGapMs),
           );
           final plan = planPileupTiming(
             stationSamples: List<int>.filled(calls.length, samples),

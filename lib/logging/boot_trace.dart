@@ -98,8 +98,7 @@ class BootTrace {
         'BOOT $index $label failed',
         tag: 'boot',
         fields: <String, Object?>{'durMs': stopwatch.elapsedMilliseconds},
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       rethrow;
     }

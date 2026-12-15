@@ -2,12 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state_machine.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
-import 'package:ssb_runner/state_machine/state_machine.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 const _input = InputSnapshot(call: '', exchange: '');
@@ -54,11 +50,12 @@ void main() {
       final recorder = _Recorder();
       final machine = _machine(
         initial: WaitingCallCopy(
-          currentCallAnswer: 'AB4LD',
-          currentExchangeAnswer: '208',
-          pileupCallsigns: const ['AB4LD'],
-          pileupExchanges: const {'AB4LD': '208'},
-          pileupAccents: const {'AB4LD': 'UK'},
+          copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+          pileup: const PileupRound(
+            callsigns: ['AB4LD'],
+            exchanges: {'AB4LD': '208'},
+            accents: {'AB4LD': 'UK'},
+          ),
         ),
         recorder: recorder,
       );
@@ -69,8 +66,10 @@ void main() {
                   nextAnswer: ContestAnswer(
                     callSign: 'K1ABC',
                     exchange: '59 002',
-                    pileupCallsigns: const ['K1ABC'],
-                    pileupExchanges: const {'K1ABC': '59 002'},
+                    pileup: const PileupRound(
+                      callsigns: ['K1ABC'],
+                      exchanges: {'K1ABC': '59 002'},
+                    ),
                     mode: TrainingMode.pileup,
                   ),
                   pileupAccents: const {'K1ABC': 'US'},
@@ -89,11 +88,12 @@ void main() {
     test('the first question replays the caller with its locked accent', () {
       final effects = initialEffectsFor(
         WaitingCallCopy(
-          currentCallAnswer: 'K1ABC',
-          currentExchangeAnswer: '59 002',
-          pileupCallsigns: const ['K1ABC'],
-          pileupExchanges: const {'K1ABC': '59 002'},
-          pileupAccents: const {'K1ABC': 'US'},
+          copied: const QsoPair(call: 'K1ABC', exchange: '59 002'),
+          pileup: const PileupRound(
+            callsigns: ['K1ABC'],
+            exchanges: {'K1ABC': '59 002'},
+            accents: {'K1ABC': 'US'},
+          ),
         ),
       );
 
@@ -216,8 +216,7 @@ void main() {
       final recorder = _Recorder();
       final machine = _machine(
         initial: HeRepeatingCall(
-          currentCallAnswer: '2M0NZB',
-          currentExchangeAnswer: '519',
+          copied: const QsoPair(call: '2M0NZB', exchange: '519'),
           lastSentCall: '2M0NZB',
           accentDir: 'UK',
         ),
@@ -453,7 +452,7 @@ void main() {
       expect(waiting.currentCallAnswer, 'AB4LD');
       expect(waiting.currentExchangeAnswer, '208');
       expect(waiting.pileupCallsigns, _pileup);
-      expect(waiting.pileupExchanges, _exchanges);
+      expect(waiting.pileup.exchanges, _exchanges);
       expect(waiting.pileupAccents, _accents);
       expect(recorder.lastEffects, hasLength(1));
       final readback =
@@ -463,7 +462,7 @@ void main() {
       expect(readback.replay.delay, const Duration(milliseconds: 500));
       expect(readback.replay.playType, isA<PlayPileup>());
       expect((readback.replay.playType as PlayPileup).calls, _pileup);
-      expect(readback.replay.pileupAccents, _accents);
+      expect(readback.replay.voice.pileupAccents, _accents);
       expect(recorder.lastEffects.whereType<PlayMyAudio>(), isEmpty);
       expect(recorder.lastEffects.whereType<DelayedRemoteAudio>(), isEmpty);
       expect(recorder.lastEffects.whereType<UpdateRetryTimer>(), isEmpty);
@@ -476,11 +475,12 @@ void main() {
       final recorder = _Recorder();
       final machine = _machine(
         initial: WaitingCallCopy(
-          currentCallAnswer: 'K7ZZ',
-          currentExchangeAnswer: '104',
-          pileupCallsigns: _pileup,
-          pileupExchanges: _exchanges,
-          pileupAccents: _accents,
+          copied: const QsoPair(call: 'K7ZZ', exchange: '104'),
+          pileup: const PileupRound(
+            callsigns: _pileup,
+            exchanges: _exchanges,
+            accents: _accents,
+          ),
         ),
         recorder: recorder,
       )..transition(CmdSendHisCall(input: _fields('ZZ')));
@@ -523,11 +523,12 @@ void main() {
     test('the narrowed subset decides a single-character submit', () {
       final machine = _machine(
         initial: WaitingCallCopy(
-          currentCallAnswer: 'AB4LD',
-          currentExchangeAnswer: '208',
-          pileupCallsigns: _pileup,
-          pileupExchanges: _exchanges,
-          pileupAccents: _accents,
+          copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+          pileup: const PileupRound(
+            callsigns: _pileup,
+            exchanges: _exchanges,
+            accents: _accents,
+          ),
           narrowedCallsigns: const ['AB4LD', '2M0NZB'],
         ),
       );
@@ -545,11 +546,12 @@ void main() {
         'caller', () {
       final machine = _machine(
         initial: WaitingCallCopy(
-          currentCallAnswer: 'AB4LD',
-          currentExchangeAnswer: '208',
-          pileupCallsigns: _pileup,
-          pileupExchanges: _exchanges,
-          pileupAccents: _accents,
+          copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+          pileup: const PileupRound(
+            callsigns: _pileup,
+            exchanges: _exchanges,
+            accents: _accents,
+          ),
           narrowedCallsigns: const ['2M0NZB', 'K7ZZ'],
         ),
       );
@@ -578,11 +580,12 @@ void main() {
     test('a narrowed subset miss falls back to the full group', () {
       final machine = _machine(
         initial: WaitingCallCopy(
-          currentCallAnswer: 'AB4LD',
-          currentExchangeAnswer: '208',
-          pileupCallsigns: _pileup,
-          pileupExchanges: _exchanges,
-          pileupAccents: _accents,
+          copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+          pileup: const PileupRound(
+            callsigns: _pileup,
+            exchanges: _exchanges,
+            accents: _accents,
+          ),
           narrowedCallsigns: const ['K7ZZ', 'W7ZZ'],
         ),
       );
@@ -598,11 +601,12 @@ void main() {
     test('an exact callsign outside the narrowed subset still wins', () {
       final machine = _machine(
         initial: WaitingCallCopy(
-          currentCallAnswer: 'AB4LD',
-          currentExchangeAnswer: '208',
-          pileupCallsigns: _pileup,
-          pileupExchanges: _exchanges,
-          pileupAccents: _accents,
+          copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+          pileup: const PileupRound(
+            callsigns: _pileup,
+            exchanges: _exchanges,
+            accents: _accents,
+          ),
           narrowedCallsigns: const ['K7ZZ', 'W7ZZ'],
         ),
       );
@@ -621,11 +625,12 @@ void main() {
       final recorder = _Recorder();
       final machine = _machine(
         initial: WaitingCallCopy(
-          currentCallAnswer: 'AB4LD',
-          currentExchangeAnswer: '208',
-          pileupCallsigns: const ['AB4LD', 'K7ZZ'],
-          pileupExchanges: const {'AB4LD': '208'},
-          pileupAccents: _accents,
+          copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+          pileup: const PileupRound(
+            callsigns: ['AB4LD', 'K7ZZ'],
+            exchanges: {'AB4LD': '208'},
+            accents: _accents,
+          ),
         ),
         recorder: recorder,
       );
@@ -670,8 +675,7 @@ void main() {
         final recorder = _Recorder();
         final machine = _machine(
           initial: HeRepeatingCall(
-            currentCallAnswer: '2M0NZB',
-            currentExchangeAnswer: '519',
+            copied: const QsoPair(call: '2M0NZB', exchange: '519'),
             lastSentCall: 'ZB',
             accentDir: 'UK',
           ),
@@ -763,7 +767,7 @@ void main() {
       expect(restore.currentCallAnswer, 'DO2SBS');
       expect(restore.currentExchangeAnswer, '1758');
       expect(restore.pileupCallsigns, _e1Calls);
-      expect(restore.pileupExchanges, _e1Exchanges);
+      expect(restore.pileup.exchanges, _e1Exchanges);
       expect(restore.pileupAccents, _e1Accents);
       expect(restore.narrowedCallsigns, isNull);
       expect(waitingRecorder.lastEffects, hasLength(1));
@@ -773,7 +777,7 @@ void main() {
       expect(waitingEffect.input.exchange, '');
       expect(waitingEffect.replay.delay, const Duration(milliseconds: 500));
       expect((waitingEffect.replay.playType as PlayPileup).calls, _e1Calls);
-      expect(waitingEffect.replay.pileupAccents, _e1Accents);
+      expect(waitingEffect.replay.voice.pileupAccents, _e1Accents);
       expect(
         waitingRecorder.lastEffects.whereType<NotifyIgnoredShortcut>(),
         isEmpty,
@@ -886,6 +890,65 @@ void main() {
     });
   });
 
+  group('single-caller rounds', () {
+    test('a submit that matches nobody keeps the original correction path', () {
+      final recorder = _Recorder();
+      final machine = _machine(initial: _singleCaller(), recorder: recorder);
+
+      final toState =
+          machine.transition(
+                CmdEnter(input: _fields('W9QQ'), myExchange: '061'),
+              )!
+              as SendingMyReport;
+
+      expect(toState.currentCallAnswer, 'AB4LD');
+      expect(toState.currentExchangeAnswer, '208');
+      expect(toState.submitCall, 'W9QQ');
+      expect(toState.includeCall, isTrue);
+      expect(toState.accentDir, 'US');
+      expect(recorder.lastEffects.whereType<DelayedRemoteAudio>(), isEmpty);
+    });
+
+    test('F5 with a copy that matches nobody replays instead of advancing', () {
+      final recorder = _Recorder();
+      final machine = _machine(initial: _singleCaller(), recorder: recorder)
+        ..transition(CmdSendHisCall(input: _fields('W9QQ')));
+
+      final toState = machine.transition(
+        EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'W9QQ'),
+      );
+
+      expect(toState, isA<WaitingCallCopy>());
+      expect((toState! as WaitingCallCopy).currentCallAnswer, 'AB4LD');
+      final play = recorder.lastEffects.whereType<PlayRemoteAudio>().single;
+      expect(play.playType, isA<PlayCall>());
+      expect(
+        recorder.lastEffects.whereType<UpdateRetryTimer>().single.policy,
+        RetryTimerPolicy.arm,
+      );
+    });
+
+    test('F2 with a copy that matches nobody reports to the only caller', () {
+      final recorder = _Recorder();
+      final machine = _machine(
+        initial: _repeatingSingleCaller(),
+        recorder: recorder,
+      );
+
+      final toState =
+          machine.transition(
+                CmdSendMyExchange(input: _fields('W9QQ'), myExchange: '061'),
+              )!
+              as SendingMyReport;
+
+      expect(toState.currentCallAnswer, '2M0NZB');
+      expect(toState.currentExchangeAnswer, '519');
+      expect(toState.submitCall, 'W9QQ');
+      expect(toState.includeCall, isTrue);
+      expect(toState.accentDir, 'UK');
+    });
+  });
+
   group('diagnostic samples and acceptance matrix', () {
     test('T selects SP2BYT for Enter, semicolon and F5', () {
       for (final command in <QsoCommand>[
@@ -965,11 +1028,12 @@ void main() {
       }
 
       final reversed = WaitingCallCopy(
-        currentCallAnswer: 'SP2BYT',
-        currentExchangeAnswer: '2718',
-        pileupCallsigns: const ['SP2BYT', 'K9JWV', '9A44FF', 'W6EFI'],
-        pileupExchanges: _questionTwoExchanges,
-        pileupAccents: _questionTwoAccents,
+        copied: const QsoPair(call: 'SP2BYT', exchange: '2718'),
+        pileup: const PileupRound(
+          callsigns: ['SP2BYT', 'K9JWV', '9A44FF', 'W6EFI'],
+          exchanges: _questionTwoExchanges,
+          accents: _questionTwoAccents,
+        ),
       );
       final report =
           _machine(initial: reversed)
@@ -1012,15 +1076,12 @@ void main() {
     test('T ties three callers and YT then selects SP2BYT', () {
       final narrowed = _machine(
         initial: WaitingCallCopy(
-          currentCallAnswer: 'SP2BYT',
-          currentExchangeAnswer: '2718',
-          pileupCallsigns: const ['SP2BYT', 'K9JVT', 'T1ABC'],
-          pileupExchanges: const {
-            'SP2BYT': '2718',
-            'K9JVT': '104',
-            'T1ABC': '305',
-          },
-          pileupAccents: const {'SP2BYT': 'US', 'K9JVT': 'US', 'T1ABC': 'US'},
+          copied: const QsoPair(call: 'SP2BYT', exchange: '2718'),
+          pileup: const PileupRound(
+            callsigns: ['SP2BYT', 'K9JVT', 'T1ABC'],
+            exchanges: {'SP2BYT': '2718', 'K9JVT': '104', 'T1ABC': '305'},
+            accents: {'SP2BYT': 'US', 'K9JVT': 'US', 'T1ABC': 'US'},
+          ),
         ),
       );
 
@@ -1038,11 +1099,12 @@ void main() {
     test('a caller whose first and last letters are both T counts once', () {
       final result = _machine(
         initial: WaitingCallCopy(
-          currentCallAnswer: 'AB4LD',
-          currentExchangeAnswer: '208',
-          pileupCallsigns: const ['AB4LD', 'T1T'],
-          pileupExchanges: const {'AB4LD': '208', 'T1T': '305'},
-          pileupAccents: const {'AB4LD': 'US', 'T1T': 'US'},
+          copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+          pileup: const PileupRound(
+            callsigns: ['AB4LD', 'T1T'],
+            exchanges: {'AB4LD': '208', 'T1T': '305'},
+            accents: {'AB4LD': 'US', 'T1T': 'US'},
+          ),
         ),
       ).transition(CmdEnter(input: _fields('T'), myExchange: '1'));
 
@@ -1069,11 +1131,12 @@ void main() {
 
     test('slash modifiers, case and whitespace follow the same rule', () {
       final pileup = WaitingCallCopy(
-        currentCallAnswer: 'AB4LD',
-        currentExchangeAnswer: '208',
-        pileupCallsigns: const ['AB4LD', '2E0KDT/P'],
-        pileupExchanges: const {'AB4LD': '208', '2E0KDT/P': '519'},
-        pileupAccents: const {'AB4LD': 'US', '2E0KDT/P': 'UK'},
+        copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+        pileup: const PileupRound(
+          callsigns: ['AB4LD', '2E0KDT/P'],
+          exchanges: {'AB4LD': '208', '2E0KDT/P': '519'},
+          accents: {'AB4LD': 'US', '2E0KDT/P': 'UK'},
+        ),
       );
 
       final report =
@@ -1137,15 +1200,12 @@ void main() {
 
       _machine(
         initial: WaitingCallCopy(
-          currentCallAnswer: 'SP2BYT',
-          currentExchangeAnswer: '2718',
-          pileupCallsigns: const ['SP2BYT', 'K9JVT', 'T1ABC'],
-          pileupExchanges: const {
-            'SP2BYT': '2718',
-            'K9JVT': '104',
-            'T1ABC': '305',
-          },
-          pileupAccents: const {'SP2BYT': 'US', 'K9JVT': 'US', 'T1ABC': 'US'},
+          copied: const QsoPair(call: 'SP2BYT', exchange: '2718'),
+          pileup: const PileupRound(
+            callsigns: ['SP2BYT', 'K9JVT', 'T1ABC'],
+            exchanges: {'SP2BYT': '2718', 'K9JVT': '104', 'T1ABC': '305'},
+            accents: {'SP2BYT': 'US', 'K9JVT': 'US', 'T1ABC': 'US'},
+          ),
         ),
         questionIndex: () => 2,
       ).transition(CmdEnter(input: _fields('T'), myExchange: '1'));
@@ -1223,30 +1283,27 @@ void main() {
       expect(event, contains('result="partial"'));
       expect(event, contains('targetCall="2M0NZB"'));
     });
+  });
 
-    test('F5 logs only when the transmission completes', () {
-      final logger = AppLogger.memoryBacked();
-      installLogger(logger);
-      addTearDown(() => installLogger(AppLogger.consoleOnly()));
+  test('a phase the Run machine does not own is logged as dropped', () {
+    final transitions =
+        <Transition<SingleCallRunState, QsoCommand, List<QsoEffect>>>[];
+    final machine = initSingleCallRunStateMachine(
+      initialState: SpListeningCq(
+        copied: const QsoPair(call: 'A1AAA', exchange: '007'),
+      ),
+      transitionListener: transitions.add,
+    );
 
-      final machine = _machine(initial: _questionTwo(), questionIndex: () => 2)
-        ..transition(CmdSendHisCall(input: _fields('T')));
-      expect(
-        logger.diagnosticLines.where((line) => line.contains('contest.match')),
-        isEmpty,
-        reason: 'pressing F5 alone is not a selection decision',
-      );
-
-      machine.transition(EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'T'));
-
-      final events = logger.diagnosticLines
-          .where((line) => line.contains('contest.match'))
-          .toList();
-      expect(events, hasLength(1));
-      expect(events.single, contains('operation="f5"'));
-      expect(events.single, contains('targetCall="SP2BYT"'));
-      expect(events.single, contains('action="repeatCall"'));
-    });
+    expect(machine.transition(CmdWipe()), isNull);
+    expect(transitions, hasLength(1));
+    expect(
+      transitions.single,
+      isNot(
+        isA<TransitionValid<SingleCallRunState, QsoCommand, List<QsoEffect>>>(),
+      ),
+    );
+    expect(machine.currentState, isA<SpListeningCq>());
   });
 }
 
@@ -1264,29 +1321,26 @@ const _questionTwoAccents = {
 };
 
 WaitingCallCopy _questionTwo() => WaitingCallCopy(
-  currentCallAnswer: 'W6EFI',
-  currentExchangeAnswer: '1687',
-  pileupCallsigns: const ['W6EFI', '9A44FF', 'K9JWV', 'SP2BYT'],
-  pileupExchanges: _questionTwoExchanges,
-  pileupAccents: _questionTwoAccents,
+  copied: const QsoPair(call: 'W6EFI', exchange: '1687'),
+  pileup: const PileupRound(
+    callsigns: ['W6EFI', '9A44FF', 'K9JWV', 'SP2BYT'],
+    exchanges: _questionTwoExchanges,
+    accents: _questionTwoAccents,
+  ),
 );
 
 WaitingCallCopy _questionFive() => WaitingCallCopy(
-  currentCallAnswer: 'SP2BYT',
-  currentExchangeAnswer: '2718',
-  pileupCallsigns: const ['SP2BYT', 'JA1DVN', 'RZ3Z', 'BD3QA'],
-  pileupExchanges: const {
-    'SP2BYT': '2718',
-    'JA1DVN': '1350',
-    'RZ3Z': '2989',
-    'BD3QA': '323',
-  },
-  pileupAccents: const {
-    'SP2BYT': 'US',
-    'JA1DVN': 'JP',
-    'RZ3Z': 'RU',
-    'BD3QA': 'IN',
-  },
+  copied: const QsoPair(call: 'SP2BYT', exchange: '2718'),
+  pileup: const PileupRound(
+    callsigns: ['SP2BYT', 'JA1DVN', 'RZ3Z', 'BD3QA'],
+    exchanges: {
+      'SP2BYT': '2718',
+      'JA1DVN': '1350',
+      'RZ3Z': '2989',
+      'BD3QA': '323',
+    },
+    accents: {'SP2BYT': 'US', 'JA1DVN': 'JP', 'RZ3Z': 'RU', 'BD3QA': 'IN'},
+  ),
 );
 
 const _e1Calls = ['DO2SBS', 'SQ9MDF', 'DV9KAY', 'KD4JMV'];
@@ -1304,20 +1358,22 @@ const _e1Accents = {
 };
 
 WaitingCallCopy _e1Waiting() => WaitingCallCopy(
-  currentCallAnswer: 'DO2SBS',
-  currentExchangeAnswer: '1758',
-  pileupCallsigns: _e1Calls,
-  pileupExchanges: _e1Exchanges,
-  pileupAccents: _e1Accents,
+  copied: const QsoPair(call: 'DO2SBS', exchange: '1758'),
+  pileup: const PileupRound(
+    callsigns: _e1Calls,
+    exchanges: _e1Exchanges,
+    accents: _e1Accents,
+  ),
 );
 
 HeRepeatingCall _e1Repeating() => HeRepeatingCall(
-  currentCallAnswer: 'DO2SBS',
-  currentExchangeAnswer: '1758',
+  copied: const QsoPair(call: 'DO2SBS', exchange: '1758'),
   lastSentCall: 'DK2FK',
-  pileupCallsigns: _e1Calls,
-  pileupExchanges: _e1Exchanges,
-  pileupAccents: _e1Accents,
+  pileup: const PileupRound(
+    callsigns: _e1Calls,
+    exchanges: _e1Exchanges,
+    accents: _e1Accents,
+  ),
   accentDir: 'DE',
 );
 
@@ -1331,11 +1387,12 @@ const _e2Exchanges = {
 const _e2Accents = {'OO4P': 'US', 'K4JH': 'JP', 'P3Z': 'UK', 'K8LS': 'DE'};
 
 WaitingCallCopy _e2Waiting() => WaitingCallCopy(
-  currentCallAnswer: 'OO4P',
-  currentExchangeAnswer: '1104',
-  pileupCallsigns: _e2Calls,
-  pileupExchanges: _e2Exchanges,
-  pileupAccents: _e2Accents,
+  copied: const QsoPair(call: 'OO4P', exchange: '1104'),
+  pileup: const PileupRound(
+    callsigns: _e2Calls,
+    exchanges: _e2Exchanges,
+    accents: _e2Accents,
+  ),
 );
 
 // region fixtures
@@ -1358,44 +1415,65 @@ QsoStateMachine _machine({
 }
 
 WaitingCallCopy _waitingCallCopy() => WaitingCallCopy(
-  currentCallAnswer: 'AB4LD',
-  currentExchangeAnswer: '208',
-  pileupCallsigns: _pileup,
-  pileupExchanges: _exchanges,
-  pileupAccents: _accents,
+  copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+  pileup: const PileupRound(
+    callsigns: _pileup,
+    exchanges: _exchanges,
+    accents: _accents,
+  ),
 );
 
 HeRepeatingCall _repeating() => HeRepeatingCall(
-  currentCallAnswer: '2M0NZB',
-  currentExchangeAnswer: '519',
+  copied: const QsoPair(call: '2M0NZB', exchange: '519'),
   lastSentCall: 'ZB',
-  pileupCallsigns: _pileup,
-  pileupExchanges: _exchanges,
-  pileupAccents: _accents,
+  pileup: const PileupRound(
+    callsigns: _pileup,
+    exchanges: _exchanges,
+    accents: _accents,
+  ),
+  accentDir: 'UK',
+);
+
+WaitingCallCopy _singleCaller() => WaitingCallCopy(
+  copied: const QsoPair(call: 'AB4LD', exchange: '208'),
+  pileup: const PileupRound(
+    callsigns: ['AB4LD'],
+    exchanges: {'AB4LD': '208'},
+    accents: {'AB4LD': 'US'},
+  ),
+);
+
+HeRepeatingCall _repeatingSingleCaller() => HeRepeatingCall(
+  copied: const QsoPair(call: '2M0NZB', exchange: '519'),
+  lastSentCall: '2M0NZB',
+  pileup: const PileupRound(
+    callsigns: ['2M0NZB'],
+    exchanges: {'2M0NZB': '519'},
+    accents: {'2M0NZB': 'UK'},
+  ),
   accentDir: 'UK',
 );
 
 HeAskingMyExchange _asking() => HeAskingMyExchange(
-  currentCallAnswer: 'AB4LD',
-  currentExchangeAnswer: '208',
+  copied: const QsoPair(call: 'AB4LD', exchange: '208'),
   lastSentCall: 'AB4LD',
   isPlayMyCall: false,
   accentDir: 'US',
 );
 
 SendingMyReport _reporting() => SendingMyReport(
-  currentCallAnswer: 'SB100SSA',
-  currentExchangeAnswer: '806',
-  submitCall: 'SB100SSA',
-  myExchange: '061',
-  includeCall: true,
+  copied: const QsoPair(call: 'SB100SSA', exchange: '806'),
+  draft: const MyReportDraft(
+    submitCall: 'SB100SSA',
+    myExchange: '061',
+    includeCall: true,
+  ),
   returnState: _waitingHisExchange(),
   accentDir: 'US',
 );
 
 WaitingHisExchange _waitingHisExchange() => WaitingHisExchange(
-  currentCallAnswer: 'SB100SSA',
-  currentExchangeAnswer: '806',
+  copied: const QsoPair(call: 'SB100SSA', exchange: '806'),
   lastSentCall: 'SB100SSA',
   accentDir: 'US',
 );
@@ -1405,7 +1483,7 @@ EvtRoundReplaced _roundReplaced({required List<String> calls}) =>
       nextAnswer: ContestAnswer(
         callSign: calls.first,
         exchange: '59 004',
-        pileupCallsigns: calls,
+        pileup: PileupRound(callsigns: calls),
         mode: TrainingMode.pileup,
       ),
       pileupAccents: {

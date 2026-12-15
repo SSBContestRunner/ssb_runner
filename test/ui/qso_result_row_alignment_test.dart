@@ -6,6 +6,8 @@ import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.da
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_button.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 
+import '../helpers/qso_result_fixture.dart';
+
 /// The five shipped locales; none of them should change the row metrics.
 const _locales = <Locale>[
   Locale('en'),
@@ -18,14 +20,14 @@ const _locales = <Locale>[
 const _scales = <double>[1, 1.3];
 
 QsoResult _item({required bool withReplay}) {
-  return QsoResult(
+  return qsoResultFixture(
     id: 7,
-    call: QsoResultField(data: 'BG7TVF', isCorrect: false),
-    exchange: QsoResultField(data: '0012', isCorrect: false),
+    call: 'BG7TVF',
+    callCorrect: false,
+    exchange: '0012',
+    exchangeCorrect: false,
     utc: '14:23:45',
     corrections: 'BG7TVF 0012',
-    correctCall: 'BG7TVF',
-    correctExchange: '0012',
     accentDir: 'US',
     phonicTypeId: 'standard',
     callPhonicDirs: const ['Common'],
@@ -55,7 +57,9 @@ Future<void> _pump(
               width: 644,
               child: QsoRecordRow(
                 item: item,
-                isPlaying: isPlaying,
+                emphasis: isPlaying
+                    ? QsoRowEmphasis.playing
+                    : QsoRowEmphasis.none,
                 onReplay: item.canReplay ? () {} : null,
               ),
             ),
@@ -147,7 +151,7 @@ void main() {
                 width: 644,
                 child: QsoRecordRow(
                   item: item,
-                  isPlaying: true,
+                  emphasis: QsoRowEmphasis.playing,
                   onReplay: () => taps++,
                 ),
               ),

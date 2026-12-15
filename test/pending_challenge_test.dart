@@ -11,6 +11,8 @@ import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -118,32 +120,34 @@ void main() {
 
     final modern = TrainingRunReview(
       metadata: TrainingRunMetadata(
-        runId: 'challenge-1',
-        contestId: 'CQ-WPX',
-        contestName: 'CQ WPX',
-        modeId: 'pileup',
-        difficultyId: 'advanced',
-        questionSeed: 42,
-        audioSeed: 43,
-        startedAt: DateTime.utc(2026, 12, 10, 10),
-        appVersion: '0.4.0',
-        accentId: 'jp',
-        configuredDurationMinutes: 15,
+        session: const TrainingSession(
+          contestId: 'CQ-WPX',
+          contestName: 'CQ WPX',
+          modeId: 'pileup',
+          difficultyId: 'advanced',
+        ),
+        environment: const TrainingRunEnvironment(
+          seeds: TrainingSeeds(questionSeed: 42, audioSeed: 43),
+          accentId: 'jp',
+          configuredDurationMinutes: 15,
+        ),
+        start: TrainingRunStart(
+          runId: 'challenge-1',
+          startedAt: DateTime.utc(2026, 12, 10, 10),
+          appVersion: '0.4.0',
+        ),
         challengeTarget: const ChallengeTarget(
-          challengerCallsign: 'BA4YYY',
-          score: 9870,
-          qsoCount: 33,
-          correctCount: 32,
+          result: TrainingRunScore(score: 9870, qsoCount: 33, correctCount: 32),
           effectiveDurationSeconds: 900,
+          challengerCallsign: 'BA4YYY',
           sourceAppVersion: '0.4.0',
         ),
       ),
-      endedAt: DateTime.utc(2026, 12, 10, 10, 15),
-      qsoCount: 35,
-      correctCount: 34,
-      callsignErrors: 1,
-      exchangeErrors: 0,
-      score: 10200,
+      tally: const TrainingRunTally(
+        score: TrainingRunScore(score: 10200, qsoCount: 35, correctCount: 34),
+        errors: TrainingRunErrors(callsignErrors: 1, exchangeErrors: 0),
+      ),
+      timing: TrainingRunTiming(endedAt: DateTime.utc(2026, 12, 10, 10, 15)),
     );
 
     final roundtrip = TrainingRunReview.decode(modern.encode());
@@ -170,14 +174,17 @@ void main() {
     );
 
     final outOfRange = PendingChallenge(
-      contestId: 'CQ-WPX',
-      contestName: 'CQ WPX',
-      modeId: 'pileup',
-      difficultyId: 'advanced',
-      accentId: 'xx',
-      durationMinutes: 0,
-      questionSeed: 42,
-      audioSeed: 4242,
+      session: const TrainingSession(
+        contestId: 'CQ-WPX',
+        contestName: 'CQ WPX',
+        modeId: 'pileup',
+        difficultyId: 'advanced',
+      ),
+      setup: const TrainingSetup(
+        seeds: TrainingSeeds(questionSeed: 42, audioSeed: 4242),
+        durationMinutes: 0,
+        accentId: 'xx',
+      ),
       target: valid.target,
       armedAtUtc: valid.armedAtUtc,
     );
@@ -195,33 +202,41 @@ Future<AppSettings> _settings() async {
 
 PendingChallenge _challenge() => PendingChallenge.fromPayload(
   SharePayload(
-    contestId: 'CQ-WPX',
-    modeId: 'pileup',
-    difficultyId: 'advanced',
-    accentId: 'jp',
-    questionSeed: 42,
-    audioSeed: 4242,
-    durationMinutes: 15,
-    score: 9870,
-    qsoCount: 33,
-    correctCount: 32,
-    callsignErrors: 1,
-    exchangeErrors: 0,
-    effectiveDurationSeconds: 900,
-    endedAtUtc: DateTime.utc(2026, 12, 10, 12),
-    callsign: 'BA4YYY',
-    appVersion: '0.4.0',
+    session: const ShareSession(
+      contestId: 'CQ-WPX',
+      modeId: 'pileup',
+      difficultyId: 'advanced',
+    ),
+    setup: const TrainingSetup(
+      seeds: TrainingSeeds(questionSeed: 42, audioSeed: 4242),
+      accentId: 'jp',
+      durationMinutes: 15,
+    ),
+    result: ShareResult(
+      tally: const TrainingRunTally(
+        score: TrainingRunScore(score: 9870, qsoCount: 33, correctCount: 32),
+        errors: TrainingRunErrors(callsignErrors: 1, exchangeErrors: 0),
+      ),
+      effectiveDurationSeconds: 900,
+      timing: ShareTiming(endedAtUtc: DateTime.utc(2026, 12, 10, 12)),
+    ),
+    origin: const ShareOrigin(
+      presentation: SharePresentation(),
+      callsign: 'BA4YYY',
+      appVersion: '0.4.0',
+    ),
   ),
   armedAtUtc: DateTime.utc(2026, 12, 10, 12, 5),
 );
 
 PendingReplay _replay() => PendingReplay(
   runId: 'run-1',
-  contestId: 'CQ-WW-SSB',
-  contestName: 'CQ WW',
-  modeId: 'run',
-  difficultyId: 'standard',
-  questionSeed: 7,
-  audioSeed: 8,
+  session: const TrainingSession(
+    contestId: 'CQ-WW-SSB',
+    contestName: 'CQ WW',
+    modeId: 'run',
+    difficultyId: 'standard',
+  ),
+  seeds: const TrainingSeeds(questionSeed: 7, audioSeed: 8),
   armedAtUtc: DateTime.utc(2026, 12, 10),
 );

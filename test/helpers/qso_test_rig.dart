@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_engine.dart';
@@ -16,24 +14,23 @@ import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_run_spec.dart';
 import 'package:ssb_runner/contest_run/new/contest_running_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_state_change_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state_machine.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/exchange_manager.dart';
 import 'package:ssb_runner/contest_type/score_calculator.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
+import 'package:ssb_runner/platform/lifecycle/app_lifecycle_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/state_machine/state_machine.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 /// One manually-fired timer used by the replay-deadline tests.
 class QsoTestManualTimer implements Timer {
@@ -159,7 +156,7 @@ class QsoTestAudioEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}
@@ -320,6 +317,7 @@ class QsoTestScoreCalculator implements ScoreCalculator {
 class QsoTestRig {
   new({
     required this.dataManager,
+    required this.deps,
     required this.database,
     required this.input,
     required this.answers,
@@ -337,6 +335,7 @@ class QsoTestRig {
 
   final AppDatabase database;
   final ContestDataManager dataManager;
+  final ContestEngineDeps deps;
   final ContestInputHandler input;
   final AnswerSource answers;
   final QsoStateMachine machine;
@@ -424,27 +423,38 @@ Future<QsoTestRig> createQsoTestRig({
     ContestAnswer(
       callSign: 'B100IARU',
       exchange: '59 001',
-      pileupCallsigns: const ['B100IARU'],
+      pileup: const PileupRound(callsigns: ['B100IARU']),
       mode: TrainingMode.pileup,
     ),
     ContestAnswer(
       callSign: 'C3CCC',
       exchange: '59 002',
-      pileupCallsigns: const ['C3CCC'],
+      pileup: const PileupRound(callsigns: ['C3CCC']),
       mode: TrainingMode.pileup,
     ),
   ]);
   final player = audioPlayer ?? AudioPlayer(engine: QsoTestAudioEngine());
   final dataManager = ContestDataManager(
-    audioLoader: audioLoader ?? QsoTestPileupLoader(),
-    audioPlayer: player,
-    appSettings: settings,
-    appDatabase: db,
-    callsignLoader: callsignLoader ?? CallsignLoader(),
-    dxccManager: DxccManager(database: db),
+    audio: ContestAudioPorts(
+      audioLoader: audioLoader ?? QsoTestPileupLoader(),
+      audioPlayer: player,
+      appSettings: settings,
+    ),
+    storage: ContestStoragePorts(
+      appDatabase: db,
+      callsignLoader: callsignLoader ?? CallsignLoader(),
+      dxccManager: DxccManager(database: db),
+    ),
     inputHandler: input,
   );
   final timer = ContestTimer(onContestEnd: () {});
+  const accentPolicy = AccentPolicy(IncomingAccent.auto);
+  final deps = ContestEngineDeps(
+    contestType: contestType,
+    contestTimer: timer,
+    dataManager: dataManager,
+    accentPolicy: accentPolicy,
+  );
   final scoreManager = ScoreManager(
     contestId: 'run-1',
     stationCallsign: 'A1AAA',
@@ -454,12 +464,14 @@ Future<QsoTestRig> createQsoTestRig({
   machine = searchAndPounce
       ? initSearchAndPounceRunStateMachine(
           initialState: SpListeningCq(
-            currentCallAnswer: initialState is SpListeningCq
-                ? initialState.currentCallAnswer
-                : 'A1AAA',
-            currentExchangeAnswer: initialState is SpListeningCq
-                ? initialState.currentExchangeAnswer
-                : '007',
+            copied: QsoPair(
+              call: initialState is SpListeningCq
+                  ? initialState.currentCallAnswer
+                  : 'A1AAA',
+              exchange: initialState is SpListeningCq
+                  ? initialState.currentExchangeAnswer
+                  : '007',
+            ),
             accentDir: initialState is SpListeningCq
                 ? initialState.accentDir
                 : null,
@@ -471,32 +483,44 @@ Future<QsoTestRig> createQsoTestRig({
           transitionListener: listener,
         );
 
+  final accents = AccentResolver(
+    policy: accentPolicy,
+    lookupDxccId: dataManager.dxccManager.findCallsignDxccId,
+  );
   handler = ContestStateChangeHandler(
-    contestRunId: 'run-1',
-    contestTimer: timer,
-    contestType: contestType,
-    contestDataManager: dataManager,
-    scoreManager: scoreManager,
-    audioSeed: audioSeed,
-    difficulty: difficulty,
-    contestAnswerGenerator: answerSource ?? answers,
-    accentPolicy: const AccentPolicy(IncomingAccent.auto),
-    dispatch: (command) => operationHandler.dispatch(command),
-    retryTimeout: retryTimeout ?? const Duration(seconds: 10),
-    delayedReplayTimerFactory: delayedReplayTimerFactory,
+    core: ContestHandlerCore(
+      runId: 'run-1',
+      timer: timer,
+      type: contestType,
+      dataManager: dataManager,
+    ),
+    ports: ContestHandlerPorts(
+      scores: scoreManager,
+      answerSource: answerSource ?? answers,
+      accents: accents,
+      dispatch: (command) => operationHandler.dispatch(command),
+    ),
+    options: ContestHandlerOptions(
+      retryDelay: retryTimeout ?? const Duration(seconds: 10),
+      replayTimerFactory: delayedReplayTimerFactory,
+      pileup: (audioSeed: audioSeed, difficulty: difficulty),
+    ),
   );
 
   operationHandler = ContestOperationEventHandler(
-    contestRunId: 'run-1',
-    contestDataManager: dataManager,
-    contestType: contestType,
-    inputHandler: input,
-    dispatchCommand: (command) =>
+    context: ContestOperationContext(
+      runId: 'run-1',
+      dataManager: dataManager,
+      contestType: contestType,
+    ),
+    input: input,
+    onDispatch: (command) =>
         machine.transition(command) == null ? null : transitions.last.effects,
   );
 
   return QsoTestRig(
     dataManager: dataManager,
+    deps: deps,
     database: db,
     input: input,
     answers: answers,
@@ -516,17 +540,45 @@ Future<QsoTestRig> createQsoTestRig({
   );
 }
 
+class _NoopLifecyclePort implements AppLifecyclePort {
+  const new();
+
+  @override
+  void attach({
+    required void Function(AppLifecyclePhase phase) onPhase,
+    required RawKeyHandler onKey,
+  }) {}
+
+  @override
+  void detach() {}
+}
+
 /// Adapts a [QsoTestRig] to the [ContestRunningManager] surface the console
 /// subscribes to. It never registers a global keyboard listener itself.
-class QsoTestRunningManager
-    with WidgetsBindingObserver
-    implements ContestRunningManager {
+class QsoTestRunningManager implements ContestRunningManager {
   new({required this.rig, this.difficulty = TrainingDifficulty.beginner});
 
   final QsoTestRig rig;
 
   @override
   final TrainingDifficulty difficulty;
+
+  @override
+  ContestRunSpec get spec => ContestRunSpec(
+    runId: runId,
+    mode: TrainingMode.pileup,
+    difficulty: difficulty,
+    seeds: const TrainingSeeds(questionSeed: 42, audioSeed: 42),
+  );
+
+  @override
+  ContestEngineDeps get deps => rig.deps;
+
+  @override
+  ContestRunCallbacks get callbacks => const ContestRunCallbacks();
+
+  @override
+  AppLifecyclePort get lifecycle => const _NoopLifecyclePort();
 
   @override
   String get runId => 'test-run';

@@ -10,20 +10,26 @@ import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_run_spec.dart';
 import 'package:ssb_runner/contest_run/new/contest_running_manager.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_round.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/exchange_manager.dart';
 import 'package:ssb_runner/contest_type/score_calculator.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
+import 'package:ssb_runner/platform/lifecycle/app_lifecycle_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
-import 'package:ssb_runner/state/qso_log_providers.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/qso_console.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
 
 import '../helpers/riverpod_test_harness.dart';
 import 'qso_voice_replay_fakes.dart';
@@ -39,16 +45,14 @@ void main() {
   final hints = <(SingleCallRunState, String, bool)>[
     (
       WaitingCallCopy(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
       'Listening — copy his call, then Enter',
       true,
     ),
     (
       HeRepeatingCall(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         lastSentCall: 'A1AAA',
       ),
       'Call not copied — press Enter to submit, or AGN to repeat',
@@ -56,8 +60,7 @@ void main() {
     ),
     (
       HeAskingMyExchange(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         lastSentCall: 'A1AAA',
         isPlayMyCall: false,
       ),
@@ -66,8 +69,7 @@ void main() {
     ),
     (
       WaitingHisExchange(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         lastSentCall: 'A1AAA',
       ),
       'Report sent — type his serial, then Enter; AGN repeats',
@@ -75,14 +77,14 @@ void main() {
     ),
     (
       SendingMyReport(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
-        submitCall: 'A1AAA',
-        myExchange: '59 001',
-        includeCall: false,
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
+        draft: const MyReportDraft(
+          submitCall: 'A1AAA',
+          myExchange: '59 001',
+          includeCall: false,
+        ),
         returnState: WaitingCallCopy(
-          currentCallAnswer: 'A1AAA',
-          currentExchangeAnswer: '59 001',
+          copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         ),
       ),
       'Sending your report…',
@@ -90,36 +92,30 @@ void main() {
     ),
     (
       SigningOff(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
-        submitCall: 'A1AAA',
-        submitExchange: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
+        submission: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
       'QSO complete — starting the next one',
       false,
     ),
     (
       SpListeningCq(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
       'Listening — Enter to pounce, CQ for another CQ',
       false,
     ),
     (
       SpWaitingHisExchange(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
       ),
       'He answered — copy his serial, then Enter; AGN repeats',
       false,
     ),
     (
       SpSigningOff(
-        currentCallAnswer: 'A1AAA',
-        currentExchangeAnswer: '59 001',
-        submitCall: 'A1AAA',
-        submitExchange: '59 001',
+        copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
+        submission: const QsoPair(call: 'A1AAA', exchange: '59 001'),
         myExchange: '59 001',
       ),
       'Signing off — the next CQ follows',
@@ -938,14 +934,30 @@ class _FakeRunningManager
   }) : _state =
            state ??
            WaitingCallCopy(
-             currentCallAnswer: 'A1AAA',
-             currentExchangeAnswer: '59 001',
+             copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
            );
 
   final SingleCallRunState _state;
 
   @override
   final String runId = 'test-run';
+
+  @override
+  ContestRunSpec get spec => ContestRunSpec(
+    runId: runId,
+    mode: TrainingMode.run,
+    difficulty: difficulty,
+    seeds: const TrainingSeeds(questionSeed: 0, audioSeed: 0),
+  );
+
+  @override
+  ContestEngineDeps get deps => throw UnimplementedError();
+
+  @override
+  ContestRunCallbacks get callbacks => throw UnimplementedError();
+
+  @override
+  AppLifecyclePort get lifecycle => throw UnimplementedError();
 
   @override
   final TrainingDifficulty difficulty;
@@ -982,6 +994,16 @@ class _FakeRunningManager
 
 class _FakeOperationHandler implements ContestOperationEventHandler {
   final List<OperationEvent> events = <OperationEvent>[];
+
+  @override
+  ContestOperationContext get context => throw UnimplementedError();
+
+  @override
+  ContestInputHandler get input => throw UnimplementedError();
+
+  @override
+  List<QsoEffect>? Function(QsoCommand command) get onDispatch =>
+      throw UnimplementedError();
 
   @override
   Future<bool> handleOperationEvent(OperationEvent event) async {

@@ -4,14 +4,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 void main() {
   group('AudioTrainingProfile', () {
-    final profile = AudioTrainingProfile.fromDifficulty(
+    const profile = AudioTrainingProfile(
       difficulty: TrainingDifficulty.standard,
+      seeds: TrainingSeeds(questionSeed: 1, audioSeed: 2),
       volume: 0.5,
-      questionSeed: 1,
-      audioSeed: 2,
     );
 
     test('the noise bed parameters mirror the difficulty', () {
@@ -31,11 +32,10 @@ void main() {
         };
         expect(difficulty.pileupMinGapMs, expected.$1);
         expect(difficulty.pileupMaxGapMs, expected.$2);
-        final mirrored = AudioTrainingProfile.fromDifficulty(
+        final mirrored = AudioTrainingProfile(
           difficulty: difficulty,
           volume: 0.5,
-          questionSeed: 1,
-          audioSeed: 2,
+          seeds: const TrainingSeeds(questionSeed: 1, audioSeed: 2),
         );
         expect(mirrored.pileupMinGapMs, expected.$1);
         expect(mirrored.pileupMaxGapMs, expected.$2);
@@ -79,11 +79,10 @@ void main() {
     });
 
     test('pile-up relieves the in-signal noise by the documented margin', () {
-      final pileup = AudioTrainingProfile.fromDifficulty(
+      const pileup = AudioTrainingProfile(
         difficulty: TrainingDifficulty.standard,
+        seeds: TrainingSeeds(questionSeed: 1, audioSeed: 2),
         volume: 1,
-        questionSeed: 1,
-        audioSeed: 2,
         mode: TrainingMode.pileup,
       );
 
@@ -102,14 +101,20 @@ void main() {
     test('an unusable envelope returns a copy of the input', () {
       final pcm = Uint8List.fromList(const [1, 0, 2, 0]);
 
-      expect(applyQsbEnvelope(Uint8List(0), depth: 0.2, rate: 0.5), isEmpty);
       expect(
-        applyQsbEnvelope(pcm, depth: 0, rate: 0.5),
+        applyQsbEnvelope(
+          Uint8List(0),
+          const QsbEnvelope(depth: 0.2, rate: 0.5),
+        ),
+        isEmpty,
+      );
+      expect(
+        applyQsbEnvelope(pcm, const QsbEnvelope(depth: 0, rate: 0.5)),
         pcm,
         reason: 'depth 0 leaves the samples untouched',
       );
       expect(
-        applyQsbEnvelope(pcm, depth: 0.2, rate: 0),
+        applyQsbEnvelope(pcm, const QsbEnvelope(depth: 0.2, rate: 0)),
         pcm,
         reason: 'rate 0 leaves the samples untouched',
       );
@@ -120,7 +125,10 @@ void main() {
       () {
         final pcm = Uint8List.fromList(const [100, 0, 100, 0, 100, 0, 100, 0]);
 
-        final shaped = applyQsbEnvelope(pcm, depth: 0.5, rate: 1);
+        final shaped = applyQsbEnvelope(
+          pcm,
+          const QsbEnvelope(depth: 0.5, rate: 1),
+        );
 
         expect(shaped, hasLength(pcm.length));
         expect(shaped, isNot(pcm));
@@ -132,21 +140,25 @@ void main() {
     test('a replay armed from a review defaults its timestamp to now', () {
       final review = TrainingRunReview(
         metadata: TrainingRunMetadata(
-          runId: 'run-1',
-          contestId: 'CQ-WPX',
-          contestName: 'CQ WPX',
-          modeId: 'run',
-          difficultyId: 'standard',
-          questionSeed: 7,
-          audioSeed: 8,
-          startedAt: DateTime.utc(2026),
+          session: const TrainingSession(
+            contestId: 'CQ-WPX',
+            contestName: 'CQ WPX',
+            modeId: 'run',
+            difficultyId: 'standard',
+          ),
+          environment: const TrainingRunEnvironment(
+            seeds: TrainingSeeds(questionSeed: 7, audioSeed: 8),
+          ),
+          start: TrainingRunStart(
+            runId: 'run-1',
+            startedAt: DateTime.utc(2026),
+          ),
         ),
-        endedAt: DateTime.utc(2026, 1, 1, 1),
-        qsoCount: 0,
-        correctCount: 0,
-        callsignErrors: 0,
-        exchangeErrors: 0,
-        score: 0,
+        tally: const TrainingRunTally(
+          score: TrainingRunScore(score: 0, qsoCount: 0, correctCount: 0),
+          errors: TrainingRunErrors(callsignErrors: 0, exchangeErrors: 0),
+        ),
+        timing: TrainingRunTiming(endedAt: DateTime.utc(2026, 1, 1, 1)),
       );
 
       final before = DateTime.now().toUtc();

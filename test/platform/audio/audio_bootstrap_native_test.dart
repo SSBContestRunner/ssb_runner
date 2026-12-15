@@ -53,12 +53,6 @@ void main() {
 
       expect(await ensureAudioInitialized(), isFalse);
       expect(initCalls, 0);
-      expect(
-        logger.diagnosticLines.any(
-          (line) => line.contains('SoLoud init skipped by environment'),
-        ),
-        isTrue,
-      );
     },
   );
 
@@ -83,12 +77,6 @@ void main() {
       expect(await first, isTrue);
       expect(await second, isTrue);
       expect(initCalls, 1);
-      expect(
-        logger.diagnosticLines.any(
-          (line) => line.contains('SoLoud initialized'),
-        ),
-        isTrue,
-      );
     },
   );
 
@@ -102,12 +90,6 @@ void main() {
       );
 
       expect(await ensureAudioInitialized(), isFalse);
-      expect(
-        logger.diagnosticLines.any(
-          (line) => line.contains('SoLoud init failed, audio disabled'),
-        ),
-        isTrue,
-      );
     },
   );
 

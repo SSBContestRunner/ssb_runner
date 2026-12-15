@@ -186,14 +186,27 @@ function readRequiredArbValue(arb, arbFile, arbKey) {
   return val;
 }
 
-export function buildSharedI18nData(repoRoot = DEFAULT_REPO_ROOT) {
-  const contestDefPath = path.join(
+export function readContestDefinitionSource(repoRoot) {
+  const entry = path.join(
     repoRoot,
     'lib',
     'contest_type',
     'contest_definition.dart',
   );
-  const dartSource = fs.readFileSync(contestDefPath, 'utf8');
+  const root = fs.readFileSync(entry, 'utf8');
+  // The concrete definitions live in `part` files of the same library (the
+  // strict file-size gate split them out), so concatenate them before parsing:
+  // the registry and the class bodies must be visible in one source string.
+  const parts = [...root.matchAll(/^part\s+'([^']+)';/gm)].map((match) =>
+    path.join(path.dirname(entry), match[1]),
+  );
+  return [root, ...parts.map((file) => fs.readFileSync(file, 'utf8'))].join(
+    '\n',
+  );
+}
+
+export function buildSharedI18nData(repoRoot = DEFAULT_REPO_ROOT) {
+  const dartSource = readContestDefinitionSource(repoRoot);
   const CONTEST_NAMES = parseContestNames(dartSource);
 
   const I18N = {};

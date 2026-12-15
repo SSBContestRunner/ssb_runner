@@ -5,18 +5,17 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
-import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/db/database_bootstrap.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/platform/database/database_health.dart';
+import 'package:ssb_runner/platform/exit/exit_flow.dart';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/state/app/main_app_bootstrap.dart';
 import 'package:ssb_runner/state/app_providers.dart';
-import 'package:ssb_runner/ui/main_app/exit_flow.dart';
-import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
 import 'package:ssb_runner/ui/theme/app_fonts.dart';
 
 class FakeDxccManager extends DxccManager {
@@ -73,88 +72,112 @@ class TestMainAppHarness {
     geometry = WindowGeometryController();
 
     bootstrap = MainAppBootstrap(
-      createDatabase: () => database,
-      createAudioLoader: AudioLoader.new,
-      createAudioPlayer: AudioPlayer.new,
-      createCallsignLoader: () => callsignLoader,
-      createDxccManager: (_) => dxccManager,
-      createGeometry: () => geometry,
-      bootstrapLogging: () async {
-        loggingBootstrapped++;
-        await (bootstrapLogging ?? () async {})();
-      },
-      flushLogs: () async {
-        logsFlushed++;
-      },
-      ensureDatabaseReady:
-          ensureDatabaseReady ??
-          () async => const DatabaseBootstrap(
-            directory: '/tmp/test',
-            path: '/tmp/test/history.sqlite',
-            fallbackIndex: 0,
-          ),
-      verifyDatabaseHealth:
-          verifyDatabaseHealth ?? (_) async => const DatabaseHealth(),
-      initAudio: () async {
-        audioInitCalls++;
-        return await (initAudio ?? () async => true)();
-      },
-      deinitAudio: () async {
-        audioDeinitCalls++;
-      },
-      startsAudioDuringBoot: startsAudioDuringBoot ?? () => true,
-      revealWindow: () async {
-        windowRevealed++;
-      },
-      installExitHooks: ({required onPageHide}) {
-        exitHooksInstalled++;
-        installedOnPageHide = onPageHide;
-      },
-      requestAppExit: (bundle, audio) {
-        exitRequests++;
-        lastExitAudio = audio;
-        if (requestAppExit != null) {
-          return requestAppExit(bundle, audio);
-        }
-        return Future<AppExitResponse>.syncValue(AppExitResponse.exit);
-      },
-      scheduleTestWindowClose: () {
-        testWindowCloseSchedules++;
-      },
-      startAudioMonitor: () {
-        audioMonitorStarts++;
-      },
-      stopAudioMonitor: () {
-        audioMonitorStops++;
-      },
-      disposeAudioMonitor: () {
-        audioMonitorDisposals++;
-      },
-      restartApplication: () async {
-        restartCalls++;
-        await (restartApplication ?? () async {})();
-      },
-      loadFonts: (locale) async {
-        loadedFontLocales.add(locale);
-        await (loadFonts ?? (_) async {})(locale);
-        _loadedFontLocales.add(locale);
-      },
-      areFontsLoaded:
-          areFontsLoaded ??
-          (locale) =>
-              appFontScriptForLocale(locale) == AppFontScript.latin ||
-              _loadedFontLocales.contains(locale),
-      initComputePool: () async {
-        computePoolInits++;
-        await (initComputePool ?? () async {})();
-      },
-      disposeComputePool: () async {
-        computePoolDisposals++;
-      },
-      prefetchDeferredUi: (settings) async {
-        prefetchedSettings.add(settings);
-      },
-      databaseHealthTimeout: databaseHealthTimeout,
+      runtime: AppRuntimeBootstrap(
+        storage: AppStorageBootstrap(
+          createDatabase: () => database,
+          ensureDatabaseReady:
+              ensureDatabaseReady ??
+              () async => const DatabaseBootstrap(
+                location: DatabaseLocation(
+                  directory: '/tmp/test',
+                  path: '/tmp/test/history.sqlite',
+                ),
+              ),
+          verifyDatabaseHealth:
+              verifyDatabaseHealth ?? (_) async => const DatabaseHealth(),
+        ),
+        logging: AppLoggingBootstrap(
+          bootstrapLogging: () async {
+            loggingBootstrapped++;
+            await (bootstrapLogging ?? () async {})();
+          },
+          flushLogs: () async {
+            logsFlushed++;
+          },
+        ),
+        catalog: AppCatalogBootstrap(
+          createCallsignLoader: () => callsignLoader,
+          createDxccManager: (_) => dxccManager,
+          databaseHealthTimeout: databaseHealthTimeout,
+        ),
+      ),
+      media: AppMediaBootstrap(
+        engine: AppAudioBootstrap(
+          createAudioPlayer: AudioPlayer.new,
+          initAudio: () async {
+            audioInitCalls++;
+            return await (initAudio ?? () async => true)();
+          },
+          deinitAudio: () async {
+            audioDeinitCalls++;
+          },
+        ),
+        monitor: AppAudioMonitorBootstrap(
+          startsAudioDuringBoot: startsAudioDuringBoot ?? () => true,
+          startAudioMonitor: () {
+            audioMonitorStarts++;
+          },
+          stopAudioMonitor: () {
+            audioMonitorStops++;
+          },
+          disposeAudioMonitor: () {
+            audioMonitorDisposals++;
+          },
+        ),
+      ),
+      host: AppHostBootstrap(
+        window: AppWindowBootstrap(
+          createGeometry: () => geometry,
+          revealWindow: () async {
+            windowRevealed++;
+          },
+          scheduleTestWindowClose: () {
+            testWindowCloseSchedules++;
+          },
+        ),
+        exit: AppExitBootstrap(
+          installExitHooks: ({required onPageHide}) {
+            exitHooksInstalled++;
+            installedOnPageHide = onPageHide;
+          },
+          requestAppExit: (bundle, audio) {
+            exitRequests++;
+            lastExitAudio = audio;
+            if (requestAppExit != null) {
+              return requestAppExit(bundle, audio);
+            }
+            return Future<AppExitResponse>.syncValue(AppExitResponse.exit);
+          },
+        ),
+        process: AppProcessBootstrap(
+          restartApplication: () async {
+            restartCalls++;
+            await (restartApplication ?? () async {})();
+          },
+          initComputePool: () async {
+            computePoolInits++;
+            await (initComputePool ?? () async {})();
+          },
+          disposeComputePool: () async {
+            computePoolDisposals++;
+          },
+        ),
+      ),
+      ui: UiBootHooks(
+        loadFonts: (locale) async {
+          loadedFontLocales.add(locale);
+          await (loadFonts ?? (_) async {})(locale);
+          _loadedFontLocales.add(locale);
+        },
+        areFontsLoaded:
+            areFontsLoaded ??
+            (locale) =>
+                appFontScriptForLocale(locale) == AppFontScript.latin ||
+                _loadedFontLocales.contains(locale),
+        prefetchDeferredUi: (settings) async {
+          prefetchedSettings.add(settings);
+        },
+      ),
     );
   }
 

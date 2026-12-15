@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
+import 'package:ssb_runner/platform/exit/exit_flow.dart';
 import 'package:ssb_runner/platform/exit/exit_port_native.dart';
-import 'package:ssb_runner/ui/main_app/exit_flow.dart';
 
 const Map<String, String> _noEnvironment = <String, String>{};
 
@@ -43,14 +43,20 @@ class _ExitProbe {
       handlePlatformExitRequest(
         audio: audio,
         stopAudioMonitor: stopMonitor ?? _stopAudioMonitor,
-        deinitAudio: deinit ?? _deinitAudio,
-        flushLogs: flush ?? _flushLogs,
-        onError: (step, error, stackTrace) => failedSteps.add(step),
-        environment: environment,
-        fallbackTimeout: fallbackTimeout,
-        settleTimeout: settleTimeout,
-        killPid: _killPid,
-        exitProcess: exitCodes.add,
+        plan: ExitCleanupPlan(
+          deinitAudio: deinit ?? _deinitAudio,
+          flushLogs: flush ?? _flushLogs,
+          onError: (step, error, stackTrace) => failedSteps.add(step),
+        ),
+        ports: ExitProcessPorts(
+          killPid: _killPid,
+          exitProcess: exitCodes.add,
+          environment: environment,
+          timeouts: ExitRequestTimeouts(
+            fallback: fallbackTimeout,
+            settle: settleTimeout,
+          ),
+        ),
       ).then(_record),
     );
   }
@@ -129,10 +135,25 @@ void main() {
         'deinit_done',
         'answering_exit',
       ]);
-      expect(
-        logger.diagnosticLines.any((line) => line.contains('exit requested')),
-        isTrue,
-      );
+    });
+  });
+
+  test('an answered request disarms the watchdog', () {
+    fakeAsync((async) {
+      final probe = _ExitProbe()..start(audio: AudioInitTracker());
+      async.elapse(const Duration(seconds: 1));
+      expect(probe.response, AppExitResponse.exit);
+
+      // The watchdog only guards an unanswered request. A fallback that stays
+      // armed after the answer terminates whatever runs next in the process,
+      // which is how it killed the `flutter test` process of the suite covering
+      // this file once a loaded runner pushed the remaining tests past the
+      // five-second bound.
+      async.elapse(const Duration(seconds: 10));
+
+      expect(probe.kills, isEmpty);
+      expect(probe.exitCodes, isEmpty);
+      expect(_marks(traceDirectory), isNot(contains('fallback_fired')));
     });
   });
 
@@ -246,12 +267,6 @@ void main() {
         'logged',
         'fallback_fired',
       ]);
-      expect(
-        logger.diagnosticLines.any(
-          (line) => line.contains('exit fallback fired'),
-        ),
-        isTrue,
-      );
     });
   });
 

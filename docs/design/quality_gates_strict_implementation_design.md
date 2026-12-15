@@ -1,9 +1,10 @@
 # 严格质量门禁单 PR 全量归零实现方案（Strict Quality Gates Implementation Design）
 
-> 状态：已与 Riverpod 3 迁移方案对齐定稿（**未编写代码**）。本文档仅固化统筹重构 **PR 2**（在 PR 1 合入 `main` 后实施）的技术设计、重构蓝图与验收口径，**不修改任何代码、配置或工作流**。
-> 统筹定位：共享总跟踪 Issue 下的 **PR 2**（基于合入 [riverpod_3_migration_design.md](./riverpod_3_migration_design.md) PR 1 后的最新 `main` 一次性将全量存量债务归零并上线严格门禁）。
-> 分支：`docs/quality-gates-strict-implementation-design`（原基线 `origin/main@e82d9e4`，Flutter `3.50.2` / Dart `3.14.2`）
-> 日期：`2026-12-14`
+> 状态：**已实现**。本文档固化的统筹重构 **PR 2** 已落地在 `feat/quality-gates-strict-impl`（[PR #166](https://github.com/SSBContestRunner/ssb_runner/pull/166)，目标分支 `release/v0.5.0`，关联 `Part of #160`；共享总跟踪 Issue 在 `release/v0.5.0` 合入 `main` 后关闭）。门禁阈值、验收标准与 §4 目标配置 Schema 均按本文档原样执行，**未做任何放宽**；实施期的事实修正与交付形态偏差见 **§9 实施状态与交付说明**。
+> 统筹定位：共享总跟踪 Issue（#160）下的 **PR 2**（基于合入 [riverpod_3_migration_design.md](./riverpod_3_migration_design.md) PR 1 之后的代码一次性将全量存量债务归零并上线严格门禁）。
+> 设计分支：`docs/quality-gates-strict-implementation-design`（原基线 `origin/main@e82d9e4`，Flutter `3.50.2` / Dart `3.14.2`）
+> 实施分支：`feat/quality-gates-strict-impl`（交付基线 `release/v0.5.0`，即 PR 1 合入后的 `main@2348d0c`）
+> 日期：`2026-12-14`（设计定稿）/ `2026-12-15`（实施状态更新）
 > 关联标准：[PR #156: docs(quality): define strict quality gate standards](https://github.com/SSBContestRunner/ssb_runner/pull/156)（已合入 `main@9513313`，`docs/design/quality_gates_strict.md`）
 > 关联文档：[riverpod_3_migration_design.md](./riverpod_3_migration_design.md)、[ci_coverage_and_static_analysis_design.md](./ci_coverage_and_static_analysis_design.md)、[ci_code_quality_report_design.md](./ci_code_quality_report_design.md)、[test_coverage_95_design.md](./test_coverage_95_design.md)
 > 关联实现：[static_checks.yaml](../../tool/ci/static_checks.yaml)、[coverage_thresholds.yaml](../../tool/ci/coverage_thresholds.yaml)、[complexity.dart](../../tool/ci/lib/src/static/complexity.dart)、[quality_report.dart](../../tool/ci/lib/src/static/quality_report.dart)、[ci.yml](../../.github/workflows/ci.yml)、[security.yml](../../.github/workflows/security.yml)
@@ -23,7 +24,7 @@
 | 7 | **`fan-in ≥ 20` 核心文件稳定性** | PR 1 已在锁定前完成 `app_settings.dart` 与 `app_database.dart` 的 Riverpod 适配；本 PR 2 作为一次性债务清偿，允许原子更新 `app_logger.dart`、`app_settings.dart`、`app_database.dart` 的拆分与公开签名（本仓 `publish_to: none`）；自 PR 2 之后的下一 PR 起通过 AST 公开签名比对永久锁定“只增不改”。 |
 | 8 | **反作弊 `bool` 与 `dynamic` 红线** | 禁止位置 `bool` 参数（现有 14 处改命名参数或枚举）及控制流多布尔旗标参数，允许单语义命名状态参数（如 `bool enabled`）；`lib/` 中 45 处显式 `dynamic` 全部替换为 `Object?` / `Map<String, Object?>`。 |
 | 9 | **PR #156 标准文档状态更新** | PR #156（`docs/design/quality_gates_strict.md`）已于 `9513313` 合入 `main`；本 PR 2 合入时同步更新 `docs/design/quality_gates_strict.md` 状态头与 §15 为“已全量实施（0 基线）”状态。 |
-| 10 | **Flaky 与工程运行态指标（计时解耦）** | **≤ 300s 单平台耗时门禁仅统计单次全量 `flutter test --coverage --branch-coverage` 执行耗时**；PR 对新增/修改测试的 5 轮随机序复跑放在独立步骤中执行（不占用 300s 单次门禁预算，避免大型重构 PR 因复跑误触发超时）+ 新增定时/手动 100 轮 `.github/workflows/flake-check.yml`（PR 2 合入前手动跑绿 1 次）；二进制体积回归（≤ 3%）与冷启动回归（> 10% 阻断）随本 PR 落地采集对比脚本并以 PR 1 合入后的 Riverpod 3 态实测值锁定首个基线；发布后崩溃率（< 0.1% 会话）归属 Cloudflare `crash-proxy` 发布后 SLO。 |
+| 10 | **Flaky 与工程运行态指标（计时解耦）** | **≤ 300s 单平台耗时门禁仅统计单次全量 `flutter test --coverage --branch-coverage` 执行耗时**；PR 对新增/修改测试的 5 轮随机序复跑放在独立步骤中执行（不占用 300s 单次门禁预算，避免大型重构 PR 因复跑误触发超时）+ 新增 `.github/workflows/flake-check.yml`（PR 命中易 flake 目录跑 20 轮，每周定时/手动触发跑 100 轮；PR 2 合入前手动跑绿 1 次）；二进制体积回归（≤ 3%）与冷启动回归（> 10% 阻断）随本 PR 落地采集对比脚本并以 PR 1 合入后的 Riverpod 3 态实测值锁定首个基线；发布后崩溃率（< 0.1% 会话）归属 Cloudflare `crash-proxy` 发布后 SLO。 |
 
 ---
 
@@ -64,7 +65,7 @@
 | **§6 & §8** | Sonar：0 violations / 0 security hotspots / 重复率≤1% / 技术债≤5% | 扩展 `check_sonar_gate.py` 强校验上述新增指标 | S0 | [check_sonar_gate.py](../../tool/ci/check_sonar_gate.py) |
 | **§7** | 架构例外=0、Import 环=0、死文件=0、UI/状态层禁越界与底层三方包=0、跨模块内部 import=0、未使用导出符号=0 | 清空 `allow`/`allowed`；完善 `domain_forbidden`（含 `lib/state/**`、`riverpod`）与 `state_paths`/`state_forbidden`；新增 `ui_forbidden`、`module_internal_globs`、`unused_exports` | S0 | [architecture.dart](../../tool/ci/lib/src/static/architecture.dart)、[cycles.dart](../../tool/ci/lib/src/static/cycles.dart) |
 | **§8** | 0 `ignore_for_file`、0 `ignore`、0 游离 TODO、0 注释代码、未使用成员=0、0 位置 `bool` 参数、0 显式 `dynamic`、禁反射 | 升级 `ignores.dart`；新增 `hygiene.dart`；`analysis_options.yaml` 提升 `unused_element`/`document_ignores` 为 `error` | S0 | [ignores.dart](../../tool/ci/lib/src/static/ignores.dart)、`tool/ci/lib/src/static/hygiene.dart`（新增）、[analysis_options.yaml](../../analysis_options.yaml) |
-| **§9** | 断言比≥1.5、单平台单测≤5 分钟、bug 修复附回归测试、防耦合实现细节、Flaky=0（100 次） | 新增 `test_quality.dart`；`run-test-coverage` 300s 计时阻断 + 变更测试 5 轮复跑；PR `fix:` 回归测试校验；新增 100 轮 `flake-check.yml` | S0 / Scheduled | `tool/ci/lib/src/static/test_quality.dart`（新增）、[run-test-coverage/action.yml](../../.github/actions/run-test-coverage/action.yml)、[run-static-analysis/action.yml](../../.github/actions/run-static-analysis/action.yml)、`.github/workflows/flake-check.yml`（新增） |
+| **§9** | 断言比≥1.5、单平台单测≤5 分钟、bug 修复附回归测试、防耦合实现细节、Flaky=0（100 次） | 新增 `test_quality.dart`；`run-test-coverage` 300s 计时阻断 + 变更测试 5 轮复跑；PR `fix:` 回归测试校验；新增 `flake-check.yml`（PR 命中易 flake 目录 20 轮 / 定时与手动 100 轮） | S0 / Scheduled | `tool/ci/lib/src/static/test_quality.dart`（新增）、[run-test-coverage/action.yml](../../.github/actions/run-test-coverage/action.yml)、[run-static-analysis/action.yml](../../.github/actions/run-static-analysis/action.yml)、`.github/workflows/flake-check.yml`（新增） |
 | **§10** | 0 编译告警、0 High/Critical 漏洞、0 major 落后≥2 依赖、体积≤3%、冷启动≤10%、崩溃率<0.1% | `security.yml` OSV 改阻断 + 新增 `check_outdated_deps.py`；macOS 开启 warnings-as-errors；新增 `check_binary_size.py` 与冷启动基线对比；崩溃率归属运行态 SLO | S0 / Release / SLO | [security.yml](../../.github/workflows/security.yml)、`macos/Runner.xcodeproj/project.pbxproj`、`tool/ci/check_outdated_deps.py`、`tool/ci/check_binary_size.py`（新增） |
 | **§11 & §14** | 未来防线：例外三要素（`owner`/`issue`/`expires≤90d`）、禁止新增/放宽/续期、stale 即 FAIL、质量报告升级 | 新增 `expiry.dart` 与 `ratchet_guard.dart` 防止后续退化；升级 `quality_report.dart`；补齐 `tool/ci/test/` 单测并接入 CI | S0 | `tool/ci/lib/src/static/expiry.dart`、`ratchet_guard.dart`（新增）、[quality_report.dart](../../tool/ci/lib/src/static/quality_report.dart)、`tool/ci/test/`（新增） |
 
@@ -140,6 +141,7 @@
 1. **[.github/actions/run-test-coverage/action.yml](../../.github/actions/run-test-coverage/action.yml)**：
    - 单次全量测试与计时门禁：运行 `flutter test --coverage --branch-coverage --test-randomize-ordering-seed random`，仅对本次全量测试记录执行秒数并写入 `$GITHUB_STEP_SUMMARY`，超过 `300` 秒直接 **FAIL**。
    - 独立 PR 增量防 Flake 步骤：在计时门禁之后单独提取 PR 新增/修改的 `test/**/*_test.dart`，额外执行 5 轮 `--test-randomize-ordering-seed random` 复跑（不计入 300 秒单套耗时；若单 PR 变更测试文件 > 30 个，按测试子包并发分片执行）。
+   - 步骤顺序：覆盖率门禁（`coverage.dart report`）紧接单次全量测试执行，必须排在 5 轮防 Flake 复跑之前——偶发红不得连带吞掉覆盖率报告与产物；5 轮复跑以 `always() && github.event_name == 'pull_request'` 保底继续执行，两者互不遮蔽。
    - HTML 报告：`genhtml coverage/lcov.filtered.info --branch-coverage --output-directory coverage/html --quiet`
 2. **[lcov.dart](../../tool/ci/lib/src/lcov.dart)、[git_diff.dart](../../tool/ci/lib/src/git_diff.dart)、[config.dart](../../tool/ci/lib/src/config.dart)、[metrics.dart](../../tool/ci/lib/src/metrics.dart)、[report.dart](../../tool/ci/lib/src/report.dart)**：
    - `LcovRecord` 与 `LcovFile` 解析、过滤并完整写回 `BRDA:` / `BRF:` / `BRH:` 记录（`taken == '-'` 计为未命中 `0`）。
@@ -152,7 +154,7 @@
 ### 3.6 SonarQube Cloud、安全、依赖与工程门禁
 
 1. **[check_sonar_gate.py](../../tool/ci/check_sonar_gate.py)**（同步更新 `test_check_sonar_gate.py`）：
-   - 新增 5 项强门禁指标：`security_hotspots_to_review == 0`、`new_security_hotspots_to_review == 0`、`duplicated_lines_density <= 1.0`、`new_duplicated_lines_density <= 1.0`、`sqale_debt_ratio <= 5.0`。
+   - 新增 5 项强门禁指标：`security_hotspots == 0`、`new_security_hotspots == 0`、`duplicated_lines_density <= 1.0`、`new_duplicated_lines_density <= 1.0`、`sqale_debt_ratio <= 5.0`。
 2. **[security.yml](../../.github/workflows/security.yml)**：
    - OSV-Scanner：解析漏洞严重级别，凡存在 `HIGH` / `CRITICAL`（或 CVSS ≥ 7.0）漏洞，在写完摘要与上传 SARIF 后直接 `exit 1` 阻断；
    - 新增 `dependency-freshness` job 与 `tool/ci/check_outdated_deps.py`（含单元测试）：执行 `flutter pub outdated --json`，对所有 `direct` 依赖校验 `latest.major - current.major < 2`。
@@ -160,7 +162,7 @@
    - `macos/Runner.xcodeproj/project.pbxproj`：开启 `GCC_TREAT_WARNINGS_AS_ERRORS = YES` 与 `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES`。
    - [run-static-analysis/action.yml](../../.github/actions/run-static-analysis/action.yml)：接入 `(cd tool/ci && dart test)` 跑通全部 7 组 `tool/ci/test/` 单元测试；PR 下增加 `fix:` 标题变更 `lib/**` 时校验 `test/` 同步变更。
    - 新增 `tool/ci/lib/src/static/test_quality.dart`：断言比 `≥ 1.5`、单用例至少 1 断言、每顶级 `lib/<module>/` 至少 1 个行为测试、禁止非 `test/logging/**` 断言内部日志文本。
-   - 新增 `.github/workflows/flake-check.yml`：每周定时及手动触发，对核心时序/并发测试集执行连续 100 轮随机序测试。
+   - 新增 `.github/workflows/flake-check.yml`：轮数按事件类型分档——PR 命中核心时序/并发目录（`test/`、`lib/` 下的 `audio`、`state_machine`、`contest_run`、`state`）时执行 20 轮随机序，每周定时及手动触发执行 100 轮随机序；PR 端只保留能在合并前跑完的预算，低频 flake 交由 100 轮批次证明兜底。
    - 新增 `tool/ci/check_binary_size.py`（及单元测试）：统计各平台构建产物大小并在 `ci.yml` / `packaging.yml` 输出对比基线（增幅 > 3% 门禁）。
    - 在 `.github/scripts/smoke-test-*.sh/.ps1` 中基于 `boot_trace` 采集并比对冷启动毫秒数（增幅 > 10% 阻断）。
    - 升级 [quality_report.dart](../../tool/ci/lib/src/static/quality_report.dart) 为 `schemaVersion: 2`，在 `summary.md`、`metrics.json`、`index.html` 完整呈现新门禁维度。
@@ -429,7 +431,7 @@ total:
 | 严格静态门禁全量运行 | `cd tool/ci && fvm dart run bin/static_checks.dart --repo ../.. --base-ref origin/main` | 全部 Check `pass`、0 `baseline/frozen`、0 `allow`、0 `cycles`、0 `ignores`、0 违规 |
 | 覆盖率与分支覆盖率 | 生成 anchor → `fvm flutter test --coverage --branch-coverage --test-randomize-ordering-seed random`（≤ 300s）→ `cd tool/ci && fvm dart run bin/coverage.dart report --repo ../.. --base-ref origin/main` | `total ≥ 97%`、`branch ≥ 90%`、核心目录 `≥ 98%`、其余目录 `≥ 90%`、`diff ≥ 95%`、`new_files == 100%` |
 | Workflow 静态校验 | `actionlint -color` | 0 errors |
-| CI 必选与安全门禁 | PR 触发 `Static Analysis`、`Test & Coverage`、`Code Quality (SonarQube Cloud)`、`Web build (static)`、`Compile (linux/windows/macos)`、`Security` + 手动触发 `flake-check.yml`（100 轮） | 全部绿灯，OSV High/Critical = 0，Sonar 重复率 ≤ 1% / 技术债 ≤ 5% / 安全热点 = 0 |
+| CI 必选与安全门禁 | PR 触发 `Static Analysis`、`Test & Coverage`、`Code Quality (SonarQube Cloud)`、`Web build (static)`、`Compile (linux/windows/macos)`、`Security` + 命中易 flake 路径时自动触发的 `flake-check.yml`（20 轮）与手动/定时触发的 100 轮 | 全部绿灯，OSV High/Critical = 0，Sonar 重复率 ≤ 1% / 技术债 ≤ 5% / 安全热点 = 0 |
 
 ---
 
@@ -444,6 +446,23 @@ total:
 
 ---
 
-## 9. 未实施说明
+## 9. 实施状态与交付说明
 
-本文档仅记录经确认的最终实现方案，**尚未执行任何代码重构、配置修改、工作流调整、Issue 创建或 PR #156 状态变更**。
+本文档的设计与验收口径已全部落地在 `feat/quality-gates-strict-impl`（[PR #166](https://github.com/SSBContestRunner/ssb_runner/pull/166)）上：§4 的目标配置 Schema、§7.2 的验收命令与通过标准均按本文档执行，**门禁阈值未放宽、验收标准未降低**。本节记录实施期的事实修正与已获批准的交付形态偏差。
+
+### 9.1 实施期事实修正（已随实现提交）
+
+1. **§3.6 SonarCloud 指标键**：设计稿原写的 `security_hotspots_to_review` / `new_security_hotspots_to_review` 在 SonarCloud 上并不存在（请求返回 HTTP 404），实现改用 `security_hotspots` / `new_security_hotspots`，其余三项（重复率、新代码重复率、技术债）口径不变。
+2. **§3.5 覆盖率门禁与防 Flake 复跑的顺序**：覆盖率门禁（`coverage.dart report`）紧接单次全量测试执行，必须排在 5 轮防 Flake 复跑**之前**，使偶发红无法连带吞掉覆盖率报告与产物；5 轮复跑以 `always() && github.event_name == 'pull_request'` 保底继续执行，两者互不遮蔽。
+3. **冷启动基线按平台分键**：`tool/ci/cold_start_baseline.json` 的键由指标名改为 `平台:指标名`（如 `macos:main_to_first_frame_ms`），避免三个 smoke job 互相覆盖同一键；同时 macOS/Linux 也输出纯 Dart 的 `boot timeline`（记录 `main_to_first_frame_ms`，仅原生专有字段缺失），使 10% 冷启动预算在 Windows 之外的平台同样可判定。
+4. **§9 flake 轮数按事件分档**：设计稿只约定每周定时/手动 100 轮，PR 端没有防 flake 批次；实现期补上了路径过滤的 PR 触发，但 100 轮单次约 85 分钟，会让每次命中 `lib/state/**` 的推送都排一次长队，因此按事件类型解析轮数：PR 20 轮（约 17 分钟），定时/手动 100 轮。「连续 100 次不失败」的判定口径不变，PR 端只拦截高概率抖动，低频 flake 由每周批次兜底。
+
+### 9.2 与 §0 决策的交付形态偏差（已获批准）
+
+| 决策 | 设计稿约定 | 实际交付 | 影响 |
+|---|---|---|---|
+| **#1 交付形态与基础分支** | PR 2 基于 PR 1 合入后的最新 `main`，单 PR 清零并上线全部严格门禁 | PR 2（PR #166）基于发布分支 `release/v0.5.0`（PR 1 合入后的 `main@2348d0c` 之后），由发布分支再合入 `main` | 仅改变集成时序，门禁范围、阈值与验收口径不变 |
+| **#5 共享总跟踪 Issue 的关闭方式** | PR 2 正文使用 `Closes #<issue>`，合并即关账 | PR #166 正文使用 `Part of #160`；Issue 在 `release/v0.5.0` 合入 `main` 后关闭 | 追踪链不变，Issue 保持开启至发布集成完成 |
+| **§7.1 Commit 编排** | 单个 PR 内 7 个逻辑 Commit | 交付为同一改动范围下更细粒度的提交序列（> 50 个提交），仍按 §7.1 的 7 个逻辑批次划分，另含实施期文档与基线修正提交 | 提交粒度更细便于审阅与单独回滚，改动范围与验收标准不变 |
+
+除上表三项之外，§0 其余决策、§1–§6 的阈值与蓝图、§4 的配置 Schema 均按本文档实现，未作调整。共享总跟踪 Issue #160 保持开启，直至 `release/v0.5.0` 合入 `main`。
