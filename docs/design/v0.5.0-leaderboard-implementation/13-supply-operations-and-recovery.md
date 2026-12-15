@@ -92,7 +92,7 @@
 - 发布顺序遵循：包对象 → 清单 → 窄入库元数据 → Worker 信任配置/代码。旧 Worker 在滚动期间必须仍按自己的清单版本/信任映射工作；D1 迁移先加兼容列/表，再发布依赖代码；破坏性清理等旧代码下线后另一阶段做。
 - stable/nightly 的 D1/R2/信任/预算/域名完全隔离；测试数据不跨环境；夜间数据永不进主榜。CI 不持有生产 D1 写凭证/私钥。
 - 部署失败时停在该阶段并保留旧 Worker；已写入 R2/清单的不可变对象不回滚。Worker 回滚不改 D1 迁移或删除包；恢复流量前重跑签名/配置/版本绑定和数据库兼容检查。
-- 具体 CI 权限、环境审批、GitHub Actions 固定 SHA、不写 CI-skip 等遵守仓库 AGENTS 与后端文档；发布说明中记录关键版本/清单摘要。
+- 具体 CI 权限、环境审批、GitHub Actions 固定 SHA、不写 CI-skip 等遵守仓库 AGENTS 与后端文档；`tool/leaderboard_packs/` 与 `deploy/cloudflare/leaderboard/` 的锁文件与配置持续纳入 `.github/workflows/security.yml`（`osv-scanner`）和 `.github/actions/run-static-analysis/action.yml`（独立 `dart analyze` / `tsc` / `biome ci` / `wrangler-config.test.ts`）门禁；发布说明中记录关键版本/清单摘要。
 
 ## 6. 测试、演练与验收
 

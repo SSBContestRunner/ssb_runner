@@ -15,6 +15,11 @@
 5. **补池批次**：带单调 `poolEpoch`、`pick_rank` 与入库元数据的批次报告。
 6. **可重复的测试夹具**：包含测试签名密钥、小包/固定 seed 向量，只供本地与 CI 使用。
 
+**包形态与 CI 接线（对齐 `release/v0.5.0` 独立包门禁）**：
+
+- `tool/leaderboard_packs/` 必须是**独立纯 Dart 包**（自带 `pubspec.yaml`、`pubspec.lock`、`analysis_options.yaml`，与 `tool/ci`、`tool/web/builder`、`tool/packaging/dry_run` 一致），通过 `path` 依赖阶段 2 抽出的纯 Dart 核心包 `packages/leaderboard_core/`，避免 `dart run` 触发主工程 `flutter_soloud`/`cnativeapi`/`sqlite3` 的原生构建钩子；
+- 须同步接入仓库静态与安全门禁：根 `analysis_options.yaml` 的 `analyzer.exclude` 添加 `tool/leaderboard_packs/**`；`.github/actions/run-static-analysis/action.yml` 将其加入独立包 `dart analyze --fatal-infos --fatal-warnings`、`dart test` 与 `dart format`（`page_width: 80`）；满足 `tool/ci/static_checks.yaml` 对 `tool/**` 的零 `ignore_for_file`/新增 `ignore` 与 `hygiene` 规则；将 `tool/leaderboard_packs/pubspec.lock` 加入 `.github/workflows/security.yml` 的 `osv-scanner` 扫描清单。
+
 **禁区**：
 
 - 不在 Worker 中运行题目生成器，不把请求内重放作为 fallback。
@@ -37,6 +42,7 @@
 - 最短时延必须覆盖“短音频 + 高语速”的合法玩家，否则会被判 `422`，所以取所有允许配置的下确界而不是常见值。
 - `minServeMs/minAnswerMs` 一旦随某 `contentVersion` 发布就不再改写；内容、口音、速度、语音引擎或规则导致下界变化时，生成新的 `contentVersion` 与新的池/清单。
 - 客户端与离线 job 不重新解码音频计算该表；Web/桌面的 `packHash` 一致性由“同一表、同一编码”保证。
+- 随客户端打包的离线内容时延清单必须采用紧凑编码（避免膨胀 JSON），以满足 `tool/ci/check_binary_size.py` 的 +3% 体积预算，且在客户端按需懒加载，不进入首帧冷启动路径（`tool/ci/check_cold_start.py`，+10% 预算）。
 
 ### 2.2 候选、变体与包
 
@@ -147,6 +153,7 @@
 - [ ] 完整包格式、清单格式、签名域与测试夹具通过 Dart VM/Web/独立解码器对拍。
 - [ ] `manifestVersion` 唯一密钥绑定、有效期、`accept_existing`/`issue_new` 分离和测试密钥隔离都已落地到可验证的配置/fixture。
 - [ ] 补池批次的 `poolEpoch`、`pick_rank`、元数据字段和“无生产 D1 直写”的边界通过本地入库 dry-run。
+- [ ] `tool/leaderboard_packs/` 独立包已接入 `dart format`、独立 `dart analyze --fatal-infos --fatal-warnings`、`dart test`、`tool/**` 卫生门禁与 `osv-scanner`；离线内容时延清单采用紧凑编码并满足包体积/冷启动预算。
 - [ ] 没有生产私钥、没有真实生产入库、没有开放任何排位端点。
 
 G3 之后，阶段 6 才能用测试/夜间池实现发票；阶段 7 才能用真实格式的题包做验证；生产签名与真实池仍须通过阶段 12、13 的门槛。

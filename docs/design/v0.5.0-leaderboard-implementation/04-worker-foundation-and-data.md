@@ -11,6 +11,11 @@
 - Web API 与 Flutter Web 页面同域：`https://app.ssbrunner.com/api/lb/v1/*` / `nightly.ssbrunner.com`。无现有凭据、需要从响应 body 取 Bearer 的桌面端点走**另一个主机名**；这个主机不能向 Web 页面源开放可读 CORS，不使用 Cookie 鉴权，不能只靠同源不同路径、UA 或自定义头区分。具体主机名、证书与 CORS 白名单作为环境配置和发布前置，不在源码里写死。
 - D1 写权限是数据库级，等同可伪造票与成绩。运行时 Worker、补池入库通道、管理操作分别使用独立凭证/入口；CI 与打包 job 没有生产 D1 直写凭证。本阶段建立**受保护的管理访问、操作者身份、双人审批记录与 `admin_audit` 写入骨架**（第 11 阶段的认领等流程依赖它）；具体复核/密钥管理操作在 12 阶段、窄入库在 13 阶段开通。
 - 题目包和清单的签名私钥永不进入 Worker、D1、R2 或 CI。Worker 只持有只读的公钥/摘要配置，按 `manifestVersion` 唯一映射。
+- 工程工具链与 CI 接线（对齐 `release/v0.5.0` 的 `deploy/cloudflare/` 门禁）：
+  - `deploy/cloudflare/biome.json` 的 `files.includes` 纳入 `leaderboard/src/**/*.ts` 与 `leaderboard/test/**/*.ts`；
+  - `deploy/cloudflare/package.json` 扩展 `types:leaderboard`、`typecheck`（覆盖 `leaderboard/tsconfig.json`）、`test:leaderboard`（接入 `npm test`）、`dry-run:leaderboard` 与 `dry-run:leaderboard:nightly`；
+  - `deploy/cloudflare/test/wrangler-config.test.ts` 纳入 `leaderboard/wrangler.jsonc`（校验有效 UTC `compatibility_date` 以及 `observability.enabled=true` 与 `traces.enabled=true`）；
+  - 新增 npm 依赖（含本地 `workerd`/测试台依赖）锁定在 `deploy/cloudflare/package-lock.json` 并通过 `.github/workflows/security.yml` 的 `osv-scanner` High/Critical 门禁。
 
 ## 2. 逻辑模块与依赖方向
 
@@ -109,7 +114,7 @@
 
 | 编号 | 工作 | 完成判据 |
 |---|---|---|
-| 4.1 | Worker 目录、环境配置、D1/R2 绑定与独立部署骨架 | stable/nightly 绑定分离；无业务路由；无生产写凭证进 CI |
+| 4.1 | Worker 目录、环境配置、D1/R2 绑定与独立部署骨架 | stable/nightly 绑定分离；无业务路由；无生产写凭证进 CI；接入 `biome ci`、`tsc --noEmit`、`wrangler-config.test.ts`、`npm test` 与 `package-lock.json` OSV 检查 |
 | 4.2 | D1 迁移与约束、索引、数据字典 | 表/列/枚举/唯一约束/条件唯一索引覆盖 §3；空库与旧库迁移通过 |
 | 4.3 | 领域模块边界与纯函数接口 | 协议、存储、票、校验、榜单各有独立可测入口；无第二份计分/时间实现 |
 | 4.4 | 请求管线与错误/安全/日志基座 | 错误 response 形状、大小限制、CORS/headers、单次 `now`、no-store 及注入能力可测 |
@@ -126,5 +131,6 @@
 - [ ] 没有注册任何公开业务端点（健康检查与受保护的管理基座除外），所有预算/开关默认关闭；管理基座拒绝普通 token 与未完成双人审批的操作。
 - [ ] 环境与凭证边界写入部署说明：stable/nightly 分离、桌面独立主机占位、测试后门不生产、CI 不持 D1 写凭证。
 - [ ] 管理审计写入不包含 token/恢复码/其哈希或明文呼号，双人审批记录可追溯；阶段 11 的认领路径已经可以依赖这套基座。
+- [ ] `deploy/cloudflare/leaderboard/` 已通过 `biome ci .`、`tsc --noEmit`、`wrangler-config.test.ts`、`npm test` 与 `osv-scanner`（`deploy/cloudflare/package-lock.json`）门禁。
 
 G4 完成后，阶段 5 可以在真实身份数据模型上实现注册/会话；阶段 6 可以使用测试池实现发票；但生产数据仍应保持关闭，直到外部账本、清单信任和上线门槛全部通过。

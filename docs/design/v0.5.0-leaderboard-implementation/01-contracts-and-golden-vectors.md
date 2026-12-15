@@ -150,6 +150,7 @@ G1 的向量必须存放在版本化夹具中，客户端与 Worker 都用同一
 - 对错误矩阵使用“同一请求变体、不同前置状态”的矩阵：表驱动地断言状态码、票状态、`malformed_attempts`、是否写 run、响应 body 的机器码与 `Cache-Control`。
 - 对时间只注入一个服务端时钟值；禁止测试里多次取真实当前时间。边界值使用明确的毫秒常数。
 - 向量通过后才升级协议版本；协议版本与 `rulesetVersion` 的关系必须在 C7 中说明，不能混为同一个数字。
+- 契约测试本身必须符合 `release/v0.5.0` 严格质量与防抖动门禁：Dart 侧只使用纯值断言（满足 `min_assertion_ratio >= 1.5`，在 `test/logging/**` 之外不得断言内部日志文本）、全注入单时钟以保证 5 轮/20 轮随机序复跑确定性；共享纯 Dart 核心（`packages/leaderboard_core/` / `test/`）与 `deploy/cloudflare/leaderboard/`（`node --test`）必须读取仓库中完全相同的版本化夹具文件。
 
 ## 6. 工作包
 

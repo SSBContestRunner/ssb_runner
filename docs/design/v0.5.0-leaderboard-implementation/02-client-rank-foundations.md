@@ -17,10 +17,10 @@
 ### 1.1 现有触碰点（实施时逐一比对）
 
 - 计分：[score_manager.dart](../../../lib/contest_run/score_manager.dart)（现有 verified 是 delta 累加，排位不得复刻）、[cq_wpx_score_calculator.dart](../../../lib/contest_type/cq_wpx/cq_wpx_score_calculator.dart)。
-- 去重：[qso_duplicates.dart](../../../lib/contest_run/qso_duplicates.dart)（当前按键入呼号，不是真值呼号）。
-- 生成/随机：[contest_answer_generator.dart](../../../lib/contest_run/new/contest_answer_generator.dart)、[contest_state_change_handler.dart](../../../lib/contest_run/new/contest_state_change_handler.dart)、[session_random.dart](../../../lib/training/session_random.dart)、[replay_answer_source.dart](../../../lib/training/replay_answer_source.dart)。
-- review/持久化：[session_review.dart](../../../lib/training/session_review.dart)、[contest_manager.dart](../../../lib/contest_run/new/contest_manager.dart)、[qso_table.dart](../../../lib/db/table/qso_table.dart)、[event_log_table.dart](../../../lib/db/table/event_log_table.dart)。
-- 赛制规则：[contest_definition.dart](../../../lib/contest_type/contest_definition.dart)。
+- 去重：[qso_duplicates.dart](../../../lib/contest_run/qso_duplicates.dart)（当前内部 `_duplicateKey` 按键入呼号，对外暴露 `uniqueQsos` / `isDuplicateQso`；排位真值呼号去重须采用纯增量新入口，不破坏既有稳定签名）。
+- 生成/随机与状态流：[contest_answer_generator.dart](../../../lib/contest_run/new/contest_answer_generator.dart)、[contest_run_answers.dart](../../../lib/contest_run/new/contest_run_answers.dart)、[contest_run_spec.dart](../../../lib/contest_run/new/contest_run_spec.dart)、[contest_state_change_handler.dart](../../../lib/contest_run/new/contest_state_change_handler.dart)（及拆分部件 [contest_state_change_handler_round.dart](../../../lib/contest_run/new/contest_state_change_handler_round.dart)、[contest_state_change_handler_effect.dart](../../../lib/contest_run/new/contest_state_change_handler_effect.dart)、[contest_state_change_handler_prepared.dart](../../../lib/contest_run/new/contest_state_change_handler_prepared.dart)、[contest_state_change_handler_transmit.dart](../../../lib/contest_run/new/contest_state_change_handler_transmit.dart) 与 [contest_state_ports.dart](../../../lib/contest_run/new/contest_state_ports.dart)）、[session_random.dart](../../../lib/training/session_random.dart)、[replay_answer_source.dart](../../../lib/training/replay_answer_source.dart)。
+- 计划/启动与 review/持久化：[run_plan.dart](../../../lib/contest_run/new/run_plan.dart)（已含 `ReplayAbortReason.challengeInvalid`）、[run_plan_resolver.dart](../../../lib/contest_run/new/run_plan_resolver.dart)、[contest_run_starter.dart](../../../lib/contest_run/new/contest_run_starter.dart)、[contest_run_launcher.dart](../../../lib/contest_run/new/contest_run_launcher.dart)、[contest_run_records.dart](../../../lib/contest_run/new/contest_run_records.dart)、[recorded_run_header.dart](../../../lib/contest_run/new/recorded_run_header.dart)、[contest_run_review.dart](../../../lib/contest_run/new/contest_run_review.dart)（`ContestRunReviewWriter`，review 构建与保存已从协调器迁至此文件）、[contest_manager.dart](../../../lib/contest_run/new/contest_manager.dart)（轻量生命周期协调器）、[session_review.dart](../../../lib/training/session_review.dart)（及拆分部件 [session_review_run.dart](../../../lib/training/session_review_run.dart)、[session_review_json.dart](../../../lib/training/session_review_json.dart) 与 [training_run_result.dart](../../../lib/training/training_run_result.dart)）、[share_payload.dart](../../../lib/training/share_payload.dart)（及拆分部件 [share_payload_model.dart](../../../lib/training/share_payload_model.dart)、[share_payload_codec.dart](../../../lib/training/share_payload_codec.dart)、[share_payload_encoding.dart](../../../lib/training/share_payload_encoding.dart)）、[qso_table.dart](../../../lib/db/table/qso_table.dart)、[event_log_table.dart](../../../lib/db/table/event_log_table.dart)、[history_backup.dart](../../../lib/db/history_backup.dart)（及 [history_backup_codec.dart](../../../lib/db/history_backup_codec.dart)、[history_backup_json.dart](../../../lib/db/history_backup_json.dart)）。
+- 赛制规则：[contest_definition.dart](../../../lib/contest_type/contest_definition.dart)（及拆分部件 [cq_and_arrl_definitions.dart](../../../lib/contest_type/cq_and_arrl_definitions.dart)、[iaru_and_jidx_definitions.dart](../../../lib/contest_type/iaru_and_jidx_definitions.dart) 与 [numeric_contest_type.dart](../../../lib/contest_type/numeric_contest_type.dart)）。
 - 呼号规范化：[normalize_callsign.dart](../../../lib/common/normalize_callsign.dart)。
 
 ## 2. 设计决定
@@ -33,9 +33,11 @@
 | L4 | 完整包模型同时服务本地生成与离线生产 | 包含 `variantNonce`、真值、前缀、大洲、最短时延与 `maxScore`；共享编码/哈希实现，不共享一份可变的题目列表 |
 | L5 | 真值预归一化 | 包内每题的 `callsign`、`exchange` 必须等于自身归一化结果；生成期断言，不允许把 `001` 原样入包再靠服务端碰巧归一化 |
 | L6 | verified 与 raw 分轨 | raw 继续按原练习口径展示；新 verified 结算按业务 §4.3 一次性重算；`normalizedScore` 的分母是票面整包 `maxScore`，不是 `maxScoreForServed` |
-| L7 | 真值呼号是去重键 | verified 去重使用 `normalizeCallsign(callsignCorrect)`；客户端 `qsoDuplicateKey` 的相关路径同步版本化。不得把基于键入呼号的 `uniqueQsos` 直接复用为 verified 去重 |
+| L7 | 真值呼号是去重键 | verified 去重使用 `normalizeCallsign(callsignCorrect)`；客户端 `qso_duplicates.dart` 保留既有公开签名不变，新增独立的真值呼号去重入口（满足 Stable API 守卫）。不得把基于键入呼号的 `uniqueQsos` 直接复用为 verified 去重 |
 | L8 | 排位记录不靠截断日志反推 | `served` 必须显式记录（含跳过的题）；答案时间使用毫秒并相对服务器 `startedAt` 的同一单调锚点，不从 `utcInSeconds` 反推 |
 | L9 | 旧数据只增不补 | 旧 review 没有 verified 字段就是“未排位”，不补算、不上传；旧 challenge 不携带新版本字段就明确提示无法同题对比 |
+| L10 | 纯 Dart 共享核心子包 | 将跨端共享且无 Flutter/原生构建钩子依赖的排位核心（显式 PRNG、排位配平 profile、完整包模型与编解码、`packHash`、严格呼号/交换归一化、verified 一次性结算）放入独立纯 Dart 路径子包（推荐 `packages/leaderboard_core/`，通过纯数据输入接收题库、前缀与时延表），由根 `pubspec.yaml` 与阶段 3 的 `tool/leaderboard_packs/pubspec.yaml` 共同通过 `path` 依赖；避免 `tool/leaderboard_packs/` 触发主工程 `flutter_soloud`/`cnativeapi`/`sqlite3` 原生构建钩子，并同步接入根 `analysis_options.yaml` `exclude`、`.github/actions/run-static-analysis/action.yml`（`dart format` + 独立包 `dart analyze --fatal-infos --fatal-warnings` + `dart test`）与 `.github/workflows/security.yml`（`osv-scanner`） |
+| L11 | 严格门禁与参数对象/稳定 API 约束 | 对高扇入文件（`session_review.dart`、`contest_definition.dart`、`app_database.dart` 等）只做向后兼容增量扩展；遵守 `max_params: 4`（`TrainingRunReview`、handler 端口等采用参数对象分组），新增 verified/排位字段须打包为单一可选值对象（如可空 `RankedRunSummary?` 作为 `TrainingRunReview` 的第 4 个可选具名参数，并按需提供平坦只读 getter）；新增 `lib/` 文件遵守 ≤ 300 行、单函数 ≤ 50 行、圈/认知复杂度 ≤ 10、扇出 ≤ 10、公开 API ≤ 10、零 `// ignore`、无位置 `bool` 参数、无显式 `dynamic`、无 dead files，以及新增文件 100% 行覆盖率与 ≥ 90% 分支覆盖率 |
 
 ### 2.1 版本与兼容规则
 
@@ -77,20 +79,21 @@
 
 ### 3.4 本地排位记录与 review 扩展
 
-- `TrainingRunReview` 只新增可空字段：`verifiedScore`、`verifiedQsoCount`、`normalizedScore`，以及排位所需的版本与 `packHash`/`packLength`；旧数据反序列化保持可用。
-- 开跑 header/元数据写入包和版本指纹；本阶段允许用测试提供的 `startedAt` 锚点，不引入网络时间。
+- `TrainingRunReview`（位于 `session_review.dart` / `session_review_run.dart` / `session_review_json.dart`，相关摘要值对象位于 `training_run_result.dart`）只新增可空字段：`verifiedScore`、`verifiedQsoCount`、`normalizedScore`，以及排位所需的版本与 `packHash`/`packLength`；构造与序列化须遵守 4 参数上限（L11），将这些字段收拢为 `TrainingRunReview` 的第 4 个可选具名参数对象（如 `RankedRunSummary? ranked`），不改变既有 3 个参数的构造签名，旧数据反序列化保持可用。
+- 开跑 header/元数据写入与记录构建需分别对齐 `ContestRunStarter` / `RecordedRunHeader`（`recorded_run_header.dart`）、`ContestRunRecords`（`contest_run_records.dart`）与 `ContestRunReviewWriter`（`contest_run_review.dart`）；本阶段允许用测试提供的 `startedAt` 锚点，不引入网络时间。
 - 新增排位事件记录载体（新表或新增事件类型均可），**显式**记录：
   - 每题被服务的 `ordinal` 与相对时间；
   - 每题键入答案、回答的 `ordinal` 与相对时间；
   - `submitElapsedMs` 的毫秒来源是单调时钟，不是 `utcInSeconds`，也不依赖可修改的墙钟；
   - `accepted`/`skipped`/`answered` 的关联和最终提交所需的有序数组。
 - 现有 QSO 表/事件日志继续供练习与复盘使用；不要为了排位去改旧字段含义，也不要把事件日志“播出的答案”当键入答案。
+- `lib/db/history_backup.dart`（含 `history_backup_codec.dart` / `history_backup_json.dart`）的导入导出保持向后兼容，只增可空或向后兼容的已结算摘要字段；本地未提交的排位草稿/journal 不混入历史备份导出，防止跨设备误导入或覆盖旧复盘。
 - 本地可保存一份待提交的排位草稿，但它只服务于阶段 10 的同进程提交，不跨进程恢复（见第 10 阶段）；记录清理规则与 review 的成功/失败结果在上传阶段补齐。
 
 ### 3.5 练习/挑战兼容
 
 - 练习局继续回池、允许暂停/更正/重放，raw 展示不因本阶段变化。
-- 新版挑战按研究文档 §6.5 与排位一致：跳过不回池，生成器显式带 `generatorVersion` 与 `profile`；两端版本不一致显示“不兼容”，不自动降级。
+- 新版挑战按研究文档 §6.5 与排位一致：跳过不回池，生成器显式带 `generatorVersion` 与 `profile`；挑战链接序列化位于 `share_payload_model.dart` / `share_payload_codec.dart` / `share_payload_encoding.dart`，两端版本不一致时接入 `run_plan.dart` / `run_plan_resolver.dart` 中既有的 `ReplayAbortReason.challengeInvalid`（提示“不兼容”并结束本轮对比，不自动降级）。
 - 旧的、已保存的练习/挑战记录保留；旧挑战没有版本字段时不做静默比较。若改动默认练习生成器导致旧 seed 的题目序列变化，必须通过 `generatorVersion` 显式迁移并保持旧数据的只读可读性。
 
 ## 4. 测试与验收
@@ -102,8 +105,9 @@
 - 每个算分向量与手算结果一致；错呼号罚分不乘乘数；重复不计分；只报正确答案时 0 罚分；归一化分母不随 served 改变。
 - 非末题最短时延不变量、最后一题回答窗口、真值归一化断言：构造反例必须被生成器/解码器拒绝。
 - 跳过只消耗当前题并保留 ordinal；不回池；练习局回归测试证明原回池行为仍存在。
-- 旧 review（缺 verified 字段）仍能读取，展示为未排位；数据库迁移在旧库样本上可重复执行且不丢数据。
-- 新版挑战链接分别覆盖版本一致/不一致两条路径；旧链接不被误比较。
+- 旧 review（缺 verified 字段）仍能读取，展示为未排位；数据库迁移与 `history_backup` 导入导出在旧样本上可重复执行且不丢数据。
+- 新版挑战链接分别覆盖版本一致/不一致（命中 `ReplayAbortReason.challengeInvalid`）两条路径；旧链接不被误比较。
+- 工程门禁验证：`cd tool/ci && dart run bin/static_checks.dart --repo ../.. --base-ref origin/release/v0.5.0` 全绿（无架构违规、无复杂度/文件度量超标、无 Stable API 与 Ratchet 违规、无 `ignore`/卫生问题）；`packages/leaderboard_core` 独立 `dart analyze --fatal-infos --fatal-warnings` 与 `dart test` 通过；主包 `lib/` 新增文件行覆盖率 100%、分支覆盖率 ≥ 90%、全量测试处于 300s 预算内且涉及 `lib/contest_run/**` 的测试通过随机序复跑（`flake-check` 20 轮无抖动）；`test/logging/**` 之外不做内部日志文本断言。
 
 ### 4.2 不应发生
 
@@ -120,5 +124,6 @@
 - [ ] review 新字段、排位毫秒事件和“未排位”旧数据路径可用；旧数据迁移可回退/重复执行。
 - [ ] 练习/挑战回归通过；新版挑战跳过语义与版本不兼容提示有测试。
 - [ ] 无网络调用与生产数据写入。
+- [ ] `static_checks.dart --base-ref origin/release/v0.5.0`、`packages/leaderboard_core` 独立静态检查与单测、新增 `lib/` 文件 100% 行覆盖、分支 ≥ 90% 与 `flake-check` 20 轮随机序均通过。
 
 完成后，阶段 3 才能以这里冻结的生成器、包模型与哈希编码生产题包；阶段 10 才能基于这里的 review/事件模型做客户端流程。

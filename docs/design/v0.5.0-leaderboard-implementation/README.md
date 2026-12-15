@@ -2,7 +2,7 @@
 
 > 状态：实施设计，**未编写代码**。
 > 日期：2026-12-15。
-> 基线：`release/v0.5.0` @ `2348d0c`（目标 worktree：`v0.5.0-leaderboard-research`）。
+> 基线：`release/v0.5.0` @ `b6930e3`（已含 #161 Riverpod 3、#166 零债严格质量门禁与模块拆分、#168 门禁差距审计；目标 worktree：`v0.5.0-leaderboard-research`）。
 > 规范依据：[v0.5.0 排行榜业务逻辑](../../research/v0.5.0-leaderboard-business-logic.md)、[v0.5.0 排行榜后端选型](../../research/v0.5.0-leaderboard-backend.md)。
 > 用途：把两份研究文档收敛成 14 个有前置、有产物、有验收门槛的实施阶段。每个阶段都可以单独形成一个或多个 PR；**前一个门槛未通过，不开始依赖它的生产实现**。
 
@@ -103,6 +103,15 @@
 8. **隐私最小化**：日志不包含 token、恢复码、请求正文、完整呼号；公开榜不使用 `playerId` 作为不透明标识；`no-store` 覆盖 `/me`、`/mine`、`/runs/{id}` 与所有写响应。
 9. **环境隔离**：stable 与 nightly 的 D1、R2、签名信任与预算互不共享；测试数据永不进入主榜。
 10. **文案诚实**：`verified` 只说明明细与题包一致、经过票面时长且时间轴与配额自洽，不证明本人操作或逐题实时抄收；该说明要出现在同意、结果、榜单页脚和分享入口。
+
+### 3.1 仓库工程门禁约束（`release/v0.5.0` 基线强制）
+
+自 `release/v0.5.0` @ `b6930e3`（#166、#168）起，`.github/workflows/ci.yml` 的 `pull_request.branches` 已包含 `release/**`，所有合入 `release/v0.5.0` 的实现 PR 都会按 `--base-ref` 触发完整严格门禁，不得事后补债：
+
+- **零债静态门禁与不可逆棘轮（`tool/ci/static_checks.yaml`）**：严格执行六层架构边界（domain / state / ui / module-internal / native-web / AppLogger，`architecture.allow: []`、`cycles.allowed: []`）；单函数上限（圈/认知复杂度 ≤ 10、嵌套 ≤ 3、行数 ≤ 50、Widget `build` ≤ 80、参数 ≤ 4、布尔运算 ≤ 3、switch ≤ 8、return ≤ 5、强制卫语句）；单文件上限（≤ 300 行、扇出 ≤ 10、公开 API ≤ 10、函数 ≤ 30、公开符号使用率 ≥ 80%）；Stable API 守卫（`stable_fanin_threshold: 20`，高扇入库只允许向后兼容增量扩展）；零 `ignore_for_file` 与新增 `// ignore`；代码卫生（禁用位置 `bool` 参数、显式 `dynamic`、`dart:mirrors`、注释掉的代码、无 issue 号的 TODO）；禁止 `lib/` 孤立死文件；测试质量（每测必断言、断言比 ≥ 1.5、非 `test/logging/**` 禁止断言内部日志文本）；Ratchet Guard 禁止新增任何豁免或放宽阈值。
+- **严格覆盖率与反抖动门禁（`tool/ci/coverage_thresholds.yaml`、`.github/workflows/flake-check.yml`）**：Diff 行覆盖率 ≥ 95%、PR 新增 `lib/` 文件 100%、分支覆盖率 ≥ 90%、全仓 ≥ 97% 且满足各目录硬底线；全量单测受 300 秒预算与变更测试 5 轮随机序复跑约束；改动 `lib/contest_run/**`、`lib/state/**` 等目录的 PR 自动触发 20 轮随机序 `flake-check`（定时/发布 100 轮）。
+- **包体积、冷启动与依赖安全门禁**：`tool/ci/check_binary_size.py`（全平台产物增幅 > 3% 阻断）、`tool/ci/check_cold_start.py`（首帧退化 > 10% 阻断，排行榜初始化严禁进入首帧前同步启动链）、`.github/workflows/security.yml`（`osv-scanner` 阻断 High/Critical、`check_outdated_deps.py` 禁止引入落后两个主版本的直接依赖）。
+- **独立工具包与 Worker 工具链**：跨端共享纯 Dart 核心（`packages/leaderboard_core/`）与离线打包工具（`tool/leaderboard_packs/`）须独立于主工程原生构建钩子并接入 `.github/actions/run-static-analysis/action.yml` 与 `.github/workflows/security.yml`；`deploy/cloudflare/leaderboard/` 须接入 `deploy/cloudflare/` 既有的 `tsc`、`biome ci`、`node --test` 与 `wrangler-config.test.ts`。
 
 ---
 

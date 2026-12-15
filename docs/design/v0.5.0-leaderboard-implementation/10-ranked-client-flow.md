@@ -12,6 +12,19 @@
 - 客户端不得发送“我在本机已校验过”的结果作为授权；服务端不依赖客户端预检。
 - 首版只提供 `CQ-WPX` + 30 分钟；其他赛制/时长入口不出现或明确不可用，不能悄悄把练习配置传入排位 API。
 
+### 1.1 客户端分层、落点与工程红线（对齐 `release/v0.5.0` 严格门禁）
+
+本阶段的客户端实现必须严格贴合 `tool/ci/static_checks.yaml`（Ratchet Guard 禁止新增 `architecture.allow` 或 `cycles.allowed`）、`tool/ci/coverage_thresholds.yaml` 与体积/冷启动门禁：
+
+- **零豁免架构分层与目录落点**：
+  - 纯 Dart 协议/预检/包哈希逻辑复用阶段 2 的 `packages/leaderboard_core/`；应用领域编排复用既有受管目录（`lib/contest_run/`、`lib/training/`、`lib/db/`）。如确需新增顶层 `lib/leaderboard/`，须在同一 PR 同步更新 `static_checks.yaml`（`domain_paths`）与 `coverage_thresholds.yaml`（`directories`）；
+  - 平台传输与凭据存储落入 `lib/platform/leaderboard/`（含 `*_web.dart` / `*_native.dart` 条件导入）：`package:web` / `dart:js_interop`（Web 同源 Cookie + CSRF double-submit）只允许位于 `lib/platform/**`、`lib/**/*_web.dart` 或 `lib/**/web/**`；桌面独立主机 Bearer HTTP 与系统安全存储（Keychain / DPAPI / libsecret）经抽象 Port 注入，使桌面适配逻辑可在 Dart VM 下通过假依赖测到 100% 覆盖；
+  - Riverpod 3 状态与会话编排落入 `lib/state/leaderboard/`：遵守 `state_forbidden`（禁止导入 `lib/ui/**`、Flutter widgets、`package:drift/**`、`package:sqlite3/**`、`package:toastification/**`、`package:catcher_2/**`），经仓储/端口访问持久化、网络与安全存储；
+  - UI 落入 `lib/ui/leaderboard/` 并接入已拆分的 `lib/ui/main_page/session/*`、`lib/ui/main_page/settings/*`、`lib/ui/main_page/main_page_pause_guard.dart`：遵守 `ui_forbidden`（禁止导入 Drift / SharedPreferences / Logger 等）、单文件 ≤ 300 行、Widget `build` ≤ 80 行、函数/构造参数 ≤ 4、无位置 `bool` 参数、无显式 `dynamic`、零 `// ignore`。
+- **冷启动、包体积与跨平台依赖门禁**：
+  - **冷启动（+10%，`tool/ci/check_cold_start.py`）**：安全存储读取、HTTP 客户端初始化、本地 journal 检查、离线时延清单加载必须**严格懒加载**，禁止进入 `lib/state/app/*_bootstrap.dart` 首帧前同步启动路径；
+  - **包体积（+3%，`tool/ci/check_binary_size.py`）与依赖检查**：引入 HTTP / 加密 / 桌面安全存储依赖前须验证全平台二进制体积增幅、OSV High/Critical 0 阻塞、`check_outdated_deps.py` 合格，以及 `ci-linux:22.04` 固定镜像（零 `apt-get`）的原生构建兼容性。
+
 ## 2. 客户端网络与身份接入
 
 ### 2.1 API 客户端和凭据
@@ -129,6 +142,7 @@
 - 进程退出/页面刷新后不重建时间轴、不补交；下次启动不自动 abandon，仅用户显式确认后才调用，否则等惰性过期；不自动领新票。
 - 运行中暂停/更正/重放入口全部不可访问；练习局原行为回归通过；排位跳过不回池、挑战版本/跳过语义符合阶段 2。
 - 公开榜/我的名次使用服务端结果；隐蔽呼号、未验证标记、空榜/未定级、无权限与 401 文案正确；无 token/恢复码/`playerId` 进入日志/分享/本地业务库。
+- 严格门禁测试规范：新增 `lib/` 文件达到 100% 行覆盖率且分支覆盖率 ≥ 90%；状态机/重试/时间锚点测试全注入时钟与假端口，满足 300s 全量预算与 `flake-check.yml` 20 轮随机序复跑；遵守 `ban_internal_log_assertions_outside`（状态/行为断言写业务测试，日志脱敏断言集中放在 `test/logging/` 或通过注入端口验证）；冷启动、包体积与 `static_checks.dart --base-ref origin/release/v0.5.0` 全绿。
 
 ### 6.2 真实浏览器与平台
 
@@ -156,3 +170,4 @@
 - [ ] 提交固定载荷/哈希、只在窗口内同载荷重试，错误矩阵与“进程结束不续跑”完整；没有隔夜 outbox、重复成绩或新身份覆盖。
 - [ ] 结果/榜单/我的名次只显示服务端裁决，待复核/未定级/隐藏呼号/未验证/诚实说明齐全；结果异常提示正确。
 - [ ] 所有测试在真实 Web/桌面目标与本地 Worker 上可重复；生产 flag 仍默认关闭。
+- [ ] 架构分层（零 `allow`）、复杂度/文件度量、新增文件 100% 覆盖、分支 ≥ 90%、20 轮 `flake-check`、冷启动（+10%）与包体积（+3%）门禁全部通过。
