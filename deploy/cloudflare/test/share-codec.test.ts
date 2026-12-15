@@ -192,6 +192,12 @@ function requireVector(vectors: GoldenVector[], index: number): GoldenVector {
   return vec;
 }
 
+test('JS decoder accepts the Chinese challenge accent', () => {
+  const base = requireVector(loadVectors(), 0).json;
+  const decoded = decodeShareToken(encodeRawDeflate({ ...base, a: 'cn' }));
+  assert.equal(decoded.a, 'cn');
+});
+
 test('JS decoder enforces strict schema and zip-bomb bounds', () => {
   const base = requireVector(loadVectors(), 0).json;
 

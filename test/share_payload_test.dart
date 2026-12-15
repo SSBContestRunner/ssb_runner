@@ -120,6 +120,14 @@ void main() {
     });
   });
 
+  test('Chinese challenges round-trip the cn string id', () {
+    final token = _encodeJson({..._basePayload().toJson(), 'a': 'cn'});
+    final payload = SharePayload.decodeToken(token);
+
+    expect(payload.accentId, 'cn');
+    expect(SharePayload.decodeToken(payload.token).accentId, 'cn');
+  });
+
   group('tolerant extraction', () {
     test('accepts a plain token, a share link and a web challenge link', () {
       final token = _basePayload().token;

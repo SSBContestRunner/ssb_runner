@@ -330,9 +330,7 @@ void main() {
     expect(AppSettings(prefs: prefs).incomingAccent, IncomingAccent.uk);
   });
 
-  test('the Chinese accent is last so shared accent ids stay stable', () {
-    // Share and challenge payloads encode an accent by its position in
-    // `values`, so a new accent may only be appended.
+  test('the Chinese accent follows existing options and uses the cn id', () {
     expect(IncomingAccent.values.last, IncomingAccent.china);
     expect(IncomingAccent.china.id, 'cn');
     expect(IncomingAccent.china.assetDir, 'CN');

@@ -12,9 +12,6 @@ enum IncomingAccent {
   japan('jp', 'Japan', 'JP'),
   russia('ru', 'Russia', 'RU'),
   india('in', 'India / SEA', 'IN'),
-  // Appended at the end: the share and challenge payloads encode the accent by
-  // its position in `values`, so inserting it anywhere else would break the
-  // existing links.
   china('cn', 'China', 'CN');
 
   new(this.id, this.label, this.assetDir);
@@ -24,6 +21,9 @@ enum IncomingAccent {
 
   /// Voice directory this accent reads from; null means "follow the DXCC".
   final String? assetDir;
+
+  /// Share and challenge payloads store the string ID and reject unknown IDs.
+  static bool isKnownId(String id) => values.any((accent) => accent.id == id);
 
   static IncomingAccent fromId(String? id) =>
       values.firstWhere((it) => it.id == id, orElse: () => auto);

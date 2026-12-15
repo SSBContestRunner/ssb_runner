@@ -28,6 +28,17 @@ void main() {
       expect(info.durationMinutes, 12);
     });
 
+    test('a stored Chinese challenge is recognized in the UI', () {
+      final pending = PendingChallenge.fromJson(
+        _pendingChallenge(accentId: 'cn').toJson(),
+      );
+      final info = ChallengeDisplayInfo.fromPending(pending);
+
+      expect(pending.hasKnownAccent, isTrue);
+      expect(info.hasKnownAccent, isTrue);
+      expect(info.accentId, 'cn');
+    });
+
     test('an active run without a challenge target is rejected', () {
       final run = TrainingRunMetadata(
         session: const TrainingSession(
