@@ -51,7 +51,7 @@ void main() {
           submit: 'B',
           pileupCallsigns: const ['2M0NZB'],
           primaryCallsign: '2M0NZB',
-          isMultiStation: true,
+          scope: const PileupScope(isMultiStation: true),
         ),
         isA<PileupMatchPartial>().having(
           (m) => m.callsign,
@@ -78,8 +78,7 @@ void main() {
         submit: 'AB4LD',
         pileupCallsigns: const ['K7ZZ'],
         primaryCallsign: 'AB4LD',
-        isMultiStation: true,
-        isNarrowedSubset: true,
+        scope: const PileupScope(isMultiStation: true, isNarrowedSubset: true),
       ),
       isA<PileupMatchNone>(),
     );
@@ -88,7 +87,7 @@ void main() {
         submit: 'AB4LD',
         pileupCallsigns: const ['K7ZZ'],
         primaryCallsign: 'AB4LD',
-        isMultiStation: true,
+        scope: const PileupScope(isMultiStation: true),
       ),
       isA<PileupMatchExact>(),
     );

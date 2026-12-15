@@ -7,7 +7,7 @@ import 'package:ssb_runner/platform/compute/compute_pool.dart';
 
 /// Native renderer: the 30 s bed is synthesised in the shared worker pool
 /// instead of blocking the UI isolate.
-class NativeNoiseBedRenderer implements NoiseBedRenderer {
+class _NativeNoiseBedRenderer implements NoiseBedRenderer {
   const new();
 
   @override
@@ -36,4 +36,4 @@ class NativeNoiseBedRenderer implements NoiseBedRenderer {
   return (pcm, pcmRms(pcm));
 }
 
-NoiseBedRenderer createNoiseBedRenderer() => const NativeNoiseBedRenderer();
+NoiseBedRenderer createNoiseBedRenderer() => const _NativeNoiseBedRenderer();

@@ -86,7 +86,7 @@ void main() {
     player.addAudioData(_pcm());
     expect(player.isMePlaying(), isFalse);
 
-    player.addAudioData(_pcm(), isMyAudio: true);
+    player.addAudioData(_pcm(), clip: const AudioClipOptions(isMyAudio: true));
     engine.segments[0].finish();
     await pumpEventQueue();
 
@@ -133,8 +133,10 @@ void main() {
   test('watchdog advances when a completion event never arrives', () async {
     player = AudioPlayer(
       engine: engine,
-      estimateDuration: (_) => Duration.zero,
-      watchdogMargin: Duration.zero,
+      tuning: AudioPlayerTuning(
+        estimateDuration: (_) => Duration.zero,
+        watchdogMargin: Duration.zero,
+      ),
     );
     unawaited(player.startPlay());
     player
@@ -300,7 +302,7 @@ class FakeAudioEngine implements AudioEngine {
   bool noiseBedPaused = false;
 
   @override
-  void setNoiseBedPaused(bool paused) {
+  void setNoiseBedPaused({required bool paused}) {
     noiseBedPaused = paused;
   }
 

@@ -27,7 +27,9 @@ void main() {
       final interferer = PileupInterferer(pcm: _tone(samples: 600), gain: 0.3);
 
       final unchanged = mixPileup(target, [interferer]);
-      final faster = mixPileup(target, [interferer], targetSpeechRate: 1.5);
+      final faster = mixPileup(target, [
+        interferer,
+      ], options: const PileupMixOptions(targetSpeechRate: 1.5));
 
       expect(unchanged.length ~/ 2, 3000);
       // 3000 samples at 1.5x become 2000, which is now the longer channel.
@@ -41,7 +43,9 @@ void main() {
 
       // The resampler is a speed-up only: slowing a station down would need
       // interpolation beyond the clip length, so it stays untouched.
-      final slower = mixPileup(target, [interferer], targetSpeechRate: 0.8);
+      final slower = mixPileup(target, [
+        interferer,
+      ], options: const PileupMixOptions(targetSpeechRate: 0.8));
 
       expect(slower.length ~/ 2, 2000);
     });

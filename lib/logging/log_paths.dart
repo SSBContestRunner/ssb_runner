@@ -77,25 +77,32 @@ Future<LogLocation> resolveLogDirectory() async {
 Set<String> homeDirectoryCandidates({Map<String, String>? environment}) {
   final source = environment ?? Platform.environment;
   final candidates = <String>{};
+  _addConfiguredHomes(source, candidates);
+  _addUserHomes(source, candidates);
+  return candidates;
+}
+
+void _addConfiguredHomes(Map<String, String> source, Set<String> candidates) {
   for (final key in const <String>['HOME', 'USERPROFILE']) {
     final value = source[key];
     if (value != null && value.isNotEmpty) {
       candidates.add(value);
     }
   }
+}
 
+void _addUserHomes(Map<String, String> source, Set<String> candidates) {
   final user = source['USER'] ?? source['USERNAME'];
-  if (user != null && user.isNotEmpty) {
-    candidates
-      ..add('/Users/$user')
-      ..add('/home/$user');
-    final systemDrive = source['SystemDrive'];
-    if (systemDrive != null && systemDrive.isNotEmpty) {
-      candidates.add('$systemDrive\\Users\\$user');
-    }
+  if (user == null || user.isEmpty) {
+    return;
   }
-
-  return candidates;
+  candidates
+    ..add('/Users/$user')
+    ..add('/home/$user');
+  final systemDrive = source['SystemDrive'];
+  if (systemDrive != null && systemDrive.isNotEmpty) {
+    candidates.add('$systemDrive\\Users\\$user');
+  }
 }
 
 /// Registers the native home directories used by [redactPath].

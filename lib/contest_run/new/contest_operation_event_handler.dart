@@ -1,7 +1,3 @@
-// Private named parameters cannot use initializing formals, so the constructor
-// assigns them explicitly.
-// ignore_for_file: prefer_initializing_formals
-
 import 'dart:async';
 
 import 'package:drift/drift.dart';
@@ -9,10 +5,24 @@ import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+
+/// Who the operator is operating: the run id, its data ports and the rules.
+class ContestOperationContext {
+  const new({
+    required this.runId,
+    required this.dataManager,
+    required this.contestType,
+  });
+
+  final String runId;
+  final ContestDataManager dataManager;
+  final ContestType contestType;
+}
 
 /// Entry point for operator input.
 ///
@@ -21,27 +31,19 @@ import 'package:ssb_runner/logging/app_logger.dart';
 /// come back from the transition as [QsoEffect]s and are executed by the effect
 /// runner; nothing here touches audio, focus or timers.
 class ContestOperationEventHandler {
-  new({
-    required String contestRunId,
-    required ContestDataManager contestDataManager,
-    required ContestType contestType,
-    required ContestInputHandler inputHandler,
-    required List<QsoEffect>? Function(QsoCommand command) dispatchCommand,
-  }) : _contestRunId = contestRunId,
-       _contestDataManager = contestDataManager,
-       _contestType = contestType,
-       _inputHandler = inputHandler,
-       _dispatchCommand = dispatchCommand;
+  new({required this.context, required this.input, required this.onDispatch});
 
-  final String _contestRunId;
-  final ContestDataManager _contestDataManager;
-  final ContestType _contestType;
-  final ContestInputHandler _inputHandler;
+  final ContestOperationContext context;
+  final ContestInputHandler input;
 
   /// Transitions the machine and returns the effects it produced.
-  final List<QsoEffect>? Function(QsoCommand command) _dispatchCommand;
+  final List<QsoEffect>? Function(QsoCommand command) onDispatch;
 
-  late final AppDatabase _appDatabase = _contestDataManager.appDatabase;
+  String get _contestRunId => context.runId;
+
+  ContestType get _contestType => context.contestType;
+
+  late final AppDatabase _appDatabase = context.dataManager.appDatabase;
 
   /// Serialises every command (and every internal completion event) so two
   /// fast key presses can never read the same stale state: the second one runs
@@ -70,19 +72,26 @@ class ContestOperationEventHandler {
 
   Future<T> _enqueue<T>(Future<T> Function() action) {
     final completer = Completer<T>();
-    _tail = _tail.then((_) async {
-      try {
-        final result = await action();
-        if (!completer.isCompleted) {
-          completer.complete(result);
-        }
-      } catch (error, stackTrace) {
-        if (!completer.isCompleted) {
-          completer.completeError(error, stackTrace);
-        }
-      }
-    });
+    _tail = _tail.then((_) => _runQueued(action, completer));
     return completer.future;
+  }
+
+  /// Runs one queued action and reports its outcome to [completer] exactly
+  /// once, so a failure can never drop a waiting caller.
+  Future<void> _runQueued<T>(
+    Future<T> Function() action,
+    Completer<T> completer,
+  ) async {
+    try {
+      final result = await action();
+      if (!completer.isCompleted) {
+        completer.complete(result);
+      }
+    } catch (error, stackTrace) {
+      if (!completer.isCompleted) {
+        completer.completeError(error, stackTrace);
+      }
+    }
   }
 
   Future<bool> _handleOperationEvent(OperationEvent event) async {
@@ -95,44 +104,12 @@ class ContestOperationEventHandler {
 
     // Snapshot the fields at the instant the key is accepted: the audio, the
     // transition and the QSO finally logged all use exactly this copy.
-    final input = InputSnapshot(
-      call: _inputHandler.hisCall,
-      exchange: _inputHandler.exchange,
+    final snapshot = InputSnapshot(
+      call: input.hisCall,
+      exchange: input.exchange,
     );
 
-    final QsoCommand command;
-    switch (event) {
-      case OperationEvent.cq:
-        command = CmdCq();
-      case OperationEvent.nil:
-        command = CmdNoCopy();
-      case OperationEvent.agn:
-        command = CmdAgain();
-      case OperationEvent.tu:
-        command = CmdSendTu(input: input, myExchange: await _myExchange());
-      case OperationEvent.myCall:
-        command = CmdSendMyCall(input: input);
-      case OperationEvent.hisCall:
-        command = CmdSendHisCall(input: input);
-      case OperationEvent.b4:
-        command = CmdWorkedBefore();
-      case OperationEvent.exch:
-        command = CmdSendMyExchange(
-          input: input,
-          myExchange: await _myExchange(),
-        );
-      case OperationEvent.submit:
-        command = CmdEnter(input: input, myExchange: await _myExchange());
-      case OperationEvent.hisCallAndMyExchange:
-        command = CmdSendCallAndMyExchange(
-          input: input,
-          myExchange: await _myExchange(),
-        );
-      case OperationEvent.cancel:
-        command = CmdCancel();
-      case OperationEvent.wipe:
-        command = CmdWipe();
-    }
+    final command = await _commandFor(event, snapshot);
 
     if (_disposed || _isPaused) {
       return true;
@@ -143,13 +120,68 @@ class ContestOperationEventHandler {
         false);
   }
 
+  /// Converts a shortcut into the command the state machine expects.
+  Future<QsoCommand> _commandFor(
+    OperationEvent event,
+    InputSnapshot snapshot,
+  ) async {
+    final plain = _plainCommand(event);
+    if (plain != null) {
+      return plain;
+    }
+    if (_needsExchange(event)) {
+      return _exchangeCommand(event, snapshot, await _myExchange());
+    }
+    return _inputCommand(event, snapshot);
+  }
+
+  /// Shortcuts that carry no input at all.
+  QsoCommand? _plainCommand(OperationEvent event) => switch (event) {
+    OperationEvent.cq => CmdCq(),
+    OperationEvent.nil => CmdNoCopy(),
+    OperationEvent.agn => CmdAgain(),
+    OperationEvent.b4 => CmdWorkedBefore(),
+    OperationEvent.cancel => CmdCancel(),
+    OperationEvent.wipe => CmdWipe(),
+    _ => null,
+  };
+
+  bool _needsExchange(OperationEvent event) => const <OperationEvent>{
+    OperationEvent.tu,
+    OperationEvent.exch,
+    OperationEvent.submit,
+    OperationEvent.hisCallAndMyExchange,
+  }.contains(event);
+
+  /// Shortcuts that transmit our station exchange as well as the input.
+  QsoCommand _exchangeCommand(
+    OperationEvent event,
+    InputSnapshot snapshot,
+    String myExchange,
+  ) => switch (event) {
+    OperationEvent.tu => CmdSendTu(input: snapshot, myExchange: myExchange),
+    OperationEvent.exch => CmdSendMyExchange(
+      input: snapshot,
+      myExchange: myExchange,
+    ),
+    OperationEvent.submit => CmdEnter(input: snapshot, myExchange: myExchange),
+    _ => CmdSendCallAndMyExchange(input: snapshot, myExchange: myExchange),
+  };
+
+  /// Shortcuts that transmit only what the operator copied.
+  QsoCommand _inputCommand(OperationEvent event, InputSnapshot snapshot) =>
+      switch (event) {
+        OperationEvent.hisCall => CmdSendHisCall(input: snapshot),
+        _ => CmdSendMyCall(input: snapshot),
+      };
+
   List<QsoEffect>? _apply(QsoCommand command) {
     log.debug(
       'qso command',
       tag: 'contest',
       fields: {'command': command.runtimeType.toString()},
     );
-    return _dispatchCommand(command);
+    return onDispatch(command);
   }
 
   /// The exchange the operator transmits for the current QSO. Contest-aware:

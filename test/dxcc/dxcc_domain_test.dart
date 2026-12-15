@@ -43,8 +43,7 @@ void main() {
         call: 'K',
         dxccId: 291,
         continent: 'NA',
-        cqz: 5,
-        ituz: 8,
+        zones: (cqz: 5, ituz: 8),
       ).toString(),
       'PrefixRow(K, 291, NA, 5, 8)',
     );
@@ -66,8 +65,18 @@ void main() {
       () {
         final manager = DxccManager(database: _brokenDatabase)
           ..reload(const [
-            PrefixRow(call: 'K', dxccId: 291, continent: 'NA', cqz: 5, ituz: 8),
-            PrefixRow(call: 'K', dxccId: 999, continent: 'XX', cqz: 1, ituz: 1),
+            PrefixRow(
+              call: 'K',
+              dxccId: 291,
+              continent: 'NA',
+              zones: (cqz: 5, ituz: 8),
+            ),
+            PrefixRow(
+              call: 'K',
+              dxccId: 999,
+              continent: 'XX',
+              zones: (cqz: 1, ituz: 1),
+            ),
           ]);
 
         expect(manager.findCallsignDxccId('K1ABC'), 291);

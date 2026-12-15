@@ -32,6 +32,8 @@ import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/app_topbar.dart';
 import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
@@ -99,14 +101,18 @@ void main() {
     testWidgets('the audio badge keeps the topbar whole at 1108x796 '
         '(${locale.languageCode}, 1.3x)', (tester) async {
       final monitor = AudioOutputMonitor(
-        probe: const UnsupportedAudioOutputProbe(),
-        readEngine: () => AudioEngineStatus.unknown,
+        sources: AudioMonitorSources(
+          probe: const UnsupportedAudioOutputProbe(),
+          readEngine: () => AudioEngineStatus.unknown,
+        ),
         disabled: true,
       );
       monitor.snapshot.value = const AudioMonitorSnapshot(
+        output: AudioOutputStatus(
+          volume: 0.05,
+          device: AudioOutputDevice(deviceName: 'Speakers'),
+        ),
         reason: AudioAlertReason.low,
-        volume: 0.05,
-        deviceName: 'Speakers',
       );
 
       await _pumpMainPage(
@@ -165,8 +171,10 @@ void main() {
     tester,
   ) async {
     final monitor = AudioOutputMonitor(
-      probe: const UnsupportedAudioOutputProbe(),
-      readEngine: () => AudioEngineStatus.unknown,
+      sources: AudioMonitorSources(
+        probe: const UnsupportedAudioOutputProbe(),
+        readEngine: () => AudioEngineStatus.unknown,
+      ),
       disabled: true,
     );
     monitor.snapshot.value = const AudioMonitorSnapshot(
@@ -339,12 +347,13 @@ void main() {
     settings.armReplay(
       PendingReplay(
         runId: 'wpx-run',
-        contestId: 'CQ-WPX',
-        contestName: 'CQ WPX',
-        modeId: 'run',
-        difficultyId: 'standard',
-        questionSeed: 42,
-        audioSeed: 43,
+        session: const TrainingSession(
+          contestId: 'CQ-WPX',
+          contestName: 'CQ WPX',
+          modeId: 'run',
+          difficultyId: 'standard',
+        ),
+        seeds: const TrainingSeeds(questionSeed: 42, audioSeed: 43),
         armedAtUtc: DateTime.utc(2026, 1, 1, 10, 30),
       ),
     );
@@ -987,52 +996,57 @@ const _replayHeaderCases = [
 
 PendingReplay _armedReplay() => PendingReplay(
   runId: 'wpx-run',
-  contestId: 'CQ-WPX',
-  contestName: 'CQ WPX',
-  modeId: 'search-and-pounce',
-  difficultyId: 'standard',
-  questionSeed: 42,
-  audioSeed: 43,
+  session: const TrainingSession(
+    contestId: 'CQ-WPX',
+    contestName: 'CQ WPX',
+    modeId: 'search-and-pounce',
+    difficultyId: 'standard',
+  ),
+  seeds: const TrainingSeeds(questionSeed: 42, audioSeed: 43),
   armedAtUtc: DateTime.utc(2026, 1, 1, 10, 30),
 );
 
 PendingChallenge _armedChallenge() => PendingChallenge(
-  contestId: 'CQ-WPX',
-  contestName: 'CQ WPX',
-  modeId: TrainingMode.pileup.id,
-  difficultyId: TrainingDifficulty.advanced.id,
-  accentId: IncomingAccent.japan.id,
-  durationMinutes: 15,
-  questionSeed: 778899,
-  audioSeed: 112233,
+  session: TrainingSession(
+    contestId: 'CQ-WPX',
+    contestName: 'CQ WPX',
+    modeId: TrainingMode.pileup.id,
+    difficultyId: TrainingDifficulty.advanced.id,
+  ),
+  setup: TrainingSetup(
+    seeds: const TrainingSeeds(questionSeed: 778899, audioSeed: 112233),
+    durationMinutes: 15,
+    accentId: IncomingAccent.japan.id,
+  ),
   target: const ChallengeTarget(
-    challengerCallsign: 'BA4YYY',
-    score: 9870,
-    qsoCount: 33,
-    correctCount: 32,
+    result: TrainingRunScore(score: 9870, qsoCount: 33, correctCount: 32),
     effectiveDurationSeconds: 900,
+    challengerCallsign: 'BA4YYY',
   ),
   armedAtUtc: DateTime.utc(2026, 12, 13),
 );
 
 TrainingRunMetadata _activeChallengeRun() => TrainingRunMetadata(
-  runId: 'challenge-layout-run',
-  contestId: 'CQ-WPX',
-  contestName: 'CQ WPX',
-  modeId: TrainingMode.pileup.id,
-  difficultyId: TrainingDifficulty.advanced.id,
-  questionSeed: 778899,
-  audioSeed: 112233,
-  accentId: IncomingAccent.japan.id,
-  configuredDurationMinutes: 15,
-  challengeTarget: const ChallengeTarget(
-    challengerCallsign: 'BA4YYY',
-    score: 9870,
-    qsoCount: 33,
-    correctCount: 32,
-    effectiveDurationSeconds: 900,
+  session: TrainingSession(
+    contestId: 'CQ-WPX',
+    contestName: 'CQ WPX',
+    modeId: TrainingMode.pileup.id,
+    difficultyId: TrainingDifficulty.advanced.id,
   ),
-  startedAt: DateTime.utc(2026, 12, 13),
+  environment: TrainingRunEnvironment(
+    seeds: const TrainingSeeds(questionSeed: 778899, audioSeed: 112233),
+    accentId: IncomingAccent.japan.id,
+    configuredDurationMinutes: 15,
+  ),
+  start: TrainingRunStart(
+    runId: 'challenge-layout-run',
+    startedAt: DateTime.utc(2026, 12, 13),
+  ),
+  challengeTarget: const ChallengeTarget(
+    result: TrainingRunScore(score: 9870, qsoCount: 33, correctCount: 32),
+    effectiveDurationSeconds: 900,
+    challengerCallsign: 'BA4YYY',
+  ),
 );
 
 /// Every text inside [scope] must fit on its line: no `…`, no silent clip.
@@ -1093,12 +1107,16 @@ Future<AppSettings> _pumpMainPage(
   final dxccManager = DxccManager(database: database);
   final inputHandler = ContestInputHandler();
   final dataManager = ContestDataManager(
-    audioLoader: AudioLoader(),
-    audioPlayer: AudioPlayer(),
-    appSettings: settings,
-    appDatabase: database,
-    callsignLoader: CallsignLoader(),
-    dxccManager: dxccManager,
+    audio: ContestAudioPorts(
+      audioLoader: AudioLoader(),
+      audioPlayer: AudioPlayer(),
+      appSettings: settings,
+    ),
+    storage: ContestStoragePorts(
+      appDatabase: database,
+      callsignLoader: CallsignLoader(),
+      dxccManager: dxccManager,
+    ),
     inputHandler: inputHandler,
   );
   final contestManager =

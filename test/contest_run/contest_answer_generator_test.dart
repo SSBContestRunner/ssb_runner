@@ -117,8 +117,7 @@ ContestAnswerGenerator _generator({
   return ContestAnswerGenerator(
     callsignLoader: loader,
     contestType: _FixedContestType(),
-    mode: mode,
-    difficulty: TrainingDifficulty.beginner,
+    profile: AnswerProfile(mode: mode, difficulty: TrainingDifficulty.beginner),
     random: SessionRandom(7),
   );
 }

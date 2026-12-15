@@ -31,6 +31,39 @@ enum NoiseInterference {
 /// calibrated SNR stays exact across difficulties and user volumes.
 const double noiseBedReferenceRms = 0.12;
 
+/// Atmospheric crackle settings of one noise bed.
+class NoiseBedQrn {
+  const new({this.perSecond = 0.35, this.peakDb = 18});
+
+  /// Mean sferic arrivals per second.
+  final double perSecond;
+
+  /// Peak level of the loudest sferics, in dB relative to the noise floor.
+  final double peakDb;
+}
+
+/// Which interference layers a noise bed contains and how loud they are.
+class NoiseBedLayers {
+  const new({
+    this.sampleRate = 24000,
+    this.qrn = const NoiseBedQrn(),
+    this.interference = const <NoiseInterference>{},
+    this.adjacentBabbleDb,
+  });
+
+  /// PCM sample rate of the rendered bed, in Hz.
+  final int sampleRate;
+
+  /// Atmospheric crackle settings.
+  final NoiseBedQrn qrn;
+
+  /// Man-made layers mixed on top of the floor.
+  final Set<NoiseInterference> interference;
+
+  /// Level of the adjacent-channel babble; required for that layer to appear.
+  final double? adjacentBabbleDb;
+}
+
 /// Generates a loopable 24 kHz mono PCM16 HF SSB receiver noise & interference
 /// bed using the complex-baseband + 8th-order Elliptic IF simulator.
 ///
@@ -49,59 +82,115 @@ const double noiseBedReferenceRms = 0.12;
 ///    ceiling-aware `tanh` soft limiter.
 Uint8List generateNoiseBedPcm({
   required int seed,
-  int sampleRate = 24000,
   Duration duration = const Duration(seconds: 24),
-  double qrnPerSecond = 0.35,
-  double qrnPeakDb = 18,
-  Set<NoiseInterference> interference = const <NoiseInterference>{},
-  double? adjacentBabbleDb,
+  NoiseBedLayers layers = const NoiseBedLayers(),
 }) {
-  final random = math.Random(seed ^ 0x55B0);
+  final config = _noiseBedConfig(seed, layers);
+  return SsbBasebandSimulator(config).renderLoopPcm(duration);
+}
 
-  // Derive realistic per-session carrier frequencies cleanly inside the
-  // 300–2700 Hz passband without colliding CW and heterodyne tones.
+SsbSimConfig _noiseBedConfig(int seed, NoiseBedLayers layers) {
+  final carriers = _carrierPlan(math.Random(seed ^ 0x55B0));
+  final qrn = _qrnLevels(layers.qrn);
+  return SsbSimConfig(
+    receiver: SsbReceiverConfig(
+      session: SsbSessionConfig(sampleRate: layers.sampleRate, seed: seed),
+    ),
+    qrn: SsbQrnConfig(
+      sferic: SsbSfericConfig(db: qrn.db, rate: qrn.rate),
+    ),
+    qrm: _qrmFor(layers, carriers),
+    output: _outputFor(layers, carriers.adjOffsetHz),
+  );
+}
+
+/// Random carrier placement: derived per session inside the passband without
+/// letting the CW and heterodyne tones collide.
+({
+  double hetFreqHz,
+  double cwFreqHz,
+  double cwWpm,
+  double voiceOffsetHz,
+  double adjOffsetHz,
+})
+_carrierPlan(math.Random random) {
   final hetFreqHz = 780.0 + random.nextDouble() * 560.0;
   var cwFreqHz = 580.0 + random.nextDouble() * 260.0;
   if ((cwFreqHz - hetFreqHz).abs() < 120.0) {
     cwFreqHz = hetFreqHz > 1000.0 ? hetFreqHz - 220.0 : hetFreqHz + 220.0;
   }
   final cwWpm = 18.0 + random.nextDouble() * 7.0;
-  final voiceOffSign = random.nextBool() ? 1.0 : -1.0;
-  final voiceOffsetHz = voiceOffSign * (130.0 + random.nextDouble() * 90.0);
+  final voiceSign = random.nextBool() ? 1.0 : -1.0;
+  final voiceOffsetHz = voiceSign * (130.0 + random.nextDouble() * 90.0);
   final adjOffsetHz = 3800.0 + random.nextDouble() * 600.0;
-
-  final hasQrn = qrnPerSecond > 0;
-  final qrnRate = hasQrn ? (qrnPerSecond * 1.6).clamp(1.2, 6.0) : 0.0;
-  final qrnDb = hasQrn
-      ? ((qrnPeakDb - 18.0) * 0.45).clamp(-6.0, 3.0)
-      : ssbLayerOffDb;
-
-  final hasHet = interference.contains(NoiseInterference.heterodyneWhistle);
-  final hasRtty = interference.contains(NoiseInterference.digitalHash);
-  final hasCoVoice = interference.contains(NoiseInterference.mainsHum);
-  final hasAdj =
-      interference.contains(NoiseInterference.adjacentChannelBabble) &&
-      adjacentBabbleDb != null;
-
-  final config = SsbSimConfig(
-    sampleRate: sampleRate,
-    qrnDb: qrnDb,
-    qrnRate: qrnRate,
-    hetDb: hasHet ? -6.0 : ssbLayerOffDb,
+  return (
     hetFreqHz: hetFreqHz,
     cwFreqHz: cwFreqHz,
     cwWpm: cwWpm,
-    rttyDb: hasRtty ? -5.5 : ssbLayerOffDb,
-    voiceDb: hasCoVoice ? -4.5 : ssbLayerOffDb,
     voiceOffsetHz: voiceOffsetHz,
-    adjDb: hasAdj ? 30.0 : ssbLayerOffDb,
     adjOffsetHz: adjOffsetHz,
-    adjLeakDb: hasAdj ? (30.0 - adjacentBabbleDb).clamp(18.0, 48.0) : 30.0,
-    splatterDb: hasAdj
-        ? (adjacentBabbleDb - 4.0).clamp(-14.0, -5.0)
-        : ssbLayerOffDb,
-    seed: seed,
   );
+}
 
-  return SsbBasebandSimulator(config).renderLoopPcm(duration);
+({double db, double rate}) _qrnLevels(NoiseBedQrn qrn) {
+  if (qrn.perSecond <= 0) {
+    return (db: ssbLayerOffDb, rate: 0.0);
+  }
+  return (
+    db: ((qrn.peakDb - 18.0) * 0.45).clamp(-6.0, 3.0),
+    rate: (qrn.perSecond * 1.6).clamp(1.2, 6.0),
+  );
+}
+
+SsbQrmConfig _qrmFor(
+  NoiseBedLayers layers,
+  ({
+    double hetFreqHz,
+    double cwFreqHz,
+    double cwWpm,
+    double voiceOffsetHz,
+    double adjOffsetHz,
+  })
+  carriers,
+) => SsbQrmConfig(
+  cw: SsbCwQrmConfig(freqHz: carriers.cwFreqHz, wpm: carriers.cwWpm),
+  heterodyne: SsbHeterodyneConfig(
+    db: _layerLevel(layers, NoiseInterference.heterodyneWhistle, -6),
+    freqHz: carriers.hetFreqHz,
+  ),
+  rtty: SsbRttyQrmConfig(
+    db: _layerLevel(layers, NoiseInterference.digitalHash, -5.5),
+  ),
+  voice: SsbVoiceQrmConfig(
+    db: _layerLevel(layers, NoiseInterference.mainsHum, -4.5),
+    offsetHz: carriers.voiceOffsetHz,
+  ),
+);
+
+double _layerLevel(
+  NoiseBedLayers layers,
+  NoiseInterference layer,
+  double levelDb,
+) => layers.interference.contains(layer) ? levelDb : ssbLayerOffDb;
+
+SsbOutputConfig _outputFor(NoiseBedLayers layers, double adjOffsetHz) {
+  final babbleDb = layers.adjacentBabbleDb;
+  final wanted = layers.interference.contains(
+    NoiseInterference.adjacentChannelBabble,
+  );
+  if (babbleDb == null || !wanted) {
+    return SsbOutputConfig(
+      adjacent: SsbAdjacentQrmConfig(offsetHz: adjOffsetHz),
+    );
+  }
+  return SsbOutputConfig(
+    adjacent: SsbAdjacentQrmConfig(
+      db: 30,
+      offsetHz: adjOffsetHz,
+      leakDb: (30 - babbleDb).clamp(18, 48),
+    ),
+    guard: SsbOutputGuardConfig(
+      splatterDb: (babbleDb - 4.0).clamp(-14.0, -5.0),
+    ),
+  );
 }

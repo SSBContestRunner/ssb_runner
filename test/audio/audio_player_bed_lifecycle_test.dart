@@ -10,19 +10,18 @@ import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/platform/audio/noise_bed_renderer_base.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 const _profile = AudioTrainingProfile(
   difficulty: TrainingDifficulty.standard,
+  seeds: TrainingSeeds(questionSeed: 1, audioSeed: 5),
   volume: 1,
-  questionSeed: 1,
-  audioSeed: 5,
 );
 
 const _otherProfile = AudioTrainingProfile(
   difficulty: TrainingDifficulty.advanced,
+  seeds: TrainingSeeds(questionSeed: 2, audioSeed: 6),
   volume: 1,
-  questionSeed: 2,
-  audioSeed: 6,
 );
 
 const double _fastRms = 0.08;
@@ -158,7 +157,7 @@ class _FakeEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) => pausedValues.add(paused);
+  void setNoiseBedPaused({required bool paused}) => pausedValues.add(paused);
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {}
@@ -248,9 +247,10 @@ void main() {
         final engine = _FakeEngine();
         final player = AudioPlayer(
           engine: engine,
-          noiseBedRenderer: _FakeRenderer(offMainThread: false),
-          noiseBedPrewarmer: prewarmer,
-          gateFirstSegmentOnBed: false,
+          bed: AudioBedSetup(
+            renderer: _FakeRenderer(offMainThread: false),
+            prewarmer: prewarmer,
+          ),
         )..setTrainingProfile(_profile);
 
         await player.startPlay();
@@ -272,7 +272,7 @@ void main() {
         final engine = _FakeEngine();
         AudioPlayer(
           engine: engine,
-          noiseBedPrewarmer: prewarmer,
+          bed: AudioBedSetup(prewarmer: prewarmer),
         ).preArmPreparedNoiseBed();
 
         await pumpEventQueue();
@@ -284,7 +284,10 @@ void main() {
     test('the stand-by floor is uploaded as soon as the render lands', () async {
       final prewarmer = NoiseBedPrewarmer(renderer: _FakeRenderer());
       final engine = _FakeEngine()..isInitialized = false;
-      final player = AudioPlayer(engine: engine, noiseBedPrewarmer: prewarmer);
+      final player = AudioPlayer(
+        engine: engine,
+        bed: AudioBedSetup(prewarmer: prewarmer),
+      );
 
       // An engine that is not ready yet must not be handed the buffer.
       await prewarmer.prepare(
@@ -315,8 +318,10 @@ void main() {
     test('a failed render keeps the session alive without a floor', () async {
       final renderer = _FakeRenderer(failOnCall: 1);
       final engine = _FakeEngine();
-      final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
-        ..setTrainingProfile(_profile);
+      final player = AudioPlayer(
+        engine: engine,
+        bed: AudioBedSetup(renderer: renderer),
+      )..setTrainingProfile(_profile);
 
       await player.startPlay();
       await _waitFor(() => renderer.durations.isNotEmpty, 'no render started');
@@ -337,8 +342,10 @@ void main() {
       () async {
         final renderer = _FakeRenderer(offMainThread: false, failOnCall: 1);
         final engine = _FakeEngine();
-        final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
-          ..setTrainingProfile(_profile);
+        final player = AudioPlayer(
+          engine: engine,
+          bed: AudioBedSetup(renderer: renderer),
+        )..setTrainingProfile(_profile);
 
         await player.startPlay();
         await _waitFor(() => renderer.durations.isNotEmpty, 'no fast render');
@@ -358,8 +365,10 @@ void main() {
     test('a failed upgrade keeps the fast intro audible', () async {
       final renderer = _FakeRenderer(offMainThread: false, failOnCall: 2);
       final engine = _FakeEngine();
-      final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
-        ..setTrainingProfile(_profile);
+      final player = AudioPlayer(
+        engine: engine,
+        bed: AudioBedSetup(renderer: renderer),
+      )..setTrainingProfile(_profile);
 
       await player.startPlay();
       await _waitFor(() => renderer.durations.length == 2, 'no upgrade render');
@@ -376,8 +385,10 @@ void main() {
     test('the fast intro is upgraded to the full bed', () async {
       final renderer = _FakeRenderer(offMainThread: false, manual: true);
       final engine = _FakeEngine()..upgradeBedResult = true;
-      final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
-        ..setTrainingProfile(_profile);
+      final player = AudioPlayer(
+        engine: engine,
+        bed: AudioBedSetup(renderer: renderer),
+      )..setTrainingProfile(_profile);
 
       await player.startPlay();
       await _waitFor(() => renderer.pending.length == 1, 'no fast render');
@@ -427,8 +438,10 @@ void main() {
       () async {
         final renderer = _FakeRenderer(offMainThread: false, manual: true);
         final engine = _FakeEngine();
-        final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
-          ..setTrainingProfile(_profile);
+        final player = AudioPlayer(
+          engine: engine,
+          bed: AudioBedSetup(renderer: renderer),
+        )..setTrainingProfile(_profile);
 
         await player.startPlay();
         await _waitFor(() => renderer.pending.length == 1, 'no first render');
@@ -468,8 +481,10 @@ void main() {
     test('a bed that starts after the run stopped is stopped again', () async {
       final renderer = _FakeRenderer();
       final engine = _FakeEngine()..gated = true;
-      final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
-        ..setTrainingProfile(_profile);
+      final player = AudioPlayer(
+        engine: engine,
+        bed: AudioBedSetup(renderer: renderer),
+      )..setTrainingProfile(_profile);
 
       await player.startPlay();
       await _waitFor(() => engine.startCalls == 1, 'the bed never started');
@@ -487,8 +502,10 @@ void main() {
     test('a bed that starts for a replaced profile is retried', () async {
       final renderer = _FakeRenderer();
       final engine = _FakeEngine()..gated = true;
-      final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
-        ..setTrainingProfile(_profile);
+      final player = AudioPlayer(
+        engine: engine,
+        bed: AudioBedSetup(renderer: renderer),
+      )..setTrainingProfile(_profile);
 
       await player.startPlay();
       await _waitFor(
@@ -516,8 +533,10 @@ void main() {
       final engine = _FakeEngine();
       final player = AudioPlayer(
         engine: engine,
-        estimateDuration: (_) => const Duration(milliseconds: 15),
-        watchdogMargin: Duration.zero,
+        tuning: AudioPlayerTuning(
+          estimateDuration: (_) => const Duration(milliseconds: 15),
+          watchdogMargin: Duration.zero,
+        ),
       );
       unawaited(player.startPlay());
       player
@@ -534,7 +553,9 @@ void main() {
       final engine = _FakeEngine();
       final player = AudioPlayer(
         engine: engine,
-        estimateDuration: (_) => const Duration(seconds: 5),
+        tuning: AudioPlayerTuning(
+          estimateDuration: (_) => const Duration(seconds: 5),
+        ),
       );
       unawaited(player.startPlay());
       player
@@ -555,8 +576,10 @@ void main() {
     test('a render sees whether audio is queued', () async {
       final renderer = _FakeRenderer();
       final engine = _FakeEngine();
-      final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
-        ..setTrainingProfile(_profile);
+      final player = AudioPlayer(
+        engine: engine,
+        bed: AudioBedSetup(renderer: renderer),
+      )..setTrainingProfile(_profile);
 
       await player.startPlay();
       await _waitFor(() => renderer.audioActiveProbe != null, 'no render');

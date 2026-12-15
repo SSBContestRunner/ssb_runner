@@ -338,7 +338,7 @@ void main() {
           submit: 'W',
           pileupCallsigns: const ['K7ZZ', 'W7ZZ'],
           primaryCallsign: 'K7ZZ',
-          isNarrowedSubset: true,
+          scope: const PileupScope(isNarrowedSubset: true),
         ),
         isA<PileupMatchPartial>().having((m) => m.callsign, 'callsign', 'W7ZZ'),
       );
@@ -347,7 +347,7 @@ void main() {
           submit: 'B',
           pileupCallsigns: const ['2M0NZA', '2M0NZB'],
           primaryCallsign: '2M0NZA',
-          isNarrowedSubset: true,
+          scope: const PileupScope(isNarrowedSubset: true),
         ),
         isA<PileupMatchPartial>().having(
           (m) => m.callsign,

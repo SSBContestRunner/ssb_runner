@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
+import 'package:ssb_runner/audio/audio_monitor_log.dart';
 import 'package:ssb_runner/audio/audio_output_monitor.dart';
 import 'package:ssb_runner/audio/audio_output_probe.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
@@ -13,10 +14,9 @@ AudioOutputStatus _status({
   bool muted = false,
 }) {
   return AudioOutputStatus(
-    hasDevice: true,
+    device: const AudioOutputDevice(hasDevice: true, deviceName: 'Speakers'),
     volume: 0.5,
     muted: muted,
-    deviceName: 'Speakers',
     source: source,
   );
 }
@@ -78,13 +78,17 @@ AudioOutputMonitor _monitor(
   bool disabled = false,
 }) {
   return AudioOutputMonitor(
-    probe: probe,
-    readEngine: readEngine ?? () => _engineReady,
+    sources: AudioMonitorSources(
+      probe: probe,
+      readEngine: readEngine ?? () => _engineReady,
+    ),
+    timing: AudioMonitorTiming(
+      clock: clock,
+      sampleScheduler: sampleScheduler,
+      pollInterval: const Duration(seconds: 2),
+    ),
     visibilityFactory: visibilityFactory,
-    clock: clock,
-    sampleScheduler: sampleScheduler,
     disabled: disabled,
-    pollInterval: const Duration(seconds: 2),
   );
 }
 
@@ -270,4 +274,17 @@ void main() {
       );
     },
   );
+
+  test('a slow platform leg is logged with its threshold', () {
+    // Linux passes a null platformBudget, so the platform branch of the log
+    // would otherwise never execute on that platform.
+    AudioMonitorLog().reportSampleTiming(
+      post: Duration.zero,
+      platform: const Duration(milliseconds: 20),
+      postBudget: const Duration(milliseconds: 100),
+      platformBudget: const Duration(milliseconds: 8),
+    );
+
+    expect(logged('audio output sample was slow'), isTrue);
+  });
 }

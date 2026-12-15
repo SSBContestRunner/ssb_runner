@@ -23,7 +23,10 @@ on:
       - 'img/**'
       - 'LICENSE'
   pull_request:
-    branches: [main, dev]
+    # `release/**` bases carry the release PRs, so they must run the same gates:
+    # every base-ref-dependent gate (ratchet guard, stable API, diff coverage,
+    # new_files 100%, changed-test reruns) silently never runs otherwise.
+    branches: [main, dev, 'release/**']
   # The merge queue is not enabled today. Registering it now keeps the required
   # packaging checks from going permanently pending once it is (decision D1 in
   # docs/research/ci-run-43702798064-failure-analysis.md).
@@ -36,6 +39,15 @@ on:
     inputs:
       include_macos:
         description: Also run macOS compile check
+        type: boolean
+        default: false
+      # Seeding entry for the size baseline: a normal run always compares, and
+      # only this dispatch may write. `--write-baseline` replaces the whole file
+      # with the artifacts of that one step, so dispatch once per platform,
+      # download the uploaded JSON and merge its key into the committed
+      # tool/ci/binary_size_baseline.json by hand.
+      write_baselines:
+        description: Write the size baseline instead of comparing (upload the result)
         type: boolean
         default: false
 
@@ -184,10 +196,17 @@ jobs:
     # A docs-only PR has no coverage artifact to analyse, so it must stay skipped
     # instead of publishing an empty report (docs/design/
     # ci_docs_path_filtering_design.md §4.1-5).
+    #
+    # SonarCloud only serves quality gate data for `main` and pull requests; a
+    # branch-scoped request on any other branch is rejected with HTTP 403. The
+    # gate therefore runs exactly where it can prove the result, and
+    # `check_sonar_gate.py` treats any denial as a failure instead of reporting
+    # a false green on a branch it cannot inspect.
     if: >-
       always() && !cancelled() &&
-      (github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'push' && github.ref_type == 'branch') ||
+      ((github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/main') ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
         (github.event_name == 'pull_request' &&
           needs.static-analysis.outputs.code == 'true' &&
           github.event.pull_request.head.repo.full_name == github.repository))
@@ -364,6 +383,34 @@ jobs:
         # package run.
         run: dart run tool/check_windows_imports.dart build/windows/x64/runner/Release
 
+      - name: Compare the Windows bundle against the size baseline
+        # Artifacts may grow by at most 3% between builds
+        # (docs/design/quality_gates_strict.md §10). Git Bash provides the
+        # `$GITHUB_STEP_SUMMARY` expansion the report appends to; `python` is the
+        # interpreter the windows-latest image puts on PATH.
+        #
+        # `write_baselines` (dispatch only) seeds the key instead of comparing
+        # it; the updated JSON is uploaded below.
+        shell: bash
+        env:
+          INPUT_WRITE_BASELINES: ${{ inputs.write_baselines }}
+        run: |
+          flags=''
+          if [[ "$INPUT_WRITE_BASELINES" == 'true' ]]; then flags='--write-baseline'; fi
+          # shellcheck disable=SC2086 # $flags is empty or exactly one word.
+          python tool/ci/check_binary_size.py \
+            --artifact windows=build/windows/x64/runner/Release \
+            --baseline tool/ci/binary_size_baseline.json \
+            --summary "$GITHUB_STEP_SUMMARY" $flags
+
+      - name: Upload the updated size baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-size-baseline-windows
+          path: tool/ci/binary_size_baseline.json
+          if-no-files-found: error
+
   compile-linux:
     name: Compile (linux)
     # Same image as package-linux: the runner links against the container's
@@ -388,6 +435,8 @@ jobs:
       - name: Build Linux runner
         # Same CMake configuration and build hooks as the packaged build (including the
         # -Wall -Werror setting in linux/CMakeLists.txt); only packaging is skipped.
+        # The artifact size gate runs in release.yml's smoke-test-debian: this job's
+        # image carries no Python interpreter (docs/design/quality_gates_strict.md §10).
         run: flutter build linux --release
 
   compile-macos:
@@ -415,3 +464,27 @@ jobs:
         # Compiles macos/Runner (Swift + Xcode project settings) that `flutter test` never
         # touches; the universal-slice and signing assertions stay with package-macos.
         run: flutter build macos --release
+
+      - name: Compare the macOS bundle against the size baseline
+        # Same 3% budget as the other platforms; the Linux bundle is measured in
+        # smoke-test-debian because its toolchain container ships no Python
+        # (docs/design/quality_gates_strict.md §10). `write_baselines` (dispatch
+        # only) seeds the key instead of comparing it.
+        env:
+          INPUT_WRITE_BASELINES: ${{ inputs.write_baselines }}
+        run: |
+          flags=''
+          if [[ "$INPUT_WRITE_BASELINES" == 'true' ]]; then flags='--write-baseline'; fi
+          # shellcheck disable=SC2086 # $flags is empty or exactly one word.
+          python3 tool/ci/check_binary_size.py \
+            --artifact macos="build/macos/Build/Products/Release/SSB Runner.app" \
+            --baseline tool/ci/binary_size_baseline.json \
+            --summary "$GITHUB_STEP_SUMMARY" $flags
+
+      - name: Upload the updated size baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-size-baseline-macos
+          path: tool/ci/binary_size_baseline.json
+          if-no-files-found: error

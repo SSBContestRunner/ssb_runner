@@ -7,6 +7,8 @@ import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/db/history_backup.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 Map<String, Object?> _minimalBackup({
   int schemaVersion = 7,
@@ -30,19 +32,25 @@ Map<String, Object?> _minimalBackup({
 
 TrainingRunReview _review() {
   final metadata = TrainingRunMetadata(
-    runId: 'run-1',
-    contestId: 'CQ-WPX',
-    contestName: 'CQ WPX SSB',
-    modeId: TrainingMode.run.id,
-    difficultyId: TrainingDifficulty.standard.id,
-    questionSeed: 7,
-    audioSeed: 7,
-    startedAt: DateTime.utc(2026, 11, 10, 10),
+    session: TrainingSession(
+      contestId: 'CQ-WPX',
+      contestName: 'CQ WPX SSB',
+      modeId: TrainingMode.run.id,
+      difficultyId: TrainingDifficulty.standard.id,
+    ),
+    environment: const TrainingRunEnvironment(
+      seeds: TrainingSeeds(questionSeed: 7, audioSeed: 7),
+    ),
+    start: TrainingRunStart(
+      runId: 'run-1',
+      startedAt: DateTime.utc(2026, 11, 10, 10),
+    ),
   );
   return TrainingRunReview.fromQsos(
     metadata: metadata,
     qsos: const <QsoTableData>[],
     score: 0,
+    timing: TrainingRunTiming(endedAt: DateTime.now().toUtc()),
   );
 }
 

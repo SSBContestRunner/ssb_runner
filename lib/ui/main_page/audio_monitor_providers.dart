@@ -14,11 +14,11 @@ final audioOutputMonitorProvider = Provider<AudioOutputMonitor?>(
 /// Latest snapshot of the output monitor; [AudioMonitorSnapshot.initial] when
 /// no monitor exists.
 final audioMonitorSnapshotProvider =
-    NotifierProvider<AudioMonitorSnapshotNotifier, AudioMonitorSnapshot>(
-      AudioMonitorSnapshotNotifier.new,
+    NotifierProvider<_AudioMonitorSnapshotNotifier, AudioMonitorSnapshot>(
+      _AudioMonitorSnapshotNotifier.new,
     );
 
-class AudioMonitorSnapshotNotifier extends Notifier<AudioMonitorSnapshot> {
+class _AudioMonitorSnapshotNotifier extends Notifier<AudioMonitorSnapshot> {
   @override
   AudioMonitorSnapshot build() {
     final monitor = ref.watch(audioOutputMonitorProvider);

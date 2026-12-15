@@ -7,17 +7,23 @@ class CoverageReport {
   new({
     required this.thresholds,
     required this.overall,
+    required this.branch,
     required this.directories,
     required this.diff,
+    required this.newFiles,
     required this.misses,
   });
 
   final CoverageThresholds thresholds;
   final CoverageStats overall;
+  final BranchStats branch;
   final List<DirectoryResult> directories;
 
   /// Null when the run has no PR base to diff against (push / merge_group).
   final DiffResult? diff;
+
+  /// Null when the run has no PR base to compute added files.
+  final NewFilesResult? newFiles;
 
   /// Thresholds that are currently not met. In `report_only` mode these are
   /// displayed but never change the exit code.
@@ -29,6 +35,27 @@ class CoverageReport {
   bool get diffGatePassed =>
       !diffGateApplicable || diff!.stats.percent >= thresholds.diff.minPercent;
 
+  bool get branchGateConfigured => thresholds.branch.minPercent > 0;
+
+  bool get branchGatePassed =>
+      !branchGateConfigured || branch.percent >= thresholds.branch.minPercent;
+
+  bool get newFilesGateConfigured => thresholds.newFiles.minPercent > 0;
+
+  bool get newFilesGatePassed {
+    if (!newFilesGateConfigured) {
+      return true;
+    }
+    final result = newFiles;
+    if (result == null) {
+      return true;
+    }
+    return result.missing.isEmpty &&
+        !result.hasUncoveredLines &&
+        (result.stats.total == 0 ||
+            result.stats.percent >= thresholds.newFiles.minPercent);
+  }
+
   bool get overallGateConfigured => thresholds.total.minPercent > 0;
 
   bool get overallGatePassed =>
@@ -39,8 +66,10 @@ CoverageReport buildReport({
   required CoverageThresholds thresholds,
   required LcovFile filteredLcov,
   required DiffResult? diff,
+  NewFilesResult? newFiles,
 }) {
   final overall = overallStats(filteredLcov);
+  final branch = overallBranchStats(filteredLcov);
   final directories = directoryResults(
     lcov: filteredLcov,
     thresholds: thresholds.directories,
@@ -54,6 +83,31 @@ CoverageReport buildReport({
       'PR diff coverage ${_percent(diff.stats)} is below '
       '${_threshold(thresholds.diff.minPercent)}',
     );
+  }
+
+  if (thresholds.branch.minPercent > 0 &&
+      branch.total > 0 &&
+      branch.percent < thresholds.branch.minPercent) {
+    misses.add(
+      'Branch coverage ${_branchPercent(branch)} is below '
+      '${_threshold(thresholds.branch.minPercent)}',
+    );
+  }
+
+  if (newFiles != null && thresholds.newFiles.minPercent > 0) {
+    if (newFiles.missing.isNotEmpty) {
+      misses.add(
+        '${newFiles.missing.length} added file(s) are not instrumented: '
+        '${newFiles.missing.join(', ')}',
+      );
+    }
+    if (newFiles.stats.total > 0 &&
+        newFiles.stats.percent < thresholds.newFiles.minPercent) {
+      misses.add(
+        'New-file coverage ${_percent(newFiles.stats)} is below '
+        '${_threshold(thresholds.newFiles.minPercent)}',
+      );
+    }
   }
 
   for (final directory in directories) {
@@ -76,8 +130,10 @@ CoverageReport buildReport({
   return CoverageReport(
     thresholds: thresholds,
     overall: overall,
+    branch: branch,
     directories: directories,
     diff: diff,
+    newFiles: newFiles,
     misses: misses,
   );
 }
@@ -110,6 +166,12 @@ String buildSummaryMarkdown(CoverageReport report, {String? runUrl}) {
       '(${report.overall.covered}/${report.overall.total}) '
       '| ${report.overallGateConfigured ? _threshold(report.thresholds.total.minPercent) : '–'} '
       '| ${_status(report.overallGatePassed)} |',
+    )
+    ..writeln(
+      '| Branches | ${_branchPercent(report.branch)} '
+      '(${report.branch.covered}/${report.branch.total}) '
+      '| ${report.branchGateConfigured ? _threshold(report.thresholds.branch.minPercent) : '–'} '
+      '| ${_status(report.branchGatePassed)} |',
     );
 
   if (report.diff == null) {
@@ -126,6 +188,21 @@ String buildSummaryMarkdown(CoverageReport report, {String? runUrl}) {
       '| PR diff | ${_percent(diff.stats)} '
       '(${diff.stats.covered}/${diff.stats.total}) | $threshold '
       '| ${_status(report.diffGatePassed)} |',
+    );
+  }
+
+  if (report.newFiles == null) {
+    buffer.writeln('| New files | – | – | not a PR run |');
+  } else if (report.newFiles!.stats.total == 0 &&
+      report.newFiles!.missing.isEmpty) {
+    buffer.writeln('| New files | no added production files | – | – |');
+  } else {
+    final newFiles = report.newFiles!;
+    buffer.writeln(
+      '| New files | ${_percent(newFiles.stats)} '
+      '(${newFiles.stats.covered}/${newFiles.stats.total}) | '
+      '${_threshold(report.thresholds.newFiles.minPercent)} '
+      '| ${_status(report.newFilesGatePassed)} |',
     );
   }
 
@@ -161,6 +238,31 @@ String buildSummaryMarkdown(CoverageReport report, {String? runUrl}) {
     buffer
       ..writeln()
       ..writeln('No uncovered executable lines in the PR diff.');
+  }
+
+  final newFiles = report.newFiles;
+  if (newFiles != null && newFiles.hasUncoveredLines) {
+    buffer
+      ..writeln()
+      ..writeln('### Uncovered lines in added files')
+      ..writeln()
+      ..writeln('| File | Uncovered lines |')
+      ..writeln('| :--- | :--- |');
+    for (final file in newFiles.files) {
+      if (file.uncoveredLines.isEmpty) {
+        continue;
+      }
+      buffer.writeln('| `${file.path}` | ${_ranges(file.uncoveredLines)} |');
+    }
+  }
+  if (newFiles != null && newFiles.missing.isNotEmpty) {
+    buffer
+      ..writeln()
+      ..writeln('### Added files missing from the LCOV')
+      ..writeln();
+    for (final path in newFiles.missing) {
+      buffer.writeln('- `$path`');
+    }
   }
 
   if (report.misses.isEmpty) {
@@ -209,6 +311,9 @@ List<String> buildAnnotations(CoverageReport report, {int limit = 50}) {
 }
 
 String _percent(CoverageStats stats) => '${stats.percent.toStringAsFixed(1)}%';
+
+String _branchPercent(BranchStats stats) =>
+    '${stats.percent.toStringAsFixed(1)}%';
 
 String _threshold(double value) => '${value.toStringAsFixed(1)}%';
 

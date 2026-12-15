@@ -34,7 +34,10 @@ import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/release_channel_controls.dart';
+import 'package:ssb_runner/ui/main_page/settings/settings_history_section.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
@@ -171,12 +174,16 @@ Future<_Scope> _pumpScope(
   }
   final manager = ContestManager(
     contestDataManager: ContestDataManager(
-      audioLoader: AudioLoader(),
-      audioPlayer: AudioPlayer(),
-      appSettings: settings,
-      appDatabase: database,
-      callsignLoader: CallsignLoader(),
-      dxccManager: dxccManager,
+      audio: ContestAudioPorts(
+        audioLoader: AudioLoader(),
+        audioPlayer: AudioPlayer(),
+        appSettings: settings,
+      ),
+      storage: ContestStoragePorts(
+        appDatabase: database,
+        callsignLoader: CallsignLoader(),
+        dxccManager: dxccManager,
+      ),
       inputHandler: ContestInputHandler(),
     ),
   );
@@ -558,21 +565,34 @@ void main() {
             reviews: [
               TrainingRunReview(
                 metadata: TrainingRunMetadata(
-                  runId: 'run-1',
-                  contestId: 'CQ-WPX',
-                  contestName: 'CQ WPX',
-                  modeId: 'run',
-                  difficultyId: 'hard',
-                  questionSeed: 77,
-                  audioSeed: 88,
-                  startedAt: DateTime.utc(2026, 12, 2),
+                  session: const TrainingSession(
+                    contestId: 'CQ-WPX',
+                    contestName: 'CQ WPX',
+                    modeId: 'run',
+                    difficultyId: 'hard',
+                  ),
+                  environment: const TrainingRunEnvironment(
+                    seeds: TrainingSeeds(questionSeed: 77, audioSeed: 88),
+                  ),
+                  start: TrainingRunStart(
+                    runId: 'run-1',
+                    startedAt: DateTime.utc(2026, 12, 2),
+                  ),
                 ),
-                endedAt: DateTime.utc(2026, 12, 2, 0, 5),
-                qsoCount: 10,
-                correctCount: 9,
-                callsignErrors: 1,
-                exchangeErrors: 0,
-                score: 25,
+                tally: const TrainingRunTally(
+                  score: TrainingRunScore(
+                    score: 25,
+                    qsoCount: 10,
+                    correctCount: 9,
+                  ),
+                  errors: TrainingRunErrors(
+                    callsignErrors: 1,
+                    exchangeErrors: 0,
+                  ),
+                ),
+                timing: TrainingRunTiming(
+                  endedAt: DateTime.utc(2026, 12, 2, 0, 5),
+                ),
               ),
             ],
           ),

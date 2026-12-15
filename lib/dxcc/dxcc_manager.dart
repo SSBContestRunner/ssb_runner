@@ -50,8 +50,7 @@ class DxccManager {
       log.warn(
         'dxcc cache write failed, continuing without cache',
         tag: 'dxcc',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
     _assign(bundled);
@@ -76,16 +75,14 @@ class DxccManager {
             call: row.call,
             dxccId: row.dxccId,
             continent: row.continent,
-            cqz: row.cqz,
-            ituz: row.ituz,
+            zones: (cqz: row.cqz, ituz: row.ituz),
           ),
       ];
     } on Object catch (error, stackTrace) {
       log.warn(
         'dxcc cache read failed, loading bundled data',
         tag: 'dxcc',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       return const <PrefixRow>[];
     }

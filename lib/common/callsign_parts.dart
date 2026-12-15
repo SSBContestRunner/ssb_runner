@@ -1,5 +1,8 @@
 final _callsignSegmentPattern = RegExp(r'^[A-Z0-9]*[0-9][A-Z]+$');
 
+/// Letters that follow the last digit of a callsign, e.g. `KDT` in `2E0KDT`.
+final _suffixPattern = RegExp(r'[0-9]([A-Z]+)$');
+
 /// Structural breakdown of an amateur radio callsign for partial matching.
 ///
 /// Separates slash modifiers (e.g. `2E0KDT/P`, `9A/DF2AJ`, `9A/S51TA/P`) so
@@ -31,14 +34,7 @@ CallsignParts parseCallsignParts(String callsign) {
 }
 
 String _extractBaseCallsign(String full) {
-  if (!full.contains('/')) {
-    return full;
-  }
-
-  final segments = [
-    for (final raw in full.split('/'))
-      if (raw.isNotEmpty) raw,
-  ];
+  final segments = _nonEmptySegments(full);
   if (segments.isEmpty) {
     return full;
   }
@@ -46,55 +42,34 @@ String _extractBaseCallsign(String full) {
     return segments.single;
   }
 
-  // Prefer segments shaped like a complete callsign (contains a digit followed
-  // by one or more trailing letters). Portable/area modifiers such as `/P`,
-  // `/M`, `/MM`, `/QRP`, `/1` and prefix tags such as `9A/`, `CE3/` do not
-  // match this shape.
   final callsignSegments = [
     for (final segment in segments)
       if (_callsignSegmentPattern.hasMatch(segment)) segment,
   ];
   if (callsignSegments.isNotEmpty) {
-    // If multiple segments look like callsigns (e.g. `3W2LI/PD9DX`), pick the
-    // longest (breaking ties toward the last segment).
-    var best = callsignSegments.first;
-    for (final segment in callsignSegments.skip(1)) {
-      if (segment.length >= best.length) {
-        best = segment;
-      }
-    }
-    return best;
+    return _longestSegment(callsignSegments, tiesToLast: true);
   }
+  return _longestSegment(segments);
+}
 
-  // Fallback for exotic callsigns without trailing letters after a digit.
-  var longest = segments.first;
+List<String> _nonEmptySegments(String full) => [
+  for (final raw in full.split('/'))
+    if (raw.isNotEmpty) raw,
+];
+
+/// Longest segment; [tiesToLast] lets `3W2LI/PD9DX` prefer the trailing one.
+String _longestSegment(List<String> segments, {bool tiesToLast = false}) {
+  var best = segments.first;
   for (final segment in segments.skip(1)) {
-    if (segment.length > longest.length) {
-      longest = segment;
+    final replaces = tiesToLast
+        ? segment.length >= best.length
+        : segment.length > best.length;
+    if (replaces) {
+      best = segment;
     }
   }
-  return longest;
+  return best;
 }
 
-String _extractSuffix(String base) {
-  var lastDigit = -1;
-  for (var i = base.length - 1; i >= 0; i--) {
-    final code = base.codeUnitAt(i);
-    if (code >= 48 && code <= 57) {
-      lastDigit = i;
-      break;
-    }
-  }
-  if (lastDigit < 0 || lastDigit + 1 >= base.length) {
-    return '';
-  }
-
-  final tail = base.substring(lastDigit + 1);
-  for (var i = 0; i < tail.length; i++) {
-    final code = tail.codeUnitAt(i);
-    if (code < 65 || code > 90) {
-      return '';
-    }
-  }
-  return tail;
-}
+String _extractSuffix(String base) =>
+    _suffixPattern.firstMatch(base)?.group(1) ?? '';

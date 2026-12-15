@@ -1,30 +1,18 @@
 import 'dart:async';
-import 'dart:ui' show AppExitResponse;
 
-import 'package:catcher_2/catcher_2.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:ssb_runner/db/history_maintenance.dart';
-import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/l10n/locale_resolution.dart';
-import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
-import 'package:ssb_runner/platform/capabilities.dart';
-import 'package:ssb_runner/platform/input/composition_flush.dart';
-import 'package:ssb_runner/platform/single_instance/single_instance.dart';
-import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/state/app_preferences_providers.dart';
+import 'package:ssb_runner/platform/exit/exit_flow.dart';
 import 'package:ssb_runner/state/app_providers.dart';
-import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/ui/diagnostics_actions.dart';
-import 'package:ssb_runner/ui/main_app/deferred_ui_prefetch.dart';
-import 'package:ssb_runner/ui/main_app/exit_flow.dart';
-import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
+import 'package:ssb_runner/ui/main_app/app_preferences_providers.dart';
+import 'package:ssb_runner/ui/main_app/main_app_lifecycle.dart';
+import 'package:ssb_runner/ui/main_app/main_app_shell.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
-import 'package:ssb_runner/ui/theme/app_theme.dart';
-import 'package:toastification/toastification.dart';
 
+/// Root widget: installs the platform hooks and renders the boot state.
 class MainApp extends ConsumerStatefulWidget {
   const new({super.key});
 
@@ -33,233 +21,38 @@ class MainApp extends ConsumerStatefulWidget {
 }
 
 class _MainAppState extends ConsumerState<MainApp> {
-  late final AppLifecycleListener _listener;
-
-  /// Cached in `initState`: Riverpod forbids touching `ref` from `dispose`.
-  late final MainAppBootstrap _bootstrap = ref.read(appBootstrapProvider);
-
-  /// Toasts are only shown once the overlay exists.
-  bool _uiReady = false;
+  /// Cached on first use: Riverpod forbids touching `ref` from `dispose`.
+  late final MainAppLifecycle _lifecycle = MainAppLifecycle(
+    ref: ref,
+    bootstrap: ref.read(appBootstrapProvider),
+  );
 
   @override
   void initState() {
     super.initState();
-    _listener = AppLifecycleListener(onExitRequested: _handleExitRequest);
-    final bootstrap = _bootstrap;
-    bootstrap.installExitHooks(onPageHide: bootstrap.deinitAudio);
-    // The web engine drops the post-composition update, so the uppercase
-    // formatter would never run for text an IME just committed.
-    installWebCompositionFlush();
-
-    storagePressureRevision.addListener(_showStoragePressureWarning);
-    backupReminderRevision.addListener(_showBackupReminder);
-
-    // The window is hidden until the first frame is on screen, so it appears
-    // straight into the loading view instead of as a blank window.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      boot.markFirstFrame();
-      _uiReady = true;
-      unawaited(bootstrap.revealWindow());
-      log.info(
-        'first frame visible',
-        tag: 'boot',
-        fields: <String, Object?>{
-          'sinceProcessMs': boot.sinceProcessMs,
-          'sinceMainMs': boot.elapsedMs,
-        },
-      );
-      unawaited(ref.read(appBootProvider.notifier).start());
-    });
-
-    bootstrap.scheduleTestWindowClose();
-  }
-
-  Future<void> _ensureFontsForCurrentLanguage(AppLanguage language) async {
-    final explicit = appLanguageLocale(language);
-    final resolved = resolveAppLocale(
-      explicit == null
-          ? WidgetsBinding.instance.platformDispatcher.locales
-          : <Locale>[explicit],
-      AppLocalizations.supportedLocales,
-    );
-    await _bootstrap.loadFonts(resolved);
-  }
-
-  /// Last line of defence for "the window closed but the process stays".
-  ///
-  /// The bounded cleanup, the audio settle step and the force-exit fallback live
-  /// in the desktop exit port; the browser only gets best-effort pagehide
-  /// cleanup.
-  Future<AppExitResponse> _handleExitRequest() {
-    ref.read(appExitSignalProvider).requested = true;
-
-    // A resize within the last 500ms may still be debounced.
-    ref.read(windowGeometryProvider).flush();
-    final bootstrap = _bootstrap;
-    return bootstrap.requestAppExit(
-      bootstrap,
-      ref.read(audioInitTrackerProvider),
-    );
-  }
-
-  /// Stops this page so another tab can take over the single instance.
-  ///
-  /// The coordinator in `web/index.html` only releases the Web Lock after this
-  /// completes, so the database and the audio device are already closed when
-  /// the other tab starts (docs/design/web_single_instance_design.md §4.2).
-  Future<void> _handOverInstance() {
-    ref.read(appExitSignalProvider).requested = true;
-    // A resize within the last 500ms may still be debounced.
-    ref.read(windowGeometryProvider).flush();
-    final bootstrap = _bootstrap;
-    return bootstrap.requestAppExit(
-      bootstrap,
-      ref.read(audioInitTrackerProvider),
-    );
-  }
-
-  void _showStoragePressureWarning() {
-    _showMaintenanceWarning(
-      AppL10n.current.storageAlmostFull,
-      AppL10n.current.storageBackupHint,
-    );
-  }
-
-  void _showBackupReminder() {
-    // The reminder is a web storage concern; desktop history is a normal file.
-    if (!PlatformCapabilities.isWeb) {
-      return;
-    }
-    _showMaintenanceWarning(
-      AppL10n.current.historyBackupReminder,
-      AppL10n.current.storageBackupHint,
-    );
-  }
-
-  void _showMaintenanceWarning(String title, String? description) {
-    if (!_uiReady) {
-      return;
-    }
-    toastification.show(
-      title: Text(title),
-      description: description == null ? null : Text(description),
-      autoCloseDuration: const Duration(seconds: 8),
-      type: ToastificationType.warning,
-      style: ToastificationStyle.fillColored,
-    );
-  }
-
-  /// Reacts to a finished boot: starts the monitor, prefetches deferred UI,
-  /// surfaces a non-fatal warning and arms a web challenge.
-  void _handleBootState(AppBootState state) {
-    if (state case AppBootFailed()) {
-      // The page keeps the Web Lock while the failure screen is up, so a
-      // waiting tab sees why the instance is not handed over instead of
-      // starting the same failing build next to it (design §4.3).
-      setSingleInstanceState(SingleInstanceState.failed);
-      return;
-    }
-    if (state is! AppBootReady) {
-      return;
-    }
-
-    final bootstrap = _bootstrap;
-    bootstrap.startAudioMonitor();
-    final settings = state.deps.settings;
-    _applyWebChallenge(bootstrap, settings);
-    final prefetch =
-        bootstrap.prefetchDeferredUi ?? prefetchDeferredUiForSettings;
-    unawaited(prefetch(settings));
-    unawaited(_ensureFontsForCurrentLanguage(ref.read(appLanguageProvider)));
-
-    final warning = state.deps.warning;
-    if (warning != null) {
-      // The overlay may not be mounted yet when startup finishes before the
-      // first frame.
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _showStartupWarning(warning),
-      );
-    }
-  }
-
-  /// Arms a challenge delivered through `?challenge=` on the web build.
-  ///
-  /// Native builds return absent; the query string is consumed (and removed)
-  /// before the first run so a refresh cannot re-arm it.
-  void _applyWebChallenge(MainAppBootstrap bootstrap, AppSettings settings) {
-    final query = bootstrap.takeWebChallengeQuery();
-    if (!query.present) {
-      return;
-    }
-    final payload = query.payload;
-    if (payload == null) {
-      toastification.show(
-        title: Text(AppL10n.current.shareWebChallengeFailed),
-        autoCloseDuration: const Duration(seconds: 6),
-        type: ToastificationType.warning,
-        style: ToastificationStyle.fillColored,
-      );
-      return;
-    }
-    settings.armChallenge(PendingChallenge.fromPayload(payload));
-    toastification.show(
-      title: Text(AppL10n.current.shareWebChallengeLoaded),
-      autoCloseDuration: const Duration(seconds: 6),
-      type: ToastificationType.info,
-      style: ToastificationStyle.fillColored,
-    );
+    _lifecycle.attach();
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(appBootProvider, (previous, next) => _handleBootState(next));
+    ref.listen(appBootProvider, (previous, next) {
+      _lifecycle.handleBootState(next);
+    });
     ref.listen(appLanguageProvider, (previous, next) {
       if (previous != null && previous != next) {
-        unawaited(_ensureFontsForCurrentLanguage(next));
+        unawaited(_lifecycle.reloadFonts(next));
       }
     });
 
-    final language = ref.watch(appLanguageProvider);
-    final themeMode = ref.watch(appThemeModeProvider);
-    final bootstrap = _bootstrap;
-
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      // The browser only allows audio to start inside a user gesture, so the
-      // first click anywhere unlocks the engine instead of waiting for the run
-      // button to do it.
-      onPointerDown: (_) {
-        if (!bootstrap.startsAudioDuringBoot()) {
-          unawaited(bootstrap.initAudio());
-        }
-      },
-      child: ToastificationWrapper(
-        child: MaterialApp(
-          navigatorKey: Catcher2.navigatorKey,
-          title: 'SSB Runner',
-          locale: appLanguageLocale(language),
-          localeListResolutionCallback: resolveAppLocale,
-          localizationsDelegates: appLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          builder: (context, child) {
-            AppL10n.current = AppLocalizations.of(context);
-            return child ?? const SizedBox.shrink();
-          },
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          themeMode: themeMode,
-          home: _BootStateView(onHandover: _handOverInstance),
-        ),
-      ),
+    return MainAppShell(
+      bootstrap: _lifecycle.bootstrap,
+      home: _BootStateView(onHandover: _lifecycle.handOverInstance),
     );
   }
 
   @override
   void dispose() {
-    _bootstrap.disposeAudioMonitor();
-    storagePressureRevision.removeListener(_showStoragePressureWarning);
-    backupReminderRevision.removeListener(_showBackupReminder);
-    _listener.dispose();
+    _lifecycle.detach();
     super.dispose();
   }
 }
@@ -285,22 +78,14 @@ class _BootStateView extends ConsumerWidget {
           message: message,
           retryable: retryable,
           storage: storage,
-          onRetry: ref.read(appBootstrapProvider).restartApplication,
+          onRetry: ref
+              .read(appBootstrapProvider)
+              .host
+              .process
+              .restartApplication,
         );
     }
   }
-}
-
-/// Reports a non-fatal startup problem, such as the history not being where the
-/// user expects it, without keeping the app from running.
-void _showStartupWarning(String message) {
-  toastification.show(
-    title: Text(AppL10n.current.startupWarningTitle),
-    description: Text(message),
-    type: ToastificationType.warning,
-    style: ToastificationStyle.fillColored,
-    autoCloseDuration: const Duration(seconds: 10),
-  );
 }
 
 /// Splash shown between the first frame and `application ready`.
@@ -345,24 +130,17 @@ class _BootSplash extends StatelessWidget {
   }
 }
 
+/// Maps a [BootTrace.stage] key to the label shown while the app boots.
 String _bootStageLabel(AppLocalizations l10n, String? stage) {
-  switch (stage) {
-    case 'prefs_ready':
-      return l10n.startupLoadingSettings;
-    case 'worker_manager_init':
-      return l10n.startupPreparingWorkers;
-    case 'db_ready':
-    case 'db_health':
-      return l10n.startupOpeningStorage;
-    case 'dxcc_loaded':
-      return l10n.startupLoadingRules;
-    case 'callsign_loaded':
-      return l10n.startupLoadingCallsigns;
-    case 'soloud_init':
-      return l10n.startupStartingAudio;
-    default:
-      return l10n.startupPreparing;
-  }
+  return switch (stage) {
+    'prefs_ready' => l10n.startupLoadingSettings,
+    'worker_manager_init' => l10n.startupPreparingWorkers,
+    'db_ready' || 'db_health' => l10n.startupOpeningStorage,
+    'dxcc_loaded' => l10n.startupLoadingRules,
+    'callsign_loaded' => l10n.startupLoadingCallsigns,
+    'soloud_init' => l10n.startupStartingAudio,
+    _ => l10n.startupPreparing,
+  };
 }
 
 class _StartupFailure extends StatelessWidget {

@@ -19,8 +19,7 @@ Future<void> hideWindowUntilFirstFrame() async {
     log.warn(
       'window hide failed',
       tag: 'boot',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
   }
 }
@@ -53,8 +52,7 @@ Future<void> revealWindow() async {
     log.warn(
       'window configure failed',
       tag: 'boot',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
   }
 
@@ -73,8 +71,7 @@ Future<void> revealWindow() async {
     log.error(
       'window show failed',
       tag: 'boot',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
   }
 }
@@ -103,8 +100,7 @@ void scheduleTestWindowClose({Map<String, String>? environment}) {
       log.warn(
         'test window close failed',
         tag: 'exit',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
   });

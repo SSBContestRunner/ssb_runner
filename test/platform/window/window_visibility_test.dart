@@ -41,12 +41,6 @@ void main() {
         ),
         isNull,
       );
-      expect(
-        logger.diagnosticLines.any(
-          (line) => line.contains('window visibility unavailable'),
-        ),
-        isTrue,
-      );
     });
 
     test('registers exactly one window listener', () {

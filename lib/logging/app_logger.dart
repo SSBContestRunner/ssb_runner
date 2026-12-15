@@ -6,8 +6,7 @@ import 'package:logger/logger.dart';
 import 'package:ssb_runner/logging/app_log_printer.dart';
 import 'package:ssb_runner/logging/redaction.dart';
 
-/// Tag used when no subsystem is given.
-const String defaultTag = 'app';
+part 'app_logger_globals.dart';
 
 const int _contextBufferSize = 200;
 const int _preFrameBufferSize = 512;
@@ -19,43 +18,6 @@ const int _maxLogFileSizeKb = 5 * 1024;
 const int _maxRotatedFileCount = 10;
 
 const Level _defaultLevel = kReleaseMode ? Level.info : Level.debug;
-
-AppLogger? _current;
-
-/// Global logging entry point.
-///
-/// Safe to call at any time: before [installLogger] it lazily falls back to a
-/// console-only logger so early startup failures are never lost.
-AppLogger get log => _current ??= AppLogger.consoleOnly();
-
-/// Installs the process-wide logger.
-void installLogger(AppLogger appLogger) => _current = appLogger;
-
-bool _suppressPrintCapture = false;
-
-/// Zone hook that routes `print` output into the log stream.
-///
-/// A Windows release build runs as a GUI process with no console, so anything a
-/// plugin writes through `print` would otherwise be discarded.
-ZoneSpecification appZoneSpecification() {
-  return ZoneSpecification(
-    print: (self, parent, zone, line) {
-      if (_suppressPrintCapture) {
-        // Output produced by the logging pipeline itself: send it straight to
-        // the real stdout to avoid an infinite loop.
-        parent.print(zone, line);
-        return;
-      }
-
-      _suppressPrintCapture = true;
-      try {
-        log.debug(line, tag: 'stdout');
-      } finally {
-        _suppressPrintCapture = false;
-      }
-    },
-  );
-}
 
 /// Application logging facade.
 ///
@@ -91,10 +53,29 @@ class AppLogger {
       );
     }
 
-    return AppLogger._(primary, console, filters, ring, null);
+    return AppLogger._((
+      primary: primary,
+      console: console,
+      filters: filters,
+      ring: ring,
+      file: null,
+    ));
   }
 
-  new _(this._primary, this._console, this._filters, this._ring, this._file);
+  new _(
+    ({
+      Logger primary,
+      Logger? console,
+      List<LogFilter> filters,
+      MemoryOutput? ring,
+      AdvancedFileOutput? file,
+    })
+    parts,
+  ) : _primary = parts.primary,
+      _console = parts.console,
+      _filters = parts.filters,
+      _ring = parts.ring,
+      _file = parts.file;
 
   /// Console-only logger used before the file sink is available.
   factory consoleOnly() {
@@ -105,7 +86,13 @@ class AppLogger {
       printer: AppLogPrinter(),
     );
 
-    return AppLogger._(logger, null, <LogFilter>[filter], null, null);
+    return AppLogger._((
+      primary: logger,
+      console: null,
+      filters: <LogFilter>[filter],
+      ring: null,
+      file: null,
+    ));
   }
 
   /// Logger backed by a rotating file sink and an in-memory context buffer.
@@ -146,7 +133,13 @@ class AppLogger {
       );
     }
 
-    return AppLogger._(primary, console, filters, ring, file);
+    return AppLogger._((
+      primary: primary,
+      console: console,
+      filters: filters,
+      ring: ring,
+      file: file,
+    ));
   }
 
   /// Logger used before the first frame: keeps records in memory only.
@@ -166,7 +159,13 @@ class AppLogger {
       printer: AppLogPrinter(),
     );
 
-    return AppLogger._(logger, null, <LogFilter>[filter], ring, null);
+    return AppLogger._((
+      primary: logger,
+      console: null,
+      filters: <LogFilter>[filter],
+      ring: ring,
+      file: null,
+    ));
   }
 
   /// Creates the file-backed logger and writes everything the pre-frame
@@ -213,16 +212,8 @@ class AppLogger {
     String tag = defaultTag,
     Map<String, Object?> fields = const <String, Object?>{},
     Object? error,
-    StackTrace? stackTrace,
   }) {
-    _log(
-      Level.trace,
-      message,
-      tag: tag,
-      fields: fields,
-      error: error,
-      stackTrace: stackTrace,
-    );
+    _log(Level.trace, message, (tag: tag, fields: fields, error: error));
   }
 
   void debug(
@@ -230,16 +221,8 @@ class AppLogger {
     String tag = defaultTag,
     Map<String, Object?> fields = const <String, Object?>{},
     Object? error,
-    StackTrace? stackTrace,
   }) {
-    _log(
-      Level.debug,
-      message,
-      tag: tag,
-      fields: fields,
-      error: error,
-      stackTrace: stackTrace,
-    );
+    _log(Level.debug, message, (tag: tag, fields: fields, error: error));
   }
 
   void info(
@@ -247,16 +230,8 @@ class AppLogger {
     String tag = defaultTag,
     Map<String, Object?> fields = const <String, Object?>{},
     Object? error,
-    StackTrace? stackTrace,
   }) {
-    _log(
-      Level.info,
-      message,
-      tag: tag,
-      fields: fields,
-      error: error,
-      stackTrace: stackTrace,
-    );
+    _log(Level.info, message, (tag: tag, fields: fields, error: error));
   }
 
   void warn(
@@ -264,16 +239,8 @@ class AppLogger {
     String tag = defaultTag,
     Map<String, Object?> fields = const <String, Object?>{},
     Object? error,
-    StackTrace? stackTrace,
   }) {
-    _log(
-      Level.warning,
-      message,
-      tag: tag,
-      fields: fields,
-      error: error,
-      stackTrace: stackTrace,
-    );
+    _log(Level.warning, message, (tag: tag, fields: fields, error: error));
   }
 
   void error(
@@ -281,16 +248,8 @@ class AppLogger {
     String tag = defaultTag,
     Map<String, Object?> fields = const <String, Object?>{},
     Object? error,
-    StackTrace? stackTrace,
   }) {
-    _log(
-      Level.error,
-      message,
-      tag: tag,
-      fields: fields,
-      error: error,
-      stackTrace: stackTrace,
-    );
+    _log(Level.error, message, (tag: tag, fields: fields, error: error));
     _dumpContext();
   }
 
@@ -299,16 +258,8 @@ class AppLogger {
     String tag = defaultTag,
     Map<String, Object?> fields = const <String, Object?>{},
     Object? error,
-    StackTrace? stackTrace,
   }) {
-    _log(
-      Level.fatal,
-      message,
-      tag: tag,
-      fields: fields,
-      error: error,
-      stackTrace: stackTrace,
-    );
+    _log(Level.fatal, message, (tag: tag, fields: fields, error: error));
     _dumpContext();
   }
 
@@ -330,7 +281,7 @@ class AppLogger {
   }
 
   /// Switches between the default level and trace-level verbose logging.
-  void setVerbose(bool verbose) {
+  void setVerbose({required bool verbose}) {
     final level = verbose ? Level.trace : _defaultLevel;
     for (final filter in _filters) {
       filter.level = level;
@@ -354,17 +305,15 @@ class AppLogger {
 
   void _log(
     Level level,
-    String message, {
-    required String tag,
-    required Map<String, Object?> fields,
-    Object? error,
-    StackTrace? stackTrace,
-  }) {
+    String message,
+    ({String tag, Map<String, Object?> fields, Object? error}) data,
+  ) {
     final record = LogMessage(
-      tag: tag,
+      tag: data.tag,
       text: redactPath(message),
-      fields: _redactFields(fields),
+      fields: _redactFields(data.fields),
     );
+    final (error, stackTrace) = _splitError(data.error);
 
     _primary.log(level, record, error: error, stackTrace: stackTrace);
 
@@ -381,6 +330,13 @@ class AppLogger {
   }
 
   /// Writes the buffered context into the file so a crash has a lead-up trail.
+  static (Object?, StackTrace?) _splitError(Object? value) {
+    if (value is CaughtError) {
+      return (value.error, value.stackTrace);
+    }
+    return (value, null);
+  }
+
   void _dumpContext() {
     final ring = _ring;
     final file = _file;

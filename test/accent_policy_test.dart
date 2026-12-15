@@ -9,6 +9,8 @@ import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 /// Every DXCC entity the accent table maps explicitly.
 const Map<int, String> _mappedDxcc = {
@@ -308,20 +310,26 @@ void main() {
 
   test('reviews record the accent and decode legacy entries as auto', () {
     final metadata = TrainingRunMetadata(
-      runId: 'run-1',
-      contestId: 'CQ-WPX',
-      contestName: 'CQ WPX SSB',
-      modeId: TrainingMode.run.id,
-      difficultyId: TrainingDifficulty.standard.id,
-      questionSeed: 1,
-      audioSeed: 2,
-      accentId: IncomingAccent.us.id,
-      startedAt: DateTime.utc(2026, 1, 1, 12),
+      session: TrainingSession(
+        contestId: 'CQ-WPX',
+        contestName: 'CQ WPX SSB',
+        modeId: TrainingMode.run.id,
+        difficultyId: TrainingDifficulty.standard.id,
+      ),
+      environment: TrainingRunEnvironment(
+        seeds: const TrainingSeeds(questionSeed: 1, audioSeed: 2),
+        accentId: IncomingAccent.us.id,
+      ),
+      start: TrainingRunStart(
+        runId: 'run-1',
+        startedAt: DateTime.utc(2026, 1, 1, 12),
+      ),
     );
     final review = TrainingRunReview.fromQsos(
       metadata: metadata,
       qsos: const [],
       score: 0,
+      timing: TrainingRunTiming(endedAt: DateTime.now().toUtc()),
     );
 
     expect(TrainingRunReview.decode(review.encode()).metadata.accentId, 'us');

@@ -95,4 +95,40 @@ run_close_scenario() {
 run_close_scenario 'macos-window-close' ''
 run_close_scenario 'macos-window-close-hang' 'SSB_RUNNER_TEST_EXIT_HANG=1'
 
+# (3) Cold start: the bootstrap writes one `boot timeline` record per launch, and
+# a release build has no console, so the file sink is the only source. Growth
+# above 10% against the committed baseline fails the release
+# (docs/design/quality_gates_strict.md §10). Release builds are sandboxed, hence
+# the container path; the unsandboxed location is the debug fallback.
+#
+# --platform scopes the baseline key to `macos:<metric>`, so seeding the Linux
+# or Windows sample later cannot replace this one.
+#
+# SSB_SMOKE_WRITE_BASELINE=1 records this run's measurement as the baseline
+# instead of comparing it. Only the dispatched release workflow sets it, to seed
+# a platform that has no baseline yet; a normal run always compares.
+echo '== cold start =='
+log=''
+for candidate in \
+  "$HOME/Library/Containers/com.ssbrunner.app/Data/Library/Application Support/com.ssbrunner.app/log/latest.log" \
+  "$HOME/Library/Application Support/com.ssbrunner.app/log/latest.log"; do
+  if [[ -f "$candidate" ]]; then
+    log="$candidate"
+    break
+  fi
+done
+[[ -n "$log" ]] || fail 'no latest.log found for the cold-start gate'
+# The gate only reads paths under the working directory, the temp directory or
+# tool/ci (tool/ci/path_guard.py), and the container log lives under $HOME, so
+# copy the sample into a temp directory instead of widening the trusted roots.
+log_copy_dir=$(mktemp -d "${TMPDIR:-/tmp}/ssb-cold-start.XXXXXX")
+trap 'rm -rf "$log_copy_dir"' EXIT
+cp "$log" "$log_copy_dir/latest.log"
+log="$log_copy_dir/latest.log"
+cold_start_flags=''
+if [[ "${SSB_SMOKE_WRITE_BASELINE:-}" == 1 ]]; then cold_start_flags='--write-baseline'; fi
+# shellcheck disable=SC2086 # $cold_start_flags is empty or exactly one word.
+python3 tool/ci/check_cold_start.py --log "$log" --platform macos \
+  --baseline tool/ci/cold_start_baseline.json $cold_start_flags
+
 echo 'macOS exit smoke test passed'

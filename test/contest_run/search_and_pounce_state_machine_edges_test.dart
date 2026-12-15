@@ -2,12 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
-import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state_machine.dart';
-import 'package:ssb_runner/state_machine/state_machine.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 const _input = InputSnapshot(call: '', exchange: '');
@@ -37,8 +33,7 @@ void main() {
     final recorder = _Recorder();
     final machine = initSearchAndPounceRunStateMachine(
       initialState: SpListeningCq(
-        currentCallAnswer: 'JA1AAA',
-        currentExchangeAnswer: '007',
+        copied: const QsoPair(call: 'JA1AAA', exchange: '007'),
         accentDir: 'JP',
       ),
       transitionListener: _listener(recorder),
@@ -62,8 +57,7 @@ void main() {
   test('the first CQ replays the caller with its locked accent', () {
     final effects = initialEffectsFor(
       SpListeningCq(
-        currentCallAnswer: 'JA1AAA',
-        currentExchangeAnswer: '007',
+        copied: const QsoPair(call: 'JA1AAA', exchange: '007'),
         accentDir: 'JP',
       ),
     );
@@ -77,8 +71,7 @@ void main() {
     final recorder = _Recorder();
     final machine = initSearchAndPounceRunStateMachine(
       initialState: SpListeningCq(
-        currentCallAnswer: 'JA1AAA',
-        currentExchangeAnswer: '007',
+        copied: const QsoPair(call: 'JA1AAA', exchange: '007'),
         accentDir: 'JP',
       ),
       transitionListener: _listener(recorder),
@@ -167,8 +160,7 @@ void main() {
 QsoStateMachine _machine({_Recorder? recorder}) {
   return initSearchAndPounceRunStateMachine(
     initialState: SpListeningCq(
-      currentCallAnswer: 'A1AAA',
-      currentExchangeAnswer: '007',
+      copied: const QsoPair(call: 'A1AAA', exchange: '007'),
     ),
     transitionListener: _listener(recorder),
   );
@@ -192,7 +184,7 @@ EvtRoundReplaced _roundReplaced(String call) => EvtRoundReplaced(
   nextAnswer: ContestAnswer(
     callSign: call,
     exchange: '009',
-    pileupCallsigns: [call],
+    pileup: PileupRound(callsigns: [call]),
     mode: TrainingMode.searchAndPounce,
   ),
   pileupAccents: {call: 'UK'},

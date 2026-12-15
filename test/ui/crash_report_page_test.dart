@@ -7,6 +7,8 @@ import 'package:ssb_runner/error_handling.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/logging/crash_issue_reporter.dart';
+import 'package:ssb_runner/platform/crash/crash_report_mode.dart';
+import 'package:ssb_runner/platform/crash/crash_report_model.dart';
 import 'package:ssb_runner/platform/crash/crash_verification_token.dart';
 import 'package:ssb_runner/ui/crash_report_page.dart';
 
@@ -85,8 +87,11 @@ void main() {
   ) async {
     final action = _RecordingAction();
     final reports = <Report>[];
-    final mode = CrashReportMode(canSendReport: true, onReport: reports.add)
-      ..reportModeAction = action;
+    final mode = CrashReportMode(
+      canSendReport: true,
+      presenter: presentCrashReportPage,
+      onReport: reports.add,
+    )..reportModeAction = action;
 
     late BuildContext context;
     await tester.pumpWidget(
@@ -102,7 +107,7 @@ void main() {
       ),
     );
 
-    mode.requestAction(_report(), context);
+    mode.requestAction(_catcherReport(), context);
     await tester.pumpAndSettle();
 
     expect(reports, hasLength(1));
@@ -110,7 +115,7 @@ void main() {
 
     // A second error while the page is visible must still be logged, but it
     // must not stack another page on top.
-    mode.requestAction(_report('second'), context);
+    mode.requestAction(_catcherReport('second'), context);
     await tester.pumpAndSettle();
 
     expect(reports, hasLength(2));
@@ -128,8 +133,10 @@ void main() {
     tester,
   ) async {
     final action = _RecordingAction();
-    final mode = CrashReportMode(canSendReport: true)
-      ..reportModeAction = action;
+    final mode = CrashReportMode(
+      canSendReport: true,
+      presenter: presentCrashReportPage,
+    )..reportModeAction = action;
 
     late BuildContext context;
     await tester.pumpWidget(
@@ -145,7 +152,7 @@ void main() {
       ),
     );
 
-    mode.requestAction(_report(), context);
+    mode.requestAction(_catcherReport(), context);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Send report'));
     await tester.pumpAndSettle();
@@ -283,11 +290,15 @@ Future<void> _openPage(
                 MaterialPageRoute(
                   builder: (context) => CrashReportPage(
                     report: _report(),
-                    canSendReport: canSendReport,
-                    verificationRequired: verificationRequired,
-                    verificationBuilder: verificationBuilder,
-                    onSendReport: onSendReport ?? () {},
-                    onClose: onClose ?? () {},
+                    actions: CrashReportActions(
+                      onSendReport: onSendReport ?? () {},
+                      onClose: onClose ?? () {},
+                    ),
+                    options: CrashReportPageOptions(
+                      canSendReport: canSendReport,
+                      verificationRequired: verificationRequired,
+                      verificationBuilder: verificationBuilder,
+                    ),
                   ),
                 ),
               ),
@@ -303,7 +314,11 @@ Future<void> _openPage(
   await tester.pumpAndSettle();
 }
 
-Report _report([String message = 'boom']) {
+CrashReportModel _report([String message = 'boom']) {
+  return CrashReportModel(error: StateError(message));
+}
+
+Report _catcherReport([String message = 'boom']) {
   return Report(
     StateError(message),
     StackTrace.current,

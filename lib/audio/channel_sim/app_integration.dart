@@ -10,6 +10,25 @@ import 'package:ssb_runner/audio/ssb_passband.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
+part 'app_integration_chain.dart';
+
+/// Processing switches of one incoming-clip pass.
+class SsbIncomingOptions {
+  const new({this.normalize = true, this.applySignalPlan = true});
+
+  /// Level-normalise the clip and re-normalise it after the IF filter.
+  ///
+  /// False for pre-levelled pile-up mixes.
+  final bool normalize;
+
+  /// Apply the per-station carrier offset, TX processor, strength spread and
+  /// QSB envelope.
+  ///
+  /// False when each station already carries its own frequency offset,
+  /// strength and QSB envelope (as in pile-up mode).
+  final bool applySignalPlan;
+}
+
 /// Session-level SSB receiver channel combining:
 ///
 /// 1. A complex-baseband + 8th-order Elliptic IF (300–2700 Hz) receiver noise
@@ -30,9 +49,11 @@ class SsbChannelSession {
        _stationRandom = math.Random(profile.audioSeed ^ 0x51A1),
        _noiseRandom = SessionRandom(profile.audioSeed),
        _ifFilter = SsbEllipticIfFilter(
-         sampleRate: (simConfig ?? simConfigFor(profile)).sampleRate,
-         lowHz: (simConfig ?? simConfigFor(profile)).lowHz,
-         highHz: (simConfig ?? simConfigFor(profile)).highHz,
+         passband: SsbIfPassband(
+           sampleRate: (simConfig ?? simConfigFor(profile)).sampleRate,
+           lowHz: (simConfig ?? simConfigFor(profile)).receiver.passband.lowHz,
+           highHz: (simConfig ?? simConfigFor(profile)).highHz,
+         ),
        ),
        _noiseShaper = profile.snrNoiseDb <= 0
            ? null
@@ -76,62 +97,87 @@ class SsbChannelSession {
   ///   CW bleed, faint off-frequency chatter, adjacent-channel splatter).
   /// - Advanced: crowded 40m nighttime contest band (stronger QRN, heterodyne,
   ///   CW, intermittent RTTY, off-frequency voice QRM & heavy adjacent splatter).
-  static SsbSimConfig simConfigFor(AudioTrainingProfile profile) {
-    final seed = profile.audioSeed;
+  static SsbSimConfig simConfigFor(AudioTrainingProfile profile) =>
+      switch (profile.difficulty) {
+        TrainingDifficulty.beginner => _beginnerConfig(profile.audioSeed),
+        TrainingDifficulty.standard => _standardConfig(profile.audioSeed),
+        TrainingDifficulty.advanced => _advancedConfig(profile.audioSeed),
+      };
+
+  static SsbSimConfig _beginnerConfig(int seed) => SsbSimConfig(
+    receiver: SsbReceiverConfig(session: SsbSessionConfig(seed: seed)),
+    qrn: const SsbQrnConfig(sferic: SsbSfericConfig(db: -6, rate: 1.5)),
+  );
+
+  static SsbSimConfig _standardConfig(int seed) {
+    final (:het, :cw, :wpm, :voice, :adj, :leak) = _carrierPlacement(seed);
+    return SsbSimConfig(
+      receiver: SsbReceiverConfig(session: SsbSessionConfig(seed: seed)),
+      qrn: const SsbQrnConfig(sferic: SsbSfericConfig(rate: 3.5)),
+      qrm: SsbQrmConfig(
+        cw: SsbCwQrmConfig(db: -5, freqHz: cw, wpm: wpm),
+        heterodyne: SsbHeterodyneConfig(db: -9, freqHz: het),
+        voice: SsbVoiceQrmConfig(db: -5, offsetHz: voice),
+      ),
+      output: SsbOutputConfig(
+        adjacent: _adjacent(adj, leak, db: 28, leakDb: 33),
+        guard: const SsbOutputGuardConfig(splatterDb: -6),
+      ),
+    );
+  }
+
+  static SsbSimConfig _advancedConfig(int seed) {
+    final (:het, :cw, :wpm, :voice, :adj, :leak) = _carrierPlacement(seed);
+    return SsbSimConfig(
+      receiver: SsbReceiverConfig(session: SsbSessionConfig(seed: seed)),
+      qrn: const SsbQrnConfig(sferic: SsbSfericConfig(db: 2, rate: 5.5)),
+      qrm: SsbQrmConfig(
+        cw: SsbCwQrmConfig(db: -1.5, freqHz: cw, wpm: wpm),
+        heterodyne: SsbHeterodyneConfig(db: -6, freqHz: het),
+        rtty: const SsbRttyQrmConfig(db: -5.5),
+        voice: SsbVoiceQrmConfig(db: -2, offsetHz: voice),
+      ),
+      output: SsbOutputConfig(
+        adjacent: _adjacent(adj, leak, db: 34, leakDb: 35),
+        guard: const SsbOutputGuardConfig(splatterDb: -3),
+      ),
+    );
+  }
+
+  static SsbAdjacentQrmConfig _adjacent(
+    double offsetHz,
+    double leakOffsetHz, {
+    required double db,
+    required double leakDb,
+  }) => SsbAdjacentQrmConfig(
+    db: db,
+    offsetHz: offsetHz,
+    leakDb: leakDb,
+    leakOffsetHz: leakOffsetHz,
+  );
+
+  /// Random carrier placement of one session, shared by every QRM layer.
+  static ({
+    double het,
+    double cw,
+    double wpm,
+    double voice,
+    double adj,
+    double leak,
+  })
+  _carrierPlacement(int seed) {
     final rng = math.Random(seed ^ 0x7F4A);
-
-    final hetFreqHz = 780.0 + rng.nextDouble() * 540.0;
-    var cwFreqHz = 580.0 + rng.nextDouble() * 240.0;
-    if ((cwFreqHz - hetFreqHz).abs() < 120.0) {
-      cwFreqHz = hetFreqHz > 1000.0 ? hetFreqHz - 220.0 : hetFreqHz + 220.0;
+    final het = 780.0 + rng.nextDouble() * 540.0;
+    var cw = 580.0 + rng.nextDouble() * 240.0;
+    if ((cw - het).abs() < 120.0) {
+      cw = het > 1000.0 ? het - 220.0 : het + 220.0;
     }
-    final cwWpm = 19.0 + rng.nextDouble() * 6.0;
-    final voiceSign = rng.nextBool() ? 1.0 : -1.0;
-    final voiceOffsetHz = voiceSign * (135.0 + rng.nextDouble() * 85.0);
-    final adjOffsetHz = 3800.0 + rng.nextDouble() * 550.0;
-    final adjLeakOffsetHz = 360.0 + rng.nextDouble() * 140.0;
-
-    return switch (profile.difficulty) {
-      TrainingDifficulty.beginner => SsbSimConfig(
-        seed: seed,
-        qrnDb: -6,
-        qrnRate: 1.5,
-      ),
-      TrainingDifficulty.standard => SsbSimConfig(
-        seed: seed,
-        qrnRate: 3.5,
-        hetDb: -9,
-        hetFreqHz: hetFreqHz,
-        cwDb: -5,
-        cwFreqHz: cwFreqHz,
-        cwWpm: cwWpm,
-        voiceDb: -5,
-        voiceOffsetHz: voiceOffsetHz,
-        adjDb: 28,
-        adjOffsetHz: adjOffsetHz,
-        adjLeakDb: 33,
-        adjLeakOffsetHz: adjLeakOffsetHz,
-        splatterDb: -6,
-      ),
-      TrainingDifficulty.advanced => SsbSimConfig(
-        seed: seed,
-        qrnDb: 2,
-        qrnRate: 5.5,
-        hetDb: -6,
-        hetFreqHz: hetFreqHz,
-        cwDb: -1.5,
-        cwFreqHz: cwFreqHz,
-        cwWpm: cwWpm,
-        rttyDb: -5.5,
-        voiceDb: -2,
-        voiceOffsetHz: voiceOffsetHz,
-        adjDb: 34,
-        adjOffsetHz: adjOffsetHz,
-        adjLeakDb: 35,
-        adjLeakOffsetHz: adjLeakOffsetHz,
-        splatterDb: -3,
-      ),
-    };
+    final wpm = 19.0 + rng.nextDouble() * 6.0;
+    final sign = rng.nextBool() ? 1.0 : -1.0;
+    final voice = sign * (135.0 + rng.nextDouble() * 85.0);
+    final adj = 3800.0 + rng.nextDouble() * 550.0;
+    final leak = 360.0 + rng.nextDouble() * 140.0;
+    return (het: het, cw: cw, wpm: wpm, voice: voice, adj: adj, leak: leak);
   }
 
   /// Renders (and caches) one seamless loop of the receiver bed, 24 kHz PCM16.
@@ -153,7 +199,8 @@ class SsbChannelSession {
       if (measured <= 0) return 0;
       return (profile.pileupDesiredBedRms / measured) * profile.volume;
     }
-    return profile.bedVolume * (noiseBedReferenceRms / simConfig.noiseFloorRms);
+    return profile.bedVolume *
+        (noiseBedReferenceRms / simConfig.receiver.passband.noiseFloorRms);
   }
 
   /// Same calibration as [resolvedBedVolume], but using an RMS measured
@@ -164,135 +211,24 @@ class SsbChannelSession {
       if (measuredRms <= 0) return 0;
       return (profile.pileupDesiredBedRms / measuredRms) * profile.volume;
     }
-    return profile.bedVolume * (noiseBedReferenceRms / simConfig.noiseFloorRms);
+    return profile.bedVolume *
+        (noiseBedReferenceRms / simConfig.receiver.passband.noiseFloorRms);
   }
 
   /// Full receive chain for one incoming contest transmission.
   ///
-  /// Set [normalize] to false for pre-levelled pile-up mixes, and
-  /// [applySignalPlan] to false when each station already carries its own
-  /// frequency offset, strength, and QSB envelope (as in pile-up mode).
+  /// Pass [SsbIncomingOptions] with `normalize: false` for pre-levelled pile-up
+  /// mixes, and `applySignalPlan: false` when each station already carries its
+  /// own frequency offset, strength, and QSB envelope (as in pile-up mode).
   Uint8List processIncoming(
     Uint8List pcm, {
     required double sessionSeconds,
-    bool normalize = true,
-    bool applySignalPlan = true,
+    SsbIncomingOptions options = const SsbIncomingOptions(),
   }) {
     if (pcm.isEmpty) return pcm;
-
-    final sampleRate = simConfig.sampleRate;
-
-    // 1. Level-normalise raw voice and apply difficulty playback speed.
-    var current = normalize ? normalizeSpeechPcm(pcm) : pcm;
-    current = resamplePcmLinear(current, profile.playbackRate);
-
-    // 2. Subtle per-station carrier tuning offset (Run / S&P, Standard+).
-    if (applySignalPlan && profile.difficulty != TrainingDifficulty.beginner) {
-      final maxOffsetHz = profile.difficulty == TrainingDifficulty.advanced
-          ? 35.0
-          : 20.0;
-      final offsetHz = (_stationRandom.nextDouble() * 2.0 - 1.0) * maxOffsetHz;
-      if (offsetHz.abs() >= 3.0) {
-        current = frequencyShiftPcm(
-          current,
-          shiftHz: offsetHz,
-          sampleRate: sampleRate,
-          bandLimit: false,
-        );
-      }
-    }
-
-    // 3. Convert to float, apply gentle HF TX speech processor, and pass
-    //    through the exact same 8th-order Elliptic 300–2700 Hz SSB IF filter.
-    final count = current.length ~/ 2;
-    if (count == 0) return Uint8List(0);
-
-    final inData = ByteData.sublistView(current);
-    final samples = Float64List(count);
-    for (var i = 0; i < count; i++) {
-      samples[i] = inData.getInt16(i * 2, Endian.little) / 32768.0;
-    }
-
-    final procDrive = switch (profile.difficulty) {
-      TrainingDifficulty.beginner => 1.15,
-      TrainingDifficulty.standard => 1.55,
-      TrainingDifficulty.advanced => 1.85,
-    };
-    if (applySignalPlan) {
-      final invNorm = 1.0 / _tanh(procDrive * 0.35);
-      for (var i = 0; i < count; i++) {
-        // Gentle RF speech processor: lifts quiet syllables slightly and trims
-        // vocal transients like an amateur transceiver mic compressor.
-        samples[i] = 0.35 * _tanh(samples[i] * procDrive) * invNorm;
-      }
-    }
-
-    _ifFilter
-      ..reset()
-      ..processInPlace(samples, count);
-
-    // 4. Re-normalise post-IF active RMS so cutting <300 Hz and >2700 Hz never
-    //    silently shifts the station's SNR relative to the noise bed.
-    if (normalize) {
-      final activeRms = _activeRms(samples, count);
-      if (activeRms > 1e-6) {
-        final scale = referenceSpeechRms / activeRms;
-        for (var i = 0; i < count; i++) {
-          samples[i] *= scale;
-        }
-      }
-    }
-
-    // 5. Realistic per-station strength spread + smooth continuous QSB +
-    //    calibrated in-signal elliptic noise + user volume + soft edges.
-    final stationGain = applySignalPlan ? _nextStationGain() : 1.0;
-    final startPhase = _qsbPhase;
-    final angularRate = 2.0 * math.pi * profile.qsbRate;
-    final fadeSamples = math.min(
-      math.max(1, sampleRate * 8 ~/ 1000),
-      count ~/ 4,
-    );
-    final volume = profile.volume;
-
-    final output = Uint8List(count * 2);
-    final outData = ByteData.sublistView(output);
-    for (var i = 0; i < count; i++) {
-      final sec = i / sampleRate;
-      final qsb =
-          (!applySignalPlan || profile.qsbDepth <= 0 || profile.qsbRate <= 0)
-          ? 1.0
-          : 1.0 -
-                profile.qsbDepth *
-                    (0.5 + 0.5 * math.sin(startPhase + sec * angularRate));
-
-      var edge = 1.0;
-      if (i < fadeSamples) {
-        edge = 0.5 - 0.5 * math.cos(math.pi * i / fadeSamples);
-      } else if (i >= count - fadeSamples) {
-        edge = 0.5 - 0.5 * math.cos(math.pi * (count - 1 - i) / fadeSamples);
-      }
-
-      final clipNoise = _inSignalNoiseScale == 0.0
-          ? 0.0
-          : _noiseShaper!.process(_noiseRandom.nextAudioUnit() * 2.0 - 1.0) *
-                _inSignalNoiseScale;
-
-      final combined =
-          (samples[i] * stationGain * qsb * edge + clipNoise) * volume;
-      final limited = _softLimit(combined, _outputPeakCeiling);
-      outData.setInt16(
-        i * 2,
-        (limited * 32767.0).round().clamp(-32768, 32767),
-        Endian.little,
-      );
-    }
-
-    if (applySignalPlan && profile.qsbRate > 0) {
-      _qsbPhase =
-          (startPhase + (count / sampleRate) * angularRate) % (2.0 * math.pi);
-    }
-
-    return output;
+    final samples = _filteredSamples(_prepareClip(pcm, options), options);
+    if (samples.isEmpty) return Uint8List(0);
+    return _renderClip(samples, options);
   }
 
   double _nextStationGain() {
@@ -305,47 +241,4 @@ class SsbChannelSession {
     final db = minDb + _stationRandom.nextDouble() * (maxDb - minDb);
     return math.pow(10.0, db / 20.0).toDouble();
   }
-}
-
-double _activeRms(Float64List samples, int count) {
-  var peak = 0.0;
-  for (var i = 0; i < count; i++) {
-    final mag = samples[i].abs();
-    if (mag > peak) peak = mag;
-  }
-  if (peak <= 1e-9) return 0;
-
-  final threshold = math.max(peak * 0.02, 0.003);
-  var start = 0;
-  while (start < count && samples[start].abs() < threshold) {
-    start++;
-  }
-  var end = count;
-  while (end > start && samples[end - 1].abs() < threshold) {
-    end--;
-  }
-  if (end <= start) return 0;
-
-  var sumSq = 0.0;
-  for (var i = start; i < end; i++) {
-    final v = samples[i];
-    sumSq += v * v;
-  }
-  return math.sqrt(sumSq / (end - start));
-}
-
-double _softLimit(double x, double ceiling) {
-  final knee = ceiling * 0.80;
-  final ax = x.abs();
-  if (ax <= knee) return x;
-  final headroom = ceiling - knee;
-  final shaped = knee + headroom * _tanh((ax - knee) / headroom);
-  return x < 0 ? -shaped : shaped;
-}
-
-double _tanh(double x) {
-  if (x > 10.0) return 1;
-  if (x < -10.0) return -1;
-  final e2x = math.exp(2.0 * x);
-  return (e2x - 1.0) / (e2x + 1.0);
 }

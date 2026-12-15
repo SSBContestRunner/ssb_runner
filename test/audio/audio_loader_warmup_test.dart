@@ -9,10 +9,14 @@ void main() {
     resetAudioCachesForTest();
 
     await AudioLoader().warmUp(
-      accentDirs: const <String>['Global'],
-      phonicType: PhonicType.standard,
-      stage: 'idle_primary',
-      reportProgress: false,
+      const AudioWarmUpRequest(
+        accentDirs: <String>['Global'],
+        phonicType: PhonicType.standard,
+        progress: AudioWarmUpProgress(
+          stage: 'idle_primary',
+          reportProgress: false,
+        ),
+      ),
     );
 
     expect(isPcmCached('Global/Common/CQ.mp3'), isTrue);
@@ -24,18 +28,26 @@ void main() {
     resetAudioCachesForTest();
 
     await AudioLoader().warmUp(
-      accentDirs: const <String>['Global'],
-      phonicType: PhonicType.standard,
-      stage: 'idle_primary',
-      reportProgress: false,
+      const AudioWarmUpRequest(
+        accentDirs: <String>['Global'],
+        phonicType: PhonicType.standard,
+        progress: AudioWarmUpProgress(
+          stage: 'idle_primary',
+          reportProgress: false,
+        ),
+      ),
     );
     final firstPass = audioLoadStats();
 
     await AudioLoader().warmUp(
-      accentDirs: const <String>['Global'],
-      phonicType: PhonicType.standard,
-      stage: 'idle_secondary',
-      reportProgress: false,
+      const AudioWarmUpRequest(
+        accentDirs: <String>['Global'],
+        phonicType: PhonicType.standard,
+        progress: AudioWarmUpProgress(
+          stage: 'idle_secondary',
+          reportProgress: false,
+        ),
+      ),
     );
     final secondPass = audioLoadStats();
 

@@ -173,4 +173,33 @@ void main() {
     expect(row.callPhonicDirs, 'ICAO,Location,ICAO,Alphabet,ICAO,Number');
     expect(row.exchangePhonicDirs, 'Number,Number,Number');
   });
+
+  test('watchQsosForRun streams one run in insertion order', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    for (final (runId, callsign) in const [
+      ('run-a', 'JA1ABC'),
+      ('run-b', 'JA2XYZ'),
+      ('run-a', 'JA3DEF'),
+    ]) {
+      await db
+          .into(db.qsoTable)
+          .insert(
+            QsoTableCompanion.insert(
+              utcInSeconds: 1,
+              runId: runId,
+              stationCallsign: 'MYCALL',
+              callsign: callsign,
+              callsignCorrect: callsign,
+              exchange: '001',
+              exchangeCorrect: '001',
+            ),
+          );
+    }
+
+    final rows = await db.watchQsosForRun('run-a').first;
+
+    expect(rows.map((row) => row.callsign), <String>['JA1ABC', 'JA3DEF']);
+  });
 }
