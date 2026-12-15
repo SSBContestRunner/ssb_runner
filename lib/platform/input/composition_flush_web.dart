@@ -24,18 +24,8 @@ void installWebCompositionFlush() {
   }
 
   _compositionEndListener = ((web.Event event) {
-    final target = event.target;
-    if (target == null) {
-      return;
-    }
-    // Only Flutter's own editing element is touched. Other inputs on the page
-    // (for example a third-party widget) must keep their native behaviour.
-    if (!target.isA<web.HTMLInputElement>() &&
-        !target.isA<web.HTMLTextAreaElement>()) {
-      return;
-    }
-    final element = target as web.Element;
-    if (element.closest('flt-text-editing-host') == null) {
+    final element = _editingElementOf(event);
+    if (element == null) {
       return;
     }
 
@@ -51,6 +41,27 @@ void installWebCompositionFlush() {
   }).toJS;
 
   web.document.addEventListener('compositionend', _compositionEndListener);
+}
+
+/// The Flutter engine's own editing element, or `null` for any other target.
+///
+/// Only Flutter's own editing element is touched. Other inputs on the page
+/// (for example a third-party widget) must keep their native behaviour.
+web.Element? _editingElementOf(web.Event event) {
+  final target = event.target;
+  if (target == null) {
+    return null;
+  }
+  if (!target.isA<web.HTMLInputElement>() &&
+      !target.isA<web.HTMLTextAreaElement>()) {
+    return null;
+  }
+
+  final element = target as web.Element;
+  if (element.closest('flt-text-editing-host') == null) {
+    return null;
+  }
+  return element;
 }
 
 JSFunction? _compositionEndListener;

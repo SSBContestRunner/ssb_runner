@@ -26,8 +26,7 @@ Future<void> _open(
     log.error(
       'key reference dialog failed to load',
       tag: 'ui',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
     return;
   }
@@ -50,8 +49,7 @@ Future<void> prefetchKeyReferenceDialog() async {
     log.warn(
       'key reference prefetch failed',
       tag: 'ui',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
   }
 }

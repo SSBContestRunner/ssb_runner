@@ -54,11 +54,70 @@ runs:
       working-directory: tool/ci
       run: dart run bin/coverage.dart anchor --repo ../..
 
+    - name: Restore the native plugin build
+      # Every `flutter test` run executes each dependency's Dart build hook
+      # before the first suite starts. Two dependencies compile large C/C++
+      # libraries for the host: cnativeapi (window/accessibility) and
+      # flutter_soloud (miniaudio + SoLoud), about 1,100 sources and ~140s on a
+      # 4-vCPU runner, even though every test injects a fake audio client and
+      # never loads those libraries. That is toolchain setup, not suite
+      # execution, so it is cached and built below instead of inside the
+      # 300-second gate (implementation design §3.5, §6.4).
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          .dart_tool/hooks_runner
+          build/native_assets
+        # A changed lockfile or Flutter pin rebuilds on the next run; the hook
+        # runner validates its own dependency hashes either way, so a stale
+        # entry can only cost time, never correctness.
+        key: native-hooks-${{ runner.os }}-${{ hashFiles('pubspec.lock', '.fvmrc') }}
+        restore-keys: |
+          native-hooks-${{ runner.os }}-
+
+    - name: Build native plugin assets
+      # Paying the hook build here keeps the timed step deterministic on a cold
+      # cache (a brand new branch or an evicted entry) as well. With a restored
+      # cache this is one trivial suite, about three seconds.
+      shell: bash
+      run: flutter test --no-pub -j 1 test/common/app_info_test.dart
+
     - name: Test with coverage
       # A random order surfaces tests that depend on leaked global state; the
-      # runner prints the seed so a failure is reproducible locally.
+      # runner prints the seed so a failure is reproducible locally. Branch
+      # coverage is measured in the same run because the strict gate enforces
+      # it (docs/design/quality_gates_strict.md §6). The 300-second budget
+      # applies to this single full-suite run only; the coverage gate and the
+      # changed-test flake reruns below run in separate steps so they cannot
+      # crowd it out, and the gate is evaluated before the reruns.
+      #
+      # One runner per core: the suite mixes CPU-bound DSP tests with
+      # widget/timer tests that wait, so oversubscribing was measured on the
+      # 4-vCPU runner (8 runners vs 4: 363s vs 357s) and bought nothing, while
+      # doubling the per-suite compile work and making a widget test tear down
+      # while its neighbours were still starting.
       shell: bash
-      run: flutter test --coverage --test-randomize-ordering-seed random
+      run: |
+        set -euo pipefail
+        cores=$(nproc)
+        echo "### Test runners: ${cores} on ${cores} cores" >> "$GITHUB_STEP_SUMMARY"
+        start=$(date +%s)
+        # --no-pub removes toolchain setup from the timed window: setup-flutter
+        # has already run `flutter pub get` for this workspace and the native
+        # hook build above already ran `flutter test --no-pub`, so the implicit
+        # pub get that `flutter test` otherwise performs is pure overhead. A
+        # stale lockfile still fails those earlier steps, so the scope, every
+        # gate flag and the 300-second budget are unchanged here.
+        flutter test --no-pub --coverage --branch-coverage \
+          --test-randomize-ordering-seed random \
+          --concurrency "$cores"
+        end=$(date +%s)
+        elapsed=$((end - start))
+        echo "### Full suite duration: ${elapsed}s (budget: 300s)" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$elapsed" -gt 300 ]; then
+          echo "::error::Full suite run took ${elapsed}s, over the 300s budget"
+          exit 1
+        fi
 
     - name: Remove the coverage anchor
       if: always()
@@ -75,8 +134,11 @@ runs:
         "${{ github.event.pull_request.base.sha }}"
 
     - name: Evaluate the coverage gates
-      # A missed threshold fails this step and therefore the job: the policy
-      # in tool/ci/coverage_thresholds.yaml runs in `enforce` mode. bash is
+      # Deliberately evaluated before the flake reruns below: the gate reads the
+      # coverage data of the timed run only, so it must never be skipped just
+      # because a late randomized rerun turned red. A missed threshold fails this
+      # step and therefore the job: the policy in
+      # tool/ci/coverage_thresholds.yaml runs in `enforce` mode. bash is
       # requested explicitly because container steps default to sh, which has
       # no arrays.
       shell: bash
@@ -94,6 +156,63 @@ runs:
         fi
         dart run bin/coverage.dart report "${args[@]}"
 
+    - name: Re-run changed tests for flake detection
+      # Five randomized reruns of the tests this PR touches. This is deliberately
+      # separate from the timed full-suite step above: a large refactor would
+      # otherwise blow the 300-second budget just by rerunning its own new
+      # tests. A PR with more than 30 touched test files is sharded, and the
+      # shards of one round run concurrently (implementation design §3.5);
+      # only the five rounds themselves stay sequential.
+      #
+      # `always()` keeps this step running after a failed coverage gate: the
+      # flakes it detects and the thresholds it does not own are independent
+      # signals, and a red gate must not hide a flaky test.
+      if: always() && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        set -euo pipefail
+        if [ -z "${BASE_SHA:-}" ]; then
+          echo "No base commit for flake detection; skipping."
+          exit 0
+        fi
+        mapfile -t changed < <(git diff --name-only --diff-filter=AM "${BASE_SHA}" HEAD -- 'test/**/*_test.dart')
+        count=${#changed[@]}
+        if [ "$count" -eq 0 ]; then
+          echo "No changed test files; flake detection skipped."
+          exit 0
+        fi
+        # Shards are sized, not counted, so the parallelism is bounded by the
+        # core count as well: a round never runs more suite processes than the
+        # runner has CPUs, mirroring the one-runner-per-core choice of the timed
+        # step. Sharding changes wall-clock time only, never how many times a
+        # changed test file is executed.
+        SHARD_SIZE=30
+        parallelism=$(nproc)
+        shards=1
+        if [ "$count" -gt "$SHARD_SIZE" ]; then
+          shards=$(( (count + SHARD_SIZE - 1) / SHARD_SIZE ))
+        fi
+        if [ "$shards" -lt "$parallelism" ]; then
+          parallelism=$shards
+        fi
+        echo "Re-running ${count} changed test file(s) five times: ${shards} shard(s) of at most ${SHARD_SIZE} file(s), ${parallelism} shard(s) at a time"
+        for round in $(seq 1 5); do
+          echo "::group::Flake round ${round}/5 (shards: ${shards}, parallelism: ${parallelism})"
+          if [ "$shards" -gt 1 ]; then
+            # xargs propagates a failing invocation as exit status 123 and
+            # `set -euo pipefail` turns that into a failed step, so one red
+            # shard fails the gate even though the remaining shards finish.
+            printf '%s\n' "${changed[@]}" \
+              | xargs -n "$SHARD_SIZE" -P "$parallelism" \
+                  flutter test --test-randomize-ordering-seed random
+          else
+            flutter test --test-randomize-ordering-seed random "${changed[@]}"
+          fi
+          echo "::endgroup::"
+        done
+
     - name: Render the HTML coverage report
       # Runs even after a failed gate: the HTML report is the artefact a
       # reviewer needs in order to see which lines are missing tests. The lcov
@@ -107,7 +226,7 @@ runs:
           exit 0
         fi
         if command -v genhtml >/dev/null; then
-          genhtml coverage/lcov.filtered.info \
+          genhtml coverage/lcov.filtered.info --branch-coverage \
             --output-directory coverage/html --quiet
         else
           echo "::warning::genhtml is not in ci-linux:22.04 yet; HTML report skipped until the image is rebuilt"

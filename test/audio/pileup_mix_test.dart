@@ -36,7 +36,7 @@ void main() {
       final interferer = PileupInterferer(
         pcm: _tone(samples: 480, amplitude: 1000),
         gain: 1,
-        offsetSamples: 240,
+        slot: const PileupSlot(offsetSamples: 240),
       );
 
       final mixed = mixPileup(target, [interferer]);
@@ -95,7 +95,7 @@ void main() {
     final interferer = PileupInterferer(
       pcm: _tone(samples: 40, amplitude: 2000),
       gain: 1,
-      offsetSamples: 4,
+      slot: const PileupSlot(offsetSamples: 4),
     );
 
     final mixed = mixPileup(target, [interferer]);
@@ -144,8 +144,8 @@ void main() {
     final target = Uint8List(4800 * 2);
     final interferer = PileupInterferer(
       pcm: _tone(samples: 4800, amplitude: 6000, frequency: 1000),
-      frequencyOffsetHz: 400,
       gain: 1,
+      slot: const PileupSlot(frequencyOffsetHz: 400),
     );
 
     final mixed = mixPileup(target, [interferer]);
@@ -164,7 +164,7 @@ void main() {
     final interferer = PileupInterferer(
       pcm: _tone(samples: 4800, amplitude: 25000),
       gain: 1,
-      offsetSamples: 24000,
+      slot: const PileupSlot(offsetSamples: 24000),
     );
 
     final mixed = mixPileup(target, [interferer]);
@@ -213,12 +213,12 @@ void main() {
       PileupInterferer(
         pcm: _tone(samples: 2400, amplitude: 8000),
         gain: 0.8,
-        offsetSamples: 480,
+        slot: const PileupSlot(offsetSamples: 480),
       ),
       PileupInterferer(
         pcm: _tone(samples: 2400, amplitude: 8000),
         gain: 0.8,
-        offsetSamples: 960,
+        slot: const PileupSlot(offsetSamples: 960),
       ),
     ];
 
@@ -240,10 +240,9 @@ void main() {
     final target = _tone(samples: 2400, amplitude: 8000);
     PileupInterferer interferer() => PileupInterferer(
       pcm: _tone(samples: 2400, amplitude: 6000, frequency: 900),
-      frequencyOffsetHz: 400,
       gain: 0.8,
-      offsetSamples: 480,
       speechRate: 1.02,
+      slot: const PileupSlot(frequencyOffsetHz: 400, offsetSamples: 480),
     );
 
     expect(
@@ -299,9 +298,18 @@ void main() {
     final tilted = applyTimbreTilt(source, gainDb: 4);
     expect(tilted.length, source.length);
 
-    final faded = applyQsbEnvelope(source, depth: 0.22, rate: 1, phase: 1.2);
+    final faded = applyQsbEnvelope(
+      source,
+      const QsbEnvelope(depth: 0.22, rate: 1, phase: 1.2),
+    );
     expect(faded.length, source.length);
-    expect(faded, applyQsbEnvelope(source, depth: 0.22, rate: 1, phase: 1.2));
+    expect(
+      faded,
+      applyQsbEnvelope(
+        source,
+        const QsbEnvelope(depth: 0.22, rate: 1, phase: 1.2),
+      ),
+    );
   });
 
   test('the quietest competitor stays within 3 dB of the target', () {
@@ -349,7 +357,9 @@ void main() {
         PileupInterferer(
           pcm: pcm,
           gain: 1,
-          offsetSamples: difficulty.pileupStaggerSamples * index,
+          slot: PileupSlot(
+            offsetSamples: difficulty.pileupStaggerSamples * index,
+          ),
         ),
       );
     }

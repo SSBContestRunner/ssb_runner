@@ -46,15 +46,25 @@ class PileupMatchNone extends PileupMatchResult {
   const new();
 }
 
+/// How the round restricts matching.
+class PileupScope {
+  const new({this.isMultiStation, this.isNarrowedSubset = false});
+
+  /// Whether this round is a real pile-up, including when only one caller
+  /// remains selectable. When null the scene is inferred from the candidate
+  /// count, which keeps single-caller callers working unchanged.
+  final bool? isMultiStation;
+
+  /// Whether the passed list is an already-narrowed replay subset. It no longer
+  /// changes single-character eligibility (the list itself is the search
+  /// scope) and it keeps an outside primary from being added to the subset.
+  final bool isNarrowedSubset;
+}
+
 /// Resolves which caller (if any) [submit] targets among [pileupCallsigns].
 ///
-/// [isMultiStation] tells the matcher whether this round is a real pile-up,
-/// including when only one caller remains selectable (`isMultiStation` stays
-/// true). When it is null the scene is inferred from the candidate count, which
-/// keeps single-caller callers working unchanged.
-///
-/// A single-station round delegates to [shouldRepeatCallsign], which
-/// recognizes prefixes, suffixes, and bounded mismatches.
+/// A single-station round delegates to [shouldRepeatCallsign], which recognizes
+/// prefixes, suffixes, and bounded mismatches.
 ///
 /// In a multi-station pile-up the tiers run in order and the first tier with
 /// hits decides:
@@ -73,122 +83,178 @@ class PileupMatchNone extends PileupMatchResult {
 ///    3+ letter suffixes (max 1 mismatch on the suffix).
 /// A unique match at the highest hit tier selects that caller; ties report
 /// [PileupMatchAmbiguous].
-///
-/// [isNarrowedSubset] marks the passed list as an already-narrowed replay
-/// subset. It no longer changes single-character eligibility (the list itself
-/// is the search scope) and it keeps an outside primary from being added to
-/// the subset.
 PileupMatchResult matchPileupCallsign({
   required String submit,
   required List<String> pileupCallsigns,
   required String primaryCallsign,
-  bool? isMultiStation,
-  bool isNarrowedSubset = false,
+  PileupScope scope = const PileupScope(),
 }) {
   final normalized = submit.trim().toUpperCase();
   if (normalized.isEmpty) {
     return const PileupMatchNone();
   }
 
+  final candidates = _candidates(
+    pileupCallsigns,
+    primaryCallsign: primaryCallsign,
+    isNarrowedSubset: scope.isNarrowedSubset,
+  );
+  if (candidates.isEmpty) {
+    return const PileupMatchNone();
+  }
+
+  // Single-station rounds preserve the single-caller matching rule.
+  if (_isSingleStation(candidates, isMultiStation: scope.isMultiStation)) {
+    return _matchSingleStation(candidates.single, normalized);
+  }
+  return _matchTiers(candidates, normalized);
+}
+
+/// The audible callers, de-duplicated by full callsign, with the primary
+/// caller first unless the list is an already-narrowed subset.
+List<_Caller> _candidates(
+  List<String> pileupCallsigns, {
+  required String primaryCallsign,
+  required bool isNarrowedSubset,
+}) {
   final candidates = <_Caller>[];
   final seen = <String>{};
   for (final call in pileupCallsigns) {
     _addCaller(candidates, seen, call);
   }
   final primaryParts = parseCallsignParts(primaryCallsign);
-  if (!isNarrowedSubset &&
-      primaryParts.full.isNotEmpty &&
-      seen.add(primaryParts.full)) {
-    candidates.insert(0, _Caller(primaryCallsign, primaryParts));
+  if (!isNarrowedSubset && primaryParts.full.isNotEmpty) {
+    if (seen.add(primaryParts.full)) {
+      candidates.insert(0, _Caller(primaryCallsign, primaryParts));
+    }
   }
-  if (candidates.isEmpty) {
-    return const PileupMatchNone();
-  }
+  return candidates;
+}
 
+bool _isSingleStation(
+  List<_Caller> candidates, {
+  required bool? isMultiStation,
+}) {
   final multi = isMultiStation ?? candidates.length > 1;
+  return !multi && candidates.length == 1;
+}
 
-  // Single-station rounds preserve the single-caller matching rule.
-  if (!multi && candidates.length == 1) {
-    final target = candidates.single;
-    if (normalized == target.parts.full) {
-      return PileupMatchExact(target.callsign);
-    }
-    if (shouldRepeatCallsign(answer: target.callsign, submit: normalized) ||
-        (normalized.length >= 2 && target.parts.full.contains(normalized))) {
-      return PileupMatchPartial(target.callsign);
-    }
-    return const PileupMatchNone();
+PileupMatchResult _matchSingleStation(_Caller target, String normalized) {
+  if (normalized == target.parts.full) {
+    return PileupMatchExact(target.callsign);
   }
-
-  // Tier 0: exact callsign match.
-  for (final item in candidates) {
-    if (item.parts.full == normalized) {
-      return PileupMatchExact(item.callsign);
-    }
+  final repeats = shouldRepeatCallsign(
+    answer: target.callsign,
+    submit: normalized,
+  );
+  final contained =
+      normalized.length >= 2 && target.parts.full.contains(normalized);
+  if (repeats || contained) {
+    return PileupMatchPartial(target.callsign);
   }
+  return const PileupMatchNone();
+}
 
-  // Tier 1: single-character disambiguation with the shared rule set. The
-  // narrowed flag deliberately does not alter eligibility.
+/// Runs the pile-up tiers in order and stops at the first tier with hits.
+PileupMatchResult _matchTiers(List<_Caller> candidates, String normalized) {
+  final exact = _exactMatch(candidates, normalized);
+  if (exact != null) {
+    return exact;
+  }
   if (normalized.length == 1) {
-    final hits = <String, String>{};
-    for (final item in candidates) {
-      final basis = _singleCharacterBasis(item.parts, normalized);
-      if (basis != null) {
-        hits[item.callsign] = basis;
-      }
-    }
-    return _resolveTier(hits);
+    return _resolveTier(_singleCharacterHits(candidates, normalized));
   }
 
   // Tier 2: prefix or suffix match on full or slash-stripped base callsign
   // (e.g. "ZB" -> "2M0NZB", "KDT"/"DT" -> "2E0KDT/P", "2M0" -> "2M0NZB").
-  final edgeHits = <String, String>{};
-  for (final item in candidates) {
-    final basis = _edgeBasis(item.parts, normalized);
-    if (basis != null) {
-      edgeHits[item.callsign] = basis;
-    }
-  }
+  final edgeHits = _edgeHits(candidates, normalized);
   if (edgeHits.isNotEmpty) {
     return _resolveTier(edgeHits);
   }
 
   // Tier 3: contiguous substring match (e.g. "0NZ" -> "2M0NZB").
-  final substringHits = <String, String>{};
-  for (final item in candidates) {
-    if (item.parts.full.contains(normalized)) {
-      substringHits[item.callsign] = 'substring';
-    }
-  }
+  final substringHits = _substringHits(candidates, normalized);
   if (substringHits.isNotEmpty) {
     return _resolveTier(substringHits);
   }
 
   // Tier 4: bounded typo tolerance (length >= 3) on both near-full copies
   // (full/base callsign) and 3+ letter suffixes (at most 1 mismatch).
-  if (normalized.length >= 3) {
-    int? bestMismatch;
-    final bestCallers = <String, String>{};
-    for (final item in candidates) {
-      final mismatch = _boundedTypoMismatch(item.parts, normalized);
-      if (mismatch == null) {
-        continue;
-      }
-      if (bestMismatch == null || mismatch < bestMismatch) {
-        bestMismatch = mismatch;
-        bestCallers
-          ..clear()
-          ..addAll({item.callsign: 'typo'});
-      } else if (mismatch == bestMismatch) {
-        bestCallers[item.callsign] = 'typo';
-      }
-    }
-    if (bestCallers.isNotEmpty) {
-      return _resolveTier(bestCallers);
+  return _resolveTier(_typoHits(candidates, normalized));
+}
+
+/// Tier 1: the submitted callsign is one of the callers verbatim.
+PileupMatchResult? _exactMatch(List<_Caller> candidates, String normalized) {
+  for (final item in candidates) {
+    if (item.parts.full == normalized) {
+      return PileupMatchExact(item.callsign);
     }
   }
+  return null;
+}
 
-  return const PileupMatchNone();
+/// Tier 1: single-character disambiguation with the shared rule set. The
+/// narrowed flag deliberately does not alter eligibility.
+Map<String, String> _singleCharacterHits(
+  List<_Caller> candidates,
+  String normalized,
+) {
+  final hits = <String, String>{};
+  for (final item in candidates) {
+    final basis = _singleCharacterBasis(item.parts, normalized);
+    if (basis != null) {
+      hits[item.callsign] = basis;
+    }
+  }
+  return hits;
+}
+
+Map<String, String> _edgeHits(List<_Caller> candidates, String normalized) {
+  final hits = <String, String>{};
+  for (final item in candidates) {
+    final basis = _edgeBasis(item.parts, normalized);
+    if (basis != null) {
+      hits[item.callsign] = basis;
+    }
+  }
+  return hits;
+}
+
+Map<String, String> _substringHits(
+  List<_Caller> candidates,
+  String normalized,
+) {
+  final hits = <String, String>{};
+  for (final item in candidates) {
+    if (item.parts.full.contains(normalized)) {
+      hits[item.callsign] = 'substring';
+    }
+  }
+  return hits;
+}
+
+/// Tier 4: keeps only the callers whose best typo distance is the smallest.
+Map<String, String> _typoHits(List<_Caller> candidates, String normalized) {
+  if (normalized.length < 3) {
+    return const {};
+  }
+  int? bestMismatch;
+  final bestCallers = <String, String>{};
+  for (final item in candidates) {
+    final mismatch = _boundedTypoMismatch(item.parts, normalized);
+    if (mismatch == null) {
+      continue;
+    }
+    if (bestMismatch == null || mismatch < bestMismatch) {
+      bestMismatch = mismatch;
+      bestCallers
+        ..clear()
+        ..addAll({item.callsign: 'typo'});
+    } else if (mismatch == bestMismatch) {
+      bestCallers[item.callsign] = 'typo';
+    }
+  }
+  return bestCallers;
 }
 
 class _Caller {
@@ -229,21 +295,19 @@ String? _singleCharacterBasis(CallsignParts item, String normalized) {
   return null;
 }
 
+/// First edge rule that makes [item] match [normalized], or null.
 String? _edgeBasis(CallsignParts item, String normalized) {
-  if (item.full.startsWith(normalized)) {
-    return 'fullPrefix';
-  }
-  if (item.full.endsWith(normalized)) {
-    return 'fullSuffix';
-  }
-  if (item.base.startsWith(normalized)) {
-    return 'basePrefix';
-  }
-  if (item.base.endsWith(normalized)) {
-    return 'baseSuffix';
-  }
-  if (item.suffix.isNotEmpty && item.suffix == normalized) {
-    return 'suffix';
+  final rules = <(String, bool)>[
+    ('fullPrefix', item.full.startsWith(normalized)),
+    ('fullSuffix', item.full.endsWith(normalized)),
+    ('basePrefix', item.base.startsWith(normalized)),
+    ('baseSuffix', item.base.endsWith(normalized)),
+    ('suffix', item.suffix.isNotEmpty && item.suffix == normalized),
+  ];
+  for (final (basis, matched) in rules) {
+    if (matched) {
+      return basis;
+    }
   }
   return null;
 }

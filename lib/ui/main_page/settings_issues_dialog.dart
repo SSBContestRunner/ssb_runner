@@ -12,72 +12,97 @@ Future<void> showSettingsIssuesDialog(
   BuildContext context, {
   required List<SettingsIssue> issues,
 }) {
-  // Captured before the dialog route is pushed: the dialog context does not
-  // inherit the providers that [showSettingsSheet] needs.
-  final pageContext = context;
-
   return showDialog<void>(
     context: context,
-    builder: (dialogContext) {
-      final l10n = AppLocalizations.of(dialogContext);
-      final media = MediaQuery.sizeOf(dialogContext);
-
-      void open(SettingsIssue issue) {
-        Navigator.of(dialogContext).pop();
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!pageContext.mounted) return;
-          showSettingsSheet(
-            pageContext,
-            initialTab: issue.tab,
-            focusFieldKey: issue.focusKey,
-          );
-        });
-      }
-
-      return AlertDialog(
-        title: Text(l10n.readinessTitle),
-        content: SizedBox(
-          width: 440,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: media.height * 0.6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (issues.length > 1) ...[
-                  Text(
-                    l10n.readinessIncomplete(issues.length),
-                    style: Theme.of(dialogContext).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        for (final issue in issues)
-                          _IssueRow(issue: issue, onTap: () => open(issue)),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.close),
-          ),
-          FilledButton(
-            onPressed: issues.isEmpty ? null : () => open(issues.first),
-            child: Text(l10n.readinessOpenSettings),
-          ),
-        ],
-      );
-    },
+    // The page context does not survive into the dialog route, so it is
+    // captured here and forwarded to the deep link.
+    builder: (_) => _IssuesDialog(issues: issues, pageContext: context),
   );
+}
+
+class _IssuesDialog extends StatelessWidget {
+  const new({required this.issues, required this.pageContext});
+
+  final List<SettingsIssue> issues;
+  final BuildContext pageContext;
+
+  void _open(BuildContext context, SettingsIssue issue) {
+    Navigator.of(context).pop();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!pageContext.mounted) return;
+      showSettingsSheet(
+        pageContext,
+        initialTab: issue.tab,
+        focusFieldKey: issue.focusKey,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
+    return AlertDialog(
+      title: Text(l10n.readinessTitle),
+      content: _IssuesList(
+        issues: issues,
+        onOpen: (issue) => _open(context, issue),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.close),
+        ),
+        FilledButton(
+          onPressed: issues.isEmpty ? null : () => _open(context, issues.first),
+          child: Text(l10n.readinessOpenSettings),
+        ),
+      ],
+    );
+  }
+}
+
+class _IssuesList extends StatelessWidget {
+  const new({required this.issues, required this.onOpen});
+
+  final List<SettingsIssue> issues;
+  final ValueChanged<SettingsIssue> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final media = MediaQuery.sizeOf(context);
+
+    return SizedBox(
+      width: 440,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: media.height * 0.6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (issues.length > 1) ...[
+              Text(
+                l10n.readinessIncomplete(issues.length),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 12),
+            ],
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    for (final issue in issues)
+                      _IssueRow(issue: issue, onTap: () => onOpen(issue)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _IssueRow extends StatelessWidget {

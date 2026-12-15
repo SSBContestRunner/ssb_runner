@@ -5,8 +5,10 @@ void main() {
   group('AudioOutputStatus.toString', () {
     test('reports every reading and its source', () {
       const status = AudioOutputStatus(
-        hasDevice: true,
-        deviceName: 'MacBook Pro Speakers',
+        device: AudioOutputDevice(
+          hasDevice: true,
+          deviceName: 'MacBook Pro Speakers',
+        ),
         volume: 0.4,
         muted: false,
         source: AudioProbeSource.wasapi,
@@ -33,11 +35,13 @@ void main() {
 
   group('AudioMonitorSnapshot', () {
     const snapshot = AudioMonitorSnapshot(
+      output: AudioOutputStatus(
+        volume: 0.04,
+        muted: false,
+        device: AudioOutputDevice(deviceName: 'Speakers'),
+        source: AudioProbeSource.coreAudio,
+      ),
       reason: AudioAlertReason.low,
-      volume: 0.04,
-      muted: false,
-      deviceName: 'Speakers',
-      source: AudioProbeSource.coreAudio,
       windowVisible: false,
     );
 
@@ -45,11 +49,13 @@ void main() {
       expect(
         snapshot,
         const AudioMonitorSnapshot(
+          output: AudioOutputStatus(
+            volume: 0.04,
+            muted: false,
+            device: AudioOutputDevice(deviceName: 'Speakers'),
+            source: AudioProbeSource.coreAudio,
+          ),
           reason: AudioAlertReason.low,
-          volume: 0.04,
-          muted: false,
-          deviceName: 'Speakers',
-          source: AudioProbeSource.coreAudio,
           windowVisible: false,
         ),
       );
@@ -57,11 +63,13 @@ void main() {
       expect(
         snapshot ==
             const AudioMonitorSnapshot(
+              output: AudioOutputStatus(
+                volume: 0.04,
+                muted: false,
+                device: AudioOutputDevice(deviceName: 'Speakers'),
+                source: AudioProbeSource.coreAudio,
+              ),
               reason: AudioAlertReason.low,
-              volume: 0.04,
-              muted: false,
-              deviceName: 'Speakers',
-              source: AudioProbeSource.coreAudio,
             ),
         isFalse,
         reason: 'window visibility is part of the identity',
@@ -69,11 +77,13 @@ void main() {
       expect(
         snapshot ==
             const AudioMonitorSnapshot(
+              output: AudioOutputStatus(
+                volume: 0.04,
+                muted: false,
+                device: AudioOutputDevice(deviceName: 'Speakers'),
+                source: AudioProbeSource.coreAudio,
+              ),
               reason: AudioAlertReason.low,
-              volume: 0.04,
-              muted: false,
-              deviceName: 'Speakers',
-              source: AudioProbeSource.coreAudio,
               windowVisible: false,
               disabled: true,
             ),
@@ -84,11 +94,13 @@ void main() {
 
     test('equal snapshots share a hash code and collapse in a set', () {
       const copy = AudioMonitorSnapshot(
+        output: AudioOutputStatus(
+          volume: 0.04,
+          muted: false,
+          device: AudioOutputDevice(deviceName: 'Speakers'),
+          source: AudioProbeSource.coreAudio,
+        ),
         reason: AudioAlertReason.low,
-        volume: 0.04,
-        muted: false,
-        deviceName: 'Speakers',
-        source: AudioProbeSource.coreAudio,
         windowVisible: false,
       );
 

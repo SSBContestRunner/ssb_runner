@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_round.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/contest_type/exchange_manager.dart';
 import 'package:ssb_runner/contest_type/score_calculator.dart';
@@ -11,6 +12,8 @@ import 'package:ssb_runner/training/replay_answer_source.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 void main() {
   test('the same question seed reproduces the whole question sequence', () {
@@ -29,17 +32,15 @@ void main() {
     final profileA = AudioTrainingEffects(
       const AudioTrainingProfile(
         difficulty: TrainingDifficulty.standard,
+        seeds: TrainingSeeds(questionSeed: 3, audioSeed: 3),
         volume: 1,
-        questionSeed: 3,
-        audioSeed: 3,
       ),
     ).apply(_pcm());
     final profileB = AudioTrainingEffects(
       const AudioTrainingProfile(
         difficulty: TrainingDifficulty.standard,
+        seeds: TrainingSeeds(questionSeed: 3, audioSeed: 999),
         volume: 1,
-        questionSeed: 3,
-        audioSeed: 999,
       ),
     ).apply(_pcm());
 
@@ -51,17 +52,21 @@ void main() {
       const TrainingRunEvent(
         elapsedMs: 0,
         type: 'answer',
-        callsign: 'A1AAA',
-        exchange: '12',
-        pileupCallsigns: ['A1AAA', 'B2BBB'],
+        answer: TrainingRecordedAnswer(
+          callsign: 'A1AAA',
+          exchange: '12',
+          pileupCallsigns: ['A1AAA', 'B2BBB'],
+        ),
         modeId: 'pileup',
       ),
       const TrainingRunEvent(
         elapsedMs: 1000,
         type: 'answer',
-        callsign: 'C3CCC',
-        exchange: '7',
-        pileupCallsigns: ['C3CCC'],
+        answer: TrainingRecordedAnswer(
+          callsign: 'C3CCC',
+          exchange: '7',
+          pileupCallsigns: ['C3CCC'],
+        ),
         modeId: 'search-and-pounce',
       ),
     ];
@@ -128,8 +133,10 @@ void main() {
       final source = ContestAnswerGenerator(
         callsignLoader: loader,
         contestType: _contestType(),
-        mode: mode,
-        difficulty: TrainingDifficulty.advanced,
+        profile: AnswerProfile(
+          mode: mode,
+          difficulty: TrainingDifficulty.advanced,
+        ),
         random: SessionRandom(42),
       );
       final seen = <String>{};
@@ -213,8 +220,10 @@ void main() {
       final source = ContestAnswerGenerator(
         callsignLoader: _loader(),
         contestType: _contestType(),
-        mode: TrainingMode.run,
-        difficulty: TrainingDifficulty.advanced,
+        profile: const AnswerProfile(
+          mode: TrainingMode.run,
+          difficulty: TrainingDifficulty.advanced,
+        ),
         random: SessionRandom(7),
       );
       final abandoned = source.generateAnswer();
@@ -262,7 +271,7 @@ void main() {
       final recorded = ContestAnswer(
         callSign: 'A1AAA',
         exchange: '12',
-        pileupCallsigns: const ['A1AAA', 'B2BBB'],
+        pileup: const PileupRound(callsigns: ['A1AAA', 'B2BBB']),
         mode: TrainingMode.pileup,
       );
       final source = ReplayAnswerSource([recorded]);
@@ -404,7 +413,7 @@ void main() {
       final recorded = ContestAnswer(
         callSign: 'A1AAA',
         exchange: '12',
-        pileupCallsigns: const ['A1AAA', 'B2BBB'],
+        pileup: const PileupRound(callsigns: ['A1AAA', 'B2BBB']),
         mode: TrainingMode.pileup,
       );
       final source = ReplayAnswerSource([recorded]);
@@ -448,10 +457,12 @@ void main() {
       const event = TrainingRunEvent(
         elapsedMs: 1200,
         type: 'answer',
-        callsign: 'AB4LD',
-        exchange: '208',
-        pileupCallsigns: ['AB4LD', '2M0NZB'],
-        pileupExchanges: {'AB4LD': '208', '2M0NZB': '519'},
+        answer: TrainingRecordedAnswer(
+          callsign: 'AB4LD',
+          exchange: '208',
+          pileupCallsigns: ['AB4LD', '2M0NZB'],
+          pileupExchanges: {'AB4LD': '208', '2M0NZB': '519'},
+        ),
         modeId: 'pileup',
       );
       final decoded = TrainingRunEvent.fromJson(event.toJson());
@@ -504,8 +515,10 @@ ContestAnswerGenerator _generator(CallsignLoader loader, int seed) =>
     ContestAnswerGenerator(
       callsignLoader: loader,
       contestType: _contestType(),
-      mode: TrainingMode.pileup,
-      difficulty: TrainingDifficulty.advanced,
+      profile: const AnswerProfile(
+        mode: TrainingMode.pileup,
+        difficulty: TrainingDifficulty.advanced,
+      ),
       random: SessionRandom(seed),
     );
 

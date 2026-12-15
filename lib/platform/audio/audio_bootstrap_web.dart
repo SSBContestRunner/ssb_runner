@@ -60,8 +60,7 @@ Future<bool> _init() async {
     log.error(
       'SoLoud init failed, audio disabled',
       tag: 'audio.soloud',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
     _setInitState(AudioInitState.failed);
     return false;

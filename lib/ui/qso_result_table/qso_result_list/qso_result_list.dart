@@ -1,7 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
-import 'package:ssb_runner/state/qso_log_providers.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.dart';
 import 'package:toastification/toastification.dart';
 
@@ -24,6 +25,18 @@ class _QsoResultListState extends ConsumerState<QsoRecordList> {
       }
       _controller.jumpTo(_controller.position.maxScrollExtent);
     });
+  }
+
+  QsoRowEmphasis _emphasisOf(
+    QsoResult item,
+    int index,
+    int count,
+    int? playingId,
+  ) {
+    if (playingId == item.id) {
+      return QsoRowEmphasis.playing;
+    }
+    return index == count - 1 ? QsoRowEmphasis.latest : QsoRowEmphasis.none;
   }
 
   @override
@@ -64,8 +77,7 @@ class _QsoResultListState extends ConsumerState<QsoRecordList> {
           final item = qsos[index];
           return QsoRecordRow(
             item: item,
-            isLatest: index == qsos.length - 1,
-            isPlaying: playback.playingId == item.id,
+            emphasis: _emphasisOf(item, index, qsos.length, playback.playingId),
             onReplay: item.canReplay ? () => notifier.play(item) : null,
           );
         },

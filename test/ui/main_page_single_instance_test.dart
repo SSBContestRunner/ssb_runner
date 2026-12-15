@@ -24,6 +24,8 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
@@ -72,17 +74,23 @@ class _FakeContestManager extends ContestManager {
     _reviews.add(
       TrainingRunReview.fromQsos(
         metadata: TrainingRunMetadata(
-          runId: 'run-1',
-          contestId: 'CQ-WPX',
-          contestName: 'CQ WPX',
-          modeId: 'run',
-          difficultyId: 'standard',
-          questionSeed: 1,
-          audioSeed: 2,
-          startedAt: DateTime.utc(2026, 12, 14),
+          session: const TrainingSession(
+            contestId: 'CQ-WPX',
+            contestName: 'CQ WPX',
+            modeId: 'run',
+            difficultyId: 'standard',
+          ),
+          environment: const TrainingRunEnvironment(
+            seeds: TrainingSeeds(questionSeed: 1, audioSeed: 2),
+          ),
+          start: TrainingRunStart(
+            runId: 'run-1',
+            startedAt: DateTime.utc(2026, 12, 14),
+          ),
         ),
         qsos: const <QsoTableData>[],
         score: 0,
+        timing: TrainingRunTiming(endedAt: DateTime.now().toUtc()),
       ),
     );
   }
@@ -135,12 +143,16 @@ Future<_Wiring> _pumpMainPage(
   final dxccManager = DxccManager(database: database);
   final inputHandler = ContestInputHandler();
   final dataManager = ContestDataManager(
-    audioLoader: AudioLoader(),
-    audioPlayer: AudioPlayer(),
-    appSettings: settings,
-    appDatabase: database,
-    callsignLoader: CallsignLoader(),
-    dxccManager: dxccManager,
+    audio: ContestAudioPorts(
+      audioLoader: AudioLoader(),
+      audioPlayer: AudioPlayer(),
+      appSettings: settings,
+    ),
+    storage: ContestStoragePorts(
+      appDatabase: database,
+      callsignLoader: CallsignLoader(),
+      dxccManager: dxccManager,
+    ),
     inputHandler: inputHandler,
   );
   final manager = _FakeContestManager(contestDataManager: dataManager);

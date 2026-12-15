@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:ssb_runner/audio/audio_alert_state.dart';
+import 'package:ssb_runner/audio/audio_monitor_log.dart';
 import 'package:ssb_runner/audio/audio_output_probe.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 
@@ -18,6 +19,35 @@ abstract interface class AudioWindowVisibility {
   Future<void> dispose();
 }
 
+/// Where the monitor reads its two inputs from.
+class AudioMonitorSources {
+  const new({this.probe, this.readEngine, this.adjudicator});
+
+  /// Platform output probe; defaults to [createAudioOutputProbe].
+  final AudioOutputProbe? probe;
+
+  /// SoLoud engine state reader; defaults to [readSoLoudEngineStatus].
+  final AudioEngineStatus Function()? readEngine;
+
+  /// Debouncing adjudicator; defaults to a plain [AudioAlertAdjudicator].
+  final AudioAlertAdjudicator? adjudicator;
+}
+
+/// Clock, scheduler and poll cadence of the monitor.
+class AudioMonitorTiming {
+  const new({this.clock, this.sampleScheduler, this.pollInterval});
+
+  /// Injected clock; defaults to [DateTime.now].
+  final DateTime Function()? clock;
+
+  /// Runs one sample in the scheduler's idle phase; defaults to
+  /// [SchedulerBinding.scheduleTask] with [Priority.idle].
+  final Future<void> Function(Future<void> Function() task)? sampleScheduler;
+
+  /// Fallback read interval while the window is visible.
+  final Duration? pollInterval;
+}
+
 /// Watches the audio output and publishes [snapshot].
 ///
 /// Event-driven when the platform offers it, with a periodic read that acts as
@@ -25,21 +55,17 @@ abstract interface class AudioWindowVisibility {
 /// a state change by only one poll interval (design §4.3.1).
 class AudioOutputMonitor {
   new({
-    AudioOutputProbe? probe,
-    AudioEngineStatus Function()? readEngine,
-    AudioAlertAdjudicator? adjudicator,
-    DateTime Function()? clock,
-    Future<void> Function(Future<void> Function() task)? sampleScheduler,
+    AudioMonitorSources sources = const AudioMonitorSources(),
+    AudioMonitorTiming timing = const AudioMonitorTiming(),
     this.visibilityFactory,
     bool disabled = false,
-    Duration? pollInterval,
-  }) : _probe = probe ?? createAudioOutputProbe(),
-       _readEngine = readEngine ?? readSoLoudEngineStatus,
-       _adjudicator = adjudicator ?? AudioAlertAdjudicator(),
-       _now = clock ?? DateTime.now,
-       _sampleScheduler = sampleScheduler ?? _scheduleIdle,
+  }) : _probe = sources.probe ?? createAudioOutputProbe(),
+       _readEngine = sources.readEngine ?? readSoLoudEngineStatus,
+       _adjudicator = sources.adjudicator ?? AudioAlertAdjudicator(),
+       _now = timing.clock ?? DateTime.now,
+       _sampleScheduler = timing.sampleScheduler ?? _scheduleIdle,
        _disabled = disabled || _disabledByEnvironment,
-       pollInterval = pollInterval ?? _defaultPollInterval();
+       pollInterval = timing.pollInterval ?? _defaultPollInterval();
 
   /// `SSB_RUNNER_DISABLE_AUDIO=1` skips engine initialisation in CI, so the
   /// monitor has to stay completely silent there (design §4.2.1).
@@ -111,22 +137,16 @@ class AudioOutputMonitor {
   bool _started = false;
   bool _visible = true;
   bool _sampling = false;
-  bool _unknownLogged = false;
-  bool _firstReadingLogged = false;
-  bool _slowSampleLogged = false;
+
+  /// One-shot diagnostics for the first reading, downgrades and slow samples.
+  final AudioMonitorLog _monitorLog = AudioMonitorLog();
 
   /// When the last event-driven sample was scheduled, for [eventThrottle].
   DateTime? _lastEventSampleAt;
 
   Timer? _pollTimer;
   Timer? _recheckTimer;
-  // Created by `_subscribeEvents` and cancelled in `stop()`, which the rule's
-  // same-function heuristic cannot follow.
-  // ignore: cancel_subscriptions
   StreamSubscription<void>? _eventsSub;
-  // Created by `_subscribeVisibility` and cancelled in `stop()`, which the
-  // rule's same-function heuristic cannot follow.
-  // ignore: cancel_subscriptions
   StreamSubscription<bool>? _visibilitySub;
 
   /// Starts watching. Idempotent: a second call neither re-subscribes nor
@@ -159,12 +179,10 @@ class AudioOutputMonitor {
     _pollTimer = null;
     _recheckTimer?.cancel();
     _recheckTimer = null;
-    final events = _eventsSub;
+    unawaited(_eventsSub?.cancel());
     _eventsSub = null;
-    unawaited(events?.cancel());
-    final visibility = _visibilitySub;
+    unawaited(_visibilitySub?.cancel());
     _visibilitySub = null;
-    unawaited(visibility?.cancel());
     final windowVisibility = _visibility;
     _visibility = null;
     unawaited(windowVisibility?.dispose());
@@ -191,8 +209,7 @@ class AudioOutputMonitor {
           log.warn(
             'audio output events unavailable, polling only',
             tag: 'audio.monitor',
-            error: error,
-            stackTrace: stackTrace,
+            error: CaughtError(error, stackTrace),
           );
         },
       );
@@ -200,8 +217,7 @@ class AudioOutputMonitor {
       log.warn(
         'audio output events could not be subscribed',
         tag: 'audio.monitor',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
   }
@@ -217,8 +233,7 @@ class AudioOutputMonitor {
       log.warn(
         'window visibility unavailable, polling at full rate',
         tag: 'audio.monitor',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       return;
     }
@@ -227,18 +242,19 @@ class AudioOutputMonitor {
 
     _visible = visibility.isVisible;
     try {
-      _visibilitySub = visibility.changes.listen(_onVisibilityChanged);
+      _visibilitySub = visibility.changes.listen(
+        (visible) => _onVisibilityChanged(visible: visible),
+      );
     } on Object catch (error, stackTrace) {
       log.warn(
         'window visibility events unavailable',
         tag: 'audio.monitor',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
   }
 
-  void _onVisibilityChanged(bool visible) {
+  void _onVisibilityChanged({required bool visible}) {
     if (visible == _visible) return;
     _visible = visible;
     _restartPollTimer();
@@ -309,17 +325,18 @@ class AudioOutputMonitor {
       _apply(status, engine, eventDriven: eventDriven);
       stopwatch?.stop();
       if (stopwatch != null && platformStopwatch != null) {
-        _reportSampleTiming(
+        _monitorLog.reportSampleTiming(
           post: stopwatch.elapsed,
           platform: platformStopwatch.elapsed,
+          postBudget: slowSampleThreshold,
+          platformBudget: platformReadThreshold,
         );
       }
     } on Object catch (error, stackTrace) {
       log.warn(
         'audio output read failed',
         tag: 'audio.monitor',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     } finally {
       _sampling = false;
@@ -331,8 +348,9 @@ class AudioOutputMonitor {
     AudioEngineStatus engine, {
     required bool eventDriven,
   }) {
-    _reportFirstReadingOnce(status);
-    _reportUnknownOnce(status);
+    _monitorLog
+      ..reportFirstReading(status)
+      ..reportUnknownOnce(status);
 
     final previous = _adjudicator.current;
     final reason = _adjudicator.evaluate(
@@ -344,15 +362,12 @@ class AudioOutputMonitor {
 
     snapshot.value = AudioMonitorSnapshot(
       reason: reason,
-      volume: status.volume,
-      muted: status.muted,
-      deviceName: status.deviceName,
-      source: status.source,
+      output: status,
       windowVisible: _visible,
     );
 
     if (reason != previous) {
-      _logTransition(previous, reason, status);
+      _monitorLog.reportTransition(previous, reason, status);
     }
 
     if (eventDriven && _adjudicator.hasPending) {
@@ -362,96 +377,6 @@ class AudioOutputMonitor {
         () => unawaited(_scheduleSample(eventDriven: true)),
       );
     }
-  }
-
-  /// Records the first reading at debug level.
-  ///
-  /// Not a periodic log: only the first usable sample is recorded, and it is
-  /// invisible unless verbose logging is on. It is the fastest way to tell
-  /// "the platform answered" from "the probe silently degrades".
-  void _reportFirstReadingOnce(AudioOutputStatus status) {
-    if (_firstReadingLogged) return;
-    _firstReadingLogged = true;
-    log.debug(
-      'audio output first reading',
-      tag: 'audio.monitor',
-      fields: <String, Object?>{
-        'volume': status.volume,
-        'muted': status.muted,
-        'device': status.deviceName,
-        'source': status.source.name,
-      },
-    );
-  }
-
-  void _logTransition(
-    AudioAlertReason from,
-    AudioAlertReason to,
-    AudioOutputStatus status,
-  ) {
-    final fields = <String, Object?>{
-      'from': from.name,
-      'to': to.name,
-      'volume': status.volume,
-      'muted': status.muted,
-      'device': status.deviceName,
-      'source': status.source.name,
-    };
-    if (to == AudioAlertReason.engineDown || to == AudioAlertReason.noDevice) {
-      log.warn('audio output alert', tag: 'audio.monitor', fields: fields);
-      return;
-    }
-    log.info(
-      'audio output state changed',
-      tag: 'audio.monitor',
-      fields: fields,
-    );
-  }
-
-  /// `unknown` is a confidence drop, not a fault: log the first degradation
-  /// once so the fallback is visible in diagnostics without flooding.
-  void _reportUnknownOnce(AudioOutputStatus status) {
-    if (status.source == AudioProbeSource.error ||
-        status.source == AudioProbeSource.unsupported) {
-      if (_unknownLogged) return;
-      _unknownLogged = true;
-      log.info(
-        'audio output probe unavailable',
-        tag: 'audio.monitor',
-        fields: <String, Object?>{'source': status.source.name},
-      );
-      return;
-    }
-    _unknownLogged = false;
-  }
-
-  /// Records a sample that ran over budget on either leg.
-  ///
-  /// Logged once per slow streak rather than every time, so a permanently slow
-  /// platform cannot turn into a log flood (design §5 H).
-  void _reportSampleTiming({
-    required Duration post,
-    required Duration platform,
-  }) {
-    final platformBudget = platformReadThreshold;
-    final postSlow = post >= slowSampleThreshold;
-    final platformSlow = platformBudget != null && platform >= platformBudget;
-    if (!postSlow && !platformSlow) {
-      _slowSampleLogged = false;
-      return;
-    }
-    if (_slowSampleLogged) return;
-    _slowSampleLogged = true;
-    log.warn(
-      'audio output sample was slow',
-      tag: 'audio.monitor',
-      fields: <String, Object?>{
-        'elapsedMs': post.inMicroseconds / 1000,
-        'platformMs': platform.inMicroseconds / 1000,
-        'thresholdMs': slowSampleThreshold.inMilliseconds,
-        'platformThresholdMs': platformBudget?.inMilliseconds,
-      },
-    );
   }
 
   void _restartPollTimer() {

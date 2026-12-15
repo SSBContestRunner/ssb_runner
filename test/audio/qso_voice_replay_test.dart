@@ -36,12 +36,16 @@ void main() {
 
     final pcm = await service.compose(
       const QsoVoiceReplayRequest(
-        callsign: 'JA1ABC',
-        exchangeAudioText: '028',
         accentDir: 'JP',
         phonicType: PhonicType.standard,
-        callPhonicDirs: ['ICAO', 'Number', 'ICAO', 'ICAO', 'ICAO', 'ICAO'],
-        exchangePhonicDirs: ['Number', 'Number', 'Number'],
+        call: QsoVoiceReplayClip(
+          text: 'JA1ABC',
+          phonicDirs: ['ICAO', 'Number', 'ICAO', 'ICAO', 'ICAO', 'ICAO'],
+        ),
+        exchange: QsoVoiceReplayClip(
+          text: '028',
+          phonicDirs: ['Number', 'Number', 'Number'],
+        ),
       ),
     );
 

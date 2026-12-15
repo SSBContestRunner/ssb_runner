@@ -8,20 +8,22 @@ import 'package:ssb_runner/audio/noise_bed.dart';
 import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
 import 'package:ssb_runner/platform/audio/noise_bed_renderer_base.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 const _profile = AudioTrainingProfile(
   difficulty: TrainingDifficulty.standard,
+  seeds: TrainingSeeds(questionSeed: 1, audioSeed: 1),
   volume: 1,
-  questionSeed: 1,
-  audioSeed: 1,
 );
 
 void main() {
   test('starts silent and fades in once the render arrives', () async {
     final renderer = _ControllableRenderer();
     final engine = _FakeEngine();
-    final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
-      ..setTrainingProfile(_profile);
+    final player = AudioPlayer(
+      engine: engine,
+      bed: AudioBedSetup(renderer: renderer),
+    )..setTrainingProfile(_profile);
     await player.startPlay();
     renderer.complete();
     await pumpEventQueue();
@@ -36,8 +38,10 @@ void main() {
   test('a render that finishes after stopPlay is discarded', () async {
     final renderer = _ControllableRenderer();
     final engine = _FakeEngine();
-    final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
-      ..setTrainingProfile(_profile);
+    final player = AudioPlayer(
+      engine: engine,
+      bed: AudioBedSetup(renderer: renderer),
+    )..setTrainingProfile(_profile);
     await player.startPlay();
     player.stopPlay();
     renderer.complete();
@@ -49,15 +53,16 @@ void main() {
   test('a render that finishes after a profile change is discarded', () async {
     final renderer = _ControllableRenderer();
     final engine = _FakeEngine();
-    final player = AudioPlayer(engine: engine, noiseBedRenderer: renderer)
-      ..setTrainingProfile(_profile);
+    final player = AudioPlayer(
+      engine: engine,
+      bed: AudioBedSetup(renderer: renderer),
+    )..setTrainingProfile(_profile);
     await player.startPlay();
     player.setTrainingProfile(
       const AudioTrainingProfile(
         difficulty: TrainingDifficulty.beginner,
+        seeds: TrainingSeeds(questionSeed: 2, audioSeed: 2),
         volume: 1,
-        questionSeed: 2,
-        audioSeed: 2,
       ),
     );
     // The first render belongs to the old profile; the second is still pending.
@@ -107,8 +112,7 @@ void main() {
       final engine = _FakeEngine();
       final player = AudioPlayer(
         engine: engine,
-        noiseBedRenderer: renderer,
-        gateFirstSegmentOnBed: true,
+        bed: AudioBedSetup(renderer: renderer, gateFirstSegmentOnBed: true),
       )..setTrainingProfile(_profile);
       await player.startPlay();
       player.addAudioData(Uint8List(8));
@@ -128,8 +132,7 @@ void main() {
       final engine = _FakeEngine();
       final player = AudioPlayer(
         engine: engine,
-        noiseBedRenderer: renderer,
-        gateFirstSegmentOnBed: true,
+        bed: AudioBedSetup(renderer: renderer, gateFirstSegmentOnBed: true),
       )..setTrainingProfile(_profile);
       await player.startPlay();
       player.addAudioData(Uint8List(8));
@@ -145,12 +148,14 @@ void main() {
       final engine = _FakeEngine();
       final player = AudioPlayer(
         engine: engine,
-        noiseBedRenderer: renderer,
-        gateFirstSegmentOnBed: true,
+        bed: AudioBedSetup(renderer: renderer, gateFirstSegmentOnBed: true),
       )..setTrainingProfile(_profile);
       await player.startPlay();
       await pumpEventQueue();
-      player.addAudioData(Uint8List(8), isMyAudio: true);
+      player.addAudioData(
+        Uint8List(8),
+        clip: const AudioClipOptions(isMyAudio: true),
+      );
 
       await pumpEventQueue();
 
@@ -163,8 +168,7 @@ void main() {
       final engine = _FakeEngine();
       final player = AudioPlayer(
         engine: engine,
-        noiseBedRenderer: renderer,
-        gateFirstSegmentOnBed: true,
+        bed: AudioBedSetup(renderer: renderer, gateFirstSegmentOnBed: true),
       )..setTrainingProfile(_profile);
       await player.startPlay();
       player.addAudioData(Uint8List(8));
@@ -196,8 +200,7 @@ void main() {
         final engine = _FakeEngine();
         final player = AudioPlayer(
           engine: engine,
-          noiseBedRenderer: renderer,
-          gateFirstSegmentOnBed: true,
+          bed: AudioBedSetup(renderer: renderer, gateFirstSegmentOnBed: true),
         )..setTrainingProfile(_profile);
         await player.startPlay();
         player.addAudioData(Uint8List(8));
@@ -229,8 +232,7 @@ void main() {
       final engine = _FakeEngine();
       final player = AudioPlayer(
         engine: engine,
-        noiseBedRenderer: renderer,
-        gateFirstSegmentOnBed: true,
+        bed: AudioBedSetup(renderer: renderer, gateFirstSegmentOnBed: true),
       )..setTrainingProfile(_profile);
       await player.startPlay();
       expect(renderer.pendingCount, 1);
@@ -262,8 +264,7 @@ void main() {
       final engine = _FakeEngine();
       final player = AudioPlayer(
         engine: engine,
-        noiseBedRenderer: renderer,
-        gateFirstSegmentOnBed: true,
+        bed: AudioBedSetup(renderer: renderer, gateFirstSegmentOnBed: true),
       )..setTrainingProfile(_profile);
       await player.startPlay();
       player.addAudioData(Uint8List(8));
@@ -291,8 +292,7 @@ void main() {
       final engine = _FakeEngine();
       final player = AudioPlayer(
         engine: engine,
-        noiseBedRenderer: renderer,
-        gateFirstSegmentOnBed: true,
+        bed: AudioBedSetup(renderer: renderer, gateFirstSegmentOnBed: true),
       )..setTrainingProfile(_profile);
       await player.startPlay();
       player.addAudioData(Uint8List(8));
@@ -478,7 +478,7 @@ class _FakeEngine implements AudioEngine {
   void setNoiseBedVolume(double volume) {}
 
   @override
-  void setNoiseBedPaused(bool paused) {}
+  void setNoiseBedPaused({required bool paused}) {}
 
   @override
   void fadeNoiseBedVolume(double volume, Duration time) {

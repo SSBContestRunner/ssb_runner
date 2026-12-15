@@ -7,25 +7,34 @@ import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/common/concat_bytes.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
-/// Everything needed to reproduce one logged QSO: the correct callsign, the
-/// serial and the per-character phonic directories captured during the run.
+/// One replayed clip: the text to speak and the phonic directories that were
+/// captured for it during the run.
+class QsoVoiceReplayClip {
+  const new({required this.text, required this.phonicDirs});
+
+  /// Text spelled out by [phonicDirs] (a callsign or the spoken exchange).
+  final String text;
+
+  /// Per-character phonic directories captured during the run.
+  final List<String> phonicDirs;
+}
+
+/// Everything needed to reproduce one logged QSO: the callsign clip, the
+/// spoken exchange and the accent/pronunciation mode.
 class QsoVoiceReplayRequest {
   const new({
-    required this.callsign,
-    required this.exchangeAudioText,
     required this.accentDir,
     required this.phonicType,
-    required this.callPhonicDirs,
-    required this.exchangePhonicDirs,
+    required this.call,
+    required this.exchange,
   });
 
-  final String callsign;
-  final String exchangeAudioText;
   final String accentDir;
   final PhonicType phonicType;
-  final List<String> callPhonicDirs;
-  final List<String> exchangePhonicDirs;
+  final QsoVoiceReplayClip call;
+  final QsoVoiceReplayClip exchange;
 }
 
 /// Builds and plays the QSO voice replay.
@@ -62,14 +71,14 @@ class QsoVoiceReplayService {
     final pieces = await Future.wait(<Future<Uint8List>>[
       _audioLoader.loadCallsignWithDirs(
         request.accentDir,
-        request.callsign,
-        request.callPhonicDirs,
+        request.call.text,
+        request.call.phonicDirs,
       ),
       _audioLoader.loadReplayRstAudio(request.accentDir),
       _audioLoader.loadCallsignWithDirs(
         request.accentDir,
-        request.exchangeAudioText,
-        request.exchangePhonicDirs,
+        request.exchange.text,
+        request.exchange.phonicDirs,
       ),
     ]);
 
@@ -88,11 +97,13 @@ class QsoVoiceReplayService {
     final prepared = _prewarmer.preparedForDifficulty(difficulty);
     _audioPlayer.setLatencyOrigin(DateTime.now());
     _audioPlayer.setTrainingProfile(
-      AudioTrainingProfile.fromDifficulty(
+      AudioTrainingProfile(
         difficulty: difficulty,
+        seeds: TrainingSeeds(
+          questionSeed: 0,
+          audioSeed: prepared?.audioSeed ?? 0,
+        ),
         volume: _appSettings.audioVolume,
-        questionSeed: 0,
-        audioSeed: prepared?.audioSeed ?? 0,
       ),
     );
     unawaited(_audioPlayer.startPlay());

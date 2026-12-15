@@ -1,0 +1,253 @@
+part of 'contest_state_change_handler.dart';
+
+/// One remote clip to play, with the voice it belongs to.
+class _ClipRequest {
+  const new({
+    required this.playType,
+    required this.voice,
+    this.resetStream = false,
+    this.usePrepared = true,
+  });
+
+  final AudioPlayType playType;
+  final RemoteVoice voice;
+
+  /// Whether the clip replaces whatever is audible instead of queueing.
+  final bool resetStream;
+
+  /// Whether a pre-synthesised next question may be consumed for this clip.
+  final bool usePrepared;
+}
+
+/// Transmits our own audio and plays the incoming one.
+mixin _Transmitter on ContestHandlerBase {
+  /// Enqueues one of our transmissions and returns its generation.
+  ///
+  /// Composition is awaited, but playback is not: the caller continues with the
+  /// rest of the effect list (clear, commit, prefetch) while the clip plays. A
+  /// completion callback, if any, is observed off the critical path.
+  @override
+  Future<int> _playMyAudio(PlayMyAudio effect) async {
+    final generation = ++_txGeneration;
+    final loadWatch = Stopwatch()..start();
+    log.debug(
+      'transmission started',
+      tag: 'contest.tx',
+      fields: <String, Object?>{
+        'txGen': generation,
+        'spec': effect.spec.runtimeType.toString(),
+        'postDelayMs': effect.postDelay.inMilliseconds,
+      },
+    );
+
+    Uint8List pcm;
+    try {
+      pcm = await _myAudioComposer.compose(effect.spec);
+    } on Object catch (error, stackTrace) {
+      // Audio is presentation only: a failed clip must never block the QSO.
+      log.error(
+        'Failed to compose my audio',
+        tag: 'contest.state',
+        fields: {'spec': effect.spec.runtimeType.toString()},
+        error: CaughtError(error, stackTrace),
+      );
+      return generation;
+    }
+    if (_disposed || generation != _txGeneration) {
+      return generation;
+    }
+
+    _audioPlayer.addAudioData(
+      pcm,
+      isResetCurrentStream: true,
+      loadMs: loadWatch.elapsedMilliseconds,
+      clip: const AudioClipOptions(isMyAudio: true),
+    );
+
+    final onComplete = effect.onComplete;
+    if (onComplete != null) {
+      unawaited(
+        _watchTxCompletion(
+          generation: generation,
+          postDelay: effect.postDelay,
+          onComplete: onComplete,
+        ),
+      );
+    }
+    return generation;
+  }
+
+  /// Waits for one transmission to finish, then routes its completion event.
+  ///
+  /// Runs off the effect loop so a long clip never delays the mandatory effects
+  /// that follow it. Any stop, Esc or newer transmission bumps the generation
+  /// and silently cancels this watcher.
+  Future<void> _watchTxCompletion({
+    required int generation,
+    required Duration postDelay,
+    required QsoCommand onComplete,
+  }) async {
+    await _waitAudioNotPlaying();
+    if (_disposed || generation != _txGeneration) {
+      return;
+    }
+    if (postDelay > Duration.zero) {
+      await Future<void>.delayed(postDelay);
+      await _waitUntilResumed();
+      if (_disposed || generation != _txGeneration) {
+        return;
+      }
+    }
+    if (_disposed) {
+      return;
+    }
+    await _dispatch(onComplete);
+  }
+
+  @override
+  Future<void> _playRemoteAudio(PlayRemoteAudio effect, {int? batchGen}) async {
+    if (batchGen != null && batchGen != _txGeneration) {
+      return;
+    }
+    try {
+      await _playRemote(
+        _ClipRequest(
+          playType: effect.playType,
+          voice: effect.voice,
+          resetStream: effect.resetStream,
+        ),
+        () => batchGen == null || batchGen == _txGeneration,
+      );
+    } on Object catch (error, stackTrace) {
+      log.error(
+        'Failed to play state change audio',
+        tag: 'contest.state',
+        fields: {'to': effect.playType.runtimeType.toString()},
+        error: CaughtError(error, stackTrace),
+      );
+    }
+  }
+
+  /// Schedules the one replay a no-match decision is allowed to own.
+  @override
+  Future<void> _scheduleDelayedReplay(DelayedRemoteAudio effect) async {
+    _cancelDelayedReplay();
+    final request = _delayedReplayRequest;
+    final round = _roundGeneration;
+
+    bool isValid() =>
+        !_disposed &&
+        !_isPaused &&
+        request == _delayedReplayRequest &&
+        round == _roundGeneration;
+
+    _delayedReplayTimer = _delayedReplayTimerFactory(effect.delay, () {
+      _delayedReplayTimer = null;
+      if (!isValid()) {
+        return;
+      }
+      unawaited(_playDelayedReplay(effect, isValid));
+    });
+  }
+
+  Future<void> _playDelayedReplay(
+    DelayedRemoteAudio effect,
+    bool Function() isValid,
+  ) async {
+    await _waitUntilResumed();
+    if (!isValid()) {
+      return;
+    }
+    try {
+      await _playRemote(
+        _ClipRequest(
+          playType: effect.playType,
+          voice: effect.voice,
+          resetStream: true,
+          usePrepared: false,
+        ),
+        isValid,
+      );
+    } on Object catch (error, stackTrace) {
+      log.error(
+        'Failed to play the delayed replay',
+        tag: 'contest.state',
+        fields: {'to': effect.playType.runtimeType.toString()},
+        error: CaughtError(error, stackTrace),
+      );
+    }
+    if (!isValid() || !_retryArmed) {
+      return;
+    }
+    // The replay restarts the listening window, so a quiet round does not
+    // repeat 10 s after the decision but 10 s after the replay.
+    _armRetryTimer();
+  }
+
+  /// Renders one remote clip and queues it if it is still wanted.
+  Future<void> _playRemote(
+    _ClipRequest request,
+    bool Function() isStillValid,
+  ) async {
+    if (request.usePrepared && await _consumePrepared(request, isStillValid)) {
+      return;
+    }
+
+    final loadWatch = Stopwatch()..start();
+    final rendered = await _remoteVoice.render(
+      request.playType,
+      request.voice.targetCall,
+      accentDirOverride: request.voice.accentDir,
+      pileupAccents: request.voice.pileupAccents,
+    );
+    // A load can outlive the transmission it belongs to: re-check right before
+    // queueing, so a remote clip loaded during Esc is dropped instead of
+    // playing over the next state.
+    if (rendered == null || !isStillValid()) {
+      return;
+    }
+    _audioPlayer.addAudioData(
+      rendered.pcm,
+      isResetCurrentStream: request.resetStream,
+      loadMs: loadWatch.elapsedMilliseconds,
+      clip: rendered.clip,
+    );
+  }
+
+  /// Plays the pre-synthesised next question when this clip is exactly it.
+  ///
+  /// Returns true when the caller must not render it again, either because the
+  /// prepared audio played or because the attempt was superseded.
+  Future<bool> _consumePrepared(
+    _ClipRequest request,
+    bool Function() isStillValid,
+  ) async {
+    // The next question may already be fully synthesised from the previous
+    // sign-off window. Only a registered task can reuse it, so a run without
+    // pre-synthesis never builds a key (and never resolves accents here).
+    final task = _preparedAudioTask;
+    if (task == null) {
+      return false;
+    }
+    final preparedKey = _preparedKeyForPlayType(
+      request.playType,
+      request.voice.pileupAccents,
+      request.voice.accentDir,
+    );
+    if (preparedKey != task.key) {
+      return false;
+    }
+    _preparedAudioTask = null;
+    final ready = await task.ready;
+    if (_disposed || !isStillValid()) {
+      return true;
+    }
+    if (ready && _audioPlayer.addPreparedAudio(task.key)) {
+      return true;
+    }
+    // A failed preparation falls back to the normal path; make sure the
+    // half-filled slot cannot be consumed later.
+    _audioPlayer.clearPreparedAudio(task.key);
+    return false;
+  }
+}

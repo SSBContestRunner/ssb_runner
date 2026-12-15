@@ -6,6 +6,8 @@ import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 void main() {
   test(
@@ -39,9 +41,8 @@ void main() {
       final pcm = Uint8List.fromList(List<int>.generate(80, (index) => index));
       const profile = AudioTrainingProfile(
         difficulty: TrainingDifficulty.advanced,
+        seeds: TrainingSeeds(questionSeed: 7, audioSeed: 7),
         volume: 1,
-        questionSeed: 7,
-        audioSeed: 7,
       );
       final first = AudioTrainingEffects(profile).apply(pcm);
       final second = AudioTrainingEffects(profile).apply(pcm);
@@ -52,14 +53,19 @@ void main() {
 
   test('session review records accuracy, error categories, and seed', () {
     final metadata = TrainingRunMetadata(
-      runId: 'run-1',
-      contestId: 'CQ-WPX',
-      contestName: 'CQ WPX SSB',
-      modeId: TrainingMode.pileup.id,
-      difficultyId: TrainingDifficulty.advanced.id,
-      questionSeed: 99,
-      audioSeed: 100,
-      startedAt: DateTime.utc(2026, 1, 1, 12),
+      session: TrainingSession(
+        contestId: 'CQ-WPX',
+        contestName: 'CQ WPX SSB',
+        modeId: TrainingMode.pileup.id,
+        difficultyId: TrainingDifficulty.advanced.id,
+      ),
+      environment: const TrainingRunEnvironment(
+        seeds: TrainingSeeds(questionSeed: 99, audioSeed: 100),
+      ),
+      start: TrainingRunStart(
+        runId: 'run-1',
+        startedAt: DateTime.utc(2026, 1, 1, 12),
+      ),
     );
     final qsos = <QsoTableData>[
       const QsoTableData(
@@ -87,6 +93,7 @@ void main() {
       metadata: metadata,
       qsos: qsos,
       score: 42,
+      timing: TrainingRunTiming(endedAt: DateTime.now().toUtc()),
     );
     expect(review.accuracy, .5);
     expect(review.callsignErrors, 1);
@@ -101,6 +108,7 @@ void main() {
         qsos.first.copyWith(id: 3, exchange: '999'),
       ],
       score: 42,
+      timing: TrainingRunTiming(endedAt: DateTime.now().toUtc()),
     );
     expect(withDuplicate.qsoCount, 2);
     expect(withDuplicate.correctCount, 1);

@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/contest_run/new/run_plan.dart';
 import 'package:ssb_runner/contest_run/new/run_plan_resolver.dart';
+import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 void main() {
   test('without a pending replay the ordinary settings win', () {
@@ -145,16 +148,19 @@ void main() {
     test('a valid challenge drives the run without any ReplayLog', () {
       final challenge = _challenge();
       final plan = RunPlanResolver.resolve(
-        pendingReplay: null,
+        settingsPlan: RunPlan(
+          definition: ContestRegistry.byId('CQ-WW-SSB'),
+          session: const RunPlanSession(
+            modeId: 'search-and-pounce',
+            difficultyId: 'advanced',
+          ),
+          setup: const TrainingSetup(
+            seeds: TrainingSeeds(questionSeed: 1, audioSeed: 2),
+            durationMinutes: 20,
+            accentId: 'uk',
+          ),
+        ),
         pendingChallenge: challenge,
-        replayLog: null,
-        settingsContestId: 'CQ-WW-SSB',
-        settingsModeId: 'search-and-pounce',
-        settingsDifficultyId: 'advanced',
-        settingsAccentId: 'uk',
-        settingsDurationMinutes: 20,
-        questionSeed: 1,
-        audioSeed: 2,
       );
 
       expect(plan.source, RunPlanSource.challenge);
@@ -181,15 +187,18 @@ void main() {
         _challenge(durationMinutes: 181),
       ]) {
         final plan = RunPlanResolver.resolve(
-          pendingReplay: null,
+          settingsPlan: RunPlan(
+            definition: ContestRegistry.byId('CQ-WW-SSB'),
+            session: const RunPlanSession(
+              modeId: 'run',
+              difficultyId: 'beginner',
+            ),
+            setup: const TrainingSetup(
+              seeds: TrainingSeeds(questionSeed: 1, audioSeed: 2),
+              durationMinutes: 10,
+            ),
+          ),
           pendingChallenge: bad,
-          replayLog: null,
-          settingsContestId: 'CQ-WW-SSB',
-          settingsModeId: 'run',
-          settingsDifficultyId: 'beginner',
-          settingsDurationMinutes: 10,
-          questionSeed: 1,
-          audioSeed: 2,
         );
 
         expect(plan.source, RunPlanSource.settings);
@@ -205,13 +214,19 @@ void main() {
 
 RunPlan _resolve({required PendingReplay? pending, required ReplayLog? log}) =>
     RunPlanResolver.resolve(
+      settingsPlan: RunPlan(
+        definition: ContestRegistry.byId('CQ-WW-SSB'),
+        session: const RunPlanSession(
+          modeId: 'search-and-pounce',
+          difficultyId: 'advanced',
+        ),
+        setup: const TrainingSetup(
+          seeds: TrainingSeeds(questionSeed: 1, audioSeed: 2),
+          durationMinutes: 0,
+        ),
+      ),
       pendingReplay: pending,
       replayLog: log,
-      settingsContestId: 'CQ-WW-SSB',
-      settingsModeId: 'search-and-pounce',
-      settingsDifficultyId: 'advanced',
-      questionSeed: 1,
-      audioSeed: 2,
     );
 
 PendingReplay _pending({
@@ -220,21 +235,24 @@ PendingReplay _pending({
   String difficultyId = 'standard',
 }) => PendingReplay(
   runId: 'wpx-run',
-  contestId: contestId,
-  contestName: 'CQ WPX',
-  modeId: modeId,
-  difficultyId: difficultyId,
-  questionSeed: 42,
-  audioSeed: 43,
+  session: TrainingSession(
+    contestId: contestId,
+    contestName: 'CQ WPX',
+    modeId: modeId,
+    difficultyId: difficultyId,
+  ),
+  seeds: const TrainingSeeds(questionSeed: 42, audioSeed: 43),
   armedAtUtc: DateTime.utc(2026),
 );
 
 TrainingRunEvent _answer() => const TrainingRunEvent(
   elapsedMs: 0,
   type: 'answer',
-  callsign: '4X6ZM',
-  exchange: '2500',
-  pileupCallsigns: ['4X6ZM'],
+  answer: TrainingRecordedAnswer(
+    callsign: '4X6ZM',
+    exchange: '2500',
+    pileupCallsigns: ['4X6ZM'],
+  ),
   modeId: 'run',
 );
 
@@ -244,12 +262,15 @@ RecordedRunHeader _header({
   String modeId = 'run',
   String difficultyId = 'standard',
 }) => RecordedRunHeader(
-  contestId: contestId,
-  contestName: contestName,
-  modeId: modeId,
-  difficultyId: difficultyId,
-  questionSeed: 42,
-  audioSeed: 43,
+  session: TrainingSession(
+    contestId: contestId,
+    contestName: contestName,
+    modeId: modeId,
+    difficultyId: difficultyId,
+  ),
+  environment: const TrainingRunEnvironment(
+    seeds: TrainingSeeds(questionSeed: 42, audioSeed: 43),
+  ),
 );
 
 PendingChallenge _challenge({
@@ -259,20 +280,21 @@ PendingChallenge _challenge({
   String accentId = 'jp',
   int durationMinutes = 15,
 }) => PendingChallenge(
-  contestId: contestId,
-  contestName: 'CQ WPX',
-  modeId: modeId,
-  difficultyId: difficultyId,
-  accentId: accentId,
-  durationMinutes: durationMinutes,
-  questionSeed: 111222,
-  audioSeed: 333444,
+  session: TrainingSession(
+    contestId: contestId,
+    contestName: 'CQ WPX',
+    modeId: modeId,
+    difficultyId: difficultyId,
+  ),
+  setup: TrainingSetup(
+    seeds: const TrainingSeeds(questionSeed: 111222, audioSeed: 333444),
+    durationMinutes: durationMinutes,
+    accentId: accentId,
+  ),
   target: const ChallengeTarget(
-    challengerCallsign: 'BA4YYY',
-    score: 9870,
-    qsoCount: 33,
-    correctCount: 32,
+    result: TrainingRunScore(score: 9870, qsoCount: 33, correctCount: 32),
     effectiveDurationSeconds: 900,
+    challengerCallsign: 'BA4YYY',
     sourceAppVersion: '0.4.0',
   ),
   armedAtUtc: DateTime.utc(2026, 12, 10),

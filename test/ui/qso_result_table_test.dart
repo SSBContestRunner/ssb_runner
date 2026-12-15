@@ -7,6 +7,8 @@ import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 
+import '../helpers/qso_result_fixture.dart';
+
 void main() {
   test('duplicate records stay visible with DUPE and exchange corrections', () {
     const first = QsoTableData(
@@ -34,9 +36,11 @@ void main() {
     // "correct exchange") in one cell. At a narrow width that text is wider
     // than its column, which used to make the row report a RenderFlex
     // overflow (crash log: "overflowed by 0.501 pixels on the right").
-    final item = QsoResult(
-      call: QsoResultField(data: 'K1ABCDEFGHIJ', isCorrect: false),
-      exchange: QsoResultField(data: '1500', isCorrect: false),
+    final item = qsoResultFixture(
+      call: 'K1ABCDEFGHIJ',
+      callCorrect: false,
+      exchange: '1500',
+      exchangeCorrect: false,
       utc: '00:05:12',
       corrections: 'K1ABCDEFGHIJ 1500',
     );
@@ -64,11 +68,10 @@ void main() {
     // font loads; load inside runAsync so it arrives before teardown.
     await tester.runAsync(loader.load);
 
-    final item = QsoResult(
-      call: QsoResultField(data: 'BG7TVF', isCorrect: true),
-      exchange: QsoResultField(data: '0012', isCorrect: true),
+    final item = qsoResultFixture(
+      call: 'BG7TVF',
+      exchange: '0012',
       utc: '14:23:45',
-      corrections: '',
     );
 
     await tester.pumpWidget(

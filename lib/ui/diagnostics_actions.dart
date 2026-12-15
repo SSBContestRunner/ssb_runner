@@ -12,46 +12,58 @@ import 'package:toastification/toastification.dart';
 Future<void> copyDiagnosticSummary(BuildContext context) async {
   final l10n = AppLocalizations.of(context);
   final summary = await diagnosticSummary();
-
-  try {
-    await Clipboard.setData(ClipboardData(text: summary));
-    if (!context.mounted) {
-      return;
-    }
-
+  final copied = await _copyToClipboard(summary);
+  if (!context.mounted) {
+    return;
+  }
+  if (copied) {
     _showToast(
       l10n.diagnosticsCopied,
       ToastificationType.success,
       const Duration(seconds: 2),
     );
+    return;
+  }
+  await _showSummaryDialog(context, l10n, summary);
+}
+
+/// Copies [summary] to the clipboard, reporting whether the browser allowed it.
+Future<bool> _copyToClipboard(String summary) async {
+  try {
+    await Clipboard.setData(ClipboardData(text: summary));
+    return true;
   } on Object catch (error, stackTrace) {
     log.warn(
       'clipboard unavailable',
       tag: 'crash',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
-    if (!context.mounted) {
-      return;
-    }
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.copyDiagnosticsFailed),
-        content: SizedBox(
-          width: 560,
-          child: SingleChildScrollView(child: SelectableText(summary)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.close),
-          ),
-        ],
-      ),
-    );
+    return false;
   }
+}
+
+/// Shows the summary in a selectable dialog when the clipboard is unavailable.
+Future<void> _showSummaryDialog(
+  BuildContext context,
+  AppLocalizations l10n,
+  String summary,
+) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(l10n.copyDiagnosticsFailed),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(child: SelectableText(summary)),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: Text(l10n.close),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Lets the user save a zip with the logs and confirms where it went.
@@ -85,8 +97,7 @@ Future<void> exportDiagnosticArchive(BuildContext context) async {
     log.error(
       'log export failed',
       tag: 'crash',
-      error: error,
-      stackTrace: stackTrace,
+      error: CaughtError(error, stackTrace),
     );
     if (!context.mounted) {
       return;

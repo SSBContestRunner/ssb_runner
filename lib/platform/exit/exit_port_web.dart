@@ -3,7 +3,7 @@ import 'dart:js_interop';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:ssb_runner/audio/audio_init_tracker.dart';
-import 'package:ssb_runner/ui/main_app/exit_flow.dart';
+import 'package:ssb_runner/platform/exit/exit_flow.dart';
 import 'package:web/web.dart' as web;
 
 /// The browser never asks the app to exit; the page is simply unloaded.
@@ -14,18 +14,10 @@ import 'package:web/web.dart' as web;
 Future<AppExitResponse> handlePlatformExitRequest({
   required AudioInitTracker audio,
   required AsyncAction stopAudioMonitor,
-  required AsyncAction deinitAudio,
-  required AsyncAction flushLogs,
-  required ExitCleanupErrorHandler onError,
-  AsyncAction? disposeWorkers,
+  required ExitCleanupPlan plan,
 }) async {
   await stopAudioMonitor();
-  await runBoundedExitCleanup(
-    deinitAudio: deinitAudio,
-    disposeWorkers: disposeWorkers,
-    flushLogs: flushLogs,
-    onError: onError,
-  );
+  await runBoundedExitCleanup(plan: plan);
   return AppExitResponse.exit;
 }
 

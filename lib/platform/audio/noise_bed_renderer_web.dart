@@ -24,7 +24,7 @@ const String _devWorkerScript = 'noise_bed_worker.js';
 /// so a reply can never resolve a newer request. When the worker cannot be
 /// started (for example a bare `flutter run -d chrome` with no compiled
 /// worker), the renderer degrades to the time-budgeted main-thread path.
-class WebNoiseBedRenderer implements NoiseBedRenderer {
+class _WebNoiseBedRenderer implements NoiseBedRenderer {
   new();
 
   final String _workerScript = _workerScriptEnv.isEmpty
@@ -52,23 +52,46 @@ class WebNoiseBedRenderer implements NoiseBedRenderer {
     bool Function()? isAudioActive,
   }) async {
     if (!_workerFailed) {
-      try {
-        return await _renderInWorker(config, duration);
-      } on Object catch (error, stackTrace) {
-        _workerFailed = true;
-        if (!_failureLogged) {
-          _failureLogged = true;
-          log.warn(
-            'noise bed worker unavailable, falling back to chunked render',
-            tag: 'audio.bed',
-            error: error,
-            stackTrace: stackTrace,
-          );
-        }
-        _disposeWorker();
+      final result = await _tryRenderInWorker(config, duration);
+      if (result != null) {
+        return result;
       }
     }
+    return await _renderOnMainThread(config, duration, isAudioActive);
+  }
 
+  /// Renders in the worker, or returns `null` once the worker is given up.
+  Future<NoiseBedRenderResult?> _tryRenderInWorker(
+    SsbSimConfig config,
+    Duration duration,
+  ) async {
+    try {
+      return await _renderInWorker(config, duration);
+    } on Object catch (error, stackTrace) {
+      _workerFailed = true;
+      _logFallback(error, stackTrace);
+      _disposeWorker();
+      return null;
+    }
+  }
+
+  void _logFallback(Object error, StackTrace stackTrace) {
+    if (_failureLogged) {
+      return;
+    }
+    _failureLogged = true;
+    log.warn(
+      'noise bed worker unavailable, falling back to chunked render',
+      tag: 'audio.bed',
+      error: CaughtError(error, stackTrace),
+    );
+  }
+
+  Future<NoiseBedRenderResult> _renderOnMainThread(
+    SsbSimConfig config,
+    Duration duration,
+    bool Function()? isAudioActive,
+  ) async {
     final pcm = await SsbBasebandSimulator(config)
         .renderLoopPcmAsync(duration, isAudioActive: isAudioActive);
     final rms = await pcmRmsAsync(pcm, isAudioActive: isAudioActive);
@@ -122,64 +145,79 @@ class WebNoiseBedRenderer implements NoiseBedRenderer {
     }
 
     final worker = web.Worker(_workerScript.toJS)
-      ..onmessage = ((web.MessageEvent event) {
-        final data = event.data! as JSObject;
-        final rawId = data.getProperty<JSAny?>('requestId'.toJS);
-        final requestId = (rawId as JSNumber?)?.toDartInt;
-        if (requestId == null) {
-          return;
-        }
-        final completer = _pending.remove(requestId);
-        if (completer == null || completer.isCompleted) {
-          // A superseded request whose reply arrived late.
-          return;
-        }
-        try {
-          final rawError = data.getProperty<JSAny?>('error'.toJS);
-          final error = (rawError as JSString?)?.toDart;
-          if (error != null) {
-            completer.completeError(StateError(error));
-            return;
-          }
-          final buffer = data.getProperty<JSArrayBuffer>('pcm'.toJS).toDart;
-          final rms = data.getProperty<JSNumber>('rms'.toJS).toDartDouble;
-          completer.complete(
-            NoiseBedRenderResult(
-              pcm: buffer.asUint8List(),
-              rms: rms,
-              offMainThread: true,
-            ),
-          );
-        } catch (error, stackTrace) {
-          completer.completeError(error);
-          log.error(
-            'noise bed worker reply could not be read',
-            tag: 'audio.bed',
-            error: error,
-            stackTrace: stackTrace,
-          );
-        }
-      }).toJS
-      ..onerror = ((web.Event event) {
-        _workerFailed = true;
-        if (!_failureLogged) {
-          _failureLogged = true;
-          log.warn('noise bed worker failed to start', tag: 'audio.bed');
-        }
-        _failAllPending(StateError('noise bed worker failed'));
-        _disposeWorker();
-      }).toJS;
+      ..onmessage = _handleMessage.toJS
+      ..onerror = _handleError.toJS;
 
     _worker = worker;
-    if (!_started) {
-      _started = true;
-      log.info(
-        'noise bed worker started',
+    _logWorkerStarted();
+    return worker;
+  }
+
+  void _logWorkerStarted() {
+    if (_started) {
+      return;
+    }
+    _started = true;
+    log.info(
+      'noise bed worker started',
+      tag: 'audio.bed',
+      fields: <String, Object?>{'script': _workerScript},
+    );
+  }
+
+  void _handleMessage(web.MessageEvent event) {
+    final data = event.data! as JSObject;
+    final rawId = data.getProperty<JSAny?>('requestId'.toJS);
+    final requestId = (rawId as JSNumber?)?.toDartInt;
+    if (requestId == null) {
+      return;
+    }
+    final completer = _pending.remove(requestId);
+    if (completer == null || completer.isCompleted) {
+      // A superseded request whose reply arrived late.
+      return;
+    }
+    _completeFromReply(completer, data);
+  }
+
+  void _completeFromReply(
+    Completer<NoiseBedRenderResult> completer,
+    JSObject data,
+  ) {
+    try {
+      final rawError = data.getProperty<JSAny?>('error'.toJS);
+      final error = (rawError as JSString?)?.toDart;
+      if (error != null) {
+        completer.completeError(StateError(error));
+        return;
+      }
+      final buffer = data.getProperty<JSArrayBuffer>('pcm'.toJS).toDart;
+      final rms = data.getProperty<JSNumber>('rms'.toJS).toDartDouble;
+      completer.complete(
+        NoiseBedRenderResult(
+          pcm: buffer.asUint8List(),
+          rms: rms,
+          offMainThread: true,
+        ),
+      );
+    } catch (error, stackTrace) {
+      completer.completeError(error);
+      log.error(
+        'noise bed worker reply could not be read',
         tag: 'audio.bed',
-        fields: <String, Object?>{'script': _workerScript},
+        error: CaughtError(error, stackTrace),
       );
     }
-    return worker;
+  }
+
+  void _handleError(web.Event event) {
+    _workerFailed = true;
+    if (!_failureLogged) {
+      _failureLogged = true;
+      log.warn('noise bed worker failed to start', tag: 'audio.bed');
+    }
+    _failAllPending(StateError('noise bed worker failed'));
+    _disposeWorker();
   }
 
   void _failAllPending(Object error) {
@@ -209,4 +247,4 @@ class WebNoiseBedRenderer implements NoiseBedRenderer {
   }
 }
 
-NoiseBedRenderer createNoiseBedRenderer() => WebNoiseBedRenderer();
+NoiseBedRenderer createNoiseBedRenderer() => _WebNoiseBedRenderer();

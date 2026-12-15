@@ -17,6 +17,8 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/training_run_result.dart';
+import 'package:ssb_runner/training/training_session.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -40,12 +42,16 @@ void main() {
       ..callSigns.addAll(['K1ABC', 'JA1XYZ', 'DL2NBU', 'G3PQA', 'W6ZZZ']);
 
     dataManager = ContestDataManager(
-      audioLoader: AudioLoader(),
-      audioPlayer: AudioPlayer(),
-      appSettings: settings,
-      appDatabase: database,
-      callsignLoader: callsigns,
-      dxccManager: dxcc,
+      audio: ContestAudioPorts(
+        audioLoader: AudioLoader(),
+        audioPlayer: AudioPlayer(),
+        appSettings: settings,
+      ),
+      storage: ContestStoragePorts(
+        appDatabase: database,
+        callsignLoader: callsigns,
+        dxccManager: dxcc,
+      ),
       inputHandler: ContestInputHandler(),
     );
     manager = ContestManager(contestDataManager: dataManager);
@@ -169,20 +175,21 @@ void main() {
 }
 
 PendingChallenge _challenge({String contestId = 'CQ-WPX'}) => PendingChallenge(
-  contestId: contestId,
-  contestName: contestId,
-  modeId: TrainingMode.pileup.id,
-  difficultyId: TrainingDifficulty.advanced.id,
-  accentId: IncomingAccent.japan.id,
-  durationMinutes: 15,
-  questionSeed: 778899,
-  audioSeed: 112233,
+  session: TrainingSession(
+    contestId: contestId,
+    contestName: contestId,
+    modeId: TrainingMode.pileup.id,
+    difficultyId: TrainingDifficulty.advanced.id,
+  ),
+  setup: TrainingSetup(
+    seeds: const TrainingSeeds(questionSeed: 778899, audioSeed: 112233),
+    durationMinutes: 15,
+    accentId: IncomingAccent.japan.id,
+  ),
   target: const ChallengeTarget(
-    challengerCallsign: 'BA4YYY',
-    score: 9870,
-    qsoCount: 33,
-    correctCount: 32,
+    result: TrainingRunScore(score: 9870, qsoCount: 33, correctCount: 32),
     effectiveDurationSeconds: 900,
+    challengerCallsign: 'BA4YYY',
     sourceAppVersion: '0.4.0',
   ),
   armedAtUtc: DateTime.utc(2026, 12, 10),

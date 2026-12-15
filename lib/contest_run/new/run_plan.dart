@@ -1,6 +1,8 @@
 import 'package:ssb_runner/contest_type/contest_definition.dart';
-import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/training/training_session.dart';
+
+export 'package:ssb_runner/contest_run/new/recorded_run_header.dart';
 
 /// Which source the starting run took its plan from.
 enum RunPlanSource { pending, challenge, settings }
@@ -17,107 +19,101 @@ enum ReplayAbortReason {
   challengeInvalid,
 }
 
-/// The resolved parameters for one `startContest` call (design §7.5).
-class RunPlan {
-  const new({
-    required this.definition,
-    required this.modeId,
-    required this.difficultyId,
-    required this.questionSeed,
-    required this.audioSeed,
-    this.accentId = 'auto',
-    this.durationMinutes = 0,
-    this.challengeTarget,
-    this.replayRunId,
-    this.source = RunPlanSource.settings,
-    this.abortedReason,
-    this.abortedContestName,
-    this.warnings = const [],
-  });
+/// Mode and difficulty the plan runs with.
+class RunPlanSession {
+  const new({required this.modeId, required this.difficultyId});
 
-  final ContestDefinition definition;
   final String modeId;
   final String difficultyId;
-  final int questionSeed;
-  final int audioSeed;
+}
 
-  /// Incoming accent for this run (a challenge locks the challenger's accent).
-  final String accentId;
+/// The recording links of a plan: which run it replays, or why it could not.
+class RunPlanReplay {
+  const new({this.runId, this.abortedReason, this.abortedContestName});
 
-  /// Locked run duration in minutes; `0` means "use the ordinary setting".
-  final int durationMinutes;
-
-  /// Opponent snapshot when the run answers a same-seed challenge.
-  final ChallengeTarget? challengeTarget;
-
-  /// Non-null means this run replays the recorded answers of that run id.
-  final String? replayRunId;
-  final RunPlanSource source;
+  /// Non-null means the run replays the recorded answers of that run id.
+  final String? runId;
   final ReplayAbortReason? abortedReason;
 
   /// The recording's display name, kept even when the replay is abandoned so
   /// the toast can say which session could not be replayed. A rejected
   /// challenge also carries the challenger's contest name here.
   final String? abortedContestName;
+}
+
+/// Where the run came from and what it had to abandon on the way.
+class RunPlanOrigin {
+  const new({
+    this.source = RunPlanSource.settings,
+    this.challengeTarget,
+    this.replay = const RunPlanReplay(),
+    this.warnings = const [],
+  });
+
+  final RunPlanSource source;
+
+  /// Opponent snapshot when the run answers a same-seed challenge.
+  final ChallengeTarget? challengeTarget;
+  final RunPlanReplay replay;
   final List<String> warnings;
+}
+
+/// The resolved parameters for one `startContest` call (design §7.5).
+class RunPlan {
+  const new({
+    required this.definition,
+    required this.session,
+    required this.setup,
+    this.origin = const RunPlanOrigin(),
+  });
+
+  final ContestDefinition definition;
+  final RunPlanSession session;
+
+  /// Seeds, accent and locked duration of the run.
+  final TrainingSetup setup;
+  final RunPlanOrigin origin;
 
   String get contestId => definition.id;
   String get contestName => definition.name;
+  String get modeId => session.modeId;
+  String get difficultyId => session.difficultyId;
+  int get questionSeed => setup.seeds.questionSeed;
+  int get audioSeed => setup.seeds.audioSeed;
+
+  /// Incoming accent for this run (a challenge locks the challenger's accent).
+  String get accentId => setup.accentId;
+
+  /// Locked run duration in minutes; `0` means "use the ordinary setting".
+  int get durationMinutes => setup.durationMinutes;
+
+  ChallengeTarget? get challengeTarget => origin.challengeTarget;
+  RunPlanSource get source => origin.source;
+  List<String> get warnings => origin.warnings;
+  String? get replayRunId => origin.replay.runId;
+  ReplayAbortReason? get abortedReason => origin.replay.abortedReason;
+  String? get abortedContestName => origin.replay.abortedContestName;
   bool get isReplay => replayRunId != null;
   bool get isChallenge => source == RunPlanSource.challenge;
-}
 
-/// The self-describing header written as the first event of every new run.
-/// It only proves ownership of the recording; it never overrides a pending
-/// replay (design §7.7).
-class RecordedRunHeader {
-  const new({
-    required this.contestId,
-    required this.contestName,
-    required this.modeId,
-    required this.difficultyId,
-    required this.questionSeed,
-    required this.audioSeed,
-    this.accentId = 'auto',
-    this.appVersion = '',
-    this.replayOfRunId,
-  });
-  factory fromJson(Map<String, dynamic> json) => RecordedRunHeader(
-    contestId: _stringOrUnknown(json['contestId']),
-    contestName: _stringOrUnknown(json['contestName']),
-    modeId: _stringOrUnknown(json['modeId']),
-    difficultyId: _stringOrUnknown(json['difficultyId']),
-    questionSeed: json['questionSeed'] as int? ?? 0,
-    audioSeed: json['audioSeed'] as int? ?? 0,
-    accentId: json['accentId'] as String? ?? 'auto',
-    appVersion: json['appVersion'] as String? ?? '',
-    replayOfRunId: json['replayOfRunId'] as String?,
+  /// The same run, kept from the settings, after the attempted replay or
+  /// challenge was abandoned.
+  RunPlan aborted({
+    required ReplayAbortReason reason,
+    required List<String> warnings,
+    String? contestName,
+  }) => RunPlan(
+    definition: definition,
+    session: session,
+    setup: setup,
+    origin: RunPlanOrigin(
+      source: source,
+      challengeTarget: challengeTarget,
+      warnings: warnings,
+      replay: RunPlanReplay(
+        abortedReason: reason,
+        abortedContestName: contestName,
+      ),
+    ),
   );
-
-  final String contestId;
-  final String contestName;
-  final String modeId;
-  final String difficultyId;
-  final int questionSeed;
-  final int audioSeed;
-  final String accentId;
-  final String appVersion;
-  final String? replayOfRunId;
-
-  Map<String, Object?> toJson() => {
-    'contestId': contestId,
-    'contestName': contestName,
-    'modeId': modeId,
-    'difficultyId': difficultyId,
-    'questionSeed': questionSeed,
-    'audioSeed': audioSeed,
-    'accentId': accentId,
-    'appVersion': appVersion,
-    'replayOfRunId': replayOfRunId,
-  };
-
-  static String _stringOrUnknown(Object? value) {
-    if (value is String && value.isNotEmpty) return value;
-    return unknownReplayField;
-  }
 }

@@ -113,6 +113,28 @@ void main() {
     expect(content, contains('reason="no-arg"'));
   });
 
+  test('writes a Dart-only timeline without a native trace', () async {
+    boot
+      ..start()
+      ..markFirstFrame();
+
+    await installPlatformLogging();
+
+    final content = await readLogFile();
+
+    expect(content, contains('msg="boot timeline"'));
+    expect(content, matches(RegExp(r'main_to_first_frame_ms=\d+')));
+    // Everything the native timeline owns stays absent instead of becoming a
+    // fake zero, so the record cannot be mistaken for a measured native phase.
+    expect(content, isNot(contains('native_state=')));
+    expect(content, isNot(contains('native_timeout=')));
+    expect(content, isNot(contains('dart_stalled=')));
+    expect(content, isNot(contains('process_to_first_frame_ms=')));
+    expect(content, isNot(contains('entry_to_shown_ms=')));
+    expect(content, isNot(contains('window_us=')));
+    expect(content, isNot(contains('first_frame_us=')));
+  });
+
   test('records a missing native trace file', () async {
     boot.nativeTraceDirectory = traces.path;
 

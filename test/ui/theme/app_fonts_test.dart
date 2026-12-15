@@ -143,7 +143,7 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
     debugAssetLoader = null;
 
-    await loadAppFontsForLocale(const Locale('ko'));
-    await loadAppFontsForLocale(const Locale('ko'));
+    await expectLater(loadAppFontsForLocale(const Locale('ko')), completes);
+    await expectLater(loadAppFontsForLocale(const Locale('ko')), completes);
   });
 }

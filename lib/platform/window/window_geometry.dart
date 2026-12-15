@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:nativeapi/nativeapi.dart' show DisplayManager;
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/platform/window/window_layout.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -24,25 +24,6 @@ import 'package:window_manager/window_manager.dart';
 /// The native runners create the window with this same content size, so the
 /// post-frame geometry calls are no-ops and the first frame is final.
 const Size kMinWindowContentSize = Size(1108, 772);
-
-/// Content size + platform non-client area = window frame size.
-///
-/// The chrome is measured at runtime (`window.size - window.contentSize`) so
-/// no platform title-bar height is hard-coded.
-Size minimumFrameFor(Size content, Size chrome) =>
-    Size(content.width + chrome.width, content.height + chrome.height);
-
-/// Raises a saved size to the minimum content area and caps it at the primary
-/// display's work area.
-Size clampWindowContentSize(Size saved, Size minimum, Size? workArea) {
-  var width = max(saved.width, minimum.width);
-  var height = max(saved.height, minimum.height);
-  if (workArea != null) {
-    width = min(width, workArea.width);
-    height = min(height, workArea.height);
-  }
-  return Size(width, height);
-}
 
 /// Test seams around the native window and display managers.
 ///
@@ -126,8 +107,7 @@ Window? resolveAppWindow() {
       log.warn(
         'window manager unavailable',
         tag: 'boot',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
     }
     return null;
@@ -230,8 +210,7 @@ class WindowGeometryController {
       log.warn(
         'window geometry unavailable',
         tag: 'boot',
-        error: error,
-        stackTrace: stackTrace,
+        error: CaughtError(error, stackTrace),
       );
       _window = null;
       _listenerId = null;
