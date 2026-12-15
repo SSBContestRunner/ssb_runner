@@ -171,11 +171,7 @@ runs:
         fi
         verify_once() {
           local result="$1"
-          set +e
           (cd tool/ci && dart run bin/coverage.dart native-reuse --repo ../.. --flutter flutter --result "$result")
-          local code=$?
-          set -e
-          return "$code"
         }
         set +e
         verify_once "$COVERAGE_GATE_DIR/reuse-1.json"
