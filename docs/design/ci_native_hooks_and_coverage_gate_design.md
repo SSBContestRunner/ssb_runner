@@ -16,7 +16,8 @@
 | 超出预算后丢失覆盖率 | 分开记录测试、耗时、报告和复跑结果，最后统一判定 | 测试通过但超时仍能查看有效报告，作业保持失败 |
 | Sonar 缺少 Dart 输入仍发布覆盖率 | 上传和消费两端校验同一份过滤后 LCOV | 缺失或损坏时明确失败，禁止发布不完整扫描 |
 | 变更测试漏跑 | 提前验证基准提交，检查 Git 退出状态，覆盖根目录测试 | #167 的 5 个变更文件均进入 5 轮复跑 |
-| 一次性 CN 语音生成脚本触发安全告警 | 从 #167 移除该脚本，保留已生成的语音资源和通用转码工具 | 99 个片段可打包，Sonar 复扫不再报告该问题 |
+| 一次性 CN 语音生成脚本触发安全告警 | 从 #167 删除该脚本，两个仓库均不保留它 | 99 个 CN 片段可打包，Sonar 复扫不再报告该问题 |
+| 通用转码工具与语音资源分属两个仓库 | 先将工具迁入 `ssb_runner_assets`，再移除主仓库的 `tool/voice/` | 资源仓库可独立转码，658 个 MP3 的路径和哈希不变 |
 | 发布分支新增文件未全覆盖 | 在 #163 对应分支单独补齐场景 | 以发布 PR 的实际基准重新计算并达到 100% |
 
 ## 2. 故障证据
@@ -127,15 +128,32 @@ git diff --name-only --diff-filter=AM be834d4 f557016 -- ':(glob)test/**/*_test.
 
 ## 4. 两个独立的业务分支修复
 
-### 4.1 PR #167 移除一次性 CN 语音生成脚本
+### 4.1 PR #167 删除一次性生成脚本，通用转码工具迁入资源仓库
 
 [语音生成脚本第 42 行](https://github.com/SSBContestRunner/ssb_runner/blob/f557016/tool/voice/generate_cn_voice.py#L42) 触发 `python:S6418`，安全评级 E，要求 A。该常量与 [TTSMaker 官方文档](https://ttsmaker.cn/developer-api-docs) 的公共测试值一致。本次未发现私人凭证泄露的证据。恢复 Dart 覆盖率无法消除此告警。
 
-**决策**　在 #167 中删除本次新增的 `tool/voice/generate_cn_voice.py`。它只用于制作首批 CN 语音。检查 `f557016` 的其余受控文件，未发现对该脚本的引用。应用和构建直接使用 [assets 子模块中已提交的 MP3](https://github.com/SSBContestRunner/ssb_runner_assets/tree/396a7361a2f1c97bf5a0bdba2c1947cdb101c539/voice/CN)，无需在仓库中维护 TTS 客户端、配置凭证或增加生成步骤。保留现有 Sonar 规则和扫描范围。
+#### 4.1.1 资源基线与工具归属
 
-**保留范围**　保持 `assets@396a736`、[pubspec.yaml 中的五个资源目录](https://github.com/SSBContestRunner/ssb_runner/blob/f557016/pubspec.yaml#L170-L174)、口音映射、预热逻辑和相关测试不变。保留 [CN 文本清单与后处理规范](https://github.com/SSBContestRunner/ssb_runner/blob/f557016/docs/research/v0.5.0-chinese-accent-tts-texts.md) 和通用的 [transcode_voice.py](../../tool/voice/transcode_voice.py)。同步更新 #167 的 PR 描述及研究文档 §5.2，说明首次生成属于离线素材制作，移除对仓库内一键重新生成的承诺。
+`release/v0.5.0@be834d4` 固定的 `assets@f7d1fbd` 包含 559 个 MP3。#167 固定的 [assets@396a736](https://github.com/SSBContestRunner/ssb_runner_assets/tree/396a7361a2f1c97bf5a0bdba2c1947cdb101c539/voice) 保留原有文件，新增 99 个 CN 片段，共 658 个 MP3，无 WAV。逐一核验去重后的音频内容，均为 32 kHz、单声道、40 kbps MP3。应用直接打包并解码成品，转码只在新增或替换素材时使用。
 
-**验收**　确认 #167 最终差异不含生成脚本。从干净检出初始化子模块，无需访问 TTSMaker 即可构建。核对构建产物内 CN 资源与子模块一致，共 99 个 MP3（Common 8、Alphabet 9、ICAO 26、Location 26、Number 30）。运行口音选择和预热测试，复扫确认该条 `python:S6418` 消失。第 3 节的原生预热和覆盖率修复仍需独立验收。
+| 对象 | 迁移后的归属 | 处理方式 |
+|---|---|---|
+| `tool/voice/generate_cn_voice.py` | 不纳入任一仓库 | 仅用于首批 CN 素材制作，删除 #167 新增的脚本。其余受控文件未引用它，无需引入 TTS 客户端或凭证 |
+| [原通用转码工具](https://github.com/SSBContestRunner/ssb_runner/blob/be834d4/tool/voice/transcode_voice.py) | `ssb_runner_assets/tool/voice/transcode_voice.py` | 随素材维护，供所有口音复用，主仓库不留副本 |
+| `voice/` | `ssb_runner_assets` | 保留 Global、US、UK、JP、IN、RU、CN 七个目录，不重新编码现有素材 |
+| 应用侧语音逻辑 | `ssb_runner` | 保留[资源声明](https://github.com/SSBContestRunner/ssb_runner/blob/f557016/pubspec.yaml#L170-L174)、口音映射、预热、解码、播放及相关测试 |
+
+#### 4.1.2 跨仓库实施顺序
+
+1. **在资源仓库迁入转码工具。** 从脚本位置解析资源仓库根目录，将输入和输出从主仓库的 `assets/voice/` 调整为资源仓库的 `voice/`。独立检出或作为子模块检出时都应定位到同一目录。保留按口音选择、强制重建、可选删除源 WAV 的行为，以及编码格式和时长校验。
+2. **在资源仓库补充制作说明并验证。** 说明 FFmpeg、ffprobe 依赖和运行目录，区分素材后处理与转码。使用临时 WAV 样本验证单声道、32 kHz、CBR 40 kbps 及与源文件的时长差不超过 60 ms。默认保留源文件，仅在显式指定 `--remove-wav` 且校验通过后删除。不得用正式语音库做覆盖写入测试。
+3. **先合并资源仓库 PR。** 将包含迁移工具和全部 CN 成品的合并提交与 `396a736` 比较。两者的 `voice/` Git 树对象应相同，基线为 `61ab9d1efed02f4b7688a5ed4fd83f43341097e5`。由此验证全部 658 个文件的路径和内容哈希未变。若有差异，先查明原因，暂不更新主仓库指针。
+4. **在主仓库 #167 中切换子模块。** 将 `assets` 指向已合并、可从远端检出的资源提交，删除主仓库的通用转码工具和一次性生成脚本，确认 `tool/voice/` 下不再有受控文件。保留现有 Sonar 规则和扫描范围。
+5. **同步修正文档引用。** 更新[中文开发指南](../development.zh-CN.md)、[英文开发指南](../development.md)、[Web 部署设计](web_static_deployment_design.md)、[CN 研究文档](https://github.com/SSBContestRunner/ssb_runner/blob/f557016/docs/research/v0.5.0-chinese-accent-tts-texts.md)、`pubspec.yaml` 注释及 #167 的 PR 描述。保留文本清单与后处理规范，移除一键生成的承诺。转码说明指向资源仓库，并注明从其根目录运行，避免沿用主仓库旧路径。
+
+#### 4.1.3 主仓库验收
+
+从干净检出初始化子模块，在没有 TTS 凭证、无需访问 TTSMaker 或运行转码器的条件下完成测试和构建。核对打包清单中全部 99 个 CN 片段（Common 8、Alphabet 9、ICAO 26、Location 26、Number 30），确认资源仓库的 `tool/` 未进入 Web 产物或桌面安装包。运行口音选择和预热测试，复扫确认该条 `python:S6418` 消失。第 3 节的原生构建预热和覆盖率修复仍需独立验收。
 
 ### 4.2 PR #163 的新增文件覆盖率
 
@@ -151,7 +169,7 @@ git diff --name-only --diff-filter=AM be834d4 f557016 -- ':(glob)test/**/*_test.
 
 ## 5. 落地顺序与回归验收
 
-先在独立 CI PR 中补齐观测、报告完整性校验和变更测试选择，再验证原生预热修复。#167 可独立移除一次性生成脚本，#163 单独补齐覆盖场景。流水线改造需覆盖以下场景，实际结果附在实施 PR，本文不预先宣告通过。
+在独立 CI PR 中补齐观测、报告完整性校验和变更测试选择，再验证原生预热修复。语音工具迁移按 §4.1.2 先合并资源仓库 PR，再更新 #167。#163 单独补齐覆盖场景。以下验收结果应附在对应的实施 PR 中。
 
 | 验收场景 | 必须观察到的结果 |
 |---|---|
@@ -163,7 +181,9 @@ git diff --name-only --diff-filter=AM be834d4 f557016 -- ':(glob)test/**/*_test.
 | 产物缺失、损坏或来自其他提交 | 明确指出输入错误，禁止不完整 Sonar 扫描和 Codecov 回退 |
 | 基准缺失、空差异、根目录及重命名测试 | 分别验证失败、合法空集和正确选取，#167 样本为 5 个文件 × 5 轮 |
 | 纯文档 PR、fork PR、发布预检 | 原有过滤与权限边界不变，预检不发布报告但仍执行门禁 |
-| #167 移除生成脚本后的端到端验证 | 无 TTS 凭证或生成步骤，99 个 CN 片段完整打包。重新导入两种 LCOV，新代码覆盖率 ≥80%、安全评级 A、零问题且适用构建通过 |
+| 资源仓库独立验证 | 从独立检出完成样本转码和校验，`voice/` 树对象与迁移基线相同，658 个 MP3 未变 |
+| #167 跨仓库集成验证 | 主仓库无 `tool/voice/`，构建无需 TTS 凭证或转码步骤，99 个 CN 片段完整打包，安装包和 Web 产物不含转码工具 |
+| #167 质量门禁 | 重新导入两种 LCOV，新代码覆盖率 ≥80%、安全评级 A、零问题且适用构建通过 |
 | #163 发布分支验证 | 新文件覆盖率达到 100% |
 
 如预构建包或缓存策略出现回归，可单独撤销该项优化并清理对应缓存版本，保留有界预热、报告校验和统一失败判定。禁止以抬高时限、降低阈值、忽略缺失报告或重复运行直到成功作为回退方案。
