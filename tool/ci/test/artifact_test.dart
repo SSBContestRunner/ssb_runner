@@ -243,6 +243,10 @@ sonar.javascript.lcov.reportPaths=coverage/cloudflare.lcov
         ..writeAsStringSync('''
 TN:
 SF:deploy/cloudflare/scripts/sync.mjs
+FN:1,sync
+FNDA:1,sync
+FNF:1
+FNH:1
 DA:1,1
 LF:1
 LH:1

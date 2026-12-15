@@ -225,7 +225,11 @@ bool _checkLcovShape(String content, List<String> errors) {
         line.startsWith('LF:') ||
         line.startsWith('LH:') ||
         line.startsWith('BRF:') ||
-        line.startsWith('BRH:');
+        line.startsWith('BRH:') ||
+        line.startsWith('FN:') ||
+        line.startsWith('FNDA:') ||
+        line.startsWith('FNF:') ||
+        line.startsWith('FNH:');
     if (!isField) {
       errors.add('Unexpected LCOV line: "$line"');
       return false;
