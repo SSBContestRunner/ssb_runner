@@ -38,6 +38,28 @@ fvm flutter test
 
 Info 级 lint 也会阻断 CI，因此 `--fatal-infos` 必须保持干净。
 
+## 本地预检与 Git Hooks
+
+每个克隆只需启用一次仓库 Hooks，所有 linked worktree 共享该配置：
+
+```bash
+git config core.hooksPath .githooks
+```
+
+- `pre-commit` 执行 `preflight --fast --staged`：对暂存区改动执行 Dart 格式化、分析器、受影响的 `tool/*` 子包分析、`static_checks.dart` 以及本地已安装的可选 linter；纯文档提交会直接放行。
+- `pre-push` 执行 `preflight --pr`：运行完整 fast 检查（含基于基线的 Public API 与 ratchet 守卫），随后运行本地覆盖率门禁。它会为变更的测试文件生成临时覆盖率锚点，强制 `PR diff >= 95.0%` 与 `New files == 100.0%`，失败时打印精确的未覆盖行号。基线分支会从 `origin/main`、`origin/dev` 或 `origin/release/*` 自动推断，也可通过 `PREFLIGHT_BASE_REF=origin/...` 覆盖。
+
+也可以在 `tool/ci` 目录手动运行同一套检查：
+
+```bash
+(cd tool/ci && fvm dart run bin/preflight.dart --fast)
+(cd tool/ci && fvm dart run bin/preflight.dart --fast --staged)
+(cd tool/ci && fvm dart run bin/preflight.dart --pr --base-ref origin/release/v0.5.0)
+(cd tool/ci && fvm dart run bin/preflight.dart --pr --all-tests)
+```
+
+若 `lib/` 有改动但本次没有对应的变更测试文件，请使用 `--all-tests` 运行全量测试。本地覆盖率门禁只强制 PR diff 与新增文件两项阈值；全局、分支与目录下限依赖全量测试，仍由 CI 强制执行。
+
 ## 运行
 
 ```bash

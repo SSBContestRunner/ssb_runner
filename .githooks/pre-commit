@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Runs the staged fast preflight before creating a commit.
+set -euo pipefail
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+
+dart_cmd=()
+if [ -f .fvmrc ] && command -v fvm >/dev/null 2>&1; then
+  dart_cmd=(fvm dart)
+elif [ -x .fvm/flutter_sdk/bin/dart ]; then
+  dart_cmd=(.fvm/flutter_sdk/bin/dart)
+else
+  version=$(sed -n 's/.*"flutter": *"\([^"]*\)".*/\1/p' .fvmrc 2>/dev/null | head -1 || true)
+  if [ -n "$version" ] && [ -x "$HOME/fvm/versions/$version/bin/dart" ]; then
+    dart_cmd=("$HOME/fvm/versions/$version/bin/dart")
+  elif command -v dart >/dev/null 2>&1; then
+    dart_cmd=(dart)
+  else
+    echo "pre-commit: Dart SDK not found. Run fvm install or add dart to PATH." >&2
+    exit 1
+  fi
+fi
+
+cd "$repo_root/tool/ci"
+exec "${dart_cmd[@]}" run bin/preflight.dart --fast --staged --repo ../..
