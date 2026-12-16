@@ -1,6 +1,6 @@
 # SSB Runner 应用内更新技术方案
 
-> **2026-12-16 补充**：[v0.5.0 桌面升级复核](../research/in-app-update-v0.5.0.md)记录六个真实发布包的验证结果、可复现的签名样例和分阶段验收。本文保留初稿。实施前请先看复核中的版本与清单约定、Riverpod 接入、训练记录保存和平台安装限制。
+> **2026-12-16 补充**：[v0.5.0 桌面升级复核](../research/in-app-update-v0.5.0.md)记录六个真实发布包的验证结果、可复现的签名样例和分阶段验收。本文已同步首页提示和手动下载的交互决定，其他技术细节保留初稿。实施前请先看复核中的版本与清单约定、Riverpod 接入、训练记录保存和平台安装限制。
 >
 > 调研与撰写日期：2026-10-29
 > 范围：Windows / macOS / Linux 桌面端
@@ -16,12 +16,12 @@
    - 每个 Release 额外上传 **签名后的 `update-manifest.json`**，客户端用内置 Ed25519 公钥验签后，才信任版本号、资产名、大小和 SHA-256。
 2. **稳定版 / 预发布版**通过 SemVer 预发布后缀（`-alpha.N` / `-beta.N` / `-rc.N`）区分；CI 同时把 Release 的 `prerelease` 标志按 tag 自动设置，避免两套判定不一致。
 3. **中国网络的关键瓶颈不是 `github.com` 网页，而是 Release 资产的下载主机**：`github.com/.../releases/download/...` 会 302 到 `release-assets.githubusercontent.com`（Azure Blob 后端），该域名在境内可达性明显弱于主站。方案因此内置**多下载源探测与失败切换**（GitHub 直连 + 可配置镜像前缀），并强制校验签名与哈希，镜像只当传输通道，不建立信任。
-4. **安装一律由用户触发，不做自动安装**：下载并校验完成后只显示 badge，不打断用户；用户点击后弹出确认框，确认后才执行安装。
+4. **安装一律由用户触发，不做自动安装**：安装包校验通过后，首页原位显示安装或定位文件的操作。安装需要另行确认。
    - Windows（Inno Setup 安装版）：确认后静默升级并自动重启；
    - Linux AppImage / 便携 zip：确认后替换文件并自动重启；
    - Linux deb：确认后调起系统授权/安装器；
    - macOS：**不做应用内安装**，点击后仅用 Finder 打开 DMG 所在位置（`open -R`），由用户自行安装。
-5. **默认策略**：启动 30 秒后自动检查（24 小时内不重复），发现新版本后自动下载；下载完成只显示 badge，安装永远需要用户点击并确认；比赛进行中安装会有中断警告。
+5. **后台只检查，首页点按下载**。启动 30 秒后自动检查（24 小时内不重复）。发现可用更新后，首页顶栏持续显示「有更新」和「更新」按钮。用户点击「更新」后立即原位显示「下载中」，无需打开设置。
 
 ---
 
@@ -31,7 +31,7 @@
 |---|---|---|
 | R1 | 自动检查更新 | 启动后与长时间运行时周期性检查 |
 | R2 | 手动检查更新 | 设置页按钮，随时可触发 |
-| R3 | 下载完成后 badge 提示，用户确认后安装 | 不自动安装；用户点击后弹窗确认；macOS 仅打开 DMG 所在位置 |
+| R3 | 首页提示与手动下载 | 自动和手动检查均止于提示。点击「更新」才下载，安装另行确认，macOS 仅定位 DMG |
 | R4 | 更新渠道 | 稳定版 / 预发布版（pre-release） |
 | R5 | 下载来源 | GitHub Releases 资产 |
 | R6 | 中国大陆可用 | 不依赖单一 GitHub 域名；可切换镜像；失败可回退到下载页 |
@@ -122,7 +122,7 @@ https://github.com/SSBContestRunner/ssb_runner/releases/download/v0.2.0/ssb_runn
         │ 验签
         ▼
 update-manifest.json  ── 版本号/构建号/渠道/资产名/大小/SHA-256
-        │ 按清单下载
+        │ 首页点击「更新」后按清单下载
         ▼
 资产字节（GitHub 直链 或 任意镜像）
         │ 校验大小 + SHA-256
@@ -215,7 +215,7 @@ update-manifest.json  ── 版本号/构建号/渠道/资产名/大小/SHA-256
   ├─ 4. 与 PackageInfo 的 version/buildNumber 比较
   │     仅当候选构建号更大才提示；禁止降级
   │
-  └─ 5. 应用“跳过此版本”与“24 小时内已检查”策略
+  └─ 5. 未跳过且有适用包 → available，首页显示「有更新」，等待点击
 ```
 
 降级路径：
@@ -226,10 +226,10 @@ update-manifest.json  ── 版本号/构建号/渠道/资产名/大小/SHA-256
 
 ### 4.4 更新渠道语义
 
-| 渠道 | 候选版本 | 默认自动下载 | 下载完成后 |
-|---|---|---|---|
-| 稳定版（默认） | 仅无预发布后缀的 tag | 是 | 显示 badge，不自动安装 |
-| 预发布版 | 稳定版 + 预发布版中构建号最高者 | 是 | 显示 badge，不自动安装 |
+| 渠道 | 候选版本 | 发现适用更新后 |
+|---|---|---|
+| 稳定版（默认） | 仅无预发布后缀的 tag | 首页提示，点击「更新」才下载 |
+| 预发布版 | 稳定版 + 预发布版中构建号最高者 | 首页提示，点击「更新」才下载 |
 
 - 从预发布版切回稳定版时，若稳定版更旧，不执行降级，UI 显示“当前预发布版比稳定版新”。
 - CI 需保证 tag 与 Release 的 `prerelease` 标志一致：tag 含 `-` 时设置 `prerelease: true`。
@@ -242,6 +242,8 @@ update-manifest.json  ── 版本号/构建号/渠道/资产名/大小/SHA-256
 - 当前版本从 `package_info_plus` 读取，清单构建号必须与之同源（CI 从 `pubspec.yaml` 生成）。
 
 ### 4.6 下载策略
+
+检查阶段仅请求版本元数据、清单和签名。安装包的 HEAD、Range 探测、预取和续传都要等到用户点击「更新」或「重试」。不提供自动下载安装包的开关。以下策略只作用于用户已启动的单次下载，取消后立即停止切源与重试。
 
 1. 生成候选 URL 列表：
    - GitHub 直链：`https://github.com/SSBContestRunner/ssb_runner/releases/download/<tag>/<asset>`
@@ -256,11 +258,11 @@ update-manifest.json  ── 版本号/构建号/渠道/资产名/大小/SHA-256
 ### 4.7 下载与安装时序
 
 ```
-检查到新版本
-  → 下载（后台，可取消，显示进度）
-  → 校验通过，状态 ready（已下载）
-  → 在“更新”设置项显示 badge，不执行安装、不打断用户
-  → 用户点击 badge / “安装更新”
+发现适用且已验签的新版本
+  → 首页显示「有更新」和「更新」按钮，等待用户
+  → 用户点击「更新」 → 原位显示「下载中」和取消操作
+  → 下载结束 → 校验中 → 校验通过后进入 ready
+  → 支持应用内安装的平台显示「安装并重启」，等待用户点击
   → 弹窗展示版本、体积、影响说明；用户确认
   → 刷新数据库/日志 → 写 pending-install 标记
   → 启动 detached 安装 helper → 应用退出
@@ -273,24 +275,19 @@ update-manifest.json  ── 版本号/构建号/渠道/资产名/大小/SHA-256
 - **任何平台都不会自动安装**；只有用户点击并确认后才进入安装流程。
 - macOS 不进入安装流程：用户点击后仅用 `open -R <dmg>` 打开 DMG 所在位置，由用户手动安装。
 - 若确认安装时比赛正在进行，弹窗明确提示“安装会中断当前比赛”，默认按钮为“取消”；用户必须二次确认才能继续。
-- 取消确认或关闭弹窗后保持 `ready` 状态，badge 继续显示，可稍后再次点击。
+- 取消确认或关闭弹窗后保持 `ready` 状态，首页保留安装操作，可稍后再次点击。
 - 退出前必须完成 `SoLoud.deinit()`、`flushLogs()`，与现有 `AppLifecycleListener.onExitRequested` 保持一致。
 
 ### 4.8 状态机
 
 ```
-idle ──check──▶ checking ──available──▶ available
-  ▲                 │                        │
-  │                 └─none──────────────────▶ upToDate
-  │                                          │
-  │                              download    ▼
-  │                                       downloading ──cancel──▶ available
-  │                                          │
-  │                                          ▼
-  │                                 ready (badge) ──user confirm──▶ installing ──exit
-  │                                          │  ▲
-  │                                          └──┘ 取消确认/关闭弹窗
-  └──────────────── error ◀──────────────────┘
+idle → checking → upToDate / checkFailed / available
+available   → 点击「更新」 → downloading
+downloading → 取消 → available
+downloading → 传输完成 → verifying → 校验通过 → ready
+downloading / verifying → 失败 → downloadFailed → 点击「重试」 → downloading
+ready → 点击安装并确认 → installing → exit
+ready → 取消安装确认或定位文件 → ready
 ```
 
 ---
@@ -361,12 +358,12 @@ Filename: "{app}\ssb_runner.exe"; Flags: nowait; Check: WizardSilent
 
 **实现方式**：
 
-1. 下载 `.dmg`，校验 size 与 SHA-256；
-2. 校验通过后显示 badge；
-3. 用户点击“打开 DMG 所在位置”或 badge 后，执行 `open -R <dmg 路径>`，由 Finder 选中该文件；
+1. 首页提示「有更新」，用户点击「更新」后下载 `.dmg`，校验 size 与 SHA-256；
+2. 校验通过后在原位显示「定位 DMG」；
+3. 用户点击「定位 DMG」后，执行 `open -R <dmg 路径>`，由 Finder 选中该文件；
 4. 用户自行双击 DMG、拖拽安装，应用不做挂载、复制、提权，也不退出。
 
-- macOS 的 badge 在用户重新安装并启动新版本前保持显示。
+- DMG 仍有效时，首页保留定位入口，直至用户安装并启动新版本。
 - 不新增 `-macos.zip` 资产，不修改沙箱配置。
 
 ---
@@ -393,13 +390,12 @@ lib/update/
 ```
 
 - 依赖：`xml`（已有）解析 Atom；`crypto`（已有传递依赖，提为直接依赖）做 SHA-256；新增 `cryptography` 做 Ed25519 验签；HTTP 用 `dart:io HttpClient`，不引入新网络库。
-- 状态通过 `Stream<UpdateState>` 或 Cubit 暴露，UI 只订阅，不直接发网络/进程调用。
+- 首页顶栏和设置共用同一个 Riverpod 更新状态。UI 只订阅状态并转发用户操作，检查成功回调不能调用下载器。
 
 ### 6.2 初始化位置
 
-- `AppSettings` 在 `_MainAppCubit.load()` 中创建；`HomePage` 再创建 `ContestManager`。
-- 在 `HomePage` 的 `MultiRepositoryProvider` 中，`ContestManager` 之后新增 `UpdateService`，注入 `AppSettings`、`PackageInfo`、`ContestManager.isContestRunning` 与平台安装/定位回调。
-- `UpdateService.start()` 在首帧后触发 30 秒延迟检查；`dispose()` 取消定时器与下载。
+- `AppBootReady` 后由桌面端 `MainPage` 启动应用级更新服务，首次检查延迟 30 秒。用户无需打开设置。
+- 更新服务随应用销毁，退出时取消定时器与在途请求。顶栏重建、设置开合和窗口缩放均不启动下载。
 
 ### 6.3 设置项（`AppSettings`）
 
@@ -437,34 +433,31 @@ lib/update/
 }
 ```
 
-- `downloaded` 用于在应用重启后恢复 badge；发现更高版本时清理旧文件并替换该字段。
-- macOS 的 `downloaded` 记录 `.dmg` 路径，badge 一直保留到用户重新安装。
+- 缓存已验签的候选清单和签名，重启后复核渠道、版本、跳过记录与适用性。即使尚未到下次检查时间，也能恢复首页「有更新」。
+- `downloaded` 仅记录已完成的包。重验文件通过后恢复首页 `ready` 操作。只有 `.part` 时恢复待下载提示，等待用户再次点击后才续传。
 
 ### 6.4 检查调度
 
 - 启动后 30 秒检查一次（若 `now - lastCheckAt < 24h` 则跳过）。
 - 应用持续运行时每 24 小时检查一次。
 - 失败后 1 小时重试，最多 3 次/天；手动检查不受限制。
-- 网络失败不弹窗，只写日志；下载完成并校验通过后才显示 badge。
+- 检查失败不弹窗，设置中可查看失败原因。检查重试只涉及元数据，不能启动或恢复安装包下载。
 
 ### 6.5 UI 与本地化
 
-- 设置面板（固定侧边栏）新增 `SettingItem`：**更新（Updates）**，放在“诊断”之后。
-- 内容：
-  - 当前版本 `0.2.0 (200006)`；
-  - 渠道下拉：稳定版 / 预发布版；
-  - 开关：自动检查更新；
-  - 按钮：立即检查；
-  - 状态行：上次检查时间 / 已是最新 / 发现新版本并下载中 x% / 已下载待安装；
-  - 失败时显示“打开下载页”。
-- **下载完成后的 badge**：
-  - 在“更新”`SettingItem` 标题右侧显示 badge（小圆点 + “新版本”标记），不弹打断式对话框、不自动安装；
-  - badge 状态来自 `state.json` 的 `downloaded`，应用重启后仍然显示；
-  - 用户点击 badge、状态行或“安装更新”按钮进入确认流程。
-- 确认弹窗（仅 Windows / Linux）：“安装 v0.2.1 将重启应用”；若比赛进行中，追加“安装会中断当前比赛”，默认按钮为“取消”；确认按钮为“安装并重启”。
-- macOS：点击 badge 或“打开 DMG 所在位置”后直接执行 `open -R`，不弹确认框、不安装。
-- 下载中：设置项内进度 + 可取消；完成后仅更新 badge，不自动安装。
-- l10n：`app_en.arb`、`app_zh_Hans.arb`、`app_zh_Hant.arb`、`app_ja.arb`（以及 `app_zh.arb`）新增约 18 个键，例如 `settingsUpdates`、`updateCheckNow`、`updateUpToDate`、`updateAvailable`、`updateDownloading`、`updateReady`、`updateBadgeNewVersion`、`updateInstallNow`、`updateInstallConfirmTitle`、`updateInstallConfirmBody`、`updateContestWarning`、`updateOpenDmgLocation`、`updateLater`、`updateSkipVersion`、`updateFailed`、`updateChannelStable`、`updateChannelPrerelease`、`updateOpenDownloadPage`。
+**桌面首页是更新入口。** 在 [AppTopbar](../../lib/ui/main_page/app_topbar.dart) 的品牌与版本块右侧、比赛标题之前显示更新控件。保持顶栏高度 64，独立于设置红点和音频告警。提示持续可见，不抢输入焦点，不弹窗。无更新时不占位。
+
+| 状态 | 首页顶栏示意 | 操作 |
+|---|---|---|
+| 可下载 | 有更新 v0.5.0　[↓ 更新] | 一次点击直接开始下载，无需进入详情页或再次确认下载 |
+| 下载中 | 下载中 42%　[取消] | 首字节到达前先显示「下载中」。按实际字节更新进度，取消按钮避开原点击位置，防止双击误取消 |
+| 校验中 | 校验中… | 此时不可安装，进度达到 100% 也要等校验通过 |
+| 失败 | 下载失败　[重试] | 原位提供重试，校验失败明确告知原因并清理损坏文件 |
+| 已就绪 | [安装并重启] / [打开安装器] / [定位文件] | 按平台与安装形式显示一种操作，安装流程另行确认 |
+
+- 窄窗口优先收起目标版本号，保留「有更新」文字与操作。悬停提示和无障碍名称包含目标版本与包大小。键盘聚焦后可触发，训练输入框中的 Enter 不应误触更新。
+- 设置 → 系统只提供渠道、自动检查、立即检查、上次检查结果、跳过版本与发布页。手动检查发现更新也同步到首页。跳过仅隐藏该版本，后续更高版本重新提示。
+- 五份 ARB 同步覆盖提示、进度、取消、校验、重试及平台操作。Web 更新横幅与渠道切换保持原样。
 
 ### 6.6 网络与代理
 
@@ -564,7 +557,8 @@ release:
 - 用 `dart:io HttpServer` 搭建本地假 GitHub：
   - `/releases.atom`、`/releases/download/<tag>/update-manifest.json`、资产文件；
   - 模拟 403、超时、连接重置、206 分段、错误哈希。
-- 用固定 fixture 跑完整“检查 → 下载 → 校验 → ready”流程，不触达真实网络。
+- 用固定 fixture 跑完整“检查 → 首页提示 → 点击更新 → 下载 → 校验 → ready”流程，不触达真实网络。
+- 统计安装包端点所有请求。自动检查、手动检查、重建和重启后点击前均为 0（含 HEAD、Range）。点击后立即显示下载中，快速双击只创建一个任务。取消后定时器不得恢复下载。
 
 ### 9.3 平台验收
 
@@ -574,8 +568,9 @@ release:
 | Windows 便携 zip 升级 | 用户确认后替换成功、自动重启、无 `.part` 残留 |
 | Linux AppImage 升级 | 用户确认后文件替换、可执行位保留、自动重启 |
 | Linux deb 升级 | 用户确认后正确识别安装形态、调起系统安装器或 pkexec |
-| macOS 定位 DMG | 下载校验通过、badge 显示、点击后 Finder 定位文件；不执行安装 |
-| badge 持久化 | 应用重启后 badge 仍显示；确认弹窗取消后 badge 保留、不安装 |
+| macOS 定位 DMG | 首页点击更新，校验通过后点击「定位 DMG」，Finder 选中文件，不执行安装 |
+| 首页可见性 | 从未打开设置也能发现更新、开始下载、取消、重试及执行就绪操作。最小窗口下与音频告警、设置红点共存 |
+| 重启恢复 | 未下载时恢复提示，部分下载等待点击，已校验的包复核后恢复就绪操作。取消安装确认仍保留就绪操作 |
 | 断网 / 镜像全挂 | 提示检查失败，提供下载页，不崩溃 |
 | 磁盘不足 / 下载取消 | 明确错误提示，可恢复重试 |
 
@@ -583,7 +578,7 @@ release:
 
 - `flutter test` 覆盖上述单元与集成测试。
 - release job 增加“清单自验”步骤，签名失败即失败发布。
-- Windows 冒烟测试可扩展为：安装旧版本 → 本地 fixture 清单下载完成 → 模拟用户确认 → 静默安装 → 断言新版本；可作为 P2。
+- Windows 冒烟测试可扩展为：安装旧版本 → 本地 fixture 发现更新 → 模拟首页点击并下载完成 → 模拟用户确认 → 静默安装 → 断言新版本；可作为 P2。
 
 ---
 
@@ -592,9 +587,9 @@ release:
 | 阶段 | 内容 | 交付物 |
 |---|---|---|
 | P0 基础设施 | 清单 schema、签名工具、CI 上传清单/签名、prerelease 标志、tag 校验 | 每次 Release 带可验证清单 |
-| P1 检查与下载 | 更新模块、设置项、检查/下载 UI、badge、确认弹窗、代理支持、镜像切换、Windows Inno 安装 | Windows 可检查/下载并确认安装 |
+| P1 检查与下载 | 更新模块、设置项、首页提示与手动下载、确认弹窗、代理支持、镜像切换、Windows Inno 安装 | Windows 可检查/下载并确认安装 |
 | P2 Linux | AppImage/zip 替换、deb 识别与引导、helper 脚本 | Linux 可检查/下载并确认安装 |
-| P3 macOS 与增强 | macOS 下载 + badge + Finder 定位；`ssbrunner.com` 清单镜像；自定义镜像；CI 升级冒烟 | macOS 可下载并定位 DMG，境内可达性提升 |
+| P3 macOS 与增强 | macOS 首页手动下载与 Finder 定位；`ssbrunner.com` 清单镜像；自定义镜像；CI 升级冒烟 | macOS 可下载并定位 DMG，境内可达性提升 |
 
 > 首个带更新器的版本无法由旧版本通过应用内更新升级，用户需手动安装一次；从该版本之后才能形成闭环。
 
@@ -604,7 +599,8 @@ release:
 
 已确定：
 
-- **不做自动安装**：下载并校验完成后只显示 badge，用户点击并确认后才安装。
+- **后台只检查**：首页持续提示「有更新」，用户点击「更新」后才进入下载中。
+- **安装另行确认**：校验通过后原位显示可用操作，不主动安装或退出。
 - **macOS 不做应用内安装**：点击后仅用 `open -R` 打开 DMG 所在位置，由用户手动安装。
 
 仍需确认：
