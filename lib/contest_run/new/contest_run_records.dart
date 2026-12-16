@@ -37,17 +37,20 @@ class ContestRunRecords {
   }
 
   /// Appends every event of the finished run in one transaction.
-  Future<void> persistEvents(
+  ///
+  /// Returns false when the write failed, so an update install can refuse to
+  /// exit instead of silently losing the run.
+  Future<bool> persistEvents(
     String runId,
     List<TrainingRunEvent> events,
   ) async {
     if (events.isEmpty) {
-      return;
+      return true;
     }
     // Preserve the original ordering: run-start is always the first row.
-    await flushHeader();
     final createdAtUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
     try {
+      await flushHeader();
       await _database.transaction(() async {
         for (final event in events) {
           await _database
@@ -63,12 +66,14 @@ class ContestRunRecords {
               );
         }
       });
+      return true;
     } on Object catch (error, stackTrace) {
       log.error(
         'failed to persist training event log',
         tag: 'contest',
         error: CaughtError(error, stackTrace),
       );
+      return false;
     }
   }
 

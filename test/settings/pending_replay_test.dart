@@ -58,7 +58,7 @@ void main() {
 
   test('the legacy run id is assembled from session history', () async {
     final settings = await _settings();
-    settings.saveSessionReview(
+    await settings.saveSessionReview(
       TrainingRunReview(
         metadata: _metadata(
           runId: 'legacy-run',

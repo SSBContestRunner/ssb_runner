@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/ui/main_app/app_preferences_providers.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_channel_section.dart';
@@ -8,6 +9,7 @@ import 'package:ssb_runner/ui/main_page/settings/settings_controls.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_diagnostics_section.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_history_section.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_shortcuts_section.dart';
+import 'package:ssb_runner/ui/main_page/settings/settings_update_section.dart';
 
 /// Fourth settings page: language, shortcuts, diagnostics, storage and build.
 class SettingsSystemPanel extends StatelessWidget {
@@ -28,6 +30,10 @@ class SettingsSystemPanel extends StatelessWidget {
           const SettingsDiagnosticsSection(),
           const SettingsHistorySection(),
           const SettingsChannelSection(),
+          if (PlatformCapabilities.supportsInAppUpdate) ...[
+            const SizedBox(height: 16),
+            const SettingsUpdateSection(),
+          ],
           const SizedBox(height: 16),
           SettingsPanelNote(
             icon: Icons.check_circle_outline,

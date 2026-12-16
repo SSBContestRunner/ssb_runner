@@ -443,6 +443,7 @@ void main() {
       await tester.pump();
       expect(navigatedUrls, <Uri>[Uri.parse('https://app.ssbrunner.com')]);
 
+      await tester.ensureVisible(find.text('Verbose logging'));
       await tester.tap(find.text('Verbose logging'));
       await tester.pump();
       expect(harness.settings.verboseLogging, isTrue);
@@ -461,8 +462,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
       expect(find.text('Log export failed'), findsNothing);
 
-      await tester.tap(find.byType(SettingsSelectField<AppLanguage>));
-      await tester.pumpAndSettle();
+      final languageMenu = find.byType(SettingsSelectField<AppLanguage>);
+      await tester.ensureVisible(languageMenu);
+      await tester.tap(languageMenu);
+      await _pumpUntilFound(tester, find.text('日本語'));
       await tester.tap(find.text('日本語').last);
       await tester.pumpAndSettle();
       expect(harness.settings.language, AppLanguage.japanese);

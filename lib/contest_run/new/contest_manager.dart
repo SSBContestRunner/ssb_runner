@@ -1,7 +1,6 @@
 import 'dart:async';
 
-import 'package:ssb_runner/contest_run/new/contest_run_records.dart';
-import 'package:ssb_runner/contest_run/new/contest_run_review.dart';
+import 'package:ssb_runner/contest_run/new/contest_manager_deps.dart';
 import 'package:ssb_runner/contest_run/new/contest_run_service_ports.dart';
 import 'package:ssb_runner/contest_run/new/contest_run_start_models.dart';
 import 'package:ssb_runner/contest_run/new/contest_run_start_result.dart';
@@ -12,6 +11,8 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 
 export 'package:ssb_runner/contest_run/new/contest_run_start_result.dart';
+
+part 'contest_manager_update.dart';
 
 /// Lifecycle of a timed run. [resuming] is the 3-2-1 window before a paused
 /// run continues; audio and the clock stay frozen until it completes.
@@ -319,17 +320,34 @@ class ContestManager {
     // review stream is what callers and tests treat as "run fully saved".
     final events = List<TrainingRunEvent>.of(_eventLog);
     _eventLog.clear();
-    unawaited(_completeRun(run, contestType, reason, events));
+    final pending = _completeRun(run, contestType, reason, events);
+    _pendingCompletion = pending;
+    unawaited(pending);
   }
 
-  Future<void> _completeRun(
-    TrainingRunMetadata run,
-    ContestType contestType,
-    String endReason,
-    List<TrainingRunEvent> events,
-  ) async {
-    await _records.persistEvents(run.runId, events);
-    await _reviews.finish(run, contestType, endReason);
+  Future<bool>? _pendingCompletion;
+
+  /// Stops a live run (normal stop path) and waits for every pending save.
+  ///
+  /// Returns false on timeout or any failed write so callers can restore the
+  /// ready state instead of terminating the app.
+  Future<bool> stopForUpdateInstall({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    if (_isContestRunning) {
+      stopContest(reason: 'update_install');
+    }
+    final pending = _pendingCompletion;
+    if (pending == null) {
+      return true;
+    }
+    try {
+      return await pending.timeout(timeout);
+    } on TimeoutException {
+      return false;
+    } on Object {
+      return false;
+    }
   }
 
   /// The operator's own exchange for the 1-based [qsoNumber].
