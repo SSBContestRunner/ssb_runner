@@ -1,6 +1,6 @@
 # PR #163 CI 稳定性根因分析与双轨自愈方案（macOS Runner 自动恢复与 Share UI 测试去竞态）
 
-> **状态**：方案已落盘（待代码实施，本文档提交不修改任何代码、测试或工作流配置）
+> **状态**：代码已实施（2026-12-16，双轨交付；轨 1 面向 `main`、轨 2 面向 `release/v0.5.0`，待 PR 验证合入）
 >
 > **日期**：2026-12-16
 >
@@ -211,17 +211,17 @@ PR #163（`release/v0.5.0` → `main`）近三轮提交连续变红，并非单�
 1. **用例 `ShareSessionDialog triggers all 5 sharing actions and privacy/VS switches`**（[`test/share_ui_test.dart#L298-L351`](../../test/share_ui_test.dart#L298-L351)）：
    - **Copy PNG（L337–L343）**：
      - 在 `ShareSessionActions.copyPng` 注入回调中完成 `final copyDone = Completer<void>();`（在赋完 `copiedPng = bytes;` 后 `if (!copyDone.isCompleted) copyDone.complete();`）。
-     - 点击 `shareCopyImageButton` 后，通过 `await tester.runAsync(() => copyDone.future.timeout(const Duration(seconds: 10)))` 等待真实 `renderPng()` 与 `copyPng` 回调完成；随后调用 `await tester.pumpAndSettle()` 驱动 Toast 与按钮 `_exporting` 状态重置，再断言 `expect(copiedPng, isNotNull)` 与 `expect(copiedPng!.length, greaterThan(1000))`。
+     - 点击 `shareCopyImageButton` 后，通过 `_pumpUntil(tester, () => copyDone.isCompleted, ...)` 交替执行真实事件循环与 `tester.pump()`（不能在 `tester.runAsync` 中直接等待 Completer，否则 fake-async 侧继续执行会被饿死）等待真实 `renderPng()` 与 `copyPng` 回调完成；随后调用 `await tester.pumpAndSettle()` 驱动 Toast 与按钮 `_exporting` 状态重置，再断言 `expect(copiedPng, isNotNull)` 与 `expect(copiedPng!.length, greaterThan(1000))`。
    - **Save PNG（L345–L350）**：
      - 同理为 `ShareSessionActions.savePng` 绑定 `final saveDone = Completer<void>();`。
-     - 点击 `shareSavePngButton` 后等待 `saveDone.future.timeout(const Duration(seconds: 10))`，再 `await tester.pumpAndSettle()`，最后断言 `savedName`。
+     - 点击 `shareSavePngButton` 后通过 `_pumpUntil(tester, () => saveDone.isCompleted, ...)` 等待回调完成，再 `await tester.pumpAndSettle()`，最后断言 `savedName`。
 2. **用例 `ShareSessionDialog switches theme/language and surfaces unsupported copy status`**（[`test/share_ui_test.dart#L557-L615`](../../test/share_ui_test.dart#L557-L615)）：
    - **切换语言至 `日本語`（L587–L591）**：
      - 删除 `Future<void>.delayed(const Duration(milliseconds: 100))`。
      - 点击 `find.text('日本語').last` 并 `await tester.pump()` 后，直接 `await tester.runAsync(() => loadAppFontsForLocale(const Locale('ja')))`，再 `await tester.pumpAndSettle()`，确定性等待日文字体加载与海报重绘完成。
    - **不支持复制图片时的降级 Toast（L601–L614）**：
      - 在 `ShareSessionActions.copyPng` 注入回调中完成 `final unsupportedCopyDone = Completer<void>();`。
-     - 点击 `shareCopyImageButton` 后，先 `await tester.runAsync(() => unsupportedCopyDone.future.timeout(const Duration(seconds: 10)))`；再使用 `_pumpUntil` 等待 `find.text('Copying an image is unavailable here; use Save PNG instead.')` 出现在 widget 树中（含短促 `pumpAndSettle()`），最后执行 `expect(..., findsOneWidget)`。
+     - 点击 `shareCopyImageButton` 后，先通过 `_pumpUntil(tester, () => unsupportedCopyDone.isCompleted, ...)` 等待回调完成；再使用 `_pumpUntil` 等待 `find.text('Copying an image is unavailable here; use Save PNG instead.')` 出现在 widget 树中（含短促 `pumpAndSettle()`），最后执行 `expect(..., findsOneWidget)`。
 
 ### 4.3 压力与门禁验证方法
 
