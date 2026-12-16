@@ -4,7 +4,7 @@
 > 分支：`docs/ci-macos-queue-reduction-design`（基于 `main@b949448`）
 > 日期：2026-12-09
 > 关联 CI Run：[48149732580](https://github.com/SSBContestRunner/ssb_runner/actions/runs/48149732580)（`Validate packaging (macos)` 排队 901s 取消）、[48145626964](https://github.com/SSBContestRunner/ssb_runner/actions/runs/48145626964)（`Validate packaging (macos)` 排队 901s 取消）、[48141593419](https://github.com/SSBContestRunner/ssb_runner/actions/runs/48141593419)（`Validate packaging (macos)` 排队 900s 取消）、[48115871120](https://github.com/SSBContestRunner/ssb_runner/actions/runs/48115871120)（`Compile (macos)` 排队 900s 取消）、[48078439653](https://github.com/SSBContestRunner/ssb_runner/actions/runs/48078439653)（`Compile (macos)` 排队 901s 取消）
-> 关联文档：[ci-run-43702798064-failure-analysis.md](../research/ci-run-43702798064-failure-analysis.md)、[ci_validate_package_mutual_exclusion.md](./ci_validate_package_mutual_exclusion.md)、[ci_linux_deps_zero_apt_design.md](./ci_linux_deps_zero_apt_design.md)
+> 关联文档：[ci-run-43702798064-failure-analysis.md](../research/ci-run-43702798064-failure-analysis.md)、[ci_validate_package_mutual_exclusion.md](./ci_validate_package_mutual_exclusion.md)、[ci_linux_deps_zero_apt_design.md](./ci_linux_deps_zero_apt_design.md)、[ci_pr163_macos_recovery_and_share_test_design.md](./ci_pr163_macos_recovery_and_share_test_design.md)（二期自愈与测试稳定化方案）
 > 适用范围：[.github/workflows/ci.yml](../../.github/workflows/ci.yml)、[docs/research/ci-run-43702798064-failure-analysis.md](../research/ci-run-43702798064-failure-analysis.md)（实施阶段同步决策记录）
 
 ---
@@ -192,7 +192,7 @@
 | 切换至 `macos-26-intel` / `macos-15-intel` | **否决**：本仓库已有 Intel VM 频繁假死无日志超时取消的记录（提交 `22d2ebdd`），且 Intel runner 将于 2027 年秋退场。 |
 | 切换至 `macos-15`（arm64） | **延后观察**：可作为 1A+1B+1C-ii 落地后若 `macos-latest` 仍频繁超时的低成本试验项（注意其 2027-08 弃用计划）。 |
 | 自建公网 / 本地 Mac self-hosted runner | **否决（PR 阶段）**：本仓库为 `PUBLIC` 公开库，直接挂载常驻自建 runner 跑 fork PR 存在严重任意代码执行与宿主机横向风险；若将来确实需要，仅考虑 Tart ephemeral VM 隔离且限定在 `tags`/`workflow_dispatch` 使用。 |
-| 新增 `workflow_run` 自动重试 watcher | **延后观察**：作为兜底体验增强项，待本次降载落地并观察实际超时率后再评估是否必要。 |
+| 新增 `workflow_run` 自动重试 watcher | **已升级为正式方案（2026-12-16）**：降载落地后（12-14 至 12-16，含 PR #163 Run `49811063205`）实测 `Validate packaging (macos)` 分配超时率仍达 21.4%（3/14），故已推进至 [ci_pr163_macos_recovery_and_share_test_design.md](./ci_pr163_macos_recovery_and_share_test_design.md) §3 正式设计。 |
 
 ---
 
