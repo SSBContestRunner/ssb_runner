@@ -1,5 +1,7 @@
 # SSB Runner 应用内更新技术方案
 
+> **2026-12-16 补充**：[v0.5.0 桌面升级复核](../research/in-app-update-v0.5.0.md)记录六个真实发布包的验证结果、可复现的签名样例和分阶段验收。本文保留初稿。实施前请先看复核中的版本与清单约定、Riverpod 接入、训练记录保存和平台安装限制。
+>
 > 调研与撰写日期：2026-10-29
 > 范围：Windows / macOS / Linux 桌面端
 > 关联文件：`.github/workflows/ci.yml`、`windows/packaging/exe/make_config.yaml`、`macos/Runner/Release.entitlements`、`docs/research/cicd-cross-platform.md`
@@ -542,7 +544,7 @@ release:
 | 安装器被中断 | pending-install 标记 + 启动校验 + 安装日志路径提示 |
 | 比赛中执行安装 | 确认弹窗提示会中断比赛，默认取消，需二次确认 |
 
-补充：未签名产物的首次安装仍会遇到 SmartScreen / Gatekeeper；应用自行下载的文件通常不带 Mark-of-the-Web，静默升级链本身不会额外触发 SmartScreen，但用户手动下载仍会。
+补充：应用内验签不替代系统代码签名。SmartScreen / Gatekeeper 的实际行为需在目标系统验证，不能保证静默升级时没有系统提示。
 
 ---
 
