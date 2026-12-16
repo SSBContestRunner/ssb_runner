@@ -8,11 +8,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings_ports.dart';
+import 'package:ssb_runner/update/update_channel.dart';
 
 part 'app_settings_station.dart';
 part 'app_settings_function_keys.dart';
 part 'app_settings_replay.dart';
 part 'app_settings_window.dart';
+part 'app_settings_update.dart';
 
 class AppSettings {
   new({
@@ -167,6 +169,10 @@ const _settingAudioVolume = 'setting_audio_volume';
 const _settingAudioPreflightLowVolumeWarning =
     'setting_audio_preflight_low_volume_warning';
 const _settingWindowContentSize = 'setting_window_content_size';
+const _settingUpdateChannel = 'setting_update_channel';
+const _settingUpdateAutoCheck = 'setting_update_auto_check';
+const _settingUpdateSkippedTag = 'setting_update_skipped_tag';
+const _settingUpdateCustomMirror = 'setting_update_custom_mirror';
 
 /// Legacy, action-centric key bindings. Kept only for migration; never written.
 const _settingKeyBindingPrefix = 'setting_key_binding_';

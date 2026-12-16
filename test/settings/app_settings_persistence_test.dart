@@ -45,7 +45,7 @@ void main() {
   });
 
   test('restoring a session list replaces it instead of appending', () async {
-    settings.saveSessionReview(_review('run-1'));
+    await settings.saveSessionReview(_review('run-1'));
     await pumpEventQueue();
     expect(settings.sessionHistory, hasLength(1));
 
