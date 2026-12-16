@@ -36,6 +36,23 @@ After completing any task that creates, modifies, or deletes repository files, y
 1. **Commit all relevant changes**: Stage only the task-related files using explicit file paths (`git add <path>...`) and commit them on the current non-`main` branch following Conventional Commits.
 2. **Push the corresponding branch**: Push the current branch to `origin` (`git push -u origin <branch>` if no upstream is set yet, or `git push`), and confirm with `git status` that no task changes remain uncommitted and the branch is up to date with `origin`.
 
+### Code task preflight obligations
+
+Pure documentation changes (`docs/**`, `**/*.md`, `img/**`, `LICENSE`) skip local preflight. Code tasks touching `lib/`, `test/`, `tool/`, `deploy/`, `.github/` or native platform directories must satisfy:
+
+1. **Before committing**: run `preflight --fast` (the `.githooks/pre-commit` hook runs `preflight --fast --staged`). It wraps `dart format --output=none --set-exit-if-changed`, `flutter analyze --fatal-infos --fatal-warnings`, affected `tool/*` package analysis, `static_checks.dart`, and the optional local linters for the changed paths.
+2. **Before pushing**: run `preflight --pr --base-ref <base>` (the `.githooks/pre-push` hook infers `origin/main`, `origin/dev` or `origin/release/*`). For every added `lib/**/*.dart` file outside the documented coverage exclusions, verify local line coverage reaches `100.0%` and PR diff coverage reaches the enforced threshold. The preflight prints the exact uncovered lines and blocks on failure.
+3. **Independent `tool/*` packages**: when adding or changing a `tool/<pkg>/pubspec.yaml` package, register it in root `analysis_options.yaml`, the CI analyze/test registries in `.github/actions/run-static-analysis/action.yml`, and the OSV-Scanner lockfile lists in `.github/workflows/security.yml` when a lockfile exists. `static_checks.dart` guards this registry.
+4. **Hook setup**: run `git config core.hooksPath .githooks` once per clone; all linked worktrees share the configuration. `git commit --no-verify` is acceptable only for temporary WIP commits, never for a delivered branch.
+
+## Platform Seams
+
+Code under `lib/platform/**` that talks to the OS, filesystem, network, environment variables, child processes or process exit must stay deterministically testable on the Dart VM, following `lib/platform/exit/exit_port_native.dart`:
+
+- **Never** call `exit(...)`, `Process.killPid(...)`, `Process.run(...)`, `Process.start(...)`, `Platform.*`, `Abi.current()`, `path_provider` APIs or `HttpClient()` directly inside production function bodies without a replacement seam.
+- **Always** inject the capability through optional named parameters or a lightweight `Ports` configuration object whose defaults are the production implementations.
+- Add tests under `test/platform/` covering the success path, error mapping and fallback branches, so new files reach `100.0%` line coverage on the Dart VM without OS dialogs or terminating the test process.
+
 ## Release Descriptions
 
 - Every release must include both Chinese and English release descriptions, kept aligned and updated in sync.
