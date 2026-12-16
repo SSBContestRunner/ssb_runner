@@ -6,12 +6,17 @@ extension AppSettingsReplay on AppSettings {
           .map(TrainingRunReview.decode)
           .toList();
 
-  void saveSessionReview(TrainingRunReview review) {
+  Future<bool> saveSessionReview(TrainingRunReview review) async {
     final history = [
       review,
       ...sessionHistory,
     ].take(30).map((item) => item.encode()).toList();
-    unawaited(_prefs.setStringList(_settingSessionHistory, history));
+    try {
+      await _prefs.setStringList(_settingSessionHistory, history);
+      return true;
+    } on Object {
+      return false;
+    }
   }
 
   /// Replaces the whole session list with a restored snapshot.

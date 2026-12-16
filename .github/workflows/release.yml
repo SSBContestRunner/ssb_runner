@@ -485,18 +485,35 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download all artifacts
+      - name: Set up Flutter
+        # Only the Dart SDK is needed to run the manifest tool; the release
+        # packages come from the platform artifacts below.
+        uses: ./.github/actions/setup-flutter
+        with:
+          submodules: 'false'
+          pub-get: 'false'
+
+      - name: Download release packages
+        # Keep each platform artifact in its own folder: staging must pick the
+        # six packages by exact name and reject quality reports or other extras.
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: dist
-          merge-multiple: true
+          pattern: ssb-runner-*
+          path: artifacts
 
-      # fastforge writes into dist/<version>/, and action-gh-release needs plain file
-      # globs (it calls statSync on each match), so flatten everything first.
-      - name: Flatten artifacts
+      - name: Stage packages and sign update manifest
+        # Tag, pubspec version and build number are validated before anything
+        # is copied; the detached Ed25519 signature is self-verified and the
+        # private seed exists only in this protected step's environment.
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
-          mkdir -p release
-          find dist -type f -exec cp {} release/ \;
+          set -euo pipefail
+          (cd tool/update && dart pub get)
+          (cd tool/update && dart run bin/generate_manifest.dart \
+            --repo-root ../.. --artifacts-dir ../../artifacts --release-dir ../../release)
+          count=$(find release -maxdepth 1 -type f | wc -l | tr -d ' ')
+          [[ "$count" -eq 8 ]] || { echo "::error::expected 8 staged files (six packages, manifest, signature), found $count"; exit 1; }
           ls -la release
 
       # The checksums in the release notes and the SHA256SUMS.txt asset both come from
@@ -517,4 +534,5 @@ jobs:
           # release/ so the markdown is not uploaded as an asset.
           body_path: notes/checksums.md
           draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true

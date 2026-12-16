@@ -43,4 +43,8 @@ abstract final class PlatformCapabilities {
   /// A browser cannot keep a session running while the page is hidden, so the
   /// run is paused instead of pretending it continued.
   static bool get pausesWhenHidden => isWeb;
+
+  /// Desktop builds embed the signed in-app updater; browsers keep their
+  /// existing release-channel banner instead.
+  static bool get supportsInAppUpdate => !isWeb;
 }

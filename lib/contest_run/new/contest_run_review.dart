@@ -27,7 +27,7 @@ class ContestRunReviewWriter {
   final StreamController<TrainingRunReview> reviews;
 
   /// Scores the run that just left the field and publishes its review.
-  Future<void> finish(
+  Future<bool> finish(
     TrainingRunMetadata run,
     ContestType contestType,
     String endReason,
@@ -48,12 +48,15 @@ class ContestRunReviewWriter {
       ),
     );
     final firstSession = settings.sessionHistory.isEmpty;
-    settings.saveSessionReview(review);
+    if (!await settings.saveSessionReview(review)) {
+      return false;
+    }
     if (firstSession) {
       // The first saved session is the best moment to suggest a backup: there
       // is something to lose, and the list is still small.
       backupReminderRevision.value++;
     }
     reviews.add(review);
+    return true;
   }
 }
