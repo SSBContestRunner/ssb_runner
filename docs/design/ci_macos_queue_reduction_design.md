@@ -65,7 +65,7 @@
 - **不合并 `Validate packaging (macos)` 与 `Compile (macos)`**：保留两者独立作业结构，延续 [ci-run-43702798064-failure-analysis.md](../research/ci-run-43702798064-failure-analysis.md#L245) 中“编译失败与打包配置失败解耦定位、支持单独重跑”的设计，也避免修改 L0 契约的 `requireJob('validate-packaging-macos')` 断言。
 - **不动 tag / dispatch 发版链路**：`package-macos`（含 `lipo` universal 切片校验）与 `smoke-test-macos` 保持原样。
 - **不动 Windows / Linux 作业**：`compile-windows`、`compile-linux`、`validate-packaging-windows`、`validate-packaging-linux` 的触发与环境保持原样。
-- **不引入外部 / 自建 macOS runner 与自动重试 watcher**：零新增基础设施与维护面；作为未来降载后仍不足时的二级预案。
+- **不引入外部 / 自建 macOS runner**：零新增基础设施与维护面；`workflow_run` 自动重试 watcher 已在二期按 [ci_pr163_macos_recovery_and_share_test_design.md](./ci_pr163_macos_recovery_and_share_test_design.md) §3 实施（2026-12-16）。
 
 ---
 
@@ -192,7 +192,7 @@
 | 切换至 `macos-26-intel` / `macos-15-intel` | **否决**：本仓库已有 Intel VM 频繁假死无日志超时取消的记录（提交 `22d2ebdd`），且 Intel runner 将于 2027 年秋退场。 |
 | 切换至 `macos-15`（arm64） | **延后观察**：可作为 1A+1B+1C-ii 落地后若 `macos-latest` 仍频繁超时的低成本试验项（注意其 2027-08 弃用计划）。 |
 | 自建公网 / 本地 Mac self-hosted runner | **否决（PR 阶段）**：本仓库为 `PUBLIC` 公开库，直接挂载常驻自建 runner 跑 fork PR 存在严重任意代码执行与宿主机横向风险；若将来确实需要，仅考虑 Tart ephemeral VM 隔离且限定在 `tags`/`workflow_dispatch` 使用。 |
-| 新增 `workflow_run` 自动重试 watcher | **已升级为正式方案（2026-12-16）**：降载落地后（12-14 至 12-16，含 PR #163 Run `49811063205`）实测 `Validate packaging (macos)` 分配超时率仍达 21.4%（3/14），故已推进至 [ci_pr163_macos_recovery_and_share_test_design.md](./ci_pr163_macos_recovery_and_share_test_design.md) §3 正式设计。 |
+| 新增 `workflow_run` 自动重试 watcher | **已实施（2026-12-16）**：降载落地后（12-14 至 12-16，含 PR #163 Run `49811063205`）实测 `Validate packaging (macos)` 分配超时率仍达 21.4%（3/14），已按 [ci_pr163_macos_recovery_and_share_test_design.md](./ci_pr163_macos_recovery_and_share_test_design.md) §3 落地 `.github/workflows/macos-runner-recovery.yml`、`tool/ci/recover_macos_runner.py` 与单元测试。 |
 
 ---
 
