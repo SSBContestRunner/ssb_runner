@@ -39,6 +39,41 @@ fvm flutter test
 
 Info-level lints are gating, so `--fatal-infos` must stay clean.
 
+## Preflight and Git hooks
+
+Enable the repository hooks once per clone; all linked worktrees share the
+configuration:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+- `pre-commit` runs `preflight --fast --staged`: staged Dart formatting,
+  analyzer, affected `tool/*` package analysis, `static_checks.dart` and the
+  optional local linters for the changed paths. Documentation-only commits
+  return immediately.
+- `pre-push` runs `preflight --pr`: the full fast gate with the base-ref
+  Public API and ratchet checks, followed by the local coverage gate. It runs
+  the changed test files with a temporary coverage anchor and enforces
+  `PR diff >= 95.0%` and `New files == 100.0%`, printing the exact uncovered
+  lines on failure. The base branch is inferred from `origin/main`,
+  `origin/dev` or `origin/release/*`; override it with
+  `PREFLIGHT_BASE_REF=origin/...`.
+
+Run the same checks manually from `tool/ci`:
+
+```bash
+(cd tool/ci && fvm dart run bin/preflight.dart --fast)
+(cd tool/ci && fvm dart run bin/preflight.dart --fast --staged)
+(cd tool/ci && fvm dart run bin/preflight.dart --pr --base-ref origin/release/v0.5.0)
+(cd tool/ci && fvm dart run bin/preflight.dart --pr --all-tests)
+```
+
+Use `--all-tests` when a `lib/` change has no matching changed test file. The
+local coverage gate intentionally enforces only the PR diff and new-file
+thresholds; overall, branch and directory floors need the full suite and stay
+enforced by CI.
+
 ## Run
 
 ```bash
