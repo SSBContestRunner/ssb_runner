@@ -16,8 +16,10 @@ body {
   --surface: #f4f8fe; --low: #fbfdff; --high: #e1eaf6; --highest: #d5e2f1;
   --text: #182030; --muted: #4d5e73; --line: #c3d2e2;
   --primary: #0059ba; --on-primary: white; --secondary-bg: #c6eaf5; --secondary-text: #003441;
-  --error: #ba1a1a;
-  margin: 0; background: var(--low); color: var(--text);
+  --error: #ba1a1a; --outline: #6c7e93; --field: #fff; --container: #eaf1fa;
+  --selection: #d5e6ff; --on-selection: #002a56; --shadow: #0d2a52; --scrim: #040c1a52;
+  --inverse: #2c3547; --on-inverse: #eef2fa;
+  margin: 0; background: var(--surface); color: var(--text);
   font: 14px/20px Iosevka, Noto, "PingFang SC", "Microsoft YaHei", sans-serif;
   accent-color: var(--primary);
 }
@@ -26,7 +28,9 @@ body.dark {
   --surface: #0b1526; --low: #111e32; --high: #1e304a; --highest: #273b58;
   --text: #e4ecf9; --muted: #b6c7dd; --line: #394c66;
   --primary: #a7ccff; --on-primary: #00315e; --secondary-bg: #00515f; --secondary-text: #bfedf7;
-  --error: #ffb4ab;
+  --error: #ffb4ab; --outline: #8497ae; --field: #070f1c; --container: #16253c;
+  --selection: #00498c; --on-selection: #d6e7ff; --shadow: #000; --scrim: #0009;
+  --inverse: #e4ecf9; --on-inverse: #24324a;
 }
 * { box-sizing: border-box; }
 [hidden], .dark .moon, body:not(.dark) .sun { display: none; }
@@ -38,58 +42,100 @@ button:disabled { cursor: default; }
 summary { justify-content: space-between; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-svg { width: 24px; height: 24px; fill: currentColor; }
+svg { width: 22px; height: 22px; fill: currentColor; }
 header { height: 64px; padding: 0 20px; white-space: nowrap; background: var(--surface); }
 .mark { flex: none; padding: 3px; margin-right: 10px; border-radius: 12px; background: var(--primary); }
 .mark img { display: block; width: 32px; height: 32px; filter: brightness(0) invert(1); }
 .dark .mark img { filter: brightness(0) saturate(100%) invert(15%) sepia(70%) saturate(1602%) hue-rotate(183deg); }
-.title { font-size: 15px; font-weight: 600; letter-spacing: .1px; }
+.title { position: relative; top: 1px; font-size: 15px; font-weight: 600; letter-spacing: .1px; }
 .meta, small { display: block; color: var(--muted); font-size: 12px; line-height: 17px; letter-spacing: .4px; }
 .meta { margin-top: 1px; }
 .contest { flex: 1; min-width: 0; margin-right: 8px; }
 .contest > div { overflow: hidden; text-overflow: ellipsis; }
 .divider { height: 28px; width: 1px; margin: 0 12px; background: var(--line); }
 .tools { margin-left: auto; color: var(--muted); }
-.icon { width: 40px; height: 40px; border-radius: 50%; }
-.icon:not(:disabled):hover, .quiet:hover, .option:hover { background: var(--high); }
-.settings { margin-left: 4px; color: var(--secondary-text); background: var(--secondary-bg); }
+.icon { width: 40px; height: 40px; margin: 4px; border-radius: 50%; }
+.icon:not(:disabled, .settings):hover, .quiet:hover { background: var(--high); }
+.settings { margin-left: 8px; color: var(--secondary-text); background: var(--secondary-bg); }
 .settings svg { width: 20px; height: 20px; }
-.settings:hover, .primary:hover { filter: brightness(1.07); box-shadow: 0 1px 4px #001c4030; }
+.settings:hover, .primary:hover { box-shadow: inset 0 0 0 40px #ffffff18, 0 1px 3px #0002; }
 
+/* SettingsSheet opens on the System tab for this focused prototype. */
 #settings {
-  margin: 0 0 0 auto; width: min(480px, 100%); height: 100%; max-height: 100%; max-width: 100%;
-  background: var(--low); border-radius: 28px 0 0 28px; padding: 16px 24px;
+  margin: 0 0 0 auto; width: min(480px, 94%); height: 100%; max-height: 100%; max-width: 100%;
+  background: var(--low); border-radius: 28px 0 0 28px; padding: 0;
+  box-shadow: 0 1px 5px color-mix(in srgb, var(--shadow) 24%, transparent);
+}
+#settings[open] { display: flex; flex-direction: column; }
+@media (prefers-reduced-motion: no-preference) {
+  #settings[open] { animation: reveal 240ms cubic-bezier(.215,.61,.355,1); }
+  @keyframes reveal { from { opacity: 0; transform: translateX(6%); } }
 }
 #settings .row { justify-content: space-between; }
+.sheet-heading { padding: 22px 16px 10px 24px; align-items: flex-start; }
+.sheet-heading small { font-weight: 500; letter-spacing: 1.2px; }
 #close { color: var(--muted); }
-#settings h2 { display: flex; align-items: center; gap: 8px; }
-#settings h2 svg { color: var(--muted); width: 18px; }
-#channels { margin: 24px 0; padding: 0; border: 0; }
+#settings h2 { font: 400 24px/32px Iosevka, Noto, sans-serif; }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); box-shadow: inset 0 -1px var(--line); }
+.tabs span { text-align: center; font-size: 13px; line-height: 48px; color: var(--muted); }
+.tabs [aria-current] { font-weight: 500; color: var(--primary); box-shadow: inset 0 -3px var(--primary); }
+.system { padding: 8px 24px 24px; overflow-y: auto; }
+#channels { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 10px; font-weight: 600; }
-.option { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 12px; cursor: pointer; }
-.option input { margin: 0; width: 18px; height: 18px; cursor: pointer; }
-.option strong { font-weight: 500; }
-.option:has(:checked) { background: var(--high); }
-.option:has(:checked) strong { color: var(--primary); }
-.option small { margin-top: 2px; letter-spacing: .2px; }
-#demo { border-top: 1px solid var(--line); padding-top: 16px; color: var(--muted); }
-#demo summary { font-size: 13px; }
-#demo summary svg { width: 20px; }
+.segments {
+  display: flex; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--container); overflow: hidden; margin: 4px 0 12px;
+}
+.option {
+  flex: 1; position: relative; color: var(--muted); font-size: 13px; line-height: 38px;
+  letter-spacing: .2px; text-align: center; font-weight: 500; cursor: pointer;
+}
+.option + .option { border-left: 1px solid var(--line); }
+.option:has(:checked) { background: var(--selection); color: var(--on-selection); }
+.option:hover { box-shadow: inset 0 0 0 40px color-mix(in srgb, var(--primary) 8%, transparent); }
+.option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.option:has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: -2px; }
+.system small { letter-spacing: .2px; }
+.note { display: flex; align-items: center; gap: 8px; padding: 10px; background: var(--container); border-radius: 12px; margin: 16px 0; }
+.note svg { width: 16px; height: 16px; color: var(--muted); }
+#demo { border-top: 1px solid var(--line); padding-top: 8px; }
+#demo summary { font-weight: 600; min-height: 40px; }
+#demo summary svg { color: var(--muted); }
 #demo[open] summary svg { transform: rotate(180deg); }
-#demo label { margin: 12px 0; }
-select { width: 155px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-#demo small { margin: 4px 0; }
-#update:not(:empty) { margin-left: 16px; gap: 8px; font-size: 13px; font-weight: 500; color: var(--primary); }
-.primary, .quiet { height: 40px; border-radius: 16px; padding: 0 20px; gap: 6px; }
+#demo label { margin: 16px 0; }
+#demo .field { display: block; position: relative; }
+.field span {
+  position: absolute; top: -7px; left: 14px; padding: 0 4px; background: var(--field);
+  color: var(--primary); font-size: 10px; font-weight: 500; line-height: 14px;
+}
+.field::after {
+  content: ""; position: absolute; right: 24px; top: 26px; pointer-events: none;
+  border: 4px solid transparent; border-top-color: var(--muted);
+}
+select {
+  appearance: none; width: 100%; height: 56px; padding: 0 40px 0 17px;
+  border: 1px solid var(--outline); border-radius: 12px; background: var(--field);
+}
+select:focus-visible { outline-offset: -2px; }
+select:disabled { cursor: default; opacity: .65; }
+#training { appearance: none; width: 52px; height: 32px; cursor: pointer; margin: 0; border-radius: 16px; background: var(--highest); border: 2px solid var(--outline); }
+#training::before { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--outline); margin: 6px; }
+#training:checked { background: var(--primary); border-color: var(--primary); }
+#training:checked::before { width: 24px; height: 24px; margin: 2px 2px 2px auto; background: var(--on-primary); }
+#update:not(:empty) { margin-left: 12px; gap: 8px; font-size: 13px; font-weight: 500; color: var(--primary); }
+.primary, .quiet { height: 40px; border-radius: 16px; padding: 0 20px; gap: 8px; line-height: 18px; }
 .primary { background: var(--primary); color: var(--on-primary); }
+#update .primary { background: var(--secondary-bg); color: var(--secondary-text); }
 .primary svg { width: 18px; height: 18px; }
 .quiet { padding: 0 12px; color: var(--primary); border-radius: 12px; }
 #update { position: relative; }
 #update button:is(:hover, :focus-visible)::after {
   content: attr(data-info); position: absolute; top: 56px; left: 0; z-index: 1;
-  pointer-events: none; background: var(--text); color: var(--surface);
-  border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 400;
+  pointer-events: none; background: var(--inverse); color: var(--on-inverse);
+  border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 400;
+  animation: tooltip 0s 500ms backwards;
 }
+@keyframes tooltip { from { opacity: 0; } }
 .error { color: var(--error); }
 .meter { min-width: 92px; font-variant-numeric: tabular-nums; }
 progress { display: block; width: 100%; height: 6px; margin-top: 3px; border: 0; border-radius: 3px; overflow: hidden; }
@@ -97,15 +143,16 @@ progress[value] { appearance: none; background: var(--highest); }
 progress[value]::-webkit-progress-bar { background: var(--highest); }
 progress[value]::-webkit-progress-value { background: var(--primary); border-radius: 3px; }
 dialog { background: var(--high); color: var(--text); width: 400px; border: 0; border-radius: 28px; padding: 24px; }
-dialog::backdrop { background: #040c1a55; }
+dialog::backdrop { background: var(--scrim); }
 h2 { margin: 0; font-size: 20px; line-height: 26px; }
 p { color: var(--muted); margin: 16px 0 24px; }
 dialog .row { justify-content: flex-end; gap: 8px; }
-#notice { position: absolute; top: 72px; right: 16px; padding: 8px 16px; border-radius: 10px; background: var(--high); }
+#notice { position: absolute; bottom: 10px; inset-inline: 10px; padding: 14px 16px; border-radius: 12px; background: var(--inverse); color: var(--on-inverse); }
 #notice:empty { display: none; }
 
 @media (max-width: 650px) {
   header { padding: 0 10px; }
+  .tabs span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .contest, .divider, .tools button:disabled { display: none; }
 }
 @media (max-width: 450px) {
@@ -124,6 +171,8 @@ dialog .row { justify-content: flex-end; gap: 8px; }
 </style>
 </head>
 <body>
+<!-- Material Icons by Google, converted from the Flutter SDK font to inline paths.
+     https://fonts.google.com/icons · https://creativecommons.org/licenses/by/4.0/ -->
 <header aria-label="SSB Runner">
   <div class="mark"><img src="../../deploy/cloudflare/share/public/logo_mark.png" alt=""></div>
   <div>
@@ -133,76 +182,82 @@ dialog .row { justify-content: flex-end; gap: 8px; }
   <div id="update" aria-live="polite"></div>
   <div class="divider"></div>
   <div class="contest">
-    <div class="title">CQ WW</div>
-    <div class="meta">主叫 · 进阶 · BG5DRB</div>
+    <div class="title">CQ WPX</div>
+    <div class="meta">主叫 · 标准 · N0CALL</div>
   </div>
   <div class="tools">
     <button class="icon" disabled title="接受同题挑战">
-      <svg viewBox="0 0 24 24"><path d="M18 4V2H6v2H2v4a5 5 0 0 0 5 5 6 6 0 0 0 4 2.9V19H7v2h10v-2h-4v-3.1a6 6 0 0 0 4-2.9 5 5 0 0 0 5-5V4zM4 8V6h2v4l.1.9A3 3 0 0 1 4 8zm12 2a4 4 0 0 1-8 0V4h8zm4-2a3 3 0 0 1-2.1 2.9l.1-.9V6h2z"/></svg>
+      <svg viewBox="0 0 512 512" aria-hidden="true"><path d="M405 107H363V64H149V107H107C83 107 64 126 64 149V171C64 225 105 269 158 276C171 308 200 332 235 339V405H149V448H363V405H277V339C312 332 341 308 354 276C407 269 448 225 448 171V149C448 126 429 107 405 107ZM107 171V149H149V231C125 222 107 198 107 171ZM256 299C221 299 192 270 192 235V107H320V235C320 270 291 299 256 299ZM405 171C405 198 387 222 363 231V149H405V171Z"/></svg>
     </button>
     <button class="icon" disabled title="键盘速查">
-      <svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2zm0 2v10h16V7zM5 8h2v2H5zm3 0h2v2H8zm3 0h2v2h-2zm3 0h2v2h-2zm3 0h2v2h-2zM5 11h2v2H5zm3 0h2v2H8zm3 0h2v2h-2zm3 0h2v2h-2zm3 0h2v2h-2zM8 14h8v2H8z"/></svg>
+      <svg viewBox="0 0 512 512" aria-hidden="true"><path d="M427 149V363H85V149H427ZM427 107H85C62 107 43 126 43 149V363C43 386 62 405 85 405H427C450 405 469 386 469 363V149C469 126 450 107 427 107ZM235 171H277V213H235V171ZM235 235H277V277H235V235ZM171 171H213V213H171V171ZM171 235H213V277H171V235ZM107 235H149V277H107V235ZM107 171H149V213H107V171ZM171 299H341V341H171V299ZM299 235H341V277H299V235ZM299 171H341V213H299V171ZM363 235H405V277H363V235ZM363 171H405V213H363V171Z"/></svg>
     </button>
     <button class="icon" id="theme" title="切换主题">
-      <svg class="moon" viewBox="0 0 24 24"><path d="M10 6a9 9 0 0 0 9 9A7.8 7.8 0 1 1 10 5zM12 2a10 10 0 1 0 10 10A7 7 0 0 1 13 2z" fill-rule="evenodd"/></svg>
-      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5" fill="none"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+      <svg class="moon" viewBox="0 0 512 512" aria-hidden="true"><path d="M200 118C196 131 194 145 194 160C194 247 265 318 352 318C367 318 381 316 394 312C372 367 319 405 256 405C174 405 107 338 107 256C107 193 145 140 200 118ZM256 64C150 64 64 150 64 256C64 362 150 448 256 448C362 448 448 362 448 256C448 246 447 236 446 227C425 256 391 275 352 275C288 275 237 224 237 160C237 121 256 87 285 66C276 65 266 64 256 64Z"/></svg>
+      <svg class="sun" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 192C291 192 320 221 320 256C320 291 291 320 256 320C221 320 192 291 192 256C192 221 221 192 256 192ZM256 149C197 149 149 197 149 256C149 315 197 363 256 363C315 363 363 315 363 256C363 197 315 149 256 149ZM43 277H85C97 277 107 268 107 256C107 244 97 235 85 235H43C31 235 21 244 21 256C21 268 31 277 43 277ZM427 277H469C481 277 491 268 491 256C491 244 481 235 469 235H427C415 235 405 244 405 256C405 268 415 277 427 277ZM235 43V85C235 97 244 107 256 107C268 107 277 97 277 85V43C277 31 268 21 256 21C244 21 235 31 235 43ZM235 427V469C235 481 244 491 256 491C268 491 277 481 277 469V427C277 415 268 405 256 405C244 405 235 415 235 427ZM128 98C119 89 106 89 98 98C89 106 89 120 98 128L120 150C129 159 142 159 150 150C159 142 159 128 150 120L128 98ZM392 362C383 353 370 353 362 362C353 370 353 384 362 392L384 414C393 423 406 423 414 414C423 406 423 392 414 384L392 362ZM414 128C423 119 423 106 414 98C406 89 392 89 384 98L362 120C353 129 353 142 362 150C370 159 384 159 392 150L414 128ZM150 392C159 383 159 370 150 362C142 353 128 353 120 362L98 384C89 393 89 406 98 414C106 422 120 423 128 414L150 392Z"/></svg>
     </button>
     <button class="icon settings" title="设置" aria-label="设置" aria-haspopup="dialog">
-        <svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M9 2h6l.5 3 2 1L20 5l3 5-2.5 2 0 1 2.5 2-3 5-3-1.3-1.5.9L15 22H9l-.5-2.4-1.5-.9L4 20l-3-5 2.5-2v-1L1 10l3-5 2.5 1 2-1zm1.7 2-.4 2.3-3.6 2L5 7.5 3.6 9.6l1.9 1.5v2.8l-1.9 1.5L5 17.5l2.2-1 3 1.8.5 1.7h2.6l.5-1.7 3-1.8 2.2 1 1.4-2.1-1.9-1.5v-2.8l1.9-1.5L19 7.5l-1.7.8-3.6-2-.4-2.3zM12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8zm0 2a2 2 0 1 1 0 4 2 2 0 1 1 0-4z"/></svg>
+      <svg viewBox="0 0 512 512" aria-hidden="true"><path d="M415 277C415 270 416 263 416 256C416 249 415 242 415 235L460 200C464 197 465 191 462 186L419 112C417 109 414 107 410 107C409 107 407 107 406 108L353 129C342 121 330 113 317 108L309 52C308 47 304 43 299 43H213C208 43 204 47 203 52L195 108C182 113 170 121 159 129L106 108C104 107 103 107 102 107C98 107 95 109 93 112L50 186C47 191 48 197 52 200L97 235C97 242 96 249 96 256C96 263 97 270 97 277L52 312C48 315 47 321 50 326L93 400C95 403 98 405 102 405C103 405 105 405 106 404L159 383C170 391 182 399 195 404L203 460C204 465 208 469 213 469H299C304 469 308 465 309 460L317 404C330 399 342 391 353 383L406 404C408 405 409 405 410 405C414 405 417 403 419 400L462 326C465 321 464 315 460 312L415 277ZM372 240C373 247 373 252 373 256C373 260 373 265 372 272L369 296L388 311L411 329L396 354L369 343L347 335L328 349C319 356 310 361 301 365L279 374L275 398L271 427H241L237 398L234 374L211 365C202 361 193 356 185 349L165 335L143 344L116 355L101 329L124 311L143 296L140 272C139 265 139 260 139 256C139 252 139 247 140 240L143 216L124 201L101 183L116 158L143 169L165 177L184 163C193 156 202 151 211 147L233 138L237 114L241 85H271L275 114L278 138L301 147C310 151 319 156 327 163L346 177L369 168L396 157L411 183L388 201L369 216L372 240ZM256 171C209 171 171 209 171 256C171 303 209 341 256 341C303 341 341 303 341 256C341 209 303 171 256 171ZM256 299C233 299 213 279 213 256C213 233 233 213 256 213C279 213 299 233 299 256C299 279 279 299 256 299Z"/></svg>
     </button>
   </div>
 </header>
 <dialog id="settings" aria-labelledby="settings-heading">
-  <div class="row">
-    <h2 id="settings-heading">设置
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6-1.4-1.4 4.6-4.6-4.6-4.6z"/></svg>
-      系统
-    </h2>
+  <div class="row sheet-heading">
+    <div>
+      <small>SSB RUNNER</small>
+      <h2 id="settings-heading">设置</h2>
+    </div>
     <button class="icon" id="close" aria-label="关闭设置" autofocus>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.6 12 10.6 18 4.6 19.4 6 13.4 12 19.4 18 18 19.4 12 13.4 6 19.4 4.6 18 10.6 12 4.6 6z"/></svg>
+      <svg viewBox="0 0 512 512" aria-hidden="true"><path d="M405 137 375 107 256 226 137 107 107 137 226 256 107 375 137 405 256 286 375 405 405 375 286 256 405 137Z"/></svg>
     </button>
   </div>
-  <fieldset id="channels">
-    <legend>更新渠道</legend>
-    <label class="option">
-      <input type="radio" name="channel" value="stable" checked>
-      <span><strong>正式版</strong><small>仅接收正式版</small></span>
-    </label>
-    <label class="option">
-      <input type="radio" name="channel" value="preview">
-      <span><strong>预览版</strong><small>接收正式版和 alpha 版</small></span>
-    </label>
-  </fieldset>
-  <details id="demo">
-    <summary>原型演示
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.6 12 15.6 19 8.6 17.6 7.2 12 12.8 6.4 7.2z"/></svg>
-    </summary>
-    <small>仅模拟下载和安装</small>
-    <label class="row">发布情况
-      <select id="feed">
-        <option value="both">alpha 版较新</option>
-        <option value="stable">正式版较新</option>
-        <option value="alpha">仅发布 alpha 版</option>
-        <option value="none">已是最新</option>
-      </select>
-    </label>
-    <label class="row">平台
-      <select id="platform">
-        <option>Windows 安装版</option><option>macOS</option>
-        <option>Linux AppImage</option><option>Linux DEB</option><option>便携 ZIP</option>
-      </select>
-    </label>
-    <label class="row">模拟状态
-      <select id="scene">
-        <option value="available">可下载</option><option value="none" disabled>无适用版本</option>
-        <option value="loading">下载中</option><option value="failed">下载失败</option>
-        <option value="checking">校验中</option><option value="invalid">校验失败</option>
-        <option value="ready">已就绪</option>
-      </select>
-    </label>
-    <label class="row">训练中<input type="checkbox" id="training"></label>
-    <button class="quiet" id="reset">重置原型</button>
-  </details>
+  <div class="tabs">
+    <span>比赛与电台</span><span>训练</span><span>音频</span><span aria-current="page">系统</span>
+  </div>
+  <div class="system">
+    <fieldset id="channels" aria-describedby="channel-hint">
+      <legend>更新渠道</legend>
+      <div class="segments">
+        <label class="option"><input type="radio" name="channel" value="stable" checked>正式版</label>
+        <label class="option"><input type="radio" name="channel" value="preview">预览版</label>
+      </div>
+      <small id="channel-hint" aria-live="polite"></small>
+    </fieldset>
+    <div class="note">
+      <svg viewBox="0 0 512 512" aria-hidden="true"><path d="M354 162 213 302 137 226 107 256 213 363 384 192 354 162ZM256 43C138 43 43 138 43 256C43 374 138 469 256 469C374 469 469 374 469 256C469 138 374 43 256 43ZM256 427C162 427 85 350 85 256C85 162 162 85 256 85C350 85 427 162 427 256C427 350 350 427 256 427Z"/></svg>
+      <small>更改立即生效。点击「更新」后才会下载。</small>
+    </div>
+    <details id="demo">
+      <summary>原型演示
+        <svg viewBox="0 0 512 512" aria-hidden="true"><path d="M354 183 256 281 158 183 128 213 256 341 384 213 354 183Z"/></svg>
+      </summary>
+      <small>仅模拟下载和安装</small>
+      <label class="field"><span>发布情况</span>
+        <select id="feed">
+          <option value="both">alpha 版较新</option>
+          <option value="stable">正式版较新</option>
+          <option value="alpha">仅发布 alpha 版</option>
+          <option value="none">已是最新</option>
+        </select>
+      </label>
+      <label class="field"><span>平台</span>
+        <select id="platform">
+          <option>Windows 安装版</option><option>macOS</option>
+          <option>Linux AppImage</option><option>Linux DEB</option><option>便携 ZIP</option>
+        </select>
+      </label>
+      <label class="field"><span>模拟状态</span>
+        <select id="scene">
+          <option value="available">可下载</option><option value="none" disabled>无适用版本</option>
+          <option value="loading">下载中</option><option value="failed">下载失败</option>
+          <option value="checking">校验中</option><option value="invalid">校验失败</option>
+          <option value="ready">已就绪</option>
+        </select>
+      </label>
+      <label class="row">训练中<input type="checkbox" id="training"></label>
+      <button class="quiet" id="reset">重置原型</button>
+    </details>
+  </div>
 </dialog>
 <div id="notice" role="status"></div>
 <dialog id="install" aria-labelledby="heading">
@@ -235,6 +290,7 @@ let installed = initial, target, timer, noticeTimer;
 
 function refresh() {
   const radio = $('input[name=channel]:checked');
+  $('#channel-hint').textContent = radio.value === 'stable' ? '仅接收正式版。' : '接收正式版和 alpha 版。';
   $('#version').textContent = 'v' + installed.version + '·' + installed.build;
   target = feeds[feed.value]
     .filter(release => release.build > installed.build)
@@ -269,7 +325,7 @@ function render(state, play = false) {
   switch (state) {
     case 'available':
       button('更新', () => render('loading', true)).insertAdjacentHTML('afterbegin',
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v9l3.6-3.6L18 10l-6 6-6-6 1.4-1.6L11 12zM5 15v4h14v-4h2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4z"/></svg>');
+        '<svg viewBox="0 0 512 512" aria-hidden="true"><path d="M405 192H320V64H192V192H107L256 341L405 192ZM235 235V107H277V235H302L256 281L210 235H235ZM107 384H405V427H107V384Z"/></svg>');
       break;
     case 'loading': {
       let percent = play ? 0 : 42;
