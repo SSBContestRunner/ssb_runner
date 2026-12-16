@@ -17,13 +17,16 @@ List<String> upgradeHelperCommand(
 /// build that handed off. The helper re-reads the target before installing so
 /// a package installed by another process in the meantime cannot be
 /// downgraded.
-String buildWindowsUpgradeScript(({
-  int pid,
-  String installerPath,
-  String executablePath,
-  String logPath,
-  String? expectedProductVersion,
-}) helper) {
+String buildWindowsUpgradeScript(
+  ({
+    int pid,
+    String installerPath,
+    String executablePath,
+    String logPath,
+    String? expectedProductVersion,
+  })
+  helper,
+) {
   final installer = _cmdQuote(helper.installerPath);
   final executable = _cmdQuote(helper.executablePath);
   final log = _cmdQuote(helper.logPath);
@@ -31,11 +34,11 @@ String buildWindowsUpgradeScript(({
   final versionGuard = expectedProductVersion == null
       ? ''
       : 'powershell -NoProfile -Command '
-          r'"\$v=(Get-Item -LiteralPath '
-          '${_powerShellLiteral(helper.executablePath)}).VersionInfo.ProductVersion; '
-          r'if (\$v -ne '
-          '${_powerShellLiteral(expectedProductVersion)}) { exit 5 }"\n'
-          'if errorlevel 1 exit /b %errorlevel%\n';
+            r'"\$v=(Get-Item -LiteralPath '
+            '${_powerShellLiteral(helper.executablePath)}).VersionInfo.ProductVersion; '
+            r'if (\$v -ne '
+            '${_powerShellLiteral(expectedProductVersion)}) { exit 5 }"\n'
+            'if errorlevel 1 exit /b %errorlevel%\n';
   return '''
 @echo off
 setlocal EnableDelayedExpansion
@@ -60,8 +63,7 @@ exit /b 0
 
 String _cmdQuote(String value) => '"${value.replaceAll('"', '""')}"';
 
-String _powerShellLiteral(String value) =>
-    "'${value.replaceAll("'", "''")}'";
+String _powerShellLiteral(String value) => "'${value.replaceAll("'", "''")}'";
 
 /// Linux helper that waits for the old process, swaps the AppImage with a
 /// backup, keeps the executable bit and relaunches the new build.

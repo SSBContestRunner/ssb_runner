@@ -12,6 +12,7 @@ void main() {
     test('parses stable and prerelease tags and build formula', () {
       final stable = parseReleaseTag('v0.5.0')!;
       expect(stable.core, '0.5.0');
+      expect(stable.tag, 'v0.5.0');
       expect(stable.isPrerelease, isFalse);
       expect(stable.isValidBuildNumber(500003), isTrue);
       expect(stable.isValidBuildNumber(5000030), isFalse);
@@ -62,6 +63,31 @@ void main() {
       expect(parseBuildNumber(null), isNull);
     });
 
+    test('exposes asset keys, errors and offers for UI consumers', () async {
+      const key = UpdateAssetKey(
+        platform: UpdatePlatform.linux,
+        arch: UpdateArch.universal,
+        kind: UpdateAssetKind.deb,
+      );
+      expect(key.toString(), 'linux/universal/deb');
+      expect(
+        () =>
+            expectedAssetName(version: '0.5.0', buildNumber: 500001, key: key),
+        throwsArgumentError,
+      );
+      expect(
+        const UpdateException(UpdateFailure.http).toString(),
+        'UpdateException(http)',
+      );
+      expect(
+        const UpdateException(UpdateFailure.http, 'boom').toString(),
+        'boom',
+      );
+      expect(const UpdateOffer().hasUpdate, isFalse);
+      final update = await buildSignedUpdate();
+      expect(UpdateOffer(candidate: update.candidate).hasUpdate, isTrue);
+    });
+
     test('channel accepts only its eligible release kinds', () {
       expect(UpdateChannel.stable.accepts(ReleaseKind.stable), isTrue);
       expect(UpdateChannel.stable.accepts(ReleaseKind.alpha), isFalse);
@@ -80,6 +106,7 @@ void main() {
       () async {
         final update = await buildSignedUpdate();
         expect(update.manifest.assetFor(windowsInstallerKey), isNotNull);
+        expect(update.manifest.prerelease, isFalse);
         expect(
           update.manifest.assetFor(
             const UpdateAssetKey(
@@ -282,6 +309,7 @@ void main() {
         );
         final parsed = parseUpdateManifest(bytes);
         expect(parsed.assets, hasLength(6));
+        expect(parsed.prerelease, isTrue);
       },
     );
 
@@ -311,12 +339,14 @@ void main() {
         isFalse,
       );
       expect(await verify(sig: utf8.encode('A' * 200), keys: [key]), isFalse);
+      expect(decodeUpdateSignatureFile(const [0xC3, 0x28]), isNull);
       expect(
         await verify(
           sig: base64Encode(update.signatureBytes).codeUnits,
           keys: [
             const TrustedUpdateKey(keyId: 'bad', publicKeyBase64: ''),
             const TrustedUpdateKey(keyId: 'bad2', publicKeyBase64: 'AAAA'),
+            const TrustedUpdateKey(keyId: 'bad3', publicKeyBase64: '!!!!'),
             key,
           ],
         ),

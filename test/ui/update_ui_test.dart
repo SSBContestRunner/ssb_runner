@@ -66,6 +66,40 @@ class _FakePhaseNotifier extends SessionPhaseNotifier {
   ContestSessionPhase build() => phase;
 }
 
+class _StubUpdateController extends UpdateController {
+  new();
+
+  final List<bool> manualChecks = [];
+  int consumeCalls = 0;
+
+  @override
+  UpdateUiState build() => const UpdateUiState();
+
+  @override
+  Future<void> start() async {}
+
+  @override
+  Future<void> check({bool manual = false}) async {
+    manualChecks.add(manual);
+  }
+
+  @override
+  void consumeStartupOutcome() {
+    consumeCalls++;
+    final current = state;
+    state = UpdateUiState(
+      transfer: current.transfer,
+      offer: current.offer,
+      prefs: current.prefs,
+      check: UpdateCheckInfo(
+        lastCheckAt: current.check.lastCheckAt,
+        lastFailure: current.check.lastFailure,
+        checking: current.check.checking,
+      ),
+    );
+  }
+}
+
 class UiHarness {
   new({
     required this.settings,
@@ -91,6 +125,24 @@ InstallProfile _macProfile() => const InstallProfile(
     platform: UpdatePlatform.macos,
     arch: UpdateArch.x64,
     executablePath: '/Applications/SSB Runner.app/Contents/MacOS/ssb_runner',
+  ),
+  signals: InstallSignals(),
+);
+
+InstallProfile _linuxDebProfile() => const InstallProfile(
+  host: HostFacts(
+    platform: UpdatePlatform.linux,
+    arch: UpdateArch.x64,
+    executablePath: '/opt/ssb_runner/ssb_runner',
+  ),
+  signals: InstallSignals(dpkgOwner: 'ssb-runner'),
+);
+
+InstallProfile _windowsPortableProfile() => const InstallProfile(
+  host: HostFacts(
+    platform: UpdatePlatform.windows,
+    arch: UpdateArch.x64,
+    executablePath: r'C:\Users\me\Downloads\SSB_Runner\ssb_runner.exe',
   ),
   signals: InstallSignals(),
 );
@@ -125,6 +177,8 @@ Future<({UiHarness harness, Widget widget})> buildUpdateUi(
   Locale locale = const Locale('en'),
   double textScale = 1,
   Size size = const Size(1108, 772),
+  UpdateController? customController,
+  bool barrierResult = true,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -173,9 +227,11 @@ Future<({UiHarness harness, Widget widget})> buildUpdateUi(
       updateClockProvider.overrideWithValue(
         () => DateTime.fromMillisecondsSinceEpoch(now.first, isUtc: true),
       ),
-      updateSessionBarrierProvider.overrideWithValue(() async => true),
+      updateSessionBarrierProvider.overrideWithValue(() async => barrierResult),
       sessionPhaseProvider.overrideWith(() => _FakePhaseNotifier(phase)),
       audioOutputMonitorProvider.overrideWithValue(null),
+      if (customController != null)
+        updateControllerProvider.overrideWith(() => customController),
     ],
     child: MaterialApp(
       locale: locale,
@@ -519,5 +575,194 @@ void main() {
       expect(find.byKey(const Key('updateChannelControl')), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('settings section renders every check and failure status', (
+    tester,
+  ) async {
+    final stub = _StubUpdateController();
+    final built = await buildUpdateUi(
+      tester,
+      customController: stub,
+      builder: (_) => const Scaffold(
+        body: SingleChildScrollView(child: SettingsUpdateSection()),
+      ),
+    );
+    await tester.pumpWidget(built.widget);
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('updateCheckNowRow')));
+    await tester.pump();
+    expect(stub.manualChecks, [true]);
+
+    stub.uiState = const UpdateUiState(check: UpdateCheckInfo(checking: true));
+    await tester.pump();
+    expect(find.text('Checking…'), findsOneWidget);
+
+    const verificationUnavailable =
+        'Updates could not be verified. Open the release page to download '
+        'manually.';
+    const verificationFailures = {
+      UpdateFailure.signature,
+      UpdateFailure.integrity,
+      UpdateFailure.conflict,
+      UpdateFailure.format,
+      UpdateFailure.unsupported,
+    };
+    for (final failure in UpdateFailure.values) {
+      stub.uiState = UpdateUiState(
+        check: UpdateCheckInfo(lastFailure: failure),
+      );
+      await tester.pump();
+      expect(
+        find.text(
+          verificationFailures.contains(failure)
+              ? verificationUnavailable
+              : 'Could not check for updates.',
+        ),
+        findsOneWidget,
+      );
+    }
+
+    for (final status in const [
+      UpdateSelectionStatus.noSignedRelease,
+      UpdateSelectionStatus.unsupported,
+    ]) {
+      stub.uiState = UpdateUiState(offer: UpdateOffer(selectionStatus: status));
+      await tester.pump();
+      expect(find.text(verificationUnavailable), findsOneWidget);
+    }
+
+    stub.uiState = const UpdateUiState(
+      check: UpdateCheckInfo(lastCheckAt: 1000000),
+    );
+    await tester.pump();
+    expect(
+      find.text("You're on the latest version for this channel."),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('updateLastCheckedText')), findsOneWidget);
+
+    stub.uiState = const UpdateUiState(
+      transfer: UpdateTransferState(phase: UpdatePhase.upToDate),
+    );
+    await tester.pump();
+    expect(
+      find.text("You're on the latest version for this channel."),
+      findsOneWidget,
+    );
+
+    stub.uiState = UpdateUiState(
+      offer: UpdateOffer(
+        candidate: built.harness.update.candidate,
+        selectionStatus: UpdateSelectionStatus.available,
+      ),
+    );
+    await tester.pump();
+    expect(find.text('v0.5.0'), findsOneWidget);
+  });
+
+  testWidgets('portable builds reveal the ZIP and report failures', (
+    tester,
+  ) async {
+    final built = await buildUpdateUi(
+      tester,
+      profile: _windowsPortableProfile,
+      builder: (_) => const Scaffold(
+        body: Center(child: SizedBox(width: 1108, child: AppTopbar())),
+      ),
+    );
+    final harness = built.harness;
+    registerCheck(harness.transport, harness.update);
+    await tester.pumpWidget(built.widget);
+    final controller = controllerOf(tester);
+    await controller.start();
+    await controller.check(manual: true);
+    controller.startDownload();
+    await pumpUntilFound(tester, find.byKey(const Key('updateReadyButton')));
+    expect(find.text('Show ZIP'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('updateReadyButton')));
+    await pumpUntilFound(tester, find.textContaining('The ZIP is selected'));
+    expect(harness.actions.revealed, hasLength(1));
+    expect(harness.actions.exitCalls, 0);
+
+    await pumpUntilGone(tester, find.textContaining('The ZIP is selected'));
+    harness.actions.revealResult = false;
+    await tester.tap(find.byKey(const Key('updateReadyButton')));
+    await pumpUntilFound(tester, find.text('Could not start the installer.'));
+  });
+
+  testWidgets('installer confirmation shows the system installer copy', (
+    tester,
+  ) async {
+    final built = await buildUpdateUi(
+      tester,
+      profile: _linuxDebProfile,
+      builder: (_) => const Scaffold(
+        body: Center(child: SizedBox(width: 1108, child: AppTopbar())),
+      ),
+    );
+    final harness = built.harness;
+    registerCheck(harness.transport, harness.update);
+    await tester.pumpWidget(built.widget);
+    final controller = controllerOf(tester);
+    await controller.start();
+    await controller.check(manual: true);
+    controller.startDownload();
+    await pumpUntilFound(tester, find.byKey(const Key('updateReadyButton')));
+    expect(find.text('Open installer'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('updateReadyButton')));
+    await pumpUntilFound(tester, find.text('Open the system installer?'));
+    expect(
+      find.text('Installation continues in the system installer.'),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Open installer'),
+      ),
+      findsOneWidget,
+    );
+
+    harness.actions.openInstallerResult = false;
+    await tester.tap(find.byKey(const Key('updateConfirmAction')));
+    await pumpUntilFound(tester, find.text('Could not start the installer.'));
+    expect(harness.actions.exitCalls, 0);
+  });
+
+  testWidgets('training install failure reports the save error', (
+    tester,
+  ) async {
+    final built = await buildUpdateUi(
+      tester,
+      profile: _windowsProfile,
+      phase: ContestSessionPhase.running,
+      barrierResult: false,
+      builder: (_) => const Scaffold(
+        body: Center(child: SizedBox(width: 1108, child: AppTopbar())),
+      ),
+    );
+    final harness = built.harness;
+    registerCheck(harness.transport, harness.update);
+    await tester.pumpWidget(built.widget);
+    final controller = controllerOf(tester);
+    await controller.start();
+    await controller.check(manual: true);
+    controller.startDownload();
+    await pumpUntilFound(tester, find.byKey(const Key('updateReadyButton')));
+
+    await tester.tap(find.byKey(const Key('updateReadyButton')));
+    await pumpUntilFound(tester, find.text('End the current session?'));
+    await tester.tap(find.byKey(const Key('updateConfirmAction')));
+    await pumpUntilFound(
+      tester,
+      find.text(
+        'Training records could not be saved; the update was cancelled.',
+      ),
+    );
+    expect(harness.actions.exitCalls, 0);
   });
 }

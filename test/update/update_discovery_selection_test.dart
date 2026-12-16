@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/update/update.dart';
 
@@ -216,6 +217,200 @@ void main() {
       expect(result.complete, isFalse);
       expect(result.failure, UpdateFailure.offline);
     });
+
+    test('fetcher maps transport, body and timeout failures', () async {
+      const config = UpdateSourceConfig(appVersion: '0.4.0');
+      final uri = Uri.parse('https://github.com/ok');
+
+      final oversized = UpdateFetcher(
+        transport: FakeUpdateTransport()..reply(uri, body: const [1, 2, 3]),
+        config: config,
+      );
+      await expectLater(
+        oversized.getBody(
+          uri,
+          maxBytes: 2,
+          timeout: const Duration(seconds: 1),
+        ),
+        throwsA(
+          isA<UpdateException>().having(
+            (error) => error.failure,
+            'failure',
+            UpdateFailure.format,
+          ),
+        ),
+      );
+
+      final slowSend = UpdateFetcher(
+        transport: FakeUpdateTransport()
+          ..reply(
+            uri,
+            body: const [1],
+            delay: const Duration(milliseconds: 50),
+          ),
+        config: config,
+      );
+      await expectLater(
+        slowSend.getBody(
+          uri,
+          maxBytes: 10,
+          timeout: const Duration(milliseconds: 1),
+        ),
+        throwsA(
+          isA<UpdateException>().having(
+            (error) => error.failure,
+            'failure',
+            UpdateFailure.timeout,
+          ),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      final slowBody = UpdateFetcher(
+        transport: FakeUpdateTransport()
+          ..reply(
+            uri,
+            stream: Stream<List<int>>.fromFuture(
+              Future.delayed(const Duration(milliseconds: 50), () => const [1]),
+            ),
+          ),
+        config: config,
+      );
+      await expectLater(
+        slowBody.getBody(
+          uri,
+          maxBytes: 10,
+          timeout: const Duration(milliseconds: 1),
+        ),
+        throwsA(
+          isA<UpdateException>().having(
+            (error) => error.failure,
+            'failure',
+            UpdateFailure.timeout,
+          ),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      final failing = UpdateFetcher(
+        transport: FakeUpdateTransport()
+          ..reply(uri, failure: UpdateFailure.http),
+        config: config,
+      );
+      await expectLater(
+        failing.getBody(uri, maxBytes: 10, timeout: const Duration(seconds: 1)),
+        throwsA(
+          isA<UpdateException>().having(
+            (error) => error.failure,
+            'failure',
+            UpdateFailure.http,
+          ),
+        ),
+      );
+
+      final streamError = UpdateFetcher(
+        transport: FakeUpdateTransport()
+          ..reply(
+            uri,
+            stream: Stream<List<int>>.error(const FormatException('bad')),
+          ),
+        config: config,
+      );
+      await expectLater(
+        streamError.getBody(
+          uri,
+          maxBytes: 10,
+          timeout: const Duration(seconds: 1),
+        ),
+        throwsA(
+          isA<UpdateException>().having(
+            (error) => error.failure,
+            'failure',
+            UpdateFailure.format,
+          ),
+        ),
+      );
+
+      final socketError = UpdateFetcher(
+        transport: FakeUpdateTransport()
+          ..reply(uri, stream: Stream<List<int>>.error(StateError('socket'))),
+        config: config,
+      );
+      await expectLater(
+        socketError.getBody(
+          uri,
+          maxBytes: 10,
+          timeout: const Duration(seconds: 1),
+        ),
+        throwsA(
+          isA<UpdateException>().having(
+            (error) => error.failure,
+            'failure',
+            UpdateFailure.offline,
+          ),
+        ),
+      );
+    });
+
+    test(
+      'checker appends the latest stable tag outside the candidate window',
+      () async {
+        final update = await buildSignedUpdate();
+        const atom =
+            '<feed>'
+            '<entry><id>tag:github.com,2008:Repository/1/v0.6.0-alpha01</id></entry>'
+            '<entry><id>tag:github.com,2008:Repository/1/v0.5.0</id></entry>'
+            '</feed>';
+        final transport = FakeUpdateTransport()
+          ..reply(updateReleasesAtomUri(), body: utf8.encode(atom))
+          ..reply(
+            updateLatestReleaseApiUri(),
+            body: utf8.encode('{"tag_name":"v0.5.0"}'),
+          );
+        registerRelease(transport, update);
+        final result = await UpdateChecker(
+          transport: transport,
+          config: UpdateSourceConfig(
+            appVersion: '0.4.0',
+            trustedKeys: [update.trustedKey],
+            limits: const UpdateLimits(maxCandidates: 1),
+          ),
+        ).check();
+        expect(result.candidates.single.manifest.tag, 'v0.5.0');
+        expect(
+          transport.countWhere((uri) => uri == updateManifestUri('v0.5.0')),
+          1,
+        );
+      },
+    );
+
+    test('checker treats unparsable manifests as signature failures', () async {
+      final update = await buildSignedUpdate();
+      const atom =
+          '<feed><entry>'
+          '<id>tag:github.com,2008:Repository/1/v0.5.0</id>'
+          '</entry></feed>';
+      final transport = FakeUpdateTransport()
+        ..reply(updateReleasesAtomUri(), body: utf8.encode(atom))
+        ..reply(
+          updateLatestReleaseApiUri(),
+          body: utf8.encode('{"tag_name":"v0.5.0"}'),
+        )
+        ..reply(updateManifestUri('v0.5.0'), body: utf8.encode('not json'))
+        ..reply(
+          updateSignatureUri('v0.5.0'),
+          body: utf8.encode('${base64Encode(update.signatureBytes)}\n'),
+        );
+      final result = await UpdateChecker(
+        transport: transport,
+        config: UpdateSourceConfig(
+          appVersion: '0.4.0',
+          trustedKeys: [update.trustedKey],
+        ),
+      ).check();
+      expect(result.failure, UpdateFailure.signature);
+      expect(result.candidates, isEmpty);
+    });
   });
 
   group('selection', () {
@@ -259,6 +454,7 @@ void main() {
       );
       final stable = selectUpdate(result, context());
       expect(stable.status, UpdateSelectionStatus.available);
+      expect(stable.canDownload, isTrue);
       expect(stable.candidate!.manifest.tag, 'v0.5.0');
       final preview = selectUpdate(
         result,
@@ -273,6 +469,7 @@ void main() {
         context(version: '0.6.0', build: 600000),
       );
       expect(newerInstalled.status, UpdateSelectionStatus.upToDate);
+      expect(newerInstalled.canDownload, isFalse);
 
       final skipped = selectUpdate(result, context(skippedTag: 'v0.5.0'));
       expect(skipped.status, UpdateSelectionStatus.skipped);
@@ -464,6 +661,18 @@ void main() {
               manifestBase64: '!!!',
               signatureBase64: '!!!',
               manifestSha256: state.proof.manifestSha256,
+            ),
+            trustedKeys: [older.trustedKey],
+          ),
+          isNull,
+        );
+        final malformedManifest = utf8.encode('not json');
+        expect(
+          await restoreCachedCandidate(
+            proof: CachedProof(
+              manifestBase64: base64Encode(malformedManifest),
+              signatureBase64: base64Encode(older.signatureBytes),
+              manifestSha256: sha256.convert(malformedManifest).toString(),
             ),
             trustedKeys: [older.trustedKey],
           ),

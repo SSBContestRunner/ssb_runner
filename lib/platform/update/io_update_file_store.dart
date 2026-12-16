@@ -4,11 +4,22 @@ import 'dart:io';
 import 'package:ssb_runner/update/update_errors.dart';
 import 'package:ssb_runner/update/update_file_store.dart';
 
+Future<File> _renameOnDisk(File temp, File target) => temp.rename(target.path);
+
+IOSink _openFileSink(File file, FileMode mode) => file.openWrite(mode: mode);
+
 /// `dart:io` implementation rooted at the application support directory.
 class IoUpdateFileStore implements UpdateFileStore {
-  new(this.rootPath);
+  new(
+    this.rootPath, {
+    Future<File> Function(File temp, File target)? renameFile,
+    IOSink Function(File file, FileMode mode)? openSink,
+  }) : _renameFile = renameFile ?? _renameOnDisk,
+       _openSink = openSink ?? _openFileSink;
 
   final String rootPath;
+  final Future<File> Function(File temp, File target) _renameFile;
+  final IOSink Function(File file, FileMode mode) _openSink;
 
   File _file(String relativePath) {
     final normalized = relativePath.replaceAll('/', Platform.pathSeparator);
@@ -58,12 +69,12 @@ class IoUpdateFileStore implements UpdateFileStore {
 
   Future<void> _replaceFile(File temp, File target) async {
     try {
-      await temp.rename(target.path);
+      await _renameFile(temp, target);
     } on FileSystemException {
       if (target.existsSync()) {
         await target.delete();
       }
-      await temp.rename(target.path);
+      await _renameFile(temp, target);
     }
   }
 
@@ -75,7 +86,7 @@ class IoUpdateFileStore implements UpdateFileStore {
     final file = _file(relativePath);
     await _ensureParent(file);
     final mode = append ? FileMode.append : FileMode.write;
-    return _IoSink(file.openWrite(mode: mode));
+    return _IoSink(_openSink(file, mode));
   });
 
   @override

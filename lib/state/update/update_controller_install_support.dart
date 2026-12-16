@@ -46,23 +46,10 @@ class _DownloadJob {
     required this.candidate,
   });
 
-  final _DownloadEpoch epoch;
+  final int epoch;
   final UpdateCancelToken token;
   final DownloadTarget target;
   final UpdateCandidate candidate;
-}
-
-@immutable
-class _DownloadEpoch {
-  const new(this.value);
-  final int value;
-
-  @override
-  bool operator ==(Object other) =>
-      other is _DownloadEpoch && other.value == value;
-
-  @override
-  int get hashCode => value.hashCode;
 }
 
 class _InstallPlan {

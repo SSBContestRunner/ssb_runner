@@ -430,6 +430,7 @@ void main() {
         ),
         isTrue,
       );
+      files.files.remove(updateCachePath(target));
       files.files[partPath] = List<int>.filled(asset.size + 5, 1);
       final transport = FakeUpdateTransport()..reply(directUri, body: body);
       final result = await downloader(transport).download(
@@ -439,6 +440,91 @@ void main() {
         cancel: UpdateCancelToken(),
       );
       expect(result.status, DownloadStatus.completed);
+      expect(files.files[updateCachePath(target)], body);
+    });
+
+    test('restarts a part whose stored length cannot be read', () async {
+      final store = _ThrowingLengthStore();
+      final body = assetBytesFor(update, asset);
+      final transport = FakeUpdateTransport()..reply(directUri, body: body);
+      final result =
+          await UpdateDownloader(
+            files: store,
+            transport: transport,
+            appVersion: '0.4.0',
+          ).download(
+            target: target,
+            urls: [directUri],
+            onProgress: (_, _) {},
+            cancel: UpdateCancelToken(),
+          );
+      expect(result.status, DownloadStatus.completed);
+      expect(store.files[updateCachePath(target)], body);
+    });
+
+    test('deletes the part when a transfer raises a format error', () async {
+      final errors = StreamController<List<int>>();
+      addTearDown(errors.close);
+      final transport = FakeUpdateTransport()
+        ..reply(directUri, stream: errors.stream);
+      final future =
+          downloader(
+            transport,
+            config: const UpdateDownloadConfig(maxRounds: 1),
+          ).download(
+            target: target,
+            urls: [directUri],
+            onProgress: (_, _) {},
+            cancel: UpdateCancelToken(),
+          );
+      errors.addError(const FormatException('bad range'));
+      final result = await future;
+      expect(result.status, DownloadStatus.failed);
+      expect(result.failure, UpdateFailure.format);
+      expect(files.files.containsKey(partPath), isFalse);
+    });
+
+    test('rejects a 206 body that disagrees with its content range', () async {
+      final body = assetBytesFor(update, asset);
+      final split = body.length ~/ 2;
+      files.files[partPath] = body.sublist(0, split);
+      final transport = FakeUpdateTransport()
+        ..reply(
+          directUri,
+          statusCode: 206,
+          headers: {
+            'content-range': 'bytes $split-${body.length - 1}/${body.length}',
+          },
+          body: body.sublist(split, body.length - 1),
+        );
+      final result =
+          await downloader(
+            transport,
+            config: const UpdateDownloadConfig(maxRounds: 1),
+          ).download(
+            target: target,
+            urls: [directUri],
+            onProgress: (_, _) {},
+            cancel: UpdateCancelToken(),
+          );
+      expect(result.failure, UpdateFailure.integrity);
+      expect(files.files.containsKey(partPath), isFalse);
+    });
+
+    test('cancel tokens and streams handle the pre-cancelled state', () async {
+      final token = UpdateCancelToken();
+      var notifications = 0;
+      token
+        ..onCancel(() => notifications++)
+        ..cancel()
+        ..cancel();
+      expect(notifications, 1);
+      token.onCancel(() => notifications++);
+      expect(notifications, 2);
+      await expectLater(
+        cancellableStream(Stream<List<int>>.value(const [1]), token).toList(),
+        throwsA(isA<UpdateException>()),
+      );
     });
   });
 
@@ -905,7 +991,7 @@ void main() {
           copies.add([from, to, modeSource]);
           return true;
         },
-        exitApp: () async => exits.add(1),
+        exit: HostExitPorts(resolveWindow: () => null, exitProcess: exits.add),
       );
       for (final platform in [
         UpdatePlatform.windows,
@@ -949,7 +1035,7 @@ void main() {
       final failingPorts = HostProcessPorts(
         start: (exe, args) async => false,
         copy: (from, to, modeSource) async => false,
-        exitApp: () async {},
+        exit: HostExitPorts(resolveWindow: () => null, exitProcess: (_) {}),
         run: (exe, args) async => ProcessResult(0, 1, '', ''),
       );
       final failing = NativeUpdateHostActions(
@@ -976,7 +1062,7 @@ void main() {
         ports: HostProcessPorts(
           start: (exe, args) async => true,
           copy: (from, to, mode) async => true,
-          exitApp: () async {},
+          exit: HostExitPorts(resolveWindow: () => null, exitProcess: (_) {}),
           run: (exe, args) async => ProcessResult(0, 0, '', ''),
         ),
       );
@@ -1034,7 +1120,103 @@ void main() {
         );
       },
     );
+
+    test(
+      'io file store recovers renamed targets and maps sink errors',
+      () async {
+        final root = Directory.systemTemp.createTempSync('ssb_io_seams');
+        addTearDown(() => root.deleteSync(recursive: true));
+        var failRename = true;
+        final store = IoUpdateFileStore(
+          root.path,
+          renameFile: (temp, target) {
+            if (failRename && target.existsSync()) {
+              failRename = false;
+              throw FileSystemException('locked', target.path);
+            }
+            return temp.rename(target.path);
+          },
+        );
+        await store.writeTextAtomic('nested/a.txt', 'one');
+        await store.writeTextAtomic('nested/a.txt', 'two');
+        expect(await store.readText('nested/a.txt'), 'two');
+
+        final flushFailing = IoUpdateFileStore(
+          root.path,
+          openSink: (file, mode) => _FailingSink(failFlush: true),
+        );
+        final flushSink = await flushFailing.openWrite('a.bin', append: false);
+        await expectLater(
+          flushSink.write([1]),
+          throwsA(
+            isA<UpdateException>().having(
+              (error) => error.failure,
+              'failure',
+              UpdateFailure.disk,
+            ),
+          ),
+        );
+        await flushSink.close();
+
+        final closeFailing = IoUpdateFileStore(
+          root.path,
+          openSink: (file, mode) => _FailingSink(failClose: true),
+        );
+        final closeSink = await closeFailing.openWrite('b.bin', append: false);
+        await closeSink.write([1]);
+        await expectLater(
+          closeSink.close(),
+          throwsA(
+            isA<UpdateException>().having(
+              (error) => error.failure,
+              'failure',
+              UpdateFailure.disk,
+            ),
+          ),
+        );
+      },
+    );
   });
+}
+
+class _ThrowingLengthStore extends MemoryFileStore {
+  bool failNextPartLength = true;
+
+  @override
+  Future<int> length(String relativePath) async {
+    if (failNextPartLength && relativePath.endsWith('.part')) {
+      failNextPartLength = false;
+      throw StateError('unreadable part length');
+    }
+    return await super.length(relativePath);
+  }
+}
+
+class _FailingSink implements IOSink {
+  new({this.failFlush = false, this.failClose = false});
+
+  final bool failFlush;
+  final bool failClose;
+
+  @override
+  void add(List<int> data) {}
+
+  @override
+  Future<void> flush() async {
+    if (failFlush) {
+      throw const FileSystemException('flush failed');
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    if (failClose) {
+      throw const FileSystemException('close failed');
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 List<int> assetBytesFor(SignedUpdate update, UpdateAsset asset) =>

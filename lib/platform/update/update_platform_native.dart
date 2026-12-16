@@ -9,16 +9,40 @@ import 'package:ssb_runner/platform/update/update_host_actions_native.dart';
 import 'package:ssb_runner/update/update_install_model.dart';
 import 'package:ssb_runner/update/update_platform_services.dart';
 
+/// Host identity and directory overrides for [createUpdatePlatformServices].
+///
+/// Fields left null fall back to the real platform read, so production passes
+/// nothing and tests inject deterministic values.
+class UpdateNativeHost {
+  const new({
+    this.resolveDirectory = getApplicationSupportDirectory,
+    this.executablePath,
+    this.operatingSystem,
+    this.environment,
+  });
+
+  final Future<Directory> Function() resolveDirectory;
+  final String? executablePath;
+  final String? operatingSystem;
+  final Map<String, String>? environment;
+}
+
 /// Creates the native update services once the app is ready.
-Future<UpdatePlatformServices?> createUpdatePlatformServices() async {
-  final directory = await _resolveRoot();
-  final executable = Platform.resolvedExecutable;
-  final platform = platformFromOperatingSystem(Platform.operatingSystem);
+Future<UpdatePlatformServices?> createUpdatePlatformServices({
+  UpdateNativeHost host = const UpdateNativeHost(),
+  Future<ProcessResult> Function(String, List<String>)? runProcess,
+  String? abi,
+}) async {
+  final directory = await _resolveRoot(host.resolveDirectory);
+  final executable = host.executablePath ?? Platform.resolvedExecutable;
+  final platform = platformFromOperatingSystem(
+    host.operatingSystem ?? Platform.operatingSystem,
+  );
   final signals = await probeInstallSignals(
     platform: platform,
     executablePath: executable,
-    environment: Platform.environment,
-    run: Process.run,
+    environment: host.environment ?? Platform.environment,
+    run: runProcess ?? Process.run,
   );
   return UpdatePlatformServices(
     transport: IoUpdateTransport(),
@@ -26,7 +50,7 @@ Future<UpdatePlatformServices?> createUpdatePlatformServices() async {
     profile: InstallProfile(
       host: HostFacts(
         platform: platform,
-        arch: archFromAbi(Abi.current().toString()),
+        arch: archFromAbi(abi ?? Abi.current().toString()),
         executablePath: executable,
       ),
       signals: signals,
@@ -35,9 +59,9 @@ Future<UpdatePlatformServices?> createUpdatePlatformServices() async {
   );
 }
 
-Future<Directory> _resolveRoot() async {
+Future<Directory> _resolveRoot(Future<Directory> Function() resolve) async {
   try {
-    return await getApplicationSupportDirectory();
+    return await resolve();
   } on Object {
     return Directory.systemTemp;
   }

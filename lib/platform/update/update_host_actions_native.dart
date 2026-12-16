@@ -3,20 +3,41 @@ import 'dart:io';
 import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/update/update_asset.dart';
 import 'package:ssb_runner/update/update_platform_services.dart';
+import 'package:window_manager/window_manager.dart';
 
-/// Process and filesystem ports for host actions, overridable in tests.
+/// Process, filesystem and exit ports for host actions, overridable in tests.
 class HostProcessPorts {
   const new({
     this.run = _runProcess,
     this.start = _startDetached,
-    this.exitApp = _requestWindowClose,
     this.copy = _copyFile,
+    this.exit = const HostExitPorts(),
   });
 
   final Future<ProcessResult> Function(String, List<String>) run;
   final Future<bool> Function(String, List<String>) start;
-  final Future<void> Function() exitApp;
   final Future<bool> Function(String, String, String) copy;
+  final HostExitPorts exit;
+}
+
+/// Window lookup and process termination used by the default exit flow.
+class HostExitPorts {
+  const new({
+    this.resolveWindow = resolveCurrentAppWindow,
+    this.exitProcess = exit,
+  });
+
+  final Window? Function() resolveWindow;
+  final void Function(int code) exitProcess;
+
+  Future<void> closeOrExit() async {
+    final window = resolveWindow();
+    if (window != null) {
+      window.close();
+      return;
+    }
+    exitProcess(0);
+  }
 }
 
 Future<ProcessResult> _runProcess(String executable, List<String> args) =>
@@ -29,15 +50,6 @@ Future<bool> _startDetached(String executable, List<String> args) async {
   } on Object {
     return false;
   }
-}
-
-Future<void> _requestWindowClose() async {
-  final window = resolveCurrentAppWindow();
-  if (window != null) {
-    window.close();
-    return;
-  }
-  exit(0);
 }
 
 Future<bool> _copyFile(String source, String target, String modeSource) async {
@@ -113,7 +125,7 @@ class NativeUpdateHostActions implements UpdateHostActions {
   }
 
   @override
-  Future<void> requestAppExit() => ports.exitApp();
+  Future<void> requestAppExit() => ports.exit.closeOrExit();
 
   @override
   int get processId => pid;

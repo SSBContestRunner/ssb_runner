@@ -16,7 +16,7 @@ void _startUpdateDownload(UpdateController controller) {
   final token = UpdateCancelToken();
   controller._downloadToken = token;
   final job = _DownloadJob(
-    epoch: _DownloadEpoch(++controller._downloadEpochCounter),
+    epoch: ++controller._downloadEpochCounter,
     token: token,
     target: DownloadTarget(
       target: _targetOf(candidate),

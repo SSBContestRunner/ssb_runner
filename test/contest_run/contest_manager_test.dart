@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -541,6 +542,89 @@ void main() {
     expect(await runIdClosed, isEmpty);
     expect(await reviewClosed, isEmpty);
   });
+
+  test('stopForUpdateInstall is a no-op on an idle manager', () async {
+    expect(await manager.stopForUpdateInstall(), isTrue);
+    expect(manager.isContestRunning, isFalse);
+  });
+
+  test(
+    'stopForUpdateInstall stops a live run and waits for the saves',
+    () async {
+      await manager.startContest();
+      final reviewFuture = manager.reviewStream.first;
+
+      final stopped = await manager.stopForUpdateInstall();
+
+      final review = await reviewFuture;
+      expect(stopped, isTrue);
+      expect(review.endReason, 'update_install');
+      expect(manager.isContestRunning, isFalse);
+      expect(manager.sessionPhase, ContestSessionPhase.idle);
+      expect(settings.sessionHistory, hasLength(1));
+    },
+  );
+
+  test('stopForUpdateInstall reports a failed save after stopping', () async {
+    await manager.startContest();
+    await database.customStatement('DROP TABLE qso_table');
+
+    final stopped = await manager.stopForUpdateInstall();
+
+    expect(stopped, isFalse);
+    expect(manager.isContestRunning, isFalse);
+  });
+
+  test('stopForUpdateInstall reports a timeout while the save hangs', () async {
+    SharedPreferencesAsyncPlatform.instance = _HangingPrefs();
+    addTearDown(() {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+    });
+    final prefs = await SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(),
+    );
+    final hangingSettings = AppSettings(prefs: prefs)
+      ..contestId = 'CQ-WPX'
+      ..stationCallsign = 'K1ABC';
+    final hangingManager = ContestManager(
+      contestDataManager: ContestDataManager(
+        audio: ContestAudioPorts(
+          audioLoader: _SilentAudioLoader(),
+          audioPlayer: AudioPlayer(engine: _SilentAudioEngine()),
+          appSettings: hangingSettings,
+        ),
+        storage: ContestStoragePorts(
+          appDatabase: database,
+          callsignLoader: callsignLoader,
+          dxccManager: dxccManager,
+        ),
+        inputHandler: ContestInputHandler(),
+      ),
+    );
+    addTearDown(hangingManager.dispose);
+    await hangingManager.startContest();
+
+    final stopped = await hangingManager.stopForUpdateInstall(
+      timeout: const Duration(milliseconds: 5),
+    );
+
+    expect(stopped, isFalse);
+    expect(hangingManager.isContestRunning, isFalse);
+  });
+}
+
+final class _HangingPrefs extends InMemorySharedPreferencesAsync {
+  new() : super.empty();
+
+  @override
+  Future<bool> setStringList(
+    String key,
+    List<String> value,
+    SharedPreferencesOptions options,
+  ) {
+    return Completer<bool>().future;
+  }
 }
 
 PendingReplay _pendingReplay(String runId) =>

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/update/update_controller_deps.dart';
@@ -31,7 +30,7 @@ class UpdateController extends Notifier<UpdateUiState> {
   UpdatePrefs _prefs = const UpdatePrefs();
   List<UpdateCandidate> _candidates = const [];
   UpdateCancelToken? _downloadToken;
-  _DownloadEpoch? _activeJob;
+  int? _activeJob;
   int _downloadEpochCounter = 0;
   Future<void>? _checkInFlight;
   Timer? _timer;

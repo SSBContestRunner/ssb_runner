@@ -1,14 +1,25 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show LazyDatabase;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:ssb_runner/audio/audio_loader.dart';
+import 'package:ssb_runner/audio/audio_player.dart';
+import 'package:ssb_runner/callsign/callsign_loader.dart';
+import 'package:ssb_runner/common/app_info.dart';
+import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
+import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_manager.dart';
+import 'package:ssb_runner/db/app_database.dart';
+import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app/app_boot_providers.dart';
+import 'package:ssb_runner/state/contest/contest_core_providers.dart';
 import 'package:ssb_runner/state/update/update_providers.dart';
 import 'package:ssb_runner/update/update.dart';
 
@@ -122,6 +133,7 @@ Future<Harness> createHarness({
   bool dispose = true,
   bool noPlatformServices = false,
   Future<bool> Function()? barrierOverride,
+  UpdatePlatformServices? services,
 }) async {
   if (settings == null) {
     SharedPreferencesAsyncPlatform.instance =
@@ -143,17 +155,19 @@ Future<Harness> createHarness({
   final resolvedInstalled =
       installedRelease ??
       const InstalledRelease(version: null, buildNumber: null);
-  final services = UpdatePlatformServices(
-    transport: resolvedTransport,
-    files: resolvedFiles,
-    profile: profile,
-    actions: resolvedActions,
-  );
+  final resolvedServices =
+      services ??
+      UpdatePlatformServices(
+        transport: resolvedTransport,
+        files: resolvedFiles,
+        profile: profile,
+        actions: resolvedActions,
+      );
   final container = createTestContainer(
     overrides: [
       appSettingsProvider.overrideWithValue(resolvedSettings),
       updatePlatformServicesProvider.overrideWith(
-        (ref) async => noPlatformServices ? null : services,
+        (ref) async => noPlatformServices ? null : resolvedServices,
       ),
       updateInstalledProvider.overrideWithValue(resolvedInstalled),
       updateClockProvider.overrideWithValue(
@@ -235,6 +249,41 @@ String atomFor(Iterable<String> tags) {
       )
       .join();
   return '<feed>$entries</feed>';
+}
+
+class _ProfileHolder {
+  new(this.value);
+
+  InstallProfile value;
+}
+
+class _MutableProfileServices extends UpdatePlatformServices {
+  new({
+    required super.transport,
+    required super.files,
+    required super.profile,
+    required super.actions,
+    required this.holder,
+  });
+
+  final _ProfileHolder holder;
+
+  @override
+  InstallProfile get profile => holder.value;
+}
+
+class _BarrierManager extends ContestManager {
+  new({required super.contestDataManager});
+
+  int barrierCalls = 0;
+
+  @override
+  Future<bool> stopForUpdateInstall({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    barrierCalls++;
+    return true;
+  }
 }
 
 class _CorruptFinalStore extends MemoryFileStore {
@@ -779,6 +828,12 @@ void main() {
       harness.controller.setCustomMirror('https://mirror.example/');
       expect(harness.settings.updateAutoCheck, isFalse);
       expect(harness.state.prefs.customMirror, 'https://mirror.example');
+      harness.settings.updateSkippedTag = 'v0.5.0';
+      expect(harness.settings.updateSkippedTag, 'v0.5.0');
+      harness.settings.updateSkippedTag = null;
+      expect(harness.settings.updateSkippedTag, isNull);
+      harness.settings.updateSkippedTag = '';
+      expect(harness.settings.updateSkippedTag, isNull);
       harness.controller.skipCurrent();
       expect(harness.state.phase, UpdatePhase.idle);
       harness.controller.consumeStartupOutcome();
@@ -851,133 +906,20 @@ void main() {
     },
   );
 
-  test('a package corrupted after transfer is discarded and can be retried', () async {
-    final release = await buildSignedUpdate();
-    final asset = release.manifest.assetFor(windowsInstallerKey)!;
-    final store = _CorruptFinalStore(asset.name);
-    final harness = await createHarness(
-      profile: windowsProfile(),
-      update: release,
-      installedRelease: defaultInstalled,
-      files: store,
-    );
-    registerCheck(harness.transport, release);
-    final target = DownloadTarget(
-      target: ReleaseTarget(
-        tag: release.manifest.tag,
-        version: release.manifest.version,
-        buildNumber: release.manifest.buildNumber,
-      ),
-      asset: asset,
-      manifestSha256: release.candidate.manifestSha256,
-    );
-    final relative = updateCachePath(target);
-
-    await harness.controller.start();
-    await harness.controller.check(manual: true);
-    harness.controller.startDownload();
-    await waitForPhase(harness, UpdatePhase.downloadFailed);
-    expect(harness.state.transfer.failure, UpdateFailure.integrity);
-    expect(harness.files.files.containsKey(relative), isFalse);
-    expect(harness.state.offer.candidate, isNotNull);
-
-    store.spoil = false;
-    harness.controller.startDownload();
-    await waitForPhase(harness, UpdatePhase.ready);
-    expect(harness.state.phase, UpdatePhase.ready);
-    expect(harness.files.files[relative], release.assetBytes[asset.name]);
-  });
-
-  test('portable builds reveal the archive and a persisted skip hides the offer', () async {
-    final release = await buildSignedUpdate();
-    const portable = InstallProfile(
-      host: HostFacts(
-        platform: UpdatePlatform.windows,
-        arch: UpdateArch.x64,
-        executablePath: r'C:\Users\me\Downloads\SSB_Runner\ssb_runner.exe',
-      ),
-      signals: InstallSignals(),
-    );
-    final harness = await createHarness(
-      profile: portable,
-      update: release,
-      installedRelease: defaultInstalled,
-    );
-    registerCheck(harness.transport, release);
-    await harness.controller.start();
-    await harness.controller.check(manual: true);
-    expect(harness.state.phase, UpdatePhase.available);
-    harness.controller.startDownload();
-    await waitForPhase(harness, UpdatePhase.ready);
-    expect(harness.state.offer.ready!.action, UpdateInstallAction.revealZip);
-    expect(await harness.controller.reveal(), isTrue);
-    expect(harness.actions.revealed.single, contains('.zip'));
-
-    final skipped = await createHarness(
-      profile: macProfile(),
-      update: release,
-      installedRelease: defaultInstalled,
-    );
-    skipped.settings.updateSkippedTag = release.manifest.tag;
-    registerCheck(skipped.transport, release);
-    await skipped.controller.start();
-    await skipped.controller.check(manual: true);
-    expect(skipped.state.phase, UpdatePhase.skipped);
-    expect(
-      skipped.state.offer.selectionStatus,
-      UpdateSelectionStatus.skipped,
-    );
-    expect(skipped.state.offer.candidate!.manifest.tag, release.manifest.tag);
-  });
-
-  test('startup drops unknown pending installs and downloads missing on disk', () async {
-    final release = await buildSignedUpdate();
-    final installed = await createHarness(
-      profile: windowsProfile(),
-      update: release,
-      installedRelease: defaultInstalled,
-    );
-    registerCheck(installed.transport, release);
-    await installed.controller.start();
-    await installed.controller.check(manual: true);
-    installed.controller.startDownload();
-    await waitForPhase(installed, UpdatePhase.ready);
-    expect(await installed.controller.install(), isTrue);
-
-    final unknown = await createHarness(
-      profile: windowsProfile(),
-      update: release,
-      installedRelease: InstalledRelease(
-        version: parseCoreVersion('9.9.9'),
-        buildNumber: 999999,
-      ),
-      transport: FakeUpdateTransport(),
-      files: installed.files,
-      settings: installed.settings,
-    );
-    await unknown.controller.start();
-    expect(
-      unknown.state.check.startupOutcome,
-      UpdateStartupOutcome.none,
-    );
-    final unknownState = UpdateRuntimeState.decode(
-      await unknown.files.readText(UpdateStateStore.statePath),
-    );
-    expect(unknownState.pendingInstall, isNull);
-
-    final ready = await createHarness(
-      profile: windowsProfile(),
-      update: release,
-      installedRelease: defaultInstalled,
-    );
-    registerCheck(ready.transport, release);
-    await ready.controller.start();
-    await ready.controller.check(manual: true);
-    ready.controller.startDownload();
-    await waitForPhase(ready, UpdatePhase.ready);
-    final asset = release.manifest.assetFor(windowsInstallerKey)!;
-    final relative = updateCachePath(
-      DownloadTarget(
+  test(
+    'a package corrupted after transfer is discarded and can be retried',
+    () async {
+      final release = await buildSignedUpdate();
+      final asset = release.manifest.assetFor(windowsInstallerKey)!;
+      final store = _CorruptFinalStore(asset.name);
+      final harness = await createHarness(
+        profile: windowsProfile(),
+        update: release,
+        installedRelease: defaultInstalled,
+        files: store,
+      );
+      registerCheck(harness.transport, release);
+      final target = DownloadTarget(
         target: ReleaseTarget(
           tag: release.manifest.tag,
           version: release.manifest.version,
@@ -985,35 +927,157 @@ void main() {
         ),
         asset: asset,
         manifestSha256: release.candidate.manifestSha256,
-      ),
-    );
-    expect(ready.files.files.containsKey(relative), isTrue);
-    await ready.files.delete(relative);
+      );
+      final relative = updateCachePath(target);
 
-    final stale = await createHarness(
-      profile: windowsProfile(),
-      update: release,
-      installedRelease: defaultInstalled,
-      transport: FakeUpdateTransport(),
-      files: ready.files,
-      settings: ready.settings,
-    );
-    await stale.controller.start();
-    expect(stale.state.phase, UpdatePhase.available);
-    expect(stale.state.offer.candidate, isNotNull);
-    final staleState = UpdateRuntimeState.decode(
-      await stale.files.readText(UpdateStateStore.statePath),
-    );
-    expect(staleState.downloaded, isNull);
-  });
+      await harness.controller.start();
+      await harness.controller.check(manual: true);
+      harness.controller.startDownload();
+      await waitForPhase(harness, UpdatePhase.downloadFailed);
+      expect(harness.state.transfer.failure, UpdateFailure.integrity);
+      expect(harness.files.files.containsKey(relative), isFalse);
+      expect(harness.state.offer.candidate, isNotNull);
 
-  test('checks before platform services resolve never reach the network', () async {
-    final harness = await createHarness(noPlatformServices: true);
-    await harness.controller.check(manual: true);
-    expect(harness.state.phase, UpdatePhase.idle);
-    expect(harness.transport.requests, isEmpty);
-    expect(harness.state.check.lastCheckAt, 0);
-  });
+      store.spoil = false;
+      harness.controller.startDownload();
+      await waitForPhase(harness, UpdatePhase.ready);
+      expect(harness.state.phase, UpdatePhase.ready);
+      expect(harness.files.files[relative], release.assetBytes[asset.name]);
+    },
+  );
+
+  test(
+    'portable builds reveal the archive and a persisted skip hides the offer',
+    () async {
+      final release = await buildSignedUpdate();
+      const portable = InstallProfile(
+        host: HostFacts(
+          platform: UpdatePlatform.windows,
+          arch: UpdateArch.x64,
+          executablePath: r'C:\Users\me\Downloads\SSB_Runner\ssb_runner.exe',
+        ),
+        signals: InstallSignals(),
+      );
+      final harness = await createHarness(
+        profile: portable,
+        update: release,
+        installedRelease: defaultInstalled,
+      );
+      registerCheck(harness.transport, release);
+      await harness.controller.start();
+      await harness.controller.check(manual: true);
+      expect(harness.state.phase, UpdatePhase.available);
+      harness.controller.startDownload();
+      await waitForPhase(harness, UpdatePhase.ready);
+      expect(harness.state.offer.ready!.action, UpdateInstallAction.revealZip);
+      expect(await harness.controller.reveal(), isTrue);
+      expect(harness.actions.revealed.single, contains('.zip'));
+
+      final skipped = await createHarness(
+        profile: macProfile(),
+        update: release,
+        installedRelease: defaultInstalled,
+      );
+      skipped.settings.updateSkippedTag = release.manifest.tag;
+      registerCheck(skipped.transport, release);
+      await skipped.controller.start();
+      await skipped.controller.check(manual: true);
+      expect(skipped.state.phase, UpdatePhase.skipped);
+      expect(
+        skipped.state.offer.selectionStatus,
+        UpdateSelectionStatus.skipped,
+      );
+      expect(skipped.state.offer.candidate!.manifest.tag, release.manifest.tag);
+    },
+  );
+
+  test(
+    'startup drops unknown pending installs and downloads missing on disk',
+    () async {
+      final release = await buildSignedUpdate();
+      final installed = await createHarness(
+        profile: windowsProfile(),
+        update: release,
+        installedRelease: defaultInstalled,
+      );
+      registerCheck(installed.transport, release);
+      await installed.controller.start();
+      await installed.controller.check(manual: true);
+      installed.controller.startDownload();
+      await waitForPhase(installed, UpdatePhase.ready);
+      expect(await installed.controller.install(), isTrue);
+
+      final unknown = await createHarness(
+        profile: windowsProfile(),
+        update: release,
+        installedRelease: InstalledRelease(
+          version: parseCoreVersion('9.9.9'),
+          buildNumber: 999999,
+        ),
+        transport: FakeUpdateTransport(),
+        files: installed.files,
+        settings: installed.settings,
+      );
+      await unknown.controller.start();
+      expect(unknown.state.check.startupOutcome, UpdateStartupOutcome.none);
+      final unknownState = UpdateRuntimeState.decode(
+        await unknown.files.readText(UpdateStateStore.statePath),
+      );
+      expect(unknownState.pendingInstall, isNull);
+
+      final ready = await createHarness(
+        profile: windowsProfile(),
+        update: release,
+        installedRelease: defaultInstalled,
+      );
+      registerCheck(ready.transport, release);
+      await ready.controller.start();
+      await ready.controller.check(manual: true);
+      ready.controller.startDownload();
+      await waitForPhase(ready, UpdatePhase.ready);
+      final asset = release.manifest.assetFor(windowsInstallerKey)!;
+      final relative = updateCachePath(
+        DownloadTarget(
+          target: ReleaseTarget(
+            tag: release.manifest.tag,
+            version: release.manifest.version,
+            buildNumber: release.manifest.buildNumber,
+          ),
+          asset: asset,
+          manifestSha256: release.candidate.manifestSha256,
+        ),
+      );
+      expect(ready.files.files.containsKey(relative), isTrue);
+      await ready.files.delete(relative);
+
+      final stale = await createHarness(
+        profile: windowsProfile(),
+        update: release,
+        installedRelease: defaultInstalled,
+        transport: FakeUpdateTransport(),
+        files: ready.files,
+        settings: ready.settings,
+      );
+      await stale.controller.start();
+      expect(stale.state.phase, UpdatePhase.available);
+      expect(stale.state.offer.candidate, isNotNull);
+      final staleState = UpdateRuntimeState.decode(
+        await stale.files.readText(UpdateStateStore.statePath),
+      );
+      expect(staleState.downloaded, isNull);
+    },
+  );
+
+  test(
+    'checks before platform services resolve never reach the network',
+    () async {
+      final harness = await createHarness(noPlatformServices: true);
+      await harness.controller.check(manual: true);
+      expect(harness.state.phase, UpdatePhase.idle);
+      expect(harness.transport.requests, isEmpty);
+      expect(harness.state.check.lastCheckAt, 0);
+    },
+  );
 
   test('install re-verifies the package after the session barrier', () async {
     final release = await buildSignedUpdate();
@@ -1049,5 +1113,157 @@ void main() {
     expect(harness.state.phase, UpdatePhase.checkFailed);
     expect(harness.actions.commands, isEmpty);
     expect(harness.actions.exitCalls, 0);
+  });
+
+  test(
+    'a cancelled download status clears the job and keeps the offer',
+    () async {
+      final release = await buildSignedUpdate();
+      final harness = await createHarness(
+        profile: macProfile(),
+        update: release,
+        installedRelease: defaultInstalled,
+      );
+      registerCheck(harness.transport, release);
+      await harness.controller.start();
+      await harness.controller.check(manual: true);
+      final asset = release.manifest.assetFor(macosDmgKey)!;
+      harness.transport.reply(
+        updateReleaseAssetUri(release.manifest.tag, asset.name),
+        failure: UpdateFailure.cancelled,
+      );
+      harness.controller.startDownload();
+      expect(harness.state.phase, UpdatePhase.downloading);
+      await waitForPhase(harness, UpdatePhase.available);
+      expect(harness.state.phase, UpdatePhase.available);
+      expect(
+        harness.state.offer.selectionStatus,
+        UpdateSelectionStatus.available,
+      );
+      expect(harness.state.offer.candidate!.manifest.tag, 'v0.5.0');
+    },
+  );
+
+  test(
+    'a host form becoming unsupported before finalize drops the download',
+    () async {
+      final release = await buildSignedUpdate();
+      final transport = FakeUpdateTransport();
+      final files = MemoryFileStore();
+      final actions = FakeHostActions();
+      final holder = _ProfileHolder(windowsProfile());
+      final services = _MutableProfileServices(
+        transport: transport,
+        files: files,
+        profile: holder.value,
+        actions: actions,
+        holder: holder,
+      );
+      final harness = await createHarness(
+        profile: windowsProfile(),
+        update: release,
+        installedRelease: defaultInstalled,
+        transport: transport,
+        files: files,
+        actions: actions,
+        services: services,
+      );
+      registerCheck(harness.transport, release);
+      await harness.controller.start();
+      await harness.controller.check(manual: true);
+      final asset = release.manifest.assetFor(windowsInstallerKey)!;
+      final assetUri = updateReleaseAssetUri(release.manifest.tag, asset.name);
+      final stream = StreamController<List<int>>();
+      harness.transport.reply(assetUri, stream: stream.stream);
+      harness.controller.startDownload();
+      await Future<void>.delayed(Duration.zero);
+      holder.value = const InstallProfile(
+        host: HostFacts(
+          platform: UpdatePlatform.linux,
+          arch: UpdateArch.universal,
+          executablePath: '/opt/ssb_runner/ssb_runner',
+        ),
+        signals: InstallSignals(),
+      );
+      stream.add(release.assetBytes[asset.name]!);
+      await stream.close();
+      await waitForPhase(harness, UpdatePhase.upToDate);
+      expect(harness.state.phase, UpdatePhase.upToDate);
+      expect(
+        harness.state.offer.selectionStatus,
+        UpdateSelectionStatus.unsupported,
+      );
+    },
+  );
+
+  test('auto check timer runs a throttled check when due', () async {
+    final release = await buildSignedUpdate();
+    final files = MemoryFileStore();
+    const runtime = UpdateRuntimeState(
+      channels: {
+        'stable': ChannelCheckpoint(
+          schedule: ChannelSchedule(failures: 1, lastFailureAt: 1),
+        ),
+      },
+    );
+    files.files[UpdateStateStore.statePath] = utf8.encode(runtime.encode());
+    const nowMs = 1000000000000;
+    final harness = await createHarness(
+      profile: windowsProfile(),
+      update: release,
+      installedRelease: defaultInstalled,
+      files: files,
+      nowMs: nowMs,
+    );
+    registerCheck(harness.transport, release);
+    await harness.controller.start();
+    await Future<void>.delayed(Duration.zero);
+    await waitForPhase(harness, UpdatePhase.available);
+    expect(harness.state.check.lastCheckAt, nowMs);
+    expect(harness.state.phase, UpdatePhase.available);
+  });
+
+  test('dependency providers expose production defaults', () async {
+    AppInfo.version = '0.4.0';
+    AppInfo.buildNumber = '400003';
+    addTearDown(() => AppInfo.apply(null));
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final prefs = await SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(),
+    );
+    final settings = AppSettings(prefs: prefs);
+    final database = AppDatabase(
+      LazyDatabase(() async => throw StateError('unopened')),
+    );
+    final barrierManager = _BarrierManager(
+      contestDataManager: ContestDataManager(
+        audio: ContestAudioPorts(
+          audioLoader: AudioLoader(),
+          audioPlayer: AudioPlayer(),
+          appSettings: settings,
+        ),
+        storage: ContestStoragePorts(
+          appDatabase: database,
+          callsignLoader: CallsignLoader(),
+          dxccManager: DxccManager(database: database),
+        ),
+        inputHandler: ContestInputHandler(),
+      ),
+    );
+    final container = createTestContainer(
+      overrides: [contestManagerProvider.overrideWithValue(barrierManager)],
+    );
+
+    expect(container.read(updateTrustedKeysProvider), trustedUpdateKeys);
+    final clock = container.read(updateClockProvider);
+    expect(clock(), isA<DateTime>());
+    final installed = container.read(updateInstalledProvider);
+    expect(installed.version, isNotNull);
+    expect(installed.version!.core, '0.4.0');
+    expect(installed.buildNumber, 400003);
+    final barrier = container.read(updateSessionBarrierProvider);
+    expect(await barrier(), isTrue);
+    expect(barrierManager.barrierCalls, 1);
   });
 }
