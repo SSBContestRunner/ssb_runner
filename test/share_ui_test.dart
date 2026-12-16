@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -298,6 +299,8 @@ void main() {
       Uint8List? copiedPng;
       String? savedName;
       final copiedTexts = <String>[];
+      final copyDone = Completer<void>();
+      final saveDone = Completer<void>();
 
       await tester.pumpWidget(
         ToastificationWrapper(
@@ -316,10 +319,12 @@ void main() {
                 actions: ShareSessionActions(
                   copyPng: (bytes) async {
                     copiedPng = bytes;
+                    if (!copyDone.isCompleted) copyDone.complete();
                     return ShareCopyStatus.copied;
                   },
                   savePng: ({required suggestedName, required bytes}) async {
                     savedName = suggestedName;
+                    if (!saveDone.isCompleted) saveDone.complete();
                     return ShareSaveResult(displayName: suggestedName);
                   },
                   copyText: (text) async => copiedTexts.add(text),
@@ -335,16 +340,20 @@ void main() {
       expect(find.byKey(const Key('shareShowChallengeSwitch')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('shareCopyImageButton')));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 250)),
+      await _pumpUntil(
+        tester,
+        () => copyDone.isCompleted,
+        description: 'share copy image callback',
       );
       await tester.pumpAndSettle();
       expect(copiedPng, isNotNull);
       expect(copiedPng!.length, greaterThan(1000));
 
       await tester.tap(find.byKey(const Key('shareSavePngButton')));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 250)),
+      await _pumpUntil(
+        tester,
+        () => saveDone.isCompleted,
+        description: 'share save png callback',
       );
       await tester.pumpAndSettle();
       expect(savedName, 'ssb-runner-cq-ww-ssb-123456.png');
@@ -555,6 +564,7 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
 
         final copiedTexts = <String>[];
+        final unsupportedCopyDone = Completer<void>();
         await tester.pumpWidget(
           ToastificationWrapper(
             child: MaterialApp(
@@ -569,7 +579,12 @@ void main() {
                     stationCallsign: 'BG1XXX',
                   ),
                   actions: ShareSessionActions(
-                    copyPng: (_) async => ShareCopyStatus.unsupported,
+                    copyPng: (_) async {
+                      if (!unsupportedCopyDone.isCompleted) {
+                        unsupportedCopyDone.complete();
+                      }
+                      return ShareCopyStatus.unsupported;
+                    },
                     copyText: (t) async => copiedTexts.add(t),
                   ),
                 ),
@@ -585,9 +600,8 @@ void main() {
         await tester.tap(find.byKey(const Key('shareLanguageDropdown')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('日本語').last);
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)),
-        );
+        await tester.pump();
+        await tester.runAsync(() => loadAppFontsForLocale(const Locale('ja')));
         await tester.pumpAndSettle();
 
         await tester.ensureVisible(
@@ -602,16 +616,21 @@ void main() {
           find.byKey(const Key('shareCopyImageButton')),
         );
         await tester.tap(find.byKey(const Key('shareCopyImageButton')));
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 250)),
+        await _pumpUntil(
+          tester,
+          () => unsupportedCopyDone.isCompleted,
+          description: 'unsupported copy image callback',
+        );
+        final unsupportedToast = find.text(
+          'Copying an image is unavailable here; use Save PNG instead.',
+        );
+        await _pumpUntil(
+          tester,
+          () => unsupportedToast.evaluate().isNotEmpty,
+          description: 'unsupported copy toast',
         );
         await tester.pumpAndSettle();
-        expect(
-          find.text(
-            'Copying an image is unavailable here; use Save PNG instead.',
-          ),
-          findsOneWidget,
-        );
+        expect(unsupportedToast, findsOneWidget);
 
         toastification.dismissAll(delayForAnimation: false);
         await tester.pump(const Duration(seconds: 5));
@@ -821,6 +840,27 @@ void main() {
       expect(find.text('Behind by 150 pts'), findsOneWidget);
     });
   });
+}
+
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  bool Function() condition, {
+  required String description,
+  Duration timeout = const Duration(seconds: 10),
+  Duration interval = const Duration(milliseconds: 20),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (true) {
+    await tester.runAsync(() => Future<void>.delayed(interval));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    if (condition()) {
+      return;
+    }
+    if (!DateTime.now().isBefore(deadline)) {
+      fail('Timed out after $timeout waiting for $description');
+    }
+  }
 }
 
 bool _fontsReady = false;
