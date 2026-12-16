@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart' show PhonicType;
 import 'package:ssb_runner/l10n/app_l10n.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
@@ -15,6 +16,14 @@ void main() {
     expect(l10n.phonicTypeLabel(PhonicType.standard), l10n.phonicStandard);
     expect(l10n.phonicTypeLabel(PhonicType.location), l10n.phonicLocation);
     expect(l10n.phonicTypeLabel(PhonicType.mixed), l10n.phonicMixed);
+  });
+
+  test('every incoming accent resolves to its localized label', () {
+    for (final accent in IncomingAccent.values) {
+      expect(l10n.incomingAccentLabel(accent), isNotEmpty, reason: accent.id);
+    }
+    expect(l10n.incomingAccentLabel(IncomingAccent.auto), l10n.accentAuto);
+    expect(l10n.incomingAccentLabel(IncomingAccent.china), l10n.accentChina);
   });
 
   test(

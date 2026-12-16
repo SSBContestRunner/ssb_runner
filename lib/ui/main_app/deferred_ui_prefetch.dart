@@ -58,7 +58,7 @@ Future<void> _prepareNoiseBed(TrainingDifficulty difficulty, int audioSeed) {
 void _warmUpVoices(AppSettings settings, AudioLoader Function() audioLoader) {
   final defaultAccent = settings.incomingAccent.assetDir ?? 'US';
   final remainingAccents = <String>[
-    for (final accent in const <String>['US', 'UK', 'JP', 'IN', 'RU'])
+    for (final accent in const <String>['US', 'UK', 'JP', 'IN', 'RU', 'CN'])
       if (accent != defaultAccent) accent,
   ];
   unawaited(

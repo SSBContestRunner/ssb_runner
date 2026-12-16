@@ -1,3 +1,4 @@
+import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
@@ -92,8 +93,7 @@ class ChallengeDisplayInfo {
   bool get hasKnownDifficulty =>
       const {'beginner', 'standard', 'advanced'}.contains(difficultyId);
 
-  bool get hasKnownAccent =>
-      const {'auto', 'us', 'uk', 'jp', 'ru', 'in'}.contains(accentId);
+  bool get hasKnownAccent => IncomingAccent.isKnownId(accentId);
 }
 
 String challengeTargetName(AppLocalizations l10n, ChallengeDisplayInfo info) =>

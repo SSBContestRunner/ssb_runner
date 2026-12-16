@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
@@ -98,8 +99,7 @@ class PendingChallenge {
   bool get hasKnownDifficulty =>
       const {'beginner', 'standard', 'advanced'}.contains(difficultyId);
 
-  bool get hasKnownAccent =>
-      const {'auto', 'us', 'uk', 'jp', 'ru', 'in'}.contains(accentId);
+  bool get hasKnownAccent => IncomingAccent.isKnownId(accentId);
 
   bool get hasValidDuration =>
       durationMinutes >= SharePayload.minDurationMinutes &&

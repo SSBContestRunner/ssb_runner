@@ -93,6 +93,7 @@ export const SHARED_ENUM_KEYS = {
     jp: 'accentJapan',
     ru: 'accentRussia',
     in: 'accentIndiaSea',
+    cn: 'accentChina',
   },
 };
 
