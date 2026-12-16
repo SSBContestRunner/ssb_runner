@@ -11,6 +11,7 @@ import 'package:ssb_ci/src/static/file_metrics.dart';
 import 'package:ssb_ci/src/static/findings.dart';
 import 'package:ssb_ci/src/static/hygiene.dart';
 import 'package:ssb_ci/src/static/ignores.dart';
+import 'package:ssb_ci/src/static/independent_packages.dart';
 import 'package:ssb_ci/src/static/public_api.dart';
 import 'package:ssb_ci/src/static/quality_report.dart';
 import 'package:ssb_ci/src/static/ratchet_guard.dart';
@@ -176,6 +177,7 @@ void main(List<String> arguments) {
         ),
       ),
     ),
+    checkIndependentPackages(repoRoot: repoRoot),
   ];
 
   if (baseRef != null && baseRef.isNotEmpty) {

@@ -1,6 +1,6 @@
 # CI 本地预检与静态分析防复发加固方案
 
-> **状态**　待实施，本文仅固化技术方案，不修改任何代码、工作流或配置。
+> **状态**　已实施（2026-12-16，分支 `ci/preflight-static-hardening`）。第 3–6 节机制均已落地：`preflight.dart` 与 `.githooks/`、静态分析全阶段非短路汇总、`AGENTS.md` 规范与独立子包一致性守卫。
 >
 > **基线**　2026-12-16，`release/v0.5.0@2f0d9ff`。触发事件为 [PR #149](https://github.com/SSBContestRunner/ssb_runner/pull/149)（[CI run 49116491432](https://github.com/SSBContestRunner/ssb_runner/actions/runs/49116491432)）与 [PR #175](https://github.com/SSBContestRunner/ssb_runner/pull/175)（[CI run 49764346367](https://github.com/SSBContestRunner/ssb_runner/actions/runs/49764346367)）中同类“本地漏检 + 远端短路”导致的重复 CI 标红。
 >
@@ -152,7 +152,7 @@ PR #175 就同步了前 3 处而遗漏了第 4 处。
 
 ## 7. 分阶段实施计划与验收标准
 
-本方案本身只做文档固化；后续代码实施建议分为 3 个低风险小 PR 依次合入：
+原计划按以下 3 个阶段合入，实施已在单个 PR 中完整落地：
 
 | 阶段 | 交付范围 | 关键修改文件 | 验收标准 |
 | :--- | :--- | :--- | :--- |
