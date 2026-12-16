@@ -115,70 +115,124 @@ class GateFinalizer {
   }
 
   /// All reasons the job must fail; empty means every required check passed.
-  List<String> blockers() {
-    final blockers = <String>[];
-    for (final stage in requiredStages) {
-      final record = state[stage];
-      if (record == null) {
-        blockers.add('Missing result for required stage `$stage`');
-        continue;
-      }
-      final expected = expectedStatusFor(stage);
-      if (expected == 'not_applicable') {
-        if (!record.isNotApplicable) {
-          blockers.add(
-            'Stage `$stage` is not applicable here but reported '
-            '`${record.status}`: ${record.detail}',
-          );
-        }
-        continue;
-      }
-      if (!record.isPass) {
+  List<String> blockers() => collectGateBlockers(
+    state: state,
+    requiredStages: requiredStages,
+    stageSteps: stageSteps,
+    stepOutcomes: stepOutcomes,
+    expectedStatusFor: expectedStatusFor,
+  );
+}
+
+/// Validates [requiredStages] against recorded [state] and [stepOutcomes].
+List<String> collectGateBlockers({
+  required GateState state,
+  required Iterable<String> requiredStages,
+  required Map<String, List<String>> stageSteps,
+  required Map<String, String> stepOutcomes,
+  required String Function(String stage) expectedStatusFor,
+}) {
+  final stages = requiredStages.toList(growable: false);
+  final blockers = <String>[];
+  _collectStageRecordBlockers(
+    blockers: blockers,
+    state: state,
+    stages: stages,
+    expectedStatusFor: expectedStatusFor,
+  );
+  _collectStepOutcomeBlockers(
+    blockers: blockers,
+    state: state,
+    stages: stages,
+    stageSteps: stageSteps,
+    stepOutcomes: stepOutcomes,
+    expectedStatusFor: expectedStatusFor,
+  );
+  return blockers;
+}
+
+void _collectStageRecordBlockers({
+  required List<String> blockers,
+  required GateState state,
+  required List<String> stages,
+  required String Function(String stage) expectedStatusFor,
+}) {
+  for (final stage in stages) {
+    final record = state[stage];
+    if (record == null) {
+      blockers.add('Missing result for required stage `$stage`');
+      continue;
+    }
+    if (expectedStatusFor(stage) == 'not_applicable') {
+      if (!record.isNotApplicable) {
         blockers.add(
-          'Stage `$stage` ${record.status}: '
-          '${record.detail.isEmpty ? 'no details' : record.detail}',
+          'Stage `$stage` is not applicable here but reported '
+          '`${record.status}`: ${record.detail}',
         );
       }
+      continue;
     }
-
-    for (final entry in stageSteps.entries) {
-      final stage = entry.key;
-      final record = state[stage];
-      if (record == null || !requiredStages.contains(stage)) {
-        continue;
-      }
-      for (final step in entry.value) {
-        final outcome = stepOutcomes[step];
-        if (outcome == null || outcome.isEmpty) {
-          if (expectedStatusFor(stage) != 'not_applicable') {
-            blockers.add('Missing step outcome for `$step`');
-          }
-          continue;
-        }
-        if (outcome == 'cancelled') {
-          blockers.add('Step `$step` was cancelled');
-          continue;
-        }
-        if (outcome == 'failure') {
-          blockers.add('Step `$step` outcome was failure');
-          continue;
-        }
-        if (record.isPass && outcome != 'success') {
-          blockers.add(
-            'Stage `$stage` reported pass, but step `$step` outcome was '
-            '`$outcome`',
-          );
-          continue;
-        }
-        if (record.isNotApplicable && outcome == 'failure') {
-          blockers.add(
-            'Step `$step` failed although its stage is inapplicable',
-          );
-        }
-      }
+    if (!record.isPass) {
+      blockers.add(
+        'Stage `$stage` ${record.status}: '
+        '${record.detail.isEmpty ? 'no details' : record.detail}',
+      );
     }
-    return blockers;
   }
+}
+
+void _collectStepOutcomeBlockers({
+  required List<String> blockers,
+  required GateState state,
+  required List<String> stages,
+  required Map<String, List<String>> stageSteps,
+  required Map<String, String> stepOutcomes,
+  required String Function(String stage) expectedStatusFor,
+}) {
+  for (final stage in stages) {
+    final record = state[stage];
+    if (record == null) {
+      continue;
+    }
+    final expectedStatus = expectedStatusFor(stage);
+    for (final step in stageSteps[stage] ?? const <String>[]) {
+      final blocker = _stepOutcomeBlocker(
+        stage: stage,
+        record: record,
+        step: step,
+        outcome: stepOutcomes[step],
+        expectedStatus: expectedStatus,
+      );
+      if (blocker != null) {
+        blockers.add(blocker);
+      }
+    }
+  }
+}
+
+String? _stepOutcomeBlocker({
+  required String stage,
+  required GateStageResult record,
+  required String step,
+  required String? outcome,
+  required String expectedStatus,
+}) {
+  if (outcome == null || outcome.isEmpty) {
+    return expectedStatus == 'not_applicable'
+        ? null
+        : 'Missing step outcome for `$step`';
+  }
+  if (outcome == 'cancelled') {
+    return 'Step `$step` was cancelled';
+  }
+  if (outcome == 'failure') {
+    return 'Step `$step` outcome was failure';
+  }
+  if (record.isPass && outcome != 'success') {
+    return 'Stage `$stage` reported pass, but step `$step` outcome was '
+        '`$outcome`';
+  }
+  return null;
 }
 
 /// Reads optional tab-separated step outcomes (`step<TAB>outcome`).
