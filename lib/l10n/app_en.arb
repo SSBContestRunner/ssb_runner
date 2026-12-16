@@ -166,6 +166,7 @@
   "accentJapan": "Japan",
   "accentRussia": "Russia",
   "accentIndiaSea": "India / SEA",
+  "accentChina": "China",
   "incomingAccentAutoHint": "Auto follows each station's DXCC entity.",
   "volumeSemantics": "Incoming station audio volume",
   "volumeValue": "{percent} percent",

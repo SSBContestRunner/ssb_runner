@@ -60,7 +60,7 @@ Web 构建从 v0.4.0 起是正式发布目标。桌面安装包由 macOS、Windo
 
 - **Web 静态产物**：`fvm dart run tool/web/builder/bin/build_web.dart`
 - **字体**：`python3 tool/build_fonts.py`
-- **语音素材**：`python3 tool/voice/transcode_voice.py`
+- **语音素材转码**：在资源仓库（或 `assets` 子模块）根目录运行 `python3 tool/voice/transcode_voice.py`（见 [资源仓库](https://github.com/SSBContestRunner/ssb_runner_assets)）
 - **打包契约与 dry run**：`tool/packaging/`
 - **CI 工作流**：[.github/workflows/ci.yml](../.github/workflows/ci.yml)
 

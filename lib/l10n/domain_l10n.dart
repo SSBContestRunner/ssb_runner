@@ -43,6 +43,7 @@ final Map<IncomingAccent, _LabelOf> _accentLabels = {
   IncomingAccent.japan: (l10n) => l10n.accentJapan,
   IncomingAccent.russia: (l10n) => l10n.accentRussia,
   IncomingAccent.india: (l10n) => l10n.accentIndiaSea,
+  IncomingAccent.china: (l10n) => l10n.accentChina,
 };
 
 /// `SettingsTab` -> drawer tab label.

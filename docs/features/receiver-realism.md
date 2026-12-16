@@ -34,6 +34,7 @@ The incoming station can use:
 - **Japan**
 - **Russia**
 - **India / SEA**
+- **China**
 
 The operator's own voice stays neutral Global. The accent choice is resolved
 into an immutable policy at run start, so changing it mid-session cannot alter

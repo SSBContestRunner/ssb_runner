@@ -64,7 +64,7 @@ the macOS, Windows and Linux runners.
 
 - **Web static bundle**: `fvm dart run tool/web/builder/bin/build_web.dart`
 - **Fonts**: `python3 tool/build_fonts.py`
-- **Voice clips**: `python3 tool/voice/transcode_voice.py`
+- **Voice clips**: from the assets repository (or `assets` submodule) root, run `python3 tool/voice/transcode_voice.py` (see the [assets repository](https://github.com/SSBContestRunner/ssb_runner_assets))
 - **Packaging contracts and dry runs**: `tool/packaging/`
 - **CI workflow**: [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 
