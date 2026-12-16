@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlunparse
 
 import recover_macos_runner as rmr
 
@@ -755,10 +756,11 @@ class RecoverMacosRunnerTests(unittest.TestCase):
             client.get("/repos/o/r/x")
 
     def test_api_client_rejects_non_https_base_url(self) -> None:
+        cleartext_api_url = urlunparse(("http", "api.github.com", "", "", "", ""))
         with self.assertRaises(rmr.RecoveryError):
             rmr.GitHubApiClient(
                 "token",
-                api_base_url="http://api.github.com",
+                api_base_url=cleartext_api_url,
             )
 
     def test_arg_parser_defaults_and_overrides(self) -> None:
