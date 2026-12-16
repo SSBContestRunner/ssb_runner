@@ -102,7 +102,7 @@ runs:
       shell: bash
       env:
         # Registry checked by tool/ci/lib/src/static/independent_packages.dart.
-        INDEPENDENT_PACKAGES: tool/packaging/dry_run tool/web/builder tool/web/worker tool/ci
+        INDEPENDENT_PACKAGES: tool/packaging/dry_run tool/web/builder tool/web/worker tool/ci tool/update
       run: |
         set -euo pipefail
         # shellcheck source=tool/ci/gate_stage.sh
@@ -162,7 +162,7 @@ runs:
       shell: bash
       env:
         # Registry checked by tool/ci/lib/src/static/independent_packages.dart.
-        TOOL_TEST_PACKAGES: tool/ci
+        TOOL_TEST_PACKAGES: tool/ci tool/update
       # The gate engine ships its own unit tests (tool/ci/test) so a policy
       # change cannot silently break the measurement it enforces.
       run: |
