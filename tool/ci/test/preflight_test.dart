@@ -491,6 +491,14 @@ void main() {
       expect(client.changesSince(releaseSha), contains('lib/feature.dart'));
     });
 
+    test('reports deleted files as changes', () {
+      File(p.join(repo.path, 'lib', 'base.dart')).deleteSync();
+      final client = GitClient(repoRoot: repo.path);
+      expect(client.workingTreeChanges(), contains('lib/base.dart'));
+      _git(repo.path, <String>['add', 'lib/base.dart']);
+      expect(client.stagedChanges(), contains('lib/base.dart'));
+    });
+
     test('separates staged, working-tree and added files', () {
       final client = GitClient(repoRoot: repo.path);
       _write(repo.path, <String, String>{

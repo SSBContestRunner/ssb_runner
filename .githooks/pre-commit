@@ -5,6 +5,15 @@ set -euo pipefail
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
+# Documentation-only commits skip the Dart toolchain startup entirely.
+staged=$(git diff --cached --name-only --diff-filter=ACMRD)
+if [ -z "$staged" ]; then
+  exit 0
+fi
+if ! grep -qvE '^(docs/|img/|LICENSE$)|\.md$' <<< "$staged"; then
+  exit 0
+fi
+
 dart_cmd=()
 if [ -f .fvmrc ] && command -v fvm >/dev/null 2>&1; then
   dart_cmd=(fvm dart)

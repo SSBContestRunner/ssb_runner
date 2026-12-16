@@ -29,7 +29,7 @@ class GitClient {
         'diff',
         '--cached',
         '--name-only',
-        '--diff-filter=ACMR',
+        '--diff-filter=ACMRD',
       ]),
     );
   }
@@ -39,7 +39,7 @@ class GitClient {
       _runChecked(<String>[
         'diff',
         '--name-only',
-        '--diff-filter=ACMR',
+        '--diff-filter=ACMRD',
         'HEAD',
       ]),
     );
@@ -51,7 +51,7 @@ class GitClient {
       _runChecked(<String>[
         'diff',
         '--name-only',
-        '--diff-filter=ACMR',
+        '--diff-filter=ACMRD',
         baseRef,
       ]),
     );
