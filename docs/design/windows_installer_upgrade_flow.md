@@ -58,7 +58,7 @@
 5. 模板先经 fastforge 的 Liquid 渲染再交给 ISCC：[installer.iss](../../windows/packaging/exe/installer.iss#L36-L38) 要求 `[Code]` 中不得出现 `{{` / `{%`；单花括号 `{app}`、`{#...}`（ISPP）安全。
 6. 两条入口必须分开处理：
    - 交互式：用户双击安装包；
-   - 静默式：应用内更新执行 `setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=...`（[in-app-update.md](in-app-update.md#L327-L334)）。后者不得出现任何新增页面或弹框。
+   - 静默式：应用内更新执行 `setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=...`（[in-app-update.md](in-app-update.md)）。后者不得出现任何新增页面或弹框。
 7. `/SUPPRESSMSGBOXES` 会让 `MsgBox` 直接返回默认按钮，因此**静默模式的分支判断必须显式基于 `WizardSilent`，不能依赖 MsgBox 的结果**。
 
 ---
@@ -183,7 +183,7 @@ RestartApplications=no
 ```
 
 - `CloseApplications=yes`：由 Restart Manager 关闭占用待替换文件的进程，避免「exe 被占用导致写入失败但向导仍显示成功」。之前依赖默认值，未写入模板。
-- `RestartApplications=no`：重启由应用内更新的 `[Run] WizardSilent` 项负责（[in-app-update.md](in-app-update.md#L313-L324)），安装器不再自行拉起，避免重复启动。
+- `RestartApplications=no`：当前模板的 `[Run]` 带 `skipifsilent`，静默安装不会拉起应用。[v0.5.0 复核](../research/in-app-update-v0.5.0.md)建议由应用内更新 helper 在安装成功后负责重启，保留普通静默安装行为。
 
 新增 `[InstallDelete]`（在 `[Files]` 之前执行）：
 
