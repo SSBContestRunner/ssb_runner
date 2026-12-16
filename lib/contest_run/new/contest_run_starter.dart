@@ -285,12 +285,12 @@ class ContestRunStarter {
     );
   }
 
-  /// Auto accent can draw any of the six voices, so cover all of them; a
-  /// pinned accent only needs Global plus its own set.
+  /// Auto mode warms every voice. A pinned accent only needs Global and
+  /// its own set.
   List<String> _warmUpDirs(AccentPolicy policy) {
     final pinned = policy.accent.assetDir;
     if (pinned == null) {
-      return const ['Global', 'US', 'UK', 'JP', 'IN', 'RU'];
+      return const ['Global', 'US', 'UK', 'JP', 'IN', 'RU', 'CN'];
     }
     return pinned == 'Global' ? const ['Global'] : ['Global', pinned];
   }

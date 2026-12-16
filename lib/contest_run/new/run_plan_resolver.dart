@@ -1,4 +1,3 @@
-import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/contest_run/new/run_plan.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
@@ -295,7 +294,7 @@ class RunPlanResolver {
     final knownSession =
         _isKnownMode(challenge.modeId) &&
         _isKnownDifficulty(challenge.difficultyId);
-    return knownSession && _isKnownAccent(challenge.accentId) && knownDuration;
+    return knownSession && challenge.hasKnownAccent && knownDuration;
   }
 
   static bool _isKnownMode(String id) =>
@@ -303,9 +302,6 @@ class RunPlanResolver {
 
   static bool _isKnownDifficulty(String id) =>
       TrainingDifficulty.values.any((difficulty) => difficulty.id == id);
-
-  static bool _isKnownAccent(String id) =>
-      IncomingAccent.values.any((accent) => accent.id == id);
 
   static RunPlan _abortChallenge(
     PendingChallenge challenge,
