@@ -42,6 +42,9 @@ analyzer:
     # it in its own directory inside static-analysis.
     # (docs/design/ci_coverage_and_static_analysis_design.md)
     - tool/ci/**
+    # Independent pure-Dart package for release manifest signing; analyzed and
+    # tested in its own directory by the static-analysis action.
+    - tool/update/**
     # Local scratch/debug directory (gitignored).
     - debug/**
 

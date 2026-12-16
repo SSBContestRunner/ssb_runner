@@ -10,6 +10,7 @@ import 'package:ssb_runner/ui/main_page/audio_monitor_widgets.dart';
 import 'package:ssb_runner/ui/main_page/challenge_accept_dialog.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_launcher.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
+import 'package:ssb_runner/ui/main_page/update_topbar.dart';
 
 /// Fixed-height header with the brand, the active contest and the app actions.
 class AppTopbar extends ConsumerWidget {
@@ -33,6 +34,7 @@ class AppTopbar extends ConsumerWidget {
             const SizedBox(width: 12),
             const Expanded(child: AppTopbarTitle()),
             const SizedBox(width: 8),
+            const UpdateTopbarSlot(),
             IconButton(
               tooltip: l10n.challengeEntryTooltip,
               onPressed: () => showChallengeAcceptDialog(context),
