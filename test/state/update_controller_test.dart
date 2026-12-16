@@ -1224,6 +1224,7 @@ void main() {
   });
 
   test('dependency providers expose production defaults', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
     AppInfo.version = '0.4.0';
     AppInfo.buildNumber = '400003';
     addTearDown(() => AppInfo.apply(null));
@@ -1265,5 +1266,9 @@ void main() {
     final barrier = container.read(updateSessionBarrierProvider);
     expect(await barrier(), isTrue);
     expect(barrierManager.barrierCalls, 1);
+    final services = await container.read(
+      updatePlatformServicesProvider.future,
+    );
+    expect(services, isNotNull);
   });
 }
