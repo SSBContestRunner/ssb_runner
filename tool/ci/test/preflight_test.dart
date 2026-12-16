@@ -534,12 +534,15 @@ void main() {
 
     tearDown(() => repo.deleteSync(recursive: true));
 
+    ProcessResult runPreflight(List<String> args) => Process.runSync(
+      Platform.resolvedExecutable,
+      <String>['run', 'bin/preflight.dart', ...args],
+    );
+
     test('passes documentation-only staged changes quickly', () {
       _write(repo.path, <String, String>{'docs/guide.md': '# Guide\n'});
       _git(repo.path, <String>['add', 'docs/guide.md']);
-      final result = Process.runSync(Platform.resolvedExecutable, <String>[
-        'run',
-        'bin/preflight.dart',
+      final result = runPreflight(<String>[
         '--fast',
         '--staged',
         '--repo',
@@ -550,9 +553,7 @@ void main() {
     });
 
     test('passes when nothing is staged', () {
-      final result = Process.runSync(Platform.resolvedExecutable, <String>[
-        'run',
-        'bin/preflight.dart',
+      final result = runPreflight(<String>[
         '--fast',
         '--staged',
         '--repo',
@@ -563,9 +564,7 @@ void main() {
     });
 
     test('rejects conflicting modes', () {
-      final result = Process.runSync(Platform.resolvedExecutable, <String>[
-        'run',
-        'bin/preflight.dart',
+      final result = runPreflight(<String>[
         '--fast',
         '--pr',
         '--repo',
@@ -576,10 +575,7 @@ void main() {
     });
 
     test('cli usage mentions both modes', () {
-      final result = Process.runSync(Platform.resolvedExecutable, <String>[
-        'run',
-        'bin/preflight.dart',
-      ]);
+      final result = runPreflight(const <String>[]);
       expect(result.exitCode, 64);
       expect('${result.stdout}${result.stderr}', contains('Usage:'));
     });

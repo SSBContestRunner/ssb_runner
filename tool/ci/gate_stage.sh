@@ -17,7 +17,7 @@ gate_record() {
   local status="${2:?status required}"
   local detail="${3:-}"
   local dir="${GATE_STATE_DIR:-${COVERAGE_GATE_DIR:-}}"
-  if [ -z "$dir" ]; then
+  if [[ -z "$dir" ]]; then
     echo "gate_record: GATE_STATE_DIR or COVERAGE_GATE_DIR is not set" >&2
     return 1
   fi

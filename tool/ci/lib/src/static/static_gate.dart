@@ -76,64 +76,15 @@ class StaticGateFinalizer {
       }
     }
 
-    for (final stage in staticGateStages) {
-      final record = state[stage];
-      if (record == null) {
-        blockers.add('Missing result for required stage `$stage`');
-        continue;
-      }
-      if (expectedStatusFor(stage) == 'not_applicable') {
-        if (!record.isNotApplicable) {
-          blockers.add(
-            'Stage `$stage` is not applicable here but reported '
-            '`${record.status}`: ${record.detail}',
-          );
-        }
-        continue;
-      }
-      if (!record.isPass) {
-        blockers.add(
-          'Stage `$stage` ${record.status}: '
-          '${record.detail.isEmpty ? 'no details' : record.detail}',
-        );
-      }
-    }
-
-    for (final stage in staticGateStages) {
-      final record = state[stage];
-      if (record == null) {
-        continue;
-      }
-      for (final step in staticGateStageSteps[stage] ?? const <String>[]) {
-        final outcome = stepOutcomes[step];
-        if (outcome == null || outcome.isEmpty) {
-          if (expectedStatusFor(stage) != 'not_applicable') {
-            blockers.add('Missing step outcome for `$step`');
-          }
-          continue;
-        }
-        if (outcome == 'cancelled') {
-          blockers.add('Step `$step` was cancelled');
-          continue;
-        }
-        if (outcome == 'failure') {
-          blockers.add('Step `$step` outcome was failure');
-          continue;
-        }
-        if (record.isPass && outcome != 'success') {
-          blockers.add(
-            'Stage `$stage` reported pass, but step `$step` outcome was '
-            '`$outcome`',
-          );
-          continue;
-        }
-        if (record.isNotApplicable && outcome == 'failure') {
-          blockers.add(
-            'Step `$step` failed although its stage is inapplicable',
-          );
-        }
-      }
-    }
+    blockers.addAll(
+      collectGateBlockers(
+        state: state,
+        requiredStages: staticGateStages,
+        stageSteps: staticGateStageSteps,
+        stepOutcomes: stepOutcomes,
+        expectedStatusFor: expectedStatusFor,
+      ),
+    );
     return blockers;
   }
 }
