@@ -166,7 +166,7 @@ for (const asset of doc.assets) {
 |---|---|
 | [MainPage](../../lib/ui/main_page/main_page.dart) / [启动状态](../../lib/state/app/app_boot_providers.dart) | AppBootReady 后在桌面端启动应用级 Notifier，首个延时任务 30 秒。打开设置前也能检查，关闭设置不销毁任务，退出时取消定时器、请求和订阅 |
 | [AppInfo](../../lib/common/app_info.dart) | 复用启动时读取的版本，单独建桌面更新渠道。Web 的 stable/nightly/local 和 Service Worker 保持原样 |
-| [首页顶栏](../../lib/ui/main_page/app_topbar.dart) | 可下载时在[品牌与版本块](../../lib/ui/main_page/app_topbar_leading.dart)右侧显示「更新」按钮。点击直接开始下载，原位显示进度、取消、重试和就绪操作。五份 ARB 同步 |
+| [首页顶栏](../../lib/ui/main_page/app_topbar.dart) | 保留[品牌与比赛信息](../../lib/ui/main_page/app_topbar_leading.dart)的布局。在右侧挑战奖杯左边预留更新区。点击「更新」直接开始下载，原位显示取消、进度、重试和就绪操作。五份 ARB 同步 |
 | [系统设置](../../lib/ui/main_page/settings/settings_system_panel.dart) | 仅在此处选择更新渠道（正式版 / 预览版）。另提供自动检查、立即检查、检查结果、跳过版本与发布页。使用同一 Notifier，关闭设置不影响首页提示 |
 | [平台能力](../../lib/platform/capabilities.dart) | 通过条件导入隔离网络、文件、安装和系统浏览器，Web 用空实现。当前 [native 外链实现](../../lib/platform/navigation/external_link_native.dart)始终返回 false，需补桌面打开发布页能力，失败后可复制地址 |
 | 持久化 | AppSettings 仅存渠道、自动检查、跳过版本等偏好。单一运行状态文件按渠道记录成功时间、失败次数和缓存引用，消除原稿两处 lastCheckAt。安装事务另存，按安装目录隔离 |
@@ -220,7 +220,7 @@ for (const asset of doc.assets) {
 | P2 Windows 安装 | 两个测试构建 N → N+1，使用相同核心版本不同构建号。确认后只重启一次，设置、历史与回放可读 | 保存仍在进行、保存失败、用户取消、多个实例、进程卡死、普通静默安装零拉起、更新期间外部已装 N+2 |
 | P3 Linux 与 macOS | Debian 12 双包升级、AppImage 替换恢复、macOS Release 定位 DMG，便携版保留备份路径 | 目标只读、跨文件系统、未知包归属、无系统安装器、沙箱拒绝、数据位于安装目录 |
 
-P1 另做首页组件测试。在[最小内容尺寸 1108 × 772](../../lib/platform/window/window_geometry.dart)下覆盖五份本地化资源、音频告警与设置红点同时出现的情况。预置渠道偏好，不打开设置即可验证顶栏操作。仅发布更高的 alpha 时，断言「正式版」隐藏「更新」按钮，「预览版」显示按钮且点击即下载。再验证更高的正式版在两个渠道均可下载。延迟返回首字节，检查点击后立即显示「下载中」，双击不重复创建任务。取消或带部分文件重启后推进假时钟，确认检查定时器不会续传。
+P1 另做首页组件测试。在[最小内容尺寸 1108 × 772](../../lib/platform/window/window_geometry.dart)下覆盖五份本地化资源、音频告警与设置红点同时出现的情况。分别记录无更新、可下载、下载中、校验中、失败和就绪时的布局，断言品牌块、比赛信息和工具图标的边界保持不变。预置渠道偏好，不打开设置即可验证顶栏操作。仅发布更高的 alpha 时，断言「正式版」隐藏「更新」按钮，「预览版」显示按钮且点击即下载。再验证更高的正式版在两个渠道均可下载。延迟返回首字节，检查点击后立即显示「下载中」，双击不重复创建任务。取消或带部分文件重启后推进假时钟，确认检查定时器不会续传。
 
 **本次已验证**：六个包的大小与摘要、跨语言签名及两个负例、真实 Range 内容、文中独立复核脚本。还用六个真实包、实验清单与签名运行了仓库校验脚本，得到 8 行摘要、9 个待发布文件，逐项回验通过。未创建 Release。
 

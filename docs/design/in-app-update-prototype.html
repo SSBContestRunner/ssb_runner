@@ -53,7 +53,7 @@ header { height: 64px; padding: 0 20px; white-space: nowrap; background: var(--s
 .contest { flex: 1; min-width: 0; margin-right: 8px; }
 .contest > div { overflow: hidden; text-overflow: ellipsis; }
 .divider { height: 28px; width: 1px; margin: 0 12px; background: var(--line); }
-.tools { margin-left: auto; color: var(--muted); }
+.tools { flex: none; color: var(--muted); }
 .icon { width: 40px; height: 40px; margin: 4px; border-radius: 50%; }
 .icon:not(:disabled, .settings):hover, .quiet:hover { background: var(--high); }
 .settings { margin-left: 8px; color: var(--secondary-text); background: var(--secondary-bg); }
@@ -122,22 +122,25 @@ select:disabled { cursor: default; opacity: .65; }
 #training::before { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--outline); margin: 6px; }
 #training:checked { background: var(--primary); border-color: var(--primary); }
 #training:checked::before { width: 24px; height: 24px; margin: 2px 2px 2px auto; background: var(--on-primary); }
-#update:not(:empty) { margin-left: 12px; gap: 8px; font-size: 13px; font-weight: 500; color: var(--primary); }
+/* Reserve the widest state so the contest and toolbar never reflow. */
+#update {
+  position: relative; flex: 0 0 160px; margin: 0 8px 0 auto; justify-content: flex-end;
+  gap: 8px; font-size: 13px; font-weight: 500; color: var(--primary);
+}
 .primary, .quiet { height: 40px; border-radius: 16px; padding: 0 20px; gap: 8px; line-height: 18px; }
 .primary { background: var(--primary); color: var(--on-primary); }
 #update .primary { background: var(--secondary-bg); color: var(--secondary-text); }
 .primary svg { width: 18px; height: 18px; }
 .quiet { padding: 0 12px; color: var(--primary); border-radius: 12px; }
-#update { position: relative; }
 #update button:is(:hover, :focus-visible)::after {
-  content: attr(data-info); position: absolute; top: 56px; left: 0; z-index: 1;
+  content: attr(data-info); position: absolute; top: 56px; right: 0; z-index: 1;
   pointer-events: none; background: var(--inverse); color: var(--on-inverse);
   border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 400;
   animation: tooltip 0s 500ms backwards;
 }
 @keyframes tooltip { from { opacity: 0; } }
 .error { color: var(--error); }
-.meter { min-width: 92px; font-variant-numeric: tabular-nums; }
+.meter { width: 96px; font-variant-numeric: tabular-nums; }
 progress { display: block; width: 100%; height: 6px; margin-top: 3px; border: 0; border-radius: 3px; overflow: hidden; }
 progress[value] { appearance: none; background: var(--highest); }
 progress[value]::-webkit-progress-bar { background: var(--highest); }
@@ -157,14 +160,14 @@ dialog .row { justify-content: flex-end; gap: 8px; }
 }
 @media (max-width: 450px) {
   #theme { display: none; }
-  #update:not(:empty) { margin-left: 8px; gap: 2px; font-size: 12px; }
+  #update { flex-basis: 136px; gap: 2px; font-size: 12px; }
   #update button { padding: 0 10px; }
-  .meter { min-width: 0; }
+  .meter { width: 84px; }
 }
 @media (max-width: 355px) {
   .mark { display: none; }
   #update button { padding: 0 6px; }
-  #update button:is(:hover, :focus-visible)::after { left: -50px; }
+  #update { flex-basis: 112px; }
   #update .primary svg { display: none; }
   .meter { width: 48px; white-space: normal; text-align: center; line-height: 15px; }
 }
@@ -179,12 +182,12 @@ dialog .row { justify-content: flex-end; gap: 8px; }
     <div class="title">SSB Runner</div>
     <div class="meta" id="version"></div>
   </div>
-  <div id="update" aria-live="polite"></div>
   <div class="divider"></div>
   <div class="contest">
     <div class="title">CQ WPX</div>
     <div class="meta">主叫 · 标准 · N0CALL</div>
   </div>
+  <div id="update" aria-live="polite"></div>
   <div class="tools">
     <button class="icon" disabled title="接受同题挑战">
       <svg viewBox="0 0 512 512" aria-hidden="true"><path d="M405 107H363V64H149V107H107C83 107 64 126 64 149V171C64 225 105 269 158 276C171 308 200 332 235 339V405H149V448H363V405H277V339C312 332 341 308 354 276C407 269 448 225 448 171V149C448 126 429 107 405 107ZM107 171V149H149V231C125 222 107 198 107 171ZM256 299C221 299 192 270 192 235V107H320V235C320 270 291 299 256 299ZM405 171C405 198 387 222 363 231V149H405V171Z"/></svg>
@@ -329,8 +332,9 @@ function render(state, play = false) {
       break;
     case 'loading': {
       let percent = play ? 0 : 42;
-      update.innerHTML = '<div class="meter">下载中 <span id="value"></span><progress max="100" aria-label="下载进度"></progress></div>';
+      // Keep Cancel to the left of the original click target.
       button('取消', () => render('available'), 'quiet');
+      update.insertAdjacentHTML('beforeend', '<div class="meter">下载中 <span id="value"></span><progress max="100" aria-label="下载进度"></progress></div>');
       function tick() {
         $('#value').textContent = percent + '%';
         $('progress').value = percent;
