@@ -152,6 +152,7 @@
   "accentJapan": "日本",
   "accentRussia": "ロシア",
   "accentIndiaSea": "インド・東南アジア",
+  "accentChina": "中国",
   "incomingAccentAutoHint": "自動：各局の DXCC エンティティに従います。",
   "volumeSemantics": "受信局の音量",
   "volumeValue": "{percent}%",

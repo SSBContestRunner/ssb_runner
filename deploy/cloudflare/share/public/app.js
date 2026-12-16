@@ -29,7 +29,7 @@
   var CONTEST_NAMES = sharedI18nMod.CONTEST_NAMES;
   var VALID_MODES = { run: true, 'search-and-pounce': true, pileup: true };
   var VALID_DIFFICULTIES = { beginner: true, standard: true, advanced: true };
-  var VALID_ACCENTS = { auto: true, us: true, uk: true, jp: true, ru: true, in: true };
+  var VALID_ACCENTS = { auto: true, us: true, uk: true, jp: true, ru: true, in: true, cn: true };
   var VALID_END_REASONS = { t: true, s: true, e: true, r: true };
   var CALLSIGN_RE = /^[A-Z0-9/-]+$/;
   var TOKEN_RE = /^[A-Za-z0-9_-]+$/;

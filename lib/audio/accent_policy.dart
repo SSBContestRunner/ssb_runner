@@ -11,7 +11,8 @@ enum IncomingAccent {
   uk('uk', 'UK', 'UK'),
   japan('jp', 'Japan', 'JP'),
   russia('ru', 'Russia', 'RU'),
-  india('in', 'India / SEA', 'IN');
+  india('in', 'India / SEA', 'IN'),
+  china('cn', 'China', 'CN');
 
   new(this.id, this.label, this.assetDir);
 
@@ -20,6 +21,9 @@ enum IncomingAccent {
 
   /// Voice directory this accent reads from; null means "follow the DXCC".
   final String? assetDir;
+
+  /// Share and challenge payloads store the string ID and reject unknown IDs.
+  static bool isKnownId(String id) => values.any((accent) => accent.id == id);
 
   static IncomingAccent fromId(String? id) =>
       values.firstWhere((it) => it.id == id, orElse: () => auto);
@@ -70,6 +74,12 @@ const Map<int, String> _dxccAccents = <int, String>{
   312: 'IN',
   143: 'IN',
   309: 'IN',
+
+  // Chinese: China, Hong Kong, Macau, Taiwan.
+  318: 'CN',
+  321: 'CN',
+  152: 'CN',
+  386: 'CN',
 };
 
 /// Resolves the voice directory for a session. Built when the session starts,

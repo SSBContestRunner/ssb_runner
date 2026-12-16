@@ -42,6 +42,10 @@ const Map<int, String> _mappedDxcc = {
   312: 'IN',
   143: 'IN',
   309: 'IN', // India / SEA
+  318: 'CN',
+  321: 'CN',
+  152: 'CN',
+  386: 'CN', // Chinese
 };
 
 /// Entities deliberately left out of the table; they must fall back to US.
@@ -54,7 +58,6 @@ const List<int> _fallbackDxcc = [
   130, // Kazakhstan
   292, // Uzbekistan
   372, // Pakistan
-  318, // China
   230, // Germany
   291, // United States
   -1,
@@ -164,7 +167,6 @@ void main() {
     test('unmapped or failed lookups fall back to US and stay cached', () {
       final lookup = _CountingLookup({
         'VE3AAA': 1,
-        'BY0AB': 318,
         'DL100ANA': 230,
         'K1AC': 291,
         'ZZ1ZZ': -1,
@@ -173,22 +175,21 @@ void main() {
       });
       final resolver = _resolver(IncomingAccent.auto, lookup);
 
-      for (final call in ['VE3AAA', 'BY0AB', 'DL100ANA', 'K1AC']) {
+      for (final call in ['VE3AAA', 'DL100ANA', 'K1AC']) {
         expect(resolver.resolveIncoming(call), 'US', reason: call);
       }
-      expect(lookup.calls, 4);
+      expect(lookup.calls, 3);
 
       // Sentinel misses from the prefix lookup are treated exactly like an
       // unknown entity.
       for (final call in ['ZZ1ZZ', 'ZZ2ZZ', 'ZZ3ZZ']) {
         expect(resolver.resolveIncoming(call), 'US', reason: call);
       }
-      expect(lookup.calls, 7);
+      expect(lookup.calls, 6);
 
       // A second read of the same callers reuses the cached US fallback.
       for (final call in [
         'VE3AAA',
-        'BY0AB',
         'DL100ANA',
         'K1AC',
         'ZZ1ZZ',
@@ -197,7 +198,28 @@ void main() {
       ]) {
         expect(resolver.resolveIncoming(call), 'US', reason: call);
       }
-      expect(lookup.calls, 7);
+      expect(lookup.calls, 6);
+    });
+
+    test('Chinese entities share the Chinese accent once per round', () {
+      final lookup = _CountingLookup({
+        'BY0AB': 318,
+        'VR2ABC': 321,
+        'XX9ABC': 152,
+        'BV0AB': 386,
+      });
+      final resolver = _resolver(IncomingAccent.auto, lookup);
+
+      for (final call in ['BY0AB', 'VR2ABC', 'XX9ABC', 'BV0AB']) {
+        expect(resolver.resolveIncoming(call), 'CN', reason: call);
+      }
+      expect(lookup.calls, 4);
+
+      // The re-send is served from the round's memo.
+      for (final call in ['BY0AB', 'VR2ABC', 'XX9ABC', 'BV0AB']) {
+        expect(resolver.resolveIncoming(call), 'CN', reason: call);
+      }
+      expect(lookup.calls, 4);
     });
 
     test('the same entity keeps the same accent in a pile-up batch', () {
@@ -306,6 +328,13 @@ void main() {
 
     settings.incomingAccent = IncomingAccent.uk;
     expect(AppSettings(prefs: prefs).incomingAccent, IncomingAccent.uk);
+  });
+
+  test('the Chinese accent follows existing options and uses the cn id', () {
+    expect(IncomingAccent.values.last, IncomingAccent.china);
+    expect(IncomingAccent.china.id, 'cn');
+    expect(IncomingAccent.china.assetDir, 'CN');
+    expect(IncomingAccent.fromId('cn'), IncomingAccent.china);
   });
 
   test('reviews record the accent and decode legacy entries as auto', () {

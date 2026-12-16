@@ -378,7 +378,7 @@ Noto Sans SC 三个字重共 0.57 MB（otf 已压缩，br 几乎不再减小）�
 | 启动阶段文案 | 完成 | [lib/logging/boot_trace.dart](../../lib/logging/boot_trace.dart)、[lib/ui/main_app/main_app.dart](../../lib/ui/main_app/main_app.dart) |
 | 崩溃代理默认关闭 | 完成 | [lib/platform/crash/crash_reporter_web.dart](../../lib/platform/crash/crash_reporter_web.dart) |
 | 非首屏页面 deferred 拆包 + 首帧后 idle 预取 | 完成（设置抽屉、键盘参考） | [settings_sheet_launcher.dart](../../lib/ui/main_page/settings_sheet_launcher.dart)、[key_reference_launcher.dart](../../lib/ui/main_page/key_reference_launcher.dart) 及对应 `_web` 实现 |
-| P2 语音转 MP3、按口音分包与预取、加载反馈 | 完成 | [tool/voice/transcode_voice.py](../../tool/voice/transcode_voice.py)、`assets/voice/`（submodule `p2-voice-mp3` 分支）、[mp3_to_pcm.dart](../../lib/audio/mp3_to_pcm.dart) |
+| P2 语音转 MP3、按口音分包与预取、加载反馈 | 完成 | [transcode_voice.py](https://github.com/SSBContestRunner/ssb_runner_assets/blob/main/tool/voice/transcode_voice.py)（资源仓库根目录）、`assets/voice/`（submodule，已合并至资源仓库 main）、[mp3_to_pcm.dart](../../lib/audio/mp3_to_pcm.dart) |
 | P2 按语言拆字体子集、按需加载 | 完成 | [tool/build_fonts.py](../../tool/build_fonts.py)、[app_fonts.dart](../../lib/ui/theme/app_fonts.dart)、`fonts/noto/` |
 | CI Web 构建与产物校验 | 完成 | [.github/workflows/ci.yml](../../.github/workflows/ci.yml) |
 
@@ -411,7 +411,7 @@ Flutter 3.50 的 `--web-content-hash` 会直接拒绝 deferred imports（deferre
 
 **语音**
 
-- 559 条 WAV（16.76 MiB PCM）转为 32 kHz 单声道 CBR 40 kbps MP3，共 **1.74 MiB**。音频资产位于 `assets` 子模块的 `voice/`；替换在子模块分支 **`p2-voice-mp3`** 上完成，`main` 分支暂时保留 WAV，0.4.0 发布时再合并。主仓库的子模块指针当前固定在该分支提交，发布后改为 main。重新生成使用 [transcode_voice.py](../../tool/voice/transcode_voice.py)（`--remove-wav` 会在校验后删除源 WAV）。
+- 559 条 WAV（16.76 MiB PCM）转为 32 kHz 单声道 CBR 40 kbps MP3，共 **1.74 MiB**。音频资产位于 `assets` 子模块的 `voice/`，已合并至资源仓库 `main`（含 CN，共 658 个 MP3）。转码工具位于资源仓库 `tool/voice/transcode_voice.py`，新增或替换素材时从资源仓库根目录运行（[transcode_voice.py](https://github.com/SSBContestRunner/ssb_runner_assets/blob/main/tool/voice/transcode_voice.py)，`--remove-wav` 仅在 MP3 校验通过后删除源 WAV）。
 - 采用 32 kHz 而不是 24 kHz：纯 Dart 解码器（`glint_audio_pure`）只支持 MPEG-1 Layer III（32/44.1/48 kHz），24 kHz MPEG-2 会解错；桌面端解码后再线性重采样回 24 kHz，Web 端用 `OfflineAudioContext(…, 24000)` 解码时直接重采样。
 - 加载管线保持「逐字符 PCM 拼接」不变；`AudioLoader.warmUp` 预取 Global + 当前口音，`VoiceWarmUpChip` 在首次下载/解码时给出可见反馈。
 - Web 缓存：`/assets/assets/voice/*` 一天缓存，Service Worker 运行时 LRU 缓存；不进入壳预缓存。
