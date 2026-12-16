@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>首页更新 · SSB Runner</title>
+<style>
+@font-face {
+  font-family: "ProtoIosevka";
+  src: url("../../fonts/Iosevka-Regular-sub.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ProtoNoto";
+  src: url("../../fonts/NotoSansSC-Regular-sub.otf") format("opentype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ProtoNoto";
+  src: url("../../fonts/NotoSansSC-Medium-sub.otf") format("opentype");
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  --page: #E8EEF7;
+  --page-grid: rgba(0, 89, 186, 0.055);
+  --app: #F4F8FE;
+  --panel: #FBFDFF;
+  --panel-2: #FFFFFF;
+  --container: #EAF1FA;
+  --container-high: #E1EAF6;
+  --container-highest: #D5E2F1;
+  --outline: #6C7E93;
+  --outline-variant: #C3D2E2;
+  --line: rgba(195, 210, 226, 0.8);
+  --on-surface: #182030;
+  --on-surface-variant: #4D5E73;
+  --muted: #6B7C92;
+  --primary: #0059BA;
+  --on-primary: #FFFFFF;
+  --primary-container: #D5E6FF;
+  --on-primary-container: #002A56;
+  --secondary-container: #C6EAF5;
+  --on-secondary-container: #003441;
+  --tertiary: #8A5200;
+  --tertiary-container: #FFE3B3;
+  --on-tertiary-container: #2E1B00;
+  --error: #BA1A1A;
+  --error-container: #FFDAD6;
+  --on-error-container: #410002;
+  --warning: #8A5200;
+  --warning-container: #FCE3AC;
+  --on-warning-container: #2E1B00;
+  --success: #177D4B;
+  --success-container: #C6F2DC;
+  --shadow: rgba(13, 42, 82, 0.14);
+  --hatch: rgba(0, 40, 90, 0.034);
+  --font-ui: "ProtoNoto", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-data: "ProtoIosevka", "Iosevka", "SF Mono", Menlo, Consolas, ui-monospace, monospace;
+}
+
+body[data-theme="dark"] {
+  --page: #050C19;
+  --page-grid: rgba(167, 204, 255, 0.055);
+  --app: #0B1526;
+  --panel: #111E32;
+  --panel-2: #16253C;
+  --container: #16253C;
+  --container-high: #1E304A;
+  --container-highest: #273B58;
+  --outline: #8497AE;
+  --outline-variant: #394C66;
+  --line: rgba(57, 76, 102, 0.85);
+  --on-surface: #E4ECF9;
+  --on-surface-variant: #B6C7DD;
+  --muted: #8296AF;
+  --primary: #A7CCFF;
+  --on-primary: #00315E;
+  --primary-container: #00498C;
+  --on-primary-container: #D6E7FF;
+  --secondary-container: #00515F;
+  --on-secondary-container: #BFEDF7;
+  --tertiary: #FFD08A;
+  --tertiary-container: #653F00;
+  --on-tertiary-container: #FFE3B3;
+  --error: #FFB4AB;
+  --error-container: #93000A;
+  --on-error-container: #FFDAD6;
+  --warning: #FFD08A;
+  --warning-container: #5C3A00;
+  --on-warning-container: #FFE3B3;
+  --success: #6FDFAC;
+  --success-container: #0C4A32;
+  --shadow: rgba(0, 0, 0, 0.55);
+  --hatch: rgba(255, 255, 255, 0.045);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--page);
+  background-image:
+    linear-gradient(var(--page-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--page-grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+  color: var(--on-surface);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.55;
+  transition: background-color .25s ease, color .25s ease;
+}
+.topbar {
+  height: 64px; display: flex; align-items: center;
+  padding: 0 20px; border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; flex: none; }
+.brand-mark {
+  width: 38px; height: 38px; border-radius: 12px; background: var(--primary);
+  display: grid; place-items: center; color: var(--on-primary);
+  box-shadow: 0 6px 14px -8px var(--primary);
+}
+.brand-mark svg { width: 20px; height: 20px; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+.brand-name { font-size: 15px; font-weight: 500; letter-spacing: .1px; }
+.brand-ver { margin-top: 2px; font-family: var(--font-data); font-size: 11px; color: var(--muted); letter-spacing: .4px; }
+.vrule { width: 1px; height: 28px; background: var(--outline-variant); margin: 0 12px; flex: none; }
+.contest-block { flex: 1; min-width: 0; }
+.contest-name { font-size: 15px; font-weight: 500; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.contest-meta { font-family: var(--font-data); font-size: 11px; line-height: 16px; color: var(--muted); letter-spacing: .4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-actions { display: flex; align-items: center; gap: 4px; flex: none; margin-left: 8px; }
+
+.icon-btn {
+  width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent;
+  display: grid; place-items: center; cursor: pointer; color: var(--on-surface-variant);
+  transition: background .16s ease, color .16s ease;
+}
+.icon-btn:hover { background: var(--container); color: var(--primary); }
+.icon-btn.filled { width: 40px; height: 40px; background: var(--secondary-container); color: var(--on-secondary-container); position: relative; }
+.icon-btn.filled:hover { background: color-mix(in srgb, var(--secondary-container) 82%, var(--primary)); }
+.icon-btn svg { width: 22px; height: 22px; }
+.icon-btn.filled svg { width: 20px; height: 20px; }
+.icon-btn .issue-dot { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--error); }
+
+/* body */
+.app-body { display: flex; gap: 14px; padding: 16px; height: 732px; }
+.app-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.app-right { width: 384px; flex: none; display: flex; flex-direction: column; gap: 12px; }
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.log-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.log-head { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 18px; }
+.log-title { flex: 1; min-width: 0; }
+.log-title h3 { margin: 0; font-size: 14.5px; font-weight: 500; }
+.log-title p { margin: 1px 0 0; font-size: 11px; color: var(--muted); }
+.chip { height: 26px; padding: 0 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; background: var(--secondary-container); color: var(--on-secondary-container); font-variant-numeric: tabular-nums; flex: none; }
+.log-table { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.log-header {
+  height: 34px; display: flex; align-items: center; padding: 0 12px; border-bottom: 1px solid var(--line);
+  color: var(--muted); font-size: 10.5px; letter-spacing: .6px;
+}
+.log-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); font-size: 12px; }
+.log-empty .ico { width: 38px; height: 38px; border-radius: 12px; background: var(--container); display: grid; place-items: center; margin-bottom: 6px; color: var(--outline); }
+.log-empty .ico svg { width: 20px; height: 20px; }
+.c-utc { width: 74px; padding: 0 10px; }
+.c-call { flex: 105; padding: 0 10px; }
+.c-rst { width: 50px; padding: 0 10px; }
+.c-ex { flex: 100; padding: 0 10px; }
+.c-cor { width: 120px; padding: 0 10px; }
+
+.console { padding: 12px 16px 14px; background: var(--container); border-radius: 16px; flex: none; }
+.phase-bar { display: flex; align-items: center; gap: 8px; height: 26px; margin-bottom: 8px; }
+.phase-dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--tertiary-container); color: var(--on-tertiary-container); flex: none; }
+.phase-dot svg { width: 15px; height: 15px; }
+.phase-text { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phase-abandon { margin-left: auto; font-size: 11px; color: var(--primary); opacity: .85; white-space: nowrap; }
+.fields { display: flex; gap: 10px; }
+.field {
+  position: relative; height: 64px; min-width: 0;
+  background: var(--panel-2); border: 1px solid var(--outline-variant); border-radius: 12px;
+  padding: 20px 13px 8px; display: flex; align-items: center;
+}
+.f-call { flex: 34 1 0; }
+.f-rst { flex: 9 1 0; }
+.f-sent { flex: 14 1 0; }
+.f-rcvd { flex: 34 1 0; }
+.field-label { position: absolute; left: 13px; top: 7px; font-size: 10.5px; color: var(--on-surface-variant); white-space: nowrap; }
+.field-value { font-family: var(--font-data); font-size: 22px; letter-spacing: 1.2px; color: var(--on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field-value.muted { color: var(--muted); }
+.fkey-row { display: flex; gap: 8px; margin-top: 10px; color: var(--muted); font-size: 10.5px; letter-spacing: .2px; }
+.fkey-row span { display: inline-flex; align-items: center; gap: 4px; }
+.fkey-row kbd { font-family: var(--font-data); font-size: 10px; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--outline-variant); background: var(--panel); color: var(--on-surface-variant); }
+
+/* session card */
+.session { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.session-head { min-height: 68px; padding: 0 20px; display: flex; flex-direction: column; justify-content: center; gap: 1px; flex: none; }
+.session-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.session-title { font-size: 15px; font-weight: 500; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status-chip {
+  height: 26px; padding: 0 10px; border-radius: 8px; background: var(--primary-container); color: var(--primary);
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; letter-spacing: .2px;
+  white-space: nowrap; flex: none;
+}
+.status-chip svg { width: 14px; height: 14px; }
+.session-meta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .2px; }
+.session-scroll { flex: 1; min-height: 0; padding: 0 20px; overflow: hidden; }
+.timer-row { display: flex; align-items: flex-end; gap: 8px; }
+.timer-main { flex: 3; font-family: var(--font-data); font-size: 42px; line-height: 48px; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+.timer-side { flex: 2; padding-bottom: 5px; text-align: right; font-family: var(--font-data); font-size: 12px; line-height: 17px; color: var(--on-surface-variant); white-space: nowrap; }
+.progress { margin-top: 10px; }
+.progress .track { height: 6px; border-radius: 3px; background: var(--container-highest); overflow: hidden; }
+.progress .track i { display: block; width: 0; height: 100%; background: var(--primary); }
+.progress .labels { display: flex; justify-content: space-between; margin-top: 6px; font-family: var(--font-data); font-size: 12px; color: var(--on-surface-variant); }
+.stats { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.stat { background: color-mix(in srgb, var(--container) 50%, transparent); border-radius: 10px; padding: 8px 10px; }
+.stat .k { font-size: 10.5px; letter-spacing: .4px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.stat .v { font-family: var(--font-data); font-size: 18px; line-height: 24px; letter-spacing: .4px; }
+.stat .v small { font-size: 11px; color: var(--muted); letter-spacing: .2px; margin-left: 2px; }
+.session-actions { flex: none; padding: 0 20px 18px; }
+.run-btn {
+  width: 100%; height: 52px; border: 0; border-radius: 16px; background: var(--primary); color: var(--on-primary);
+  font-family: var(--font-ui); font-size: 15px; font-weight: 500; letter-spacing: .5px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
+}
+.run-btn svg { width: 20px; height: 20px; }
+.end-btn {
+  width: 100%; height: 40px; margin-top: 8px; border: 0; background: transparent; color: var(--error);
+  font-family: var(--font-ui); font-size: 13px; font-weight: 500; letter-spacing: .1px; border-radius: 12px; cursor: pointer;
+}
+.run-note { margin-top: 8px; text-align: center; font-size: 10.5px; color: var(--muted); }
+
+.rules { flex: none; padding: 14px 18px; }
+.rules-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; font-size: 14px; font-weight: 500; }
+.rules-head svg { width: 16px; height: 16px; color: var(--on-surface-variant); }
+.rule-line { padding: 7px 0; border-top: 1px solid color-mix(in srgb, var(--outline-variant) 70%, transparent); font-family: var(--font-data); font-size: 13px; line-height: 19px; letter-spacing: .1px; }
+
+
+body { background:var(--app); }
+button,select { font:inherit; cursor:pointer; }
+button:disabled { cursor:default; }
+button:focus-visible,select:focus-visible { outline:3px solid var(--primary); outline-offset:3px; }
+.app-body { height:max(708px,calc(100vh - 124px)); }
+#update,footer,dialog div { display:flex; align-items:center; gap:12px; }
+#update:not(:empty) { margin-left:16px; min-width:192px; justify-content:center; }
+#update { color:var(--primary); font-weight:500; white-space:nowrap; }
+#update small { display:block; font:12px var(--font-data); color:var(--on-surface-variant); }
+.action,select { border:none; border-radius:22px; background:var(--primary); color:var(--on-primary); padding:8px 17px; font-size:13px; font-weight:500; }
+.action:hover { filter:brightness(1.12); box-shadow:0 2px 6px var(--shadow); }
+.quiet,select { background:var(--container-high); color:var(--on-surface); }
+#update .error { color:var(--error); }
+#update .meter { width:112px; font-variant-numeric:tabular-nums; }
+progress { display:block; width:100%; height:6px; accent-color:var(--primary); margin-top:4px; }
+footer { padding:10px 18px; border-top:1px solid var(--line); background:var(--panel); font-size:13px; flex-wrap:wrap; }
+footer b { color:var(--primary); }
+#note { color:var(--on-surface-variant); margin-right:auto; }
+dialog { width:400px; background:var(--panel); color:var(--on-surface); border:0; border-radius:22px; padding:26px; box-shadow:0 16px 50px var(--shadow); }
+dialog::backdrop { background:#07172966; }
+dialog h2 { margin:0; font-size:19px; }
+dialog p { margin:14px 0 24px; color:var(--on-surface-variant); }
+dialog div { justify-content:flex-end; }
+@media(max-width:950px){
+  .app-right { width:320px; }
+  .app-body { min-width:920px; }
+  .top-actions .icon-btn:disabled, #update small { display:none; }
+  #update:not(:empty) { min-width:0; }
+}
+@media(max-width:680px){
+  .contest-block,.vrule,.top-actions { display:none; }
+  .topbar { padding:0 10px; justify-content:space-between; }
+  #update:not(:empty) { margin-left:4px; gap:6px; font-size:12px; }
+  #update .meter { width:84px; }
+  .brand-mark { display:none; }
+}
+</style>
+</head>
+<body data-theme="light">
+<main>
+      <div class="topbar">
+        <div class="brand">
+          <div class="brand-mark">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+              <circle cx="12" cy="12" r="2.2"></circle>
+              <path d="M7.8 16.2a5.9 5.9 0 0 1 0-8.4M16.2 7.8a5.9 5.9 0 0 1 0 8.4M4.8 19.2a10.2 10.2 0 0 1 0-14.4M19.2 4.8a10.2 10.2 0 0 1 0 14.4"></path>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">SSB Runner</span>
+            <span class="brand-ver">v0.4.0 · 400003</span>
+          </div>
+        </div>
+        <div id="update" role="status" aria-live="polite"></div>
+        <div class="vrule"></div>
+        <div class="contest-block">
+          <div class="contest-name">CQ WW DX Contest</div>
+          <div class="contest-meta">比赛训练 · 进阶 · BG5DRB</div>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="icon-btn" disabled title="键位说明">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="theme" title="切换主题">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-2.98 0-5.4-2.42-5.4-5.4 0-1.81.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z"/></svg>
+          </button>
+          <button type="button" class="icon-btn filled" disabled title="设置" style="margin-left:4px">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+            <span class="issue-dot"></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="app-body">
+        <div class="app-left">
+          <section class="panel log-panel">
+            <div class="log-head">
+              <div class="log-title">
+                <h3>QSO 日志</h3>
+                <p>实时记录本轮通联</p>
+              </div>
+              <span class="chip">0 条</span>
+            </div>
+            <div class="log-table">
+              <div class="log-header">
+                <span class="c-utc">UTC</span>
+                <span class="c-call">呼号</span>
+                <span class="c-rst">RST</span>
+                <span class="c-ex">交换</span>
+                <span class="c-cor">修正</span>
+              </div>
+              <div class="log-empty">
+                <span class="ico">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm2 4v2h12V8H6zm0 4v2h8v-2H6z"/></svg>
+                </span>
+                <span>尚未开始训练</span>
+                <span style="font-size:10.5px">按 RUN 后，通联会实时出现在这里</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="console">
+            <div class="phase-bar">
+              <span class="phase-dot">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              </span>
+              <span class="phase-text">待机 · 按 RUN 开始本轮训练</span>
+              <span class="phase-abandon">F1 放弃本轮</span>
+            </div>
+            <div class="fields">
+              <div class="field f-call">
+                <span class="field-label">呼号</span>
+                <span class="field-value muted">—</span>
+              </div>
+              <div class="field f-rst">
+                <span class="field-label">RST</span>
+                <span class="field-value">59</span>
+              </div>
+              <div class="field f-sent">
+                <span class="field-label">发送交换</span>
+                <span class="field-value">59 05</span>
+              </div>
+              <div class="field f-rcvd">
+                <span class="field-label">接收交换</span>
+                <span class="field-value muted">—</span>
+              </div>
+            </div>
+            <div class="fkey-row">
+              <span><kbd>F2</kbd> 呼叫</span>
+              <span><kbd>F3</kbd> 重复</span>
+              <span><kbd>F4</kbd> 确认</span>
+              <span style="margin-left:auto">Ctrl+Enter 提交</span>
+            </div>
+          </section>
+        </div>
+
+        <div class="app-right">
+          <section class="session">
+            <div class="session-head">
+              <div class="session-title-row">
+                <span class="session-title">本轮训练</span>
+                <span class="status-chip">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+                  就绪
+                </span>
+              </div>
+              <div class="session-meta">CQ WW DX · 比赛 · 20 分钟</div>
+            </div>
+            <div class="session-scroll">
+              <div class="timer-row">
+                <div class="timer-main">00:00:00</div>
+                <div class="timer-side">已用 00:00:00<br>剩余 20:00</div>
+              </div>
+              <div class="progress">
+                <div class="track"><i></i></div>
+                <div class="labels"><span>0 分钟</span><span>20 分钟</span></div>
+              </div>
+              <div class="stats">
+                <div class="stat"><div class="k">有效分</div><div class="v">0</div></div>
+                <div class="stat"><div class="k">通联</div><div class="v">0 <small>条</small></div></div>
+                <div class="stat"><div class="k">待修正</div><div class="v">0</div></div>
+                <div class="stat"><div class="k">平均速度</div><div class="v">0.0 <small>秒</small></div></div>
+              </div>
+            </div>
+            <div class="session-actions">
+              <button type="button" class="run-btn">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                开始训练
+              </button>
+              <button type="button" class="end-btn">结束本局</button>
+              <div class="run-note">可模拟训练中安装确认</div>
+            </div>
+          </section>
+
+          <section class="panel rules">
+            <div class="rules-head">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>
+              比赛规则 · CQ WW DX
+            </div>
+            <div class="rule-line">交换：59 + CQ 分区（例 59 05）</div>
+            <div class="rule-line">计分：每个有效 QSO 计 1 分</div>
+            <div class="rule-line">重复通联不计分，也不扣分</div>
+          </section>
+        </div>
+      </div>
+</main>
+<footer>
+  <b>交互原型</b>
+  <span id="note">点击左上角「更新」体验流程，仅模拟下载和安装。</span>
+  <label>平台
+    <select id="platform">
+      <option>Windows 安装版</option><option>macOS</option>
+      <option>Linux AppImage</option><option>Linux DEB</option><option>便携 ZIP</option>
+    </select>
+  </label>
+  <label>预览
+    <select id="scene">
+      <option value="available">有更新</option><option value="none">已是最新</option>
+      <option value="loading">下载中</option><option value="failed">下载失败</option>
+      <option value="checking">校验中</option><option value="invalid">校验失败</option>
+      <option value="ready">已就绪</option>
+    </select>
+  </label>
+  <button class="action quiet" id="reset">重置</button>
+</footer>
+<dialog aria-labelledby="heading">
+  <h2 id="heading"></h2>
+  <p id="message"></p>
+  <div>
+    <button class="action quiet" id="later" autofocus>稍后</button>
+    <button class="action" id="confirm"></button>
+  </div>
+</dialog>
+<script>
+const $ = selector => document.querySelector(selector);
+const update = $('#update'), platform = $('#platform'), scene = $('#scene');
+const modal = $('dialog'), note = $('#note');
+const actions = ['安装并重启','定位 DMG','安装并重启','打开安装器','定位 ZIP'];
+const sizes = ['16.2','29.2','17.3','14.0','21.8'];
+const hint = note.textContent;
+let timer, percent = 0, training = false;
+
+function render(state, play = false) {
+  clearInterval(timer);
+  scene.value = state;
+  const action = actions[platform.selectedIndex];
+  const info = 'v0.5.0 · ' + sizes[platform.selectedIndex] + ' MB';
+  update.title = state === 'none' ? '' : info;
+  update.replaceChildren();
+  function button(label, onClick, quiet = false) {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.className = quiet ? 'action quiet' : 'action';
+    button.setAttribute('aria-label', label + ' ' + info);
+    button.onclick = onClick;
+    update.append(button);
+  }
+  switch (state) {
+    case 'available':
+      update.innerHTML = '<span>有更新<small>v0.5.0</small></span>';
+      button('↓ 更新', () => render('loading', true));
+      break;
+    case 'loading':
+      button('取消', () => render('available'), true);
+      update.insertAdjacentHTML('beforeend', '<span class="meter">下载中 <span id="value"></span><progress max="100" aria-label="下载进度"></progress></span>');
+      function tick() {
+        $('#value').textContent = percent + '%';
+        $('progress').value = percent;
+        if (percent === 100) render('checking', true);
+      }
+      tick();
+      if (play) timer = setInterval(() => { percent++; tick(); }, 75);
+      break;
+    case 'checking':
+      update.innerHTML = '<span class="meter">校验中…<progress aria-label="正在校验"></progress></span>';
+      if (play) timer = setTimeout(() => render('ready'), 1400);
+      break;
+    case 'failed':
+    case 'invalid':
+      update.innerHTML = '<span class="error">' + (state === 'failed' ? '下载失败' : '校验失败') + '</span>';
+      button('重试', () => render('loading', true));
+      break;
+    case 'ready':
+      button(action, () => {
+        if (action.startsWith('定位')) {
+          note.textContent = '模拟已选中 ' + (action === '定位 DMG' ? 'DMG' : 'ZIP') + ' 文件，请手动安装。';
+          return;
+        }
+        confirmInstall(false);
+      });
+      break;
+  }
+}
+
+function confirmInstall(warning) {
+  const action = actions[platform.selectedIndex];
+  $('#heading').textContent = warning ? '结束当前训练？' : '安装 SSB Runner v0.5.0？';
+  $('#message').textContent = warning ? '继续将中断本轮训练。保存训练记录后才会开始安装。'
+    : action === '打开安装器' ? '将在系统安装器中继续安装。' : '应用将关闭并在更新后重新启动。设置和训练记录会保留。';
+  $('#confirm').textContent = warning ? '结束训练并继续' : action;
+  $('#later').textContent = warning ? '取消' : '稍后';
+  $('#confirm').onclick = () => {
+    if (training && !warning) return confirmInstall(true);
+    modal.close();
+    setTraining(false);
+    if (action === '打开安装器') {
+      note.textContent = '模拟已打开系统安装器。';
+    } else {
+      render('none');
+      $('.brand-ver').textContent = 'v0.5.0 · 500001';
+      note.textContent = '模拟重启完成，已更新至 v0.5.0。';
+    }
+  };
+  if (!modal.open) modal.showModal();
+  $('#later').focus();
+}
+function setTraining(active) {
+  training = active;
+  $('.status-chip').textContent = active ? '训练中' : '就绪';
+  $('.phase-text').textContent = active ? '训练中 · 等待呼叫' : '待机 · 按 RUN 开始本轮训练';
+  $('.run-btn').disabled = active;
+  $('.end-btn').disabled = !active;
+}
+function preview(state) {
+  percent = state === 'loading' ? 42 : 0;
+  $('.brand-ver').textContent = 'v0.4.0 · 400003';
+  note.textContent = state === 'loading' || state === 'checking' ? '静态预览。重置后点击「更新」体验完整流程。' : hint;
+  render(state);
+}
+$('.run-btn').onclick = () => setTraining(true);
+$('.end-btn').onclick = () => setTraining(false);
+$('#later').onclick = () => modal.close();
+$('#theme').onclick = () => {
+  document.body.dataset.theme = document.body.dataset.theme === 'light' ? 'dark' : 'light';
+};
+scene.onchange = () => preview(scene.value);
+platform.onchange = () => preview(scene.value);
+$('#reset').onclick = () => { setTraining(false); preview('available'); };
+$('#reset').click();
+</script>
+</body>
+</html>
