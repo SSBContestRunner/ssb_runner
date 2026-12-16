@@ -9,6 +9,7 @@ import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/ui/main_page/main_page_first_launch.dart';
 import 'package:ssb_runner/ui/main_page/main_page_layout.dart';
 import 'package:ssb_runner/ui/main_page/main_page_single_instance.dart';
+import 'package:ssb_runner/ui/main_page/main_page_update_reactions.dart';
 
 class MainPage extends ConsumerStatefulWidget {
   const new({
@@ -51,6 +52,11 @@ class _MainPageState extends ConsumerState<MainPage> {
     isMounted: () => mounted,
   );
 
+  late final MainPageUpdateReactions _updates = MainPageUpdateReactions(
+    ref: ref,
+    context: context,
+  );
+
   @override
   void initState() {
     super.initState();
@@ -62,8 +68,11 @@ class _MainPageState extends ConsumerState<MainPage> {
       _startSingleInstance();
       _announceFunctionKeyRepair();
       _maybePromptFirstLaunch();
+      _maybeStartUpdates();
     });
   }
+
+  void _maybeStartUpdates() => _updates.startIfReady();
 
   /// Starts the coordinator once per page lifetime.
   void _startSingleInstance() {
@@ -102,6 +111,12 @@ class _MainPageState extends ConsumerState<MainPage> {
         _singleInstance.trackReviewSaved();
       }
     });
+    ref.listen(appBootProvider, (previous, next) {
+      if (next is AppBootReady) {
+        _maybeStartUpdates();
+      }
+    });
+    _updates.listenStartupOutcome();
 
     return const MainPageLayout();
   }
