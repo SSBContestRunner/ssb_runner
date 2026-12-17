@@ -215,12 +215,14 @@ jobs:
         run: >-
           dart pub global run fastforge:main package --platform=macos
           --targets=dmg
+          --artifact-name='{{name}}-{{build_name}}{{#has_build_number}}+{{build_number}}{{/has_build_number}}-{{platform}}-arm64.{{ext}}'
           --build-dart-define CRASH_ISSUE_TOKEN=${{ secrets.CRASH_ISSUE_TOKEN }}
 
-      - name: Verify universal slices (arm64 + x86_64)
-        # The bundle is universal only because Xcode's Release configuration
-        # leaves ARCHS_STANDARD in place; nothing in the repository pins it.
-        run: bash .github/scripts/verify-macos-universal.sh
+      - name: Verify arm64-only slices
+        # macOS desktop builds are Apple Silicon-only: the Xcode project pins
+        # ARCHS=arm64 and EXCLUDED_ARCHS=x86_64, and this proves no plugin or
+        # native asset reintroduced an x86_64 slice.
+        run: bash .github/scripts/verify-macos-arm64.sh
 
       - name: Upload artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

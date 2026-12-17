@@ -297,6 +297,112 @@ void main() {
     );
   });
 
+  test('a macOS project config without the arm64 lock is reported', () {
+    const projectPath = 'macos/Runner.xcodeproj/project.pbxproj';
+    final project = base.read(projectPath);
+    final mutated = project.replaceFirst(
+      '33CC10FA2044A3C60003C045 /* Release */ = {\n'
+          '\t\t\tisa = XCBuildConfiguration;\n'
+          '\t\t\tbaseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;\n'
+          '\t\t\tbuildSettings = {\n'
+          '\t\t\t\tARCHS = arm64;\n'
+          '\t\t\t\tEXCLUDED_ARCHS = x86_64;\n',
+      '33CC10FA2044A3C60003C045 /* Release */ = {\n'
+          '\t\t\tisa = XCBuildConfiguration;\n'
+          '\t\t\tbaseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;\n'
+          '\t\t\tbuildSettings = {\n',
+    );
+    expect(
+      mutated,
+      isNot(project),
+      reason: 'fixture did not apply; update the project.pbxproj excerpt',
+    );
+
+    final issues = validatePackagingContract(
+      _OverlayRepo(base, <String, String>{projectPath: mutated}),
+      fastforge: _fastforge,
+    );
+    final reported = issues
+        .where(
+          (issue) =>
+              issue.file == projectPath &&
+              issue.message.contains('project-level Release configuration'),
+        )
+        .toList();
+    expect(reported, hasLength(2));
+    expect(reported.first.message, contains('ARCHS = arm64;'));
+    expect(reported.last.message, contains('EXCLUDED_ARCHS = x86_64;'));
+  });
+
+  test('dropping --artifact-name from package-macos is reported', () {
+    const releasePath = '.github/workflows/release.yml';
+    final release = base.read(releasePath);
+    final mutated = release.replaceFirst(
+      RegExp(r"\n\s+--artifact-name='[^']+'", multiLine: true),
+      '',
+    );
+    expect(
+      mutated,
+      isNot(release),
+      reason: 'fixture did not apply; update the release.yml excerpt',
+    );
+
+    final issues = validatePackagingContract(
+      _OverlayRepo(base, <String, String>{releasePath: mutated}),
+      fastforge: _fastforge,
+    );
+    expect(
+      issues.where(
+        (issue) =>
+            issue.file == releasePath &&
+            issue.message.contains('--artifact-name'),
+      ),
+      hasLength(1),
+    );
+  });
+
+  test('the legacy universal verifier is rejected', () {
+    final issues = validatePackagingContract(
+      _OverlayRepo(base, <String, String>{
+        '.github/scripts/verify-macos-universal.sh': '',
+      }),
+      fastforge: _fastforge,
+    );
+    expect(
+      issues.where(
+        (issue) => issue.message.contains('legacy universal verification'),
+      ),
+      hasLength(1),
+    );
+  });
+
+  test('a CI workflow that skips the arm64 verifier is reported', () {
+    const ciPath = '.github/workflows/ci.yml';
+    final ci = base.read(ciPath);
+    final mutated = ci.replaceAll(
+      'bash .github/scripts/verify-macos-arm64.sh',
+      'true',
+    );
+    expect(
+      mutated,
+      isNot(ci),
+      reason: 'fixture did not apply; update the ci.yml excerpt',
+    );
+
+    final issues = validatePackagingContract(
+      _OverlayRepo(base, <String, String>{ciPath: mutated}),
+      fastforge: _fastforge,
+    );
+    expect(
+      issues.where(
+        (issue) =>
+            issue.file == ciPath &&
+            issue.message.contains('verify-macos-arm64.sh'),
+      ),
+      hasLength(1),
+    );
+  });
+
   test('dropping a deterministic diagnostic re-enables the retry loop', () {
     const scriptPath = '.github/scripts/package-windows.ps1';
     final script = base.read(scriptPath);

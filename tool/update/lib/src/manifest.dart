@@ -65,9 +65,9 @@ const List<ReleaseAssetSpec> releaseAssetSpecs = [
   ),
   ReleaseAssetSpec(
     platform: 'macos',
-    arch: 'universal',
+    arch: 'arm64',
     kind: 'dmg',
-    suffix: '-macos-dmg',
+    suffix: '-macos-arm64.dmg',
     artifactGroup: 'ssb-runner-macos',
   ),
 ];
