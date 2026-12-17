@@ -10,14 +10,16 @@
 
 <p align="center">
   <a href="https://github.com/SSBContestRunner/ssb_runner/releases/latest"><img src="https://img.shields.io/github/v/release/SSBContestRunner/ssb_runner?label=release&color=0059BA" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-0059BA" alt="Supported platforms">
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Web-0059BA" alt="Supported platforms">
   <a href="https://codecov.io/gh/SSBContestRunner/ssb_runner"><img src="https://img.shields.io/codecov/c/github/SSBContestRunner/ssb_runner?color=0059BA" alt="Test coverage"></a>
   <a href="https://sonarcloud.io/summary/new_code?id=SSBContestRunner_ssb_runner"><img src="https://sonarcloud.io/api/project_badges/measure?project=SSBContestRunner_ssb_runner&metric=alert_status" alt="Quality Gate Status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/SSBContestRunner/ssb_runner/releases/latest"><strong>Download the latest release</strong></a>
+  <a href="https://app.ssbrunner.com/"><strong>Train in your browser</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/SSBContestRunner/ssb_runner/releases/latest"><strong>Download for desktop</strong></a>
   &nbsp;·&nbsp;
   <a href="https://ssbrunner.com/">Website</a>
   &nbsp;·&nbsp;
@@ -30,19 +32,38 @@
 
 Inspired by [MorseRunner](https://github.com/w7sst/MorseRunner).
 
-## Download
+## Web and desktop
 
-Desktop releases are available now. The browser build is a release target from
-**v0.4.0** and is not part of the current **0.3.x** downloads.
+[SSB Runner v0.4.0](docs/release/0.4.0-en.md) brings training to the browser.
+On web and desktop, you can pick a caller out of a pile-up with a single
+letter, share a score poster and challenge a friend to the same session.
 
-| Platform | Available | Package | Minimum |
-| --- | --- | --- | --- |
-| Windows x64 | Yes | `.exe` installer / `.zip` portable | Windows 10 version 1607 (build 14393) or later, or Windows 11 |
-| macOS universal | Yes | `.dmg` | macOS 13 Ventura or later |
-| Linux x86_64 | Yes | `.deb` / `.AppImage` / `.zip` | glibc 2.35 or later |
-| Web (Chromium) | Planned | — | v0.4.0 (desktop Chrome/Edge 100+; phones unsupported) |
+| Platform | Get SSB Runner | Requirements |
+| --- | --- | --- |
+| Web | [Open the web app](https://app.ssbrunner.com/) | Chrome or Edge 100+ on a computer or Android tablet, physical F1–F12 keys |
+| Windows x64 | `.exe` installer / `.zip` portable | Windows 10 version 1607 (build 14393) or later, or Windows 11 |
+| macOS universal | `.dmg` | macOS 13 Ventura or later |
+| Linux x86_64 | `.deb` / `.AppImage` / `.zip` | glibc 2.35 or later |
 
-### Packages
+### Training in the browser
+
+You can scan a QR code on your phone to save a score poster. Training is
+blocked on phones because the console needs a larger screen and a physical
+keyboard. Only one tab can run the trainer per site at a time.
+
+Your browser stores training history locally for each site. **Clearing site
+data deletes that site's history.** Back up your sessions regularly, especially
+before switching from Nightly to the stable web app.
+
+1. On [Nightly](https://nightly.ssbrunner.com/), choose
+   **Settings → System → Back up history** and save the file.
+2. Open the [stable web app](https://app.ssbrunner.com/). If you already have
+   sessions there, back them up separately. **Restoring replaces all history
+   on the destination site.**
+3. Choose **Settings → System → Restore history**, select the Nightly file,
+   check the QSO count and confirm **Replace history**.
+
+### Desktop packages
 
 - **Windows** — the `.exe` is a single-file per-user installer. It installs
   without an admin prompt to `%LOCALAPPDATA%\Programs\SSB_Runner` and adds
@@ -55,9 +76,6 @@ Desktop releases are available now. The browser build is a release target from
   The `.AppImage` bundles libstdc++ and libgcc but not glibc. Mounting it needs
   FUSE 2 (`libfuse2` / `fusermount`); otherwise run it with
   `--appimage-extract-and-run`. The `.zip` is portable.
-- **Web** — a Chromium-only browser build is planned for v0.4.0. It targets
-  desktop Chrome or Edge 100+ and Android tablets; phones are blocked at load
-  time because the training console needs a physical F1–F12 keyboard.
 
 ### Platform notes
 
@@ -110,7 +128,9 @@ If SSB Runner hits an unhandled error, it opens a full-screen error page. Use
 appears when the build has a crash endpoint configured. **Close** returns to
 the app.
 
-Log files are written under the application data directory, in `log/`:
+In the browser, use **Export logs** to download the diagnostics before
+reloading or closing the tab. Desktop apps write logs to the `log/` folder
+in the application data directory.
 
 - Windows: `%APPDATA%\com.ssbrunner\ssb_runner\log`
 - macOS (release builds run sandboxed):
