@@ -71,6 +71,20 @@ const String _linuxCMakePath = 'linux/CMakeLists.txt';
 const String _dmgConfigPath = 'macos/packaging/dmg/make_config.yaml';
 const String _macAppInfoPath = 'macos/Runner/Configs/AppInfo.xcconfig';
 const String _macInfoPlistPath = 'macos/Runner/Info.plist';
+const String _xcodeProjectPath = 'macos/Runner.xcodeproj/project.pbxproj';
+const String _ciPath = '.github/workflows/ci.yml';
+const String _dryRunScriptPath =
+    'tool/packaging/dry_run/bin/dry_run_packaging.dart';
+const String _updateManifestToolPath = 'tool/update/lib/src/manifest.dart';
+const String _macosVerifyScriptPath = '.github/scripts/verify-macos-arm64.sh';
+const String _legacyMacosVerifyScriptPath =
+    '.github/scripts/verify-macos-universal.sh';
+
+/// Mustache template shared by release.yml and dry_run_packaging.dart so the
+/// macOS artifact name carries the explicit `-arm64` suffix.
+const String _macosArtifactTemplate =
+    '{{name}}-{{build_name}}{{#has_build_number}}+{{build_number}}'
+    '{{/has_build_number}}-{{platform}}-arm64.{{ext}}';
 
 /// The dry run is its own package: flutter_app_packager pins archive ^3.6.1
 /// while the app needs ^4.0.7, so they cannot share one resolution.
@@ -1247,6 +1261,10 @@ void _checkMacos(
   Map<String, dynamic> config,
   List<ContractIssue> issues,
 ) {
+  _checkMacosArchitecture(repo, issues);
+  _checkMacosArtifactNaming(repo, issues);
+  _checkMacosVerifyScript(repo, issues);
+
   final title = _stringAt(config, 'title');
   if (title == null || title.trim().isEmpty) {
     issues.add(const ContractIssue(_dmgConfigPath, 'title is missing'));
@@ -1387,6 +1405,142 @@ String? _readProductName(RepoView repo, List<ContractIssue> issues) {
     return null;
   }
   return match.group(1)!.trim();
+}
+
+/// Every project-level Xcode build configuration must lock macOS to arm64.
+void _checkMacosArchitecture(RepoView repo, List<ContractIssue> issues) {
+  final content = _readFile(repo, _xcodeProjectPath, issues);
+  if (content == null) return;
+  final blocks = RegExp(
+    r'([0-9A-F]{24}) /\* (\w+) \*/ = \{\s*\n\s*isa = XCBuildConfiguration;'
+    r'([\s\S]*?)\n\t\t\};',
+  ).allMatches(content);
+  final seen = <String>{};
+  for (final block in blocks) {
+    final name = block.group(2)!;
+    final body = block.group(3)!;
+    // Target-level configurations inherit these settings; only the project-level
+    // blocks carry SDKROOT.
+    if (!body.contains('SDKROOT = macosx;')) continue;
+    seen.add(name);
+    final line = _lineOf(content, block.start);
+    for (final setting in <String>[
+      'ARCHS = arm64;',
+      'EXCLUDED_ARCHS = x86_64;',
+    ]) {
+      if (!body.contains(setting)) {
+        issues.add(
+          ContractIssue(
+            _xcodeProjectPath,
+            'the project-level $name configuration is missing "$setting"; '
+            'macOS builds must stay arm64-only',
+            line: line,
+          ),
+        );
+      }
+    }
+  }
+  for (final name in <String>['Debug', 'Profile', 'Release']) {
+    if (!seen.contains(name)) {
+      issues.add(
+        ContractIssue(
+          _xcodeProjectPath,
+          'no project-level $name configuration found; cannot verify the arm64 '
+          'lock',
+        ),
+      );
+    }
+  }
+}
+
+/// The `-macos-arm64.dmg` name has to agree across release.yml, the dry run and
+/// the update manifest tool.
+void _checkMacosArtifactNaming(RepoView repo, List<ContractIssue> issues) {
+  final release = _readFile(repo, _releasePath, issues);
+  if (release != null) {
+    final block = _jobBlock(release, 'package-macos');
+    if (block == null) {
+      issues.add(
+        const ContractIssue(_releasePath, 'missing job "package-macos"'),
+      );
+    } else if (!block.contains('--artifact-name=')) {
+      issues.add(
+        const ContractIssue(
+          _releasePath,
+          'package-macos does not pass --artifact-name; the macOS asset would '
+          'fall back to a name without -arm64',
+        ),
+      );
+    } else if (!block.contains('-{{platform}}-arm64.{{ext}}')) {
+      issues.add(
+        const ContractIssue(
+          _releasePath,
+          'package-macos --artifact-name does not contain the -arm64 template',
+        ),
+      );
+    }
+  }
+
+  final dryRun = _readFile(repo, _dryRunScriptPath, issues);
+  if (dryRun != null &&
+      (!dryRun.contains('artifact_name') ||
+          !dryRun.contains(_macosArtifactTemplate))) {
+    issues.add(
+      const ContractIssue(
+        _dryRunScriptPath,
+        'the dry run does not use the -macos-arm64.dmg naming template; it must '
+        'match release.yml',
+      ),
+    );
+  }
+
+  final manifest = _readFile(repo, _updateManifestToolPath, issues);
+  if (manifest != null &&
+      (!manifest.contains("suffix: '-macos-arm64.dmg'") ||
+          !manifest.contains("arch: 'arm64'"))) {
+    issues.add(
+      const ContractIssue(
+        _updateManifestToolPath,
+        'the update manifest tool does not publish the macOS asset as '
+        "arch 'arm64' with suffix '-macos-arm64.dmg'",
+      ),
+    );
+  }
+}
+
+/// Both CI workflows must run the arm64-only verifier, and the legacy universal
+/// verifier must be gone.
+void _checkMacosVerifyScript(RepoView repo, List<ContractIssue> issues) {
+  for (final path in <String>[_releasePath, _ciPath]) {
+    final content = _readFile(repo, path, issues);
+    if (content == null) continue;
+    if (!content.contains(_macosVerifyScriptPath)) {
+      issues.add(
+        ContractIssue(
+          path,
+          'does not run $_macosVerifyScriptPath; the arm64-only slices would '
+          'not be verified in CI',
+        ),
+      );
+    }
+  }
+  if (!repo.exists(_macosVerifyScriptPath)) {
+    issues.add(
+      const ContractIssue(
+        _macosVerifyScriptPath,
+        'file is missing; the arm64-only slice check would not run',
+      ),
+    );
+  }
+  if (repo.exists(_legacyMacosVerifyScriptPath)) {
+    issues.add(
+      const ContractIssue(
+        _legacyMacosVerifyScriptPath,
+        'legacy universal verification script is still present; remove it so '
+        'nothing keeps asserting x86_64 slices',
+      ),
+    );
+  }
 }
 
 // --- Linux ------------------------------------------------------------------

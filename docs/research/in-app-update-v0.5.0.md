@@ -76,6 +76,8 @@ gh api "repos/$repo/releases/tags/v0.3.0-alpha05" --jq .tag_name
 
 建议在首次发布前将原稿 §4.2 的平台分组改为扁平数组，用 `(platform, arch, kind)` 做唯一键。下方是**本地实验向量**，资产来自 alpha03，签名仅供测试。该历史 Release 没有发布签名清单。不要把测试公钥编进产品。
 
+> **架构说明（v0.5.0 起）**：下方示例清单是基于历史 `v0.4.0-alpha03` 的实验向量，保留了当时的 `arch: "universal"` 与 `-macos.dmg` 命名。自 `v0.5.0` 起 macOS 桌面端仅支持 Apple Silicon，清单条目已变更为 `arch: "arm64"` 与 `-macos-arm64.dmg`（见 [macOS 仅支持 Apple Silicon 设计](../design/macos_apple_silicon_only_design.md)）。
+
 ```json
 {
   "schemaVersion": 1,

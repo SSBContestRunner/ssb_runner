@@ -27,7 +27,7 @@
 
 - **不支持降级。** 数据库已迁移到 schema v7。`0.2.x` 版本可能无法打开 `0.3.0` 写入的数据库；切回旧版前请备份或导出 QSO 历史。
 - **旧录制无法证明归属。** 从 `0.2.1` 或更早版本的录制安排重放会被拒绝，并按当前设置开始。
-- **macOS Intel 为尽力支持。** 包内包含 x86_64 切片，但发布版本没有在 Intel 硬件上启动验证。Apple 将在 macOS 26 结束 Intel Mac 支持。
+- **macOS 桌面端仅支持 Apple Silicon。** `-macos-arm64.dmg` 仅支持 M 系列芯片；Intel Mac 用户请使用浏览器 Web 版（桌面 Chrome / Edge 100+）。
 - **音频告警依赖平台探针。** Linux 需要 `pactl`（PulseAudio/PipeWire）或 `wpctl`；macOS 只检查默认输出设备。如果系统既不暴露音量、静音状态，也没有默认设备，徽标会保持静默。
 - **安装包未签名。** Windows SmartScreen 和 macOS Gatekeeper 可能在首次启动时提示。
 

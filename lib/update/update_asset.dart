@@ -21,7 +21,7 @@ enum UpdatePlatform {
 
 enum UpdateArch {
   x64('x64'),
-  universal('universal');
+  arm64('arm64');
 
   new(this.id);
 
@@ -134,10 +134,10 @@ const List<UpdateAssetRule> updateAssetRules = [
   UpdateAssetRule(
     UpdateAssetKey(
       platform: UpdatePlatform.macos,
-      arch: UpdateArch.universal,
+      arch: UpdateArch.arm64,
       kind: UpdateAssetKind.dmg,
     ),
-    '-macos.dmg',
+    '-macos-arm64.dmg',
   ),
 ];
 

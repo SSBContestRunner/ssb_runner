@@ -32,6 +32,6 @@ const UpdateAssetKey linuxPortableKey = UpdateAssetKey(
 
 const UpdateAssetKey macosDmgKey = UpdateAssetKey(
   platform: UpdatePlatform.macos,
-  arch: UpdateArch.universal,
+  arch: UpdateArch.arm64,
   kind: UpdateAssetKind.dmg,
 );
