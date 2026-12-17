@@ -1,7 +1,6 @@
 import 'dart:async';
 
 const fillRst = 10001;
-const switchCallsignAndExchange = 10003;
 const clearInput = 10002;
 
 class ContestInputHandler {
@@ -12,6 +11,34 @@ class ContestInputHandler {
   String _exchange = '';
 
   String get exchange => _exchange;
+
+  /// Monotonic revision of the two actual field texts.
+  ///
+  /// Editing either field by hand or clearing both bumps it once; notifying
+  /// the handler again with the same text does not. The state machine carries
+  /// this value in its input snapshot so an edit can invalidate a pending
+  /// no-match readback without cancelling it on a redundant notification.
+  int _editRevision = 0;
+  int get editRevision => _editRevision;
+
+  bool Function()? _isQsoComposingQuery;
+
+  /// Installs the console's synchronous "is an IME composing in the focused
+  /// QSO field" query. Returns a deregistration handle bound to [query];
+  /// when a newer console installs its own query, an older handle becomes a
+  /// no-op so its dispose cannot remove the surviving console's query.
+  void Function() registerQsoComposingQuery(bool Function() query) {
+    _isQsoComposingQuery = query;
+    return () {
+      if (identical(_isQsoComposingQuery, query)) {
+        _isQsoComposingQuery = null;
+      }
+    };
+  }
+
+  /// Whether the focused QSO field currently has an open IME composition.
+  /// Returns false when no console is mounted.
+  bool get isQsoComposing => _isQsoComposingQuery?.call() ?? false;
 
   // Broadcast: the handler outlives every console widget, so a remounted
   // console must be able to subscribe again after the previous one unsubscribed.
@@ -24,12 +51,20 @@ class ContestInputHandler {
   void Function()? onInputChanged;
 
   void onCallEdit(String call) {
+    if (_hisCall == call) {
+      return;
+    }
     _hisCall = call;
+    _editRevision++;
     onInputChanged?.call();
   }
 
   void onExchangeEdit(String exchange) {
+    if (_exchange == exchange) {
+      return;
+    }
     _exchange = exchange;
+    _editRevision++;
     onInputChanged?.call();
   }
 
@@ -39,13 +74,10 @@ class ContestInputHandler {
     _inputControlStreamController.sink.add(fillRst);
   }
 
-  void onSwitchCallsignAndExchange() {
-    _inputControlStreamController.sink.add(switchCallsignAndExchange);
-  }
-
   void clear() {
     _hisCall = '';
     _exchange = '';
+    _editRevision++;
     _inputControlStreamController.sink.add(clearInput);
   }
 }

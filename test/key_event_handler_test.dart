@@ -25,12 +25,10 @@ void main() {
       expect(operations, [OperationEvent.hisCallAndMyExchange]);
     });
 
-    test('回车提交、Esc 停止、空格切换输入框', () async {
+    test('回车提交、Esc 停止，空格不派发操作', () async {
       final handler = KeyEventHandler();
       final operations = <OperationEvent>[];
-      final inputs = <InputAreaEvent>[];
       handler.operationEventStream.listen(operations.add);
-      handler.inputAreaEventStream.listen(inputs.add);
 
       _press(handler, LogicalKeyboardKey.enter, PhysicalKeyboardKey.enter);
       _press(handler, LogicalKeyboardKey.escape, PhysicalKeyboardKey.escape);
@@ -38,7 +36,34 @@ void main() {
       await pumpEventQueue();
 
       expect(operations, [OperationEvent.submit, OperationEvent.cancel]);
-      expect(inputs, [InputAreaEvent.switchCallsignAndExchange]);
+    });
+
+    test('全局处理器对 Space 返回 false 且不派发操作', () async {
+      final handler = KeyEventHandler();
+      final operations = <OperationEvent>[];
+      handler.operationEventStream.listen(operations.add);
+
+      for (final event in const [
+        KeyDownEvent(
+          logicalKey: LogicalKeyboardKey.space,
+          physicalKey: PhysicalKeyboardKey.space,
+          timeStamp: Duration.zero,
+        ),
+        KeyRepeatEvent(
+          logicalKey: LogicalKeyboardKey.space,
+          physicalKey: PhysicalKeyboardKey.space,
+          timeStamp: Duration.zero,
+        ),
+        KeyUpEvent(
+          logicalKey: LogicalKeyboardKey.space,
+          physicalKey: PhysicalKeyboardKey.space,
+          timeStamp: Duration.zero,
+        ),
+      ]) {
+        expect(handler.onKeyEvent(event), isFalse);
+      }
+      await pumpEventQueue();
+      expect(operations, isEmpty);
     });
   });
 

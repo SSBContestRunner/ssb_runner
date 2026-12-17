@@ -326,20 +326,18 @@ KeyEventResult _consumeBareFunctionKey(FocusNode _, KeyEvent event) {
 
 class _QsoInputAreaState extends State<_QsoInputArea> {
   new() {
-    _inputControlMap = {
-      fillRst: _fillRst,
-      clearInput: _clearInput,
-      switchCallsignAndExchange: _switchCallsignAndExchange,
-    };
+    _inputControlMap = {fillRst: _fillRst, clearInput: _clearInput};
   }
 
-  final _exchangeFocusNode = FocusNode(
+  late final ContestManager _contestManager;
+
+  late final FocusNode _exchangeFocusNode = FocusNode(
     debugLabel: 'exchangeField',
-    onKeyEvent: _consumeBareFunctionKey,
+    onKeyEvent: _onQsoFieldKey,
   );
-  final _callSignFocusNode = FocusNode(
+  late final FocusNode _callSignFocusNode = FocusNode(
     debugLabel: 'callSignField',
-    onKeyEvent: _consumeBareFunctionKey,
+    onKeyEvent: _onQsoFieldKey,
   );
 
   final _callSignEditorController = TextEditingController();
@@ -359,6 +357,21 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
   /// tear down the watch a newly mounted state just installed.
   late final void Function() _removeTextInputFocusWatch;
 
+  /// Deregisters this state's IME composition query, with the same identity
+  /// check as the DOM focus watch.
+  late final void Function() _removeQsoComposingQuery;
+
+  /// Monotonic ticket for delayed focus requests and DOM repairs. A newer
+  /// request, a pause/end, dispose or the operator focusing another control
+  /// makes every older frame callback a no-op, so a stale frame cannot steal
+  /// focus back from the control the operator just chose.
+  int _focusRequest = 0;
+
+  /// The ticket owned by an in-flight [FocusNode.unfocus] / re-focus cycle.
+  /// While it matches [_focusRequest], the blur came from our own repair and
+  /// must not invalidate that repair.
+  int? _reattachRequest;
+
   /// The field that owns text entry: what Space switches from, and what the
   /// web focus guard repairs when the DOM drifts away.
   _QsoFieldSlot _activeField = _QsoFieldSlot.callSign;
@@ -375,12 +388,17 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
   @override
   void initState() {
     super.initState();
-    final contestManager = context.read<ContestManager>();
-    _inputLocked = _locksInput(contestManager.sessionPhase);
-    _sessionPhaseSubscription = contestManager.sessionPhaseStream.listen((
+    _contestManager = context.read<ContestManager>();
+    _inputLocked = _locksInput(_contestManager.sessionPhase);
+    _sessionPhaseSubscription = _contestManager.sessionPhaseStream.listen((
       phase,
     ) {
       final locked = _locksInput(phase);
+      // Pausing or ending the run invalidates any focus request that was still
+      // waiting for its frame.
+      if (locked || phase == ContestSessionPhase.idle) {
+        _focusRequest++;
+      }
       if (!mounted || locked == _inputLocked) {
         return;
       }
@@ -390,7 +408,10 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
         _scheduleDomFocusRepair('resume');
       }
     });
-    _stateSubscription = context.read<QsoConsoleCubit>().stream.listen((_) {
+    _stateSubscription = context.read<QsoConsoleCubit>().stream.listen((state) {
+      if (state == null) {
+        _focusRequest++;
+      }
       _scheduleDomFocusRepair('state');
     });
     _callSignFocusNode.addListener(
@@ -406,6 +427,9 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     _removeTextInputFocusWatch = installTextInputFocusWatch(
       () => _scheduleDomFocusRepair('window'),
     );
+    _removeQsoComposingQuery = context
+        .read<ContestInputHandler>()
+        .registerQsoComposingQuery(_isQsoComposing);
   }
 
   void _attachInputControl() {
@@ -450,22 +474,94 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     _focusField(_QsoFieldSlot.callSign, 'clear');
   }
 
-  void _switchCallsignAndExchange() {
-    if (!_callSignFocusNode.hasFocus && !_exchangeFocusNode.hasFocus) {
-      // Nothing to switch: this is what a detached web text input looks like,
-      // so record it instead of leaving the dead key unexplained.
-      log.info('switch ignored: no field focused', tag: 'input');
-      return;
-    }
-
-    final next = _activeField == _QsoFieldSlot.callSign
-        ? _QsoFieldSlot.exchange
-        : _QsoFieldSlot.callSign;
-    _focusField(next, 'switch');
-  }
-
   FocusNode _nodeFor(_QsoFieldSlot slot) =>
       slot == _QsoFieldSlot.callSign ? _callSignFocusNode : _exchangeFocusNode;
+
+  TextEditingController _controllerFor(_QsoFieldSlot slot) =>
+      slot == _QsoFieldSlot.callSign
+      ? _callSignEditorController
+      : _exchangeEditorController;
+
+  bool _hasOpenComposition(TextEditingValue value) =>
+      value.isComposingRangeValid && !value.composing.isCollapsed;
+
+  /// Read-only synchronous query used by the Enter shortcut gate: while an IME
+  /// candidate list is open in the focused QSO field, Space and Enter belong
+  /// to the input method rather than to the console or the state machine.
+  bool _isQsoComposing() {
+    if (!mounted) {
+      return false;
+    }
+    if (_callSignFocusNode.hasPrimaryFocus) {
+      return _hasOpenComposition(_callSignEditorController.value);
+    }
+    if (_exchangeFocusNode.hasPrimaryFocus) {
+      return _hasOpenComposition(_exchangeEditorController.value);
+    }
+    return false;
+  }
+
+  /// Keeps the focused field's own Space handling local to the field instead
+  /// of racing a global keyboard listener from the previous frame.
+  KeyEventResult _onQsoFieldKey(FocusNode node, KeyEvent event) {
+    final functionResult = _consumeBareFunctionKey(node, event);
+    if (functionResult == KeyEventResult.handled) {
+      return functionResult;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.space) {
+      return KeyEventResult.ignored;
+    }
+    if (!node.hasPrimaryFocus) {
+      return KeyEventResult.ignored;
+    }
+    if (_contestManager.sessionPhase != ContestSessionPhase.running ||
+        _inputLocked) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isShiftPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final source = node == _callSignFocusNode
+        ? _QsoFieldSlot.callSign
+        : _QsoFieldSlot.exchange;
+    if (_hasOpenComposition(_controllerFor(source).value)) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyRepeatEvent) {
+      return KeyEventResult.handled;
+    }
+    if (event is KeyDownEvent) {
+      final target = source == _QsoFieldSlot.callSign
+          ? _QsoFieldSlot.exchange
+          : _QsoFieldSlot.callSign;
+      _collapseTargetSelection(target);
+      _switchFocusNow(target, 'space');
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// Collapses the target's caret at its existing extent when that extent is
+  /// still inside the text; otherwise places it at the end. Only the selection
+  /// changes: the text and any composition range are left untouched.
+  void _collapseTargetSelection(_QsoFieldSlot target) {
+    final controller = _controllerFor(target);
+    final value = controller.value;
+    final textLength = value.text.length;
+    final selection = value.selection;
+    final useExtent =
+        selection.isValid &&
+        selection.extentOffset >= 0 &&
+        selection.extentOffset <= textLength;
+    final offset = useExtent ? selection.extentOffset : textLength;
+    controller.value = value.copyWith(
+      selection: TextSelection.collapsed(offset: offset),
+    );
+  }
 
   void _onFocusChanged(_QsoFieldSlot slot) {
     if (!mounted) {
@@ -474,9 +570,24 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
 
     final node = _nodeFor(slot);
     if (node.hasFocus) {
-      _activeField = slot;
+      if (_activeField != slot) {
+        // The operator focused the other field directly; abandon any delayed
+        // request aimed at the previous target.
+        _activeField = slot;
+        _focusRequest++;
+      }
     } else {
       _uppercaseOnBlur(slot);
+      if (_reattachRequest != _focusRequest) {
+        final primaryFocus = FocusManager.instance.primaryFocus;
+        if (primaryFocus != null &&
+            primaryFocus != _callSignFocusNode &&
+            primaryFocus != _exchangeFocusNode) {
+          // Focus really moved to another control (button, dialog, another
+          // input). Our own unfocus() is covered by [_reattachRequest].
+          _focusRequest++;
+        }
+      }
     }
     log.debug(
       'focus changed',
@@ -545,8 +656,18 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
   }
 
   void _scheduleDomFocusRepair(String reason) {
-    _afterFrame(() => _repairDomFocus(reason: reason));
+    final request = _focusRequest;
+    final target = _activeField;
+    _afterFrame(() {
+      if (!mounted || request != _focusRequest || target != _activeField) {
+        return;
+      }
+      _repairDomFocus(reason: reason);
+    });
   }
+
+  bool _isFocusRequestCurrent(int request, _QsoFieldSlot slot) =>
+      mounted && request == _focusRequest && slot == _activeField;
 
   /// Re-attaches the browser's text input when Flutter still owns the focus but
   /// the DOM does not.
@@ -571,34 +692,89 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     _forceReattach(node, reason: reason);
   }
 
-  /// Moves focus after the frame and verifies the browser attached its hidden
-  /// input. A `requestFocus()` that only updates the Flutter tree is exactly the
-  /// "field looks focused but cannot be typed into" failure, so it is retried
-  /// once with a fresh text input connection.
-  void _focusField(_QsoFieldSlot slot, String reason) {
-    _activeField = slot;
+  /// Verifies after the frame that the field really owns DOM text input. A
+  /// `requestFocus()` that only updates the Flutter tree is exactly the "field
+  /// looks focused but cannot be typed into" failure, so it is retried once
+  /// with a fresh text input connection.
+  void _verifyFocusRequest({
+    required FocusNode node,
+    required _QsoFieldSlot slot,
+    required int request,
+    required String reason,
+  }) {
     _afterFrame(() {
-      final node = _nodeFor(slot)..requestFocus();
-      _afterFrame(() {
-        if (!node.hasFocus || isTextInputDomFocused) {
-          return;
-        }
+      if (!_isFocusRequestCurrent(request, slot) || _nodeFor(slot) != node) {
+        return;
+      }
+      if (!node.hasFocus || isTextInputDomFocused) {
+        return;
+      }
 
-        log.warn(
-          'text input not attached after focus',
-          tag: 'input',
-          fields: {'field': slot.name, 'reason': reason},
-        );
-        _forceReattach(node, reason: reason);
-      });
+      log.warn(
+        'text input not attached after focus',
+        tag: 'input',
+        fields: {'field': slot.name, 'reason': reason},
+      );
+      _forceReattach(node, reason: reason);
     });
   }
 
+  /// Moves focus after the frame and verifies the browser attached its hidden
+  /// input. Used by automatic focus effects (ESM fill, clear input).
+  void _focusField(_QsoFieldSlot slot, String reason) {
+    final request = ++_focusRequest;
+    _activeField = slot;
+    _afterFrame(() {
+      if (!_isFocusRequestCurrent(request, slot)) {
+        return;
+      }
+      final node = _nodeFor(slot)..requestFocus();
+      _verifyFocusRequest(
+        node: node,
+        slot: slot,
+        request: request,
+        reason: reason,
+      );
+    });
+  }
+
+  /// Switches focus synchronously inside the Space key callback so the key is
+  /// consumed and the caret never reaches the old field's platform text input.
+  void _switchFocusNow(_QsoFieldSlot slot, String reason) {
+    final request = ++_focusRequest;
+    _activeField = slot;
+    final node = _nodeFor(slot)..requestFocus();
+    _verifyFocusRequest(
+      node: node,
+      slot: slot,
+      request: request,
+      reason: reason,
+    );
+  }
+
   void _forceReattach(FocusNode node, {required String reason}) {
+    final slot = node == _callSignFocusNode
+        ? _QsoFieldSlot.callSign
+        : _QsoFieldSlot.exchange;
+    final request = ++_focusRequest;
+    _reattachRequest = request;
+    _activeField = slot;
     node.unfocus();
     _afterFrame(() {
+      if (!_isFocusRequestCurrent(request, slot) || _nodeFor(slot) != node) {
+        if (_reattachRequest == request) {
+          _reattachRequest = null;
+        }
+        return;
+      }
       node.requestFocus();
       _afterFrame(() {
+        if (_reattachRequest == request) {
+          _reattachRequest = null;
+        }
+        if (!_isFocusRequestCurrent(request, slot) || _nodeFor(slot) != node) {
+          return;
+        }
         log.debug(
           'text input reattach result',
           tag: 'input',
@@ -693,10 +869,12 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
     _callSignEditorController.dispose();
     _rstEditorController.dispose();
     _exchangeEditorController.dispose();
+    _focusRequest++;
     unawaited(_ignoredShortcutSubscription?.cancel());
     unawaited(_sessionPhaseSubscription?.cancel());
     unawaited(_stateSubscription?.cancel());
     _removeTextInputFocusWatch();
+    _removeQsoComposingQuery();
 
     _callSignFocusNode.dispose();
     _exchangeFocusNode.dispose();
@@ -801,6 +979,9 @@ class _QsoField extends StatelessWidget {
       textInputAction: TextInputAction.none,
       autocorrect: false,
       enableSuggestions: false,
+      // Desktop/web single-line fields otherwise select everything on refocus,
+      // so the next Space replaces the whole draft before formatters run.
+      selectAllOnFocus: false,
       controller: controller,
       focusNode: focusNode,
       readOnly: readOnly || locked,

@@ -37,11 +37,6 @@ class KeyEventHandler {
   Stream<OperationEvent> get operationEventStream =>
       _operationEventController.stream;
 
-  final StreamController<InputAreaEvent> _inputAreaEventController =
-      StreamController.broadcast();
-  Stream<InputAreaEvent> get inputAreaEventStream =>
-      _inputAreaEventController.stream;
-
   /// Any modifier held counts as a combination, not as the shortcut itself.
   ///
   /// This is read from [HardwareKeyboard] rather than tracked here: the
@@ -167,10 +162,6 @@ class KeyEventHandler {
       consumed = true;
     }
 
-    _checkSingleKeyPressed(event, LogicalKeyboardKey.space, () {
-      _inputAreaEventController.add(InputAreaEvent.switchCallsignAndExchange);
-    });
-
     return consumed;
   }
 
@@ -271,5 +262,3 @@ enum OperationEvent {
 
   final String btnText;
 }
-
-enum InputAreaEvent { switchCallsignAndExchange }

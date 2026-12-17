@@ -27,10 +27,10 @@ void main() {
       // A single-subscription controller would throw here.
       handler
         ..clear()
-        ..onSwitchCallsignAndExchange();
+        ..requestFocusExchange();
       await Future<void>.delayed(Duration.zero);
 
-      expect(second, [clearInput, switchCallsignAndExchange]);
+      expect(second, [clearInput, fillRst]);
       expect(first, [
         fillRst,
       ], reason: 'the cancelled listener must stay silent');

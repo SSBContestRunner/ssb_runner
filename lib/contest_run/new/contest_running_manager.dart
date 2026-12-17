@@ -241,10 +241,6 @@ class ContestRunningManager with WidgetsBindingObserver {
       }
     });
 
-    _keyEventManager.inputAreaEventStream.listen((event) {
-      _inputHandler.onSwitchCallsignAndExchange();
-    });
-
     ServicesBinding.instance.keyboard.addHandler(_keyEventCallback);
   }
 
