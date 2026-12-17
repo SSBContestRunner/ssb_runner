@@ -249,7 +249,7 @@ flowchart TD
 
 ### 5.1 视觉与响应式布局
 
-- 复用现有 `#ssb-loader` 的深蓝品牌底色（`#0B2A4A`）、内联 SVG Logo 与标题 `SSB Runner`（[web/index.html](../../web/index.html#L44-L125)），保证首屏零外部图标/字体依赖。
+- 复用现有 `#ssb-loader` 的深蓝品牌底色（`#0B2A4A`）、来自 `assets/logo/logo.png` 的内嵌缩略图 Logo 与标题 `SSB Runner`（[web/index.html](../../web/index.html#L44-L125)），保证首屏零外部图标/字体依赖。内嵌缩略图通过 `(cd tool/web/builder && dart run bin/loader_logo.dart --write)` 从母图同步，构建时会校验。
 - 补齐小屏手机自适应样式（当前 `#ssb-loader` 缺乏水平内边距与文案最大宽度限制）：
   - `#ssb-loader` 增加 `padding: 24px; box-sizing: border-box;`；
   - 提示区新增标题样式 `.ssb-blocked-title`（`font-size: 18px; font-weight: 600; color: #E4ECF9;`）与正文容器 `#ssb-stage`（`max-width: min(420px, 100%); line-height: 1.6;`）；

@@ -24,6 +24,7 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:ssb_web_builder/loader_logo.dart';
 
 const String _workerSource = 'tool/web/noise_bed_worker_entry.dart';
 const String _workerOutput = 'web/noise_bed_worker.js';
@@ -38,6 +39,12 @@ const List<String> _workerDependencies = <String>[
 Future<void> main(List<String> args) async {
   final repoRoot = _resolveRepoRoot(args);
   final options = _Options.parse(args);
+
+  try {
+    checkLoaderLogoHtmlFile(repoRoot, p.join(repoRoot, 'web', 'index.html'));
+  } on LoaderLogoException catch (error) {
+    _fail(error.message);
+  }
 
   if (options.rebuild || _workerNeedsCompile(repoRoot)) {
     await _compileWorker(repoRoot);

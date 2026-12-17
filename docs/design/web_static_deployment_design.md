@@ -205,11 +205,11 @@ Noto Sans SC 三个字重共 0.57 MB（otf 已压缩，br 几乎不再减小）�
 
 | 阶段 | 载体 | 展示内容 | 结束条件 |
 | --- | --- | --- | --- |
-| 1. HTML 加载层 | `index.html` 内联 DOM/CSS（< 2 KB） | 品牌底色（`#0B2A4A`）、logo（内联 SVG）、进度条、阶段文案 | `main.dart.js` 开始执行 |
+| 1. HTML 加载层 | `index.html` 内联 DOM/CSS | 品牌底色（`#0B2A4A`）、logo（来自 `assets/logo/logo.png` 的内嵌缩略图）、进度条、阶段文案 | `main.dart.js` 开始执行 |
 | 2. 引擎加载层 | `flutter_bootstrap.js` 的阶段回调 | 「下载引擎资源 / 初始化渲染器 / 启动应用」+ 百分比 | `flutter-first-frame` |
 | 3. Flutter 启动层 | 现有 splash（`CircularProgressIndicator`） | 「打开本地数据 / 加载呼号表 / 载入规则」 | `application ready` |
 
-交接规则：首帧事件触发 HTML loader 淡出并移除，避免与 Flutter splash 同时出现；重复访问首帧很快时，loader 需有最短展示时长或直接跳过，防止闪烁。
+交接规则：首帧事件触发 HTML loader 淡出并移除，避免与 Flutter splash 同时出现；重复访问首帧很快时，loader 需有最短展示时长或直接跳过，防止闪烁。HTML 加载层的 Logo 通过 `(cd tool/web/builder && dart run bin/loader_logo.dart --write)` 从 `assets/logo/logo.png` 同步为内嵌缩略图，构建与开发启动前会校验。
 
 ### 5.2 资源并行与进度量化
 
