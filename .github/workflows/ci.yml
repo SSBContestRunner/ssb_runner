@@ -527,8 +527,15 @@ jobs:
 
       - name: Build macOS runner
         # Compiles macos/Runner (Swift + Xcode project settings) that `flutter test` never
-        # touches; the universal-slice and signing assertions stay with package-macos.
+        # touches; the arm64-only slice check runs here and again in package-macos, and
+        # signing assertions stay with package-macos.
         run: flutter build macos --release
+
+      - name: Verify arm64-only slices
+        # macOS desktop builds are Apple Silicon-only: the Xcode project pins
+        # ARCHS=arm64 and EXCLUDED_ARCHS=x86_64, and this catches a dependency or
+        # configuration regression at PR time instead of at tag time.
+        run: bash .github/scripts/verify-macos-arm64.sh
 
       - name: Compare the macOS bundle against the size baseline
         # Same 3% budget as the other platforms; the Linux bundle is measured in

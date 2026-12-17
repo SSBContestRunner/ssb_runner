@@ -66,10 +66,10 @@ void main() {
     test('exposes asset keys, errors and offers for UI consumers', () async {
       const key = UpdateAssetKey(
         platform: UpdatePlatform.linux,
-        arch: UpdateArch.universal,
+        arch: UpdateArch.arm64,
         kind: UpdateAssetKind.deb,
       );
-      expect(key.toString(), 'linux/universal/deb');
+      expect(key.toString(), 'linux/arm64/deb');
       expect(
         () =>
             expectedAssetName(version: '0.5.0', buildNumber: 500001, key: key),
@@ -111,7 +111,7 @@ void main() {
           update.manifest.assetFor(
             const UpdateAssetKey(
               platform: UpdatePlatform.windows,
-              arch: UpdateArch.universal,
+              arch: UpdateArch.arm64,
               kind: UpdateAssetKind.dmg,
             ),
           ),
@@ -259,9 +259,9 @@ void main() {
             },
             {
               'platform': 'macos',
-              'arch': 'universal',
+              'arch': 'arm64',
               'kind': 'dmg',
-              'name': 'ssb_runner-0.4.0+400003-macos.dmg',
+              'name': 'ssb_runner-0.4.0+400003-macos-arm64.dmg',
               'size': 30616017,
               'sha256': 'f1737f322de5d31825bd1b5ff097ad78df0583de3f18ec07639cd5ee9611e7a1',
             },
@@ -270,15 +270,15 @@ void main() {
         final bytes = Uint8List.fromList(utf8.encode(jsonEncode(example)));
         expect(
           sha256.convert(bytes).toString(),
-          'd7bc62d573e246d940fa2db98ced5118462cd40bc6ab76d0f2ed1d23561cd359',
+          '7412358352039e43026b373f5f0ca75b5b04dd2d89d656542f98c2d604a292d1',
         );
         final signature = base64Decode(
-          'SBe7m/YIiePK474xa8g6oomrMyife1yyhmpK2NXyJ+HLMdLEDJUDBCCdIiOli/'
-          'ObqpEcrayjWuOYgIqgh/CgBg==',
+          'So8gr0gpCFGxx7W9T6zExoYqyvMLa+NW5VETvCQAgyzWKExC6NINv3kSkmHQ89fL4'
+          'fYMG+5qzVnvSJxZG+wLCw==',
         );
         const publicKey = TrustedUpdateKey(
           keyId: 'local-test',
-          publicKeyBase64: '4RY4asIC/M/DD6xmRH0ZTVtGRss6Em/cazijfWw9FvQ=',
+          publicKeyBase64: 'hUJgg8w/NoQQgvEvtlYZmBT1HUJzdeIpCgYJIJ2adss=',
         );
         expect(
           await verifyUpdateManifestSignature(

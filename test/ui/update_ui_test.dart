@@ -123,7 +123,7 @@ class UiHarness {
 InstallProfile _macProfile() => const InstallProfile(
   host: HostFacts(
     platform: UpdatePlatform.macos,
-    arch: UpdateArch.x64,
+    arch: UpdateArch.arm64,
     executablePath: '/Applications/SSB Runner.app/Contents/MacOS/ssb_runner',
   ),
   signals: InstallSignals(),

@@ -542,7 +542,7 @@ void main() {
     );
     const macHost = HostFacts(
       platform: UpdatePlatform.macos,
-      arch: UpdateArch.x64,
+      arch: UpdateArch.arm64,
       executablePath: '/Applications/SSB Runner.app/Contents/MacOS/ssb_runner',
     );
 
@@ -623,7 +623,7 @@ void main() {
           const InstallProfile(
             host: HostFacts(
               platform: UpdatePlatform.windows,
-              arch: UpdateArch.universal,
+              arch: UpdateArch.arm64,
               executablePath: 'x',
             ),
             signals: InstallSignals(),
@@ -636,7 +636,7 @@ void main() {
           const InstallProfile(
             host: HostFacts(
               platform: UpdatePlatform.linux,
-              arch: UpdateArch.universal,
+              arch: UpdateArch.arm64,
               executablePath: 'x',
             ),
             signals: InstallSignals(),
@@ -649,6 +649,20 @@ void main() {
           const InstallProfile(host: macHost, signals: InstallSignals()),
         ),
         InstallForm.macosDmg,
+      );
+      expect(
+        detectInstallForm(
+          const InstallProfile(
+            host: HostFacts(
+              platform: UpdatePlatform.macos,
+              arch: UpdateArch.x64,
+              executablePath:
+                  '/Applications/SSB Runner.app/Contents/MacOS/ssb_runner',
+            ),
+            signals: InstallSignals(),
+          ),
+        ),
+        InstallForm.unsupported,
       );
       expect(
         detectInstallForm(
@@ -891,7 +905,10 @@ void main() {
       expect(platformFromOperatingSystem('macos'), UpdatePlatform.macos);
       expect(platformFromOperatingSystem('fuchsia'), isNull);
       expect(archFromAbi('linux_x64'), UpdateArch.x64);
-      expect(archFromAbi('linux_arm64'), isNull);
+      expect(archFromAbi('linux_arm64'), UpdateArch.arm64);
+      expect(archFromAbi('macos_arm64'), UpdateArch.arm64);
+      expect(archFromAbi('macos_x64'), UpdateArch.x64);
+      expect(archFromAbi('fuchsia_riscv64'), isNull);
 
       Future<ProcessResult> okRun(String cmd, List<String> args) async {
         if (cmd == 'reg') {

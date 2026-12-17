@@ -61,6 +61,7 @@ void main() {
           resolveDirectory: () async => throw StateError('no dir'),
           operatingSystem: 'macos',
         ),
+        abi: 'macos_arm64',
       );
       expect(services, isNotNull);
       final resolved = services!;
@@ -70,6 +71,7 @@ void main() {
         Directory.systemTemp.path,
       );
       expect(resolved.profile.host.platform, UpdatePlatform.macos);
+      expect(resolved.profile.host.arch, UpdateArch.arm64);
       expect(resolved.profile.host.executablePath, Platform.resolvedExecutable);
       expect(
         (resolved.actions as NativeUpdateHostActions).platform,

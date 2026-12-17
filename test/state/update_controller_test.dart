@@ -87,7 +87,7 @@ InstallProfile windowsProfile() => const InstallProfile(
 InstallProfile macProfile() => const InstallProfile(
   host: HostFacts(
     platform: UpdatePlatform.macos,
-    arch: UpdateArch.x64,
+    arch: UpdateArch.arm64,
     executablePath: '/Applications/SSB Runner.app/Contents/MacOS/ssb_runner',
   ),
   signals: InstallSignals(),
@@ -1180,7 +1180,7 @@ void main() {
       holder.value = const InstallProfile(
         host: HostFacts(
           platform: UpdatePlatform.linux,
-          arch: UpdateArch.universal,
+          arch: UpdateArch.arm64,
           executablePath: '/opt/ssb_runner/ssb_runner',
         ),
         signals: InstallSignals(),

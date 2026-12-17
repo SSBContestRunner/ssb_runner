@@ -37,9 +37,9 @@ reported so the raw and verified values can be compared.
   before switching back.
 - **Old recordings cannot prove ownership.** A replay armed from a `0.2.1` or
   earlier recording is refused and the run starts from the current settings.
-- **macOS Intel support is best-effort.** The bundle contains an x86_64 slice,
-  but releases are not launched on Intel hardware. Apple ends Intel Mac support
-  with macOS 26.
+- **macOS desktop builds require Apple Silicon.** The `-macos-arm64.dmg` app
+  supports M-series chips only; Intel Mac users should use the browser Web
+  build (desktop Chrome / Edge 100+).
 - **Audio warnings depend on the platform probe.** Linux needs `pactl`
   (PulseAudio/PipeWire) or `wpctl`; macOS checks the default output device
   only. If the system exposes neither volume, mute nor a default device, the

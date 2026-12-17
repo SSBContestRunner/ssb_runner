@@ -42,7 +42,7 @@ letter, share a score poster and challenge a friend to the same session.
 | --- | --- | --- |
 | Web | [Open the web app](https://app.ssbrunner.com/) | Chrome or Edge 100+ on a computer or Android tablet, physical F1–F12 keys |
 | Windows x64 | `.exe` installer / `.zip` portable | Windows 10 version 1607 (build 14393) or later, or Windows 11 |
-| macOS universal | `.dmg` | macOS 13 Ventura or later |
+| macOS (Apple Silicon) | `.dmg` | macOS 13 Ventura or later |
 | Linux x86_64 | `.deb` / `.AppImage` / `.zip` | glibc 2.35 or later |
 
 ### Training in the browser
@@ -69,9 +69,9 @@ before switching from Nightly to the stable web app.
   without an admin prompt to `%LOCALAPPDATA%\Programs\SSB_Runner` and adds
   Start menu and uninstall entries. The `.zip` is portable. Both bundle the
   MSVC runtime DLLs.
-- **macOS** — the `.dmg` contains a universal app for Apple Silicon and Intel.
-  Intel support is best-effort: the bundle contains an x86_64 slice, but
-  releases are not launched on Intel hardware.
+- **macOS** — the `.dmg` (`-macos-arm64.dmg`) is an Apple Silicon-only app for
+  M-series chips. Intel Macs are not supported; use the browser Web build
+  (desktop Chrome / Edge 100+) instead.
 - **Linux** — the `.deb` installs with `apt` and pulls in the EGL/GLES runtime.
   The `.AppImage` bundles libstdc++ and libgcc but not glibc. Mounting it needs
   FUSE 2 (`libfuse2` / `fusermount`); otherwise run it with
@@ -85,6 +85,8 @@ before switching from Nightly to the stable web app.
 - macOS 12 is not supported. Flutter 3.50 builds native assets (sqlite3,
   cnativeapi, flutter_soloud, objective_c) with a fixed macOS 13 deployment
   target, and dyld refuses to load those binaries on an older system.
+- macOS desktop builds are Apple Silicon-only (`-macos-arm64.dmg`). Intel Mac
+  users should use the browser Web build (desktop Chrome / Edge 100+).
 
 ### Verify downloads
 

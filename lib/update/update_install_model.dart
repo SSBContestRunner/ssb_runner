@@ -61,9 +61,16 @@ InstallForm detectInstallForm(InstallProfile profile) {
   return switch (host.platform) {
     UpdatePlatform.windows => _windowsForm(host, profile.signals),
     UpdatePlatform.linux => _linuxForm(host, profile.signals),
-    UpdatePlatform.macos => InstallForm.macosDmg,
+    UpdatePlatform.macos => _macosForm(host),
     null => InstallForm.unsupported,
   };
+}
+
+InstallForm _macosForm(HostFacts host) {
+  if (host.arch != UpdateArch.arm64) {
+    return InstallForm.unsupported;
+  }
+  return InstallForm.macosDmg;
 }
 
 InstallForm _windowsForm(HostFacts host, InstallSignals signals) {
