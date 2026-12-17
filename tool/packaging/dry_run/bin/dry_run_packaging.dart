@@ -73,6 +73,7 @@ Future<void> main(List<String> argv) async {
     dist.path,
     version,
     '$name-$buildName$buildNumber-${options.platform}'
+    '${options.platform == 'macos' ? '-arm64' : ''}'
     '${options.target == 'exe' ? '-setup' : ''}.${options.extension}',
   );
 
@@ -91,7 +92,9 @@ Future<void> main(List<String> argv) async {
         'build_mode': 'release',
         'flavor': null,
         'channel': null,
-        'artifact_name': null,
+        'artifact_name': options.platform == 'macos'
+            ? '{{name}}-{{build_name}}{{#has_build_number}}+{{build_number}}{{/has_build_number}}-{{platform}}-arm64.{{ext}}'
+            : null,
       },
       dist,
       buildOutputDirectory: stub,

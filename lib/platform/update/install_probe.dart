@@ -35,8 +35,11 @@ UpdatePlatform? platformFromOperatingSystem(String os) => switch (os) {
   _ => null,
 };
 
-UpdateArch? archFromAbi(String abi) =>
-    abi.endsWith('_x64') ? UpdateArch.x64 : null;
+UpdateArch? archFromAbi(String abi) {
+  if (abi.endsWith('_x64')) return UpdateArch.x64;
+  if (abi.endsWith('_arm64')) return UpdateArch.arm64;
+  return null;
+}
 
 Future<InstallSignals> probeInstallSignals({
   required UpdatePlatform? platform,

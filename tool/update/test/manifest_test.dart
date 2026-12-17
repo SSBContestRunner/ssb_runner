@@ -93,6 +93,10 @@ void main() {
         first['sha256'],
         sha256.convert(utf8.encode('inno-installer')).toString(),
       );
+      final macos = assets.last! as Map<String, Object?>;
+      expect(macos['platform'], 'macos');
+      expect(macos['arch'], 'arm64');
+      expect(macos['name'], endsWith('-macos-arm64.dmg'));
       expect(
         () => buildManifestBytes(
           identity: identity,

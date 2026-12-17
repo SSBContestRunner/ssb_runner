@@ -37,7 +37,7 @@
 | 平台 | 可用 | 产物 | 最低要求 |
 | --- | --- | --- | --- |
 | Windows x64 | 是 | `.exe` 安装包 / `.zip` 便携包 | Windows 10 1607（build 14393）及以上，或 Windows 11 |
-| macOS 通用 | 是 | `.dmg` | macOS 13 Ventura 及以上 |
+| macOS（Apple Silicon） | 是 | `.dmg` | macOS 13 Ventura 及以上 |
 | Linux x86_64 | 是 | `.deb` / `.AppImage` / `.zip` | glibc 2.35 及以上 |
 | Web（Chromium） | 计划中 | — | v0.4.0（桌面 Chrome/Edge 100+；不支持手机） |
 
@@ -46,8 +46,8 @@
 - **Windows** —— `.exe` 是单文件、按用户安装的安装包，无需管理员权限，安装到
   `%LOCALAPPDATA%\Programs\SSB_Runner`，并写入开始菜单和卸载项。`.zip` 为便携包。
   两者都内置 MSVC 运行库 DLL。
-- **macOS** —— `.dmg` 内含适用于 Apple Silicon 和 Intel 的通用应用。Intel 为
-  尽力支持：包内包含 x86_64 切片，但发布版本没有在 Intel 硬件上启动验证。
+- **macOS** —— `.dmg`（`-macos-arm64.dmg`）是仅支持 Apple Silicon（M 系列芯片）
+  的应用。不支持 Intel Mac；请直接使用浏览器 Web 版（桌面 Chrome / Edge 100+）。
 - **Linux** —— `.deb` 可用 `apt` 安装，并自动拉取 EGL/GLES 运行库。`.AppImage`
   内含 libstdc++ 和 libgcc，但不含 glibc；挂载需要 FUSE 2（`libfuse2` /
   `fusermount`），否则请使用 `--appimage-extract-and-run` 运行。`.zip` 为便携包。
@@ -61,6 +61,8 @@
   因此 125%/150% 缩放时界面会被位图拉伸；逐显示器缩放从 1703 开始支持。
 - 不支持 macOS 12。Flutter 3.50 为 sqlite3、cnativeapi、flutter_soloud、
   objective_c 等原生资产固定了 macOS 13 部署目标，旧系统上的 dyld 会拒绝加载。
+- macOS 桌面端仅支持 Apple Silicon（`-macos-arm64.dmg`）。Intel Mac 用户请直接
+  使用浏览器 Web 版（桌面 Chrome / Edge 100+）。
 
 ### 校验下载
 

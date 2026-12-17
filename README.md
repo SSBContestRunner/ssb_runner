@@ -38,7 +38,7 @@ Desktop releases are available now. The browser build is a release target from
 | Platform | Available | Package | Minimum |
 | --- | --- | --- | --- |
 | Windows x64 | Yes | `.exe` installer / `.zip` portable | Windows 10 version 1607 (build 14393) or later, or Windows 11 |
-| macOS universal | Yes | `.dmg` | macOS 13 Ventura or later |
+| macOS (Apple Silicon) | Yes | `.dmg` | macOS 13 Ventura or later |
 | Linux x86_64 | Yes | `.deb` / `.AppImage` / `.zip` | glibc 2.35 or later |
 | Web (Chromium) | Planned | — | v0.4.0 (desktop Chrome/Edge 100+; phones unsupported) |
 
@@ -48,9 +48,9 @@ Desktop releases are available now. The browser build is a release target from
   without an admin prompt to `%LOCALAPPDATA%\Programs\SSB_Runner` and adds
   Start menu and uninstall entries. The `.zip` is portable. Both bundle the
   MSVC runtime DLLs.
-- **macOS** — the `.dmg` contains a universal app for Apple Silicon and Intel.
-  Intel support is best-effort: the bundle contains an x86_64 slice, but
-  releases are not launched on Intel hardware.
+- **macOS** — the `.dmg` (`-macos-arm64.dmg`) is an Apple Silicon-only app for
+  M-series chips. Intel Macs are not supported; use the browser Web build
+  (desktop Chrome / Edge 100+) instead.
 - **Linux** — the `.deb` installs with `apt` and pulls in the EGL/GLES runtime.
   The `.AppImage` bundles libstdc++ and libgcc but not glibc. Mounting it needs
   FUSE 2 (`libfuse2` / `fusermount`); otherwise run it with
@@ -67,6 +67,8 @@ Desktop releases are available now. The browser build is a release target from
 - macOS 12 is not supported. Flutter 3.50 builds native assets (sqlite3,
   cnativeapi, flutter_soloud, objective_c) with a fixed macOS 13 deployment
   target, and dyld refuses to load those binaries on an older system.
+- macOS desktop builds are Apple Silicon-only (`-macos-arm64.dmg`). Intel Mac
+  users should use the browser Web build (desktop Chrome / Edge 100+).
 
 ### Verify downloads
 

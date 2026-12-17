@@ -134,12 +134,14 @@ Structure checklist (keep sections and bullet points 1-to-1 aligned between ZH a
 5. **Known Limitations** (append `（Alpha）` / `(Alpha)` for prereleases):
    Preview notice (if alpha), DB compatibility/downgrade floor, Web scope
    (supported browsers, phone block, per-origin storage backup reminder), desktop
-   OS floors, unsigned installers, and out-of-scope features.
+   OS floors, the macOS Apple Silicon-only requirement (Intel Mac users should
+   use the Web build), unsigned installers, and out-of-scope features.
 6. **Platforms and Installation**: List desktop artifacts (Windows `.exe`/`.zip`,
-   macOS `.dmg`, Linux `.deb`/`.AppImage`/`.zip`), Web channels (note that
-   prerelease tags with `-` skip `https://app.ssbrunner.com` and preview on
-   `https://nightly.ssbrunner.com`), and unsigned installer instructions
-   (Windows SmartScreen, macOS Gatekeeper).
+   macOS `.dmg` — mark it as Apple Silicon-only and named `-macos-arm64.dmg`,
+   directing Intel Mac users to the Web build, Linux `.deb`/`.AppImage`/`.zip`),
+   Web channels (note that prerelease tags with `-` skip
+   `https://app.ssbrunner.com` and preview on `https://nightly.ssbrunner.com`),
+   and unsigned installer instructions (Windows SmartScreen, macOS Gatekeeper).
 
 ### 5. Validate Locally
 
