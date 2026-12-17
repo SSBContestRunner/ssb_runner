@@ -267,9 +267,7 @@ class ContestStateChangeHandler {
         _txGeneration++;
         _audioPlayer.resetStream();
       case MoveFocus(:final target):
-        if (target == QsoFocusTarget.exchange) {
-          _inputHandler.requestFocusExchange();
-        }
+        _applyMoveFocus(target);
       case ClearInput():
         _inputHandler.clear();
       case UpdateRetryTimer(:final policy):
@@ -282,6 +280,13 @@ class ContestStateChangeHandler {
         await _abandonAndFetchNext(effect, batchGen: batchGen);
       case NotifyIgnoredShortcut():
         break;
+    }
+  }
+
+  /// Moves the caret to [target]; callsign focus needs no input-stream cue.
+  void _applyMoveFocus(QsoFocusTarget target) {
+    if (target == QsoFocusTarget.exchange) {
+      _inputHandler.requestFocusExchange();
     }
   }
 

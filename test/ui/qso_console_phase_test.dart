@@ -623,6 +623,30 @@ void main() {
     expect(harness.inputHandler.isQsoComposing, isFalse);
     await _spaceTap(tester);
     expect(_node(tester, _exchangeKey).hasPrimaryFocus, isTrue);
+
+    final exchangeController = _controller(tester, _exchangeKey)
+      ..value = const TextEditingValue(
+        text: '12a',
+        selection: TextSelection.collapsed(offset: 3),
+        composing: TextRange(start: 0, end: 3),
+      );
+    await tester.pump();
+    expect(harness.inputHandler.isQsoComposing, isTrue);
+    await _sendSpace(tester);
+    expect(_node(tester, _exchangeKey).hasPrimaryFocus, isTrue);
+    expect(exchangeController.value.text, '12a');
+    expect(
+      exchangeController.value.composing,
+      const TextRange(start: 0, end: 3),
+    );
+
+    exchangeController.value = exchangeController.value.copyWith(
+      composing: TextRange.empty,
+    );
+    await tester.pump();
+    expect(harness.inputHandler.isQsoComposing, isFalse);
+    await _spaceTap(tester);
+    expect(_node(tester, _callKey).hasPrimaryFocus, isTrue);
     expect(tester.takeException(), isNull);
     await harness.tearDown(tester);
   });

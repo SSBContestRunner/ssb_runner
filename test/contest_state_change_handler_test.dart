@@ -24,6 +24,7 @@ import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart'
 import 'package:ssb_runner/contest_run/new/contest_state_change_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
@@ -2239,6 +2240,119 @@ void main() {
       },
     );
 
+    test(
+      'a late unmatched batch on a paused or disposed handler is ignored',
+      () async {
+        final setup = await _rigWithLoader(_PileupPieceLoader());
+        final rig = setup.rig;
+        rig.input.onCallEdit('W9QQ');
+        final effect = SendUnmatchedCallThenReplay(
+          input: InputSnapshot(
+            call: 'W9QQ',
+            exchange: '',
+            editRevision: rig.input.editRevision,
+          ),
+          replay: DelayedRemoteAudio(
+            delay: const Duration(milliseconds: 500),
+            playType: PlayCall(callToPlay: 'W9QQ'),
+            targetCall: 'W9QQ',
+          ),
+        );
+
+        rig.handler.pause();
+        await rig.handler.runEffects([effect]);
+        await pumpEventQueue();
+        rig.handler.resume();
+        rig.handler.dispose();
+        await rig.handler.runEffects([effect]);
+        await pumpEventQueue();
+
+        expect(setup.loader.ownCalls, isEmpty);
+        expect(setup.engine.segments, isEmpty);
+        expect(setup.scheduler.activeTimers, 0);
+      },
+    );
+
+    test('a stale snapshot is ignored before any readback', () async {
+      final setup = await _rigWithLoader(_PileupPieceLoader());
+      final rig = setup.rig;
+      rig.input.onCallEdit('W9QQ');
+
+      await rig.handler.runEffects([
+        SendUnmatchedCallThenReplay(
+          // The default revision 0 predates the edit above.
+          input: const InputSnapshot(call: 'W9QQ', exchange: ''),
+          replay: DelayedRemoteAudio(
+            delay: const Duration(milliseconds: 500),
+            playType: PlayCall(callToPlay: 'W9QQ'),
+            targetCall: 'W9QQ',
+          ),
+        ),
+      ]);
+      await pumpEventQueue();
+
+      expect(setup.loader.ownCalls, isEmpty);
+      expect(setup.engine.segments, isEmpty);
+      expect(setup.scheduler.activeTimers, 0);
+    });
+
+    test(
+      'a replacement batch restores the suspended listening timer',
+      () async {
+        final setup = await _rigWithLoader(
+          _PileupPieceLoader(),
+          retryTimeout: const Duration(milliseconds: 100),
+        );
+        final rig = setup.rig;
+        await rig.handler.runEffects([UpdateRetryTimer(RetryTimerPolicy.arm)]);
+        rig.input.onCallEdit('W9QQ');
+        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+        await pumpEventQueue();
+        expect(setup.scheduler.activeTimers, 0);
+
+        await rig.handler.runEffects([MoveFocus(QsoFocusTarget.callSign)]);
+        await Future<void>.delayed(const Duration(milliseconds: 180));
+        await pumpEventQueue();
+
+        expect(
+          rig.transitions.any(
+            (transition) => transition.event is EvtIdleTimeout,
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test('a delayed replay effect restores the listening timer after an '
+        'unmatched request', () async {
+      final setup = await _rigWithLoader(
+        _PileupPieceLoader(),
+        retryTimeout: const Duration(milliseconds: 100),
+      );
+      final rig = setup.rig;
+      await rig.handler.runEffects([UpdateRetryTimer(RetryTimerPolicy.arm)]);
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+
+      await rig.handler.runEffects([
+        DelayedRemoteAudio(
+          delay: const Duration(milliseconds: 500),
+          playType: PlayCall(callToPlay: 'W9QQ'),
+          targetCall: 'W9QQ',
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(setup.scheduler.activeTimers, 1);
+      await Future<void>.delayed(const Duration(milliseconds: 180));
+      await pumpEventQueue();
+
+      expect(
+        rig.transitions.any((transition) => transition.event is EvtIdleTimeout),
+        isTrue,
+      );
+    });
+
     test('B11 failure restores the 10 s idle timer', () async {
       final loader = _PileupPieceLoader()..failOwnCall = true;
       final rig = await _rig(
@@ -2423,6 +2537,7 @@ Future<_UnmatchedFixture> _startUnmatched({
 Future<_LoaderSetup> _rigWithLoader(
   _PileupPieceLoader loader, {
   SingleCallRunState? initial,
+  Duration? retryTimeout,
 }) async {
   final engine = _ControllableAudioEngine();
   final player = AudioPlayer(engine: engine);
@@ -2432,6 +2547,7 @@ Future<_LoaderSetup> _rigWithLoader(
     initialState: initial ?? _waitingCallCopy(),
     audioLoader: loader,
     audioPlayer: player,
+    retryTimeout: retryTimeout,
     delayedReplayTimerFactory: scheduler.create,
   );
   addTearDown(() async {
