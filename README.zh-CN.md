@@ -10,14 +10,16 @@
 
 <p align="center">
   <a href="https://github.com/SSBContestRunner/ssb_runner/releases/latest"><img src="https://img.shields.io/github/v/release/SSBContestRunner/ssb_runner?label=release&color=0059BA" alt="最新版本"></a>
-  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-0059BA" alt="支持平台">
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Web-0059BA" alt="支持平台">
   <a href="https://codecov.io/gh/SSBContestRunner/ssb_runner"><img src="https://img.shields.io/codecov/c/github/SSBContestRunner/ssb_runner?color=0059BA" alt="测试覆盖率"></a>
   <a href="https://sonarcloud.io/summary/new_code?id=SSBContestRunner_ssb_runner"><img src="https://sonarcloud.io/api/project_badges/measure?project=SSBContestRunner_ssb_runner&metric=alert_status" alt="代码质量门禁"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="许可证"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/SSBContestRunner/ssb_runner/releases/latest"><strong>下载最新版本</strong></a>
+  <a href="https://app.ssbrunner.com/"><strong>在线训练</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/SSBContestRunner/ssb_runner/releases/latest"><strong>下载桌面版</strong></a>
   &nbsp;·&nbsp;
   <a href="https://ssbrunner.com/">官网</a>
   &nbsp;·&nbsp;
@@ -30,18 +32,28 @@
 
 灵感来自 [MorseRunner](https://github.com/w7sst/MorseRunner)。
 
-## 下载
+## 在线训练与桌面下载
 
-桌面版现已发布。浏览器版从 **v0.4.0** 起成为正式发布目标，当前 **0.3.x** 不包含 Web 下载。
+[SSB Runner v0.4.0](docs/release/0.4.0-zh.md) 新增 Web 稳定版。无论在浏览器还是桌面客户端中，你都可以用单个字母从叠呼中选台、分享成绩海报，或邀请朋友挑战同一组题目。
 
-| 平台 | 可用 | 产物 | 最低要求 |
-| --- | --- | --- | --- |
-| Windows x64 | 是 | `.exe` 安装包 / `.zip` 便携包 | Windows 10 1607（build 14393）及以上，或 Windows 11 |
-| macOS 通用 | 是 | `.dmg` | macOS 13 Ventura 及以上 |
-| Linux x86_64 | 是 | `.deb` / `.AppImage` / `.zip` | glibc 2.35 及以上 |
-| Web（Chromium） | 计划中 | — | v0.4.0（桌面 Chrome/Edge 100+；不支持手机） |
+| 平台 | 使用方式 | 系统与设备要求 |
+| --- | --- | --- |
+| Web | [打开网页版](https://app.ssbrunner.com/) | 电脑或 Android 平板上的 Chrome / Edge 100+，需要支持 F1–F12 的物理键盘 |
+| Windows x64 | `.exe` 安装包 / `.zip` 便携包 | Windows 10 1607（build 14393）及以上，或 Windows 11 |
+| macOS 通用 | `.dmg` | macOS 13 Ventura 及以上 |
+| Linux x86_64 | `.deb` / `.AppImage` / `.zip` | glibc 2.35 及以上 |
 
-### 产物说明
+### 在浏览器中训练
+
+手机可以扫码保存成绩海报，但不支持训练。训练需要较大的屏幕和物理键盘。同一站点一次只能在一个标签页中运行训练程序。
+
+浏览器按站点将训练历史保存在本机。**清除站点数据会删除该站点的训练历史。** 请定期备份。从 Nightly 切换到稳定版时，按以下步骤转移记录。
+
+1. 在 [Nightly](https://nightly.ssbrunner.com/) 中选择 **设置 → 系统 → 备份历史**，保存备份文件。
+2. 打开 [Web 稳定版](https://app.ssbrunner.com/)。如果已有训练记录，请先单独备份。**恢复操作会替换目标站点的全部历史。**
+3. 选择 **设置 → 系统 → 恢复历史**，选取 Nightly 的备份文件，核对 QSO 数量后确认 **替换历史**。
+
+### 桌面安装包
 
 - **Windows** —— `.exe` 是单文件、按用户安装的安装包，无需管理员权限，安装到
   `%LOCALAPPDATA%\Programs\SSB_Runner`，并写入开始菜单和卸载项。`.zip` 为便携包。
@@ -51,9 +63,6 @@
 - **Linux** —— `.deb` 可用 `apt` 安装，并自动拉取 EGL/GLES 运行库。`.AppImage`
   内含 libstdc++ 和 libgcc，但不含 glibc；挂载需要 FUSE 2（`libfuse2` /
   `fusermount`），否则请使用 `--appimage-extract-and-run` 运行。`.zip` 为便携包。
-- **Web** —— 仅支持 Chromium 的浏览器版计划于 v0.4.0 发布，面向桌面端
-  Chrome/Edge 100+ 与 Android 平板；手机端会在加载时被拦截，因为训练控制台依赖
-  F1–F12 物理键盘。
 
 ### 平台说明
 
@@ -99,7 +108,7 @@
 **复制诊断信息** 收集证据。构建配置了崩溃上报端点时会显示 **发送报告**。
 **关闭** 返回应用。
 
-日志写在应用数据目录下的 `log/`：
+Web 版请在刷新或关闭标签页前点击 **导出日志** 下载诊断文件。桌面版将日志写入应用数据目录下的 `log/` 文件夹。
 
 - Windows：`%APPDATA%\com.ssbrunner\ssb_runner\log`
 - macOS（发布版运行在沙盒中）：
