@@ -463,18 +463,24 @@ test('loader logo is an inline PNG thumbnail derived from the master logo', () =
 
   const regionStart = loaderMatch.index + loaderMatch[0].length;
   assert.ok(titleMatch.index > regionStart, '#ssb-loader must precede title');
-  const region = html.slice(regionStart, titleMatch.index);
-
-  const withoutComments = region.replace(/<!--[\s\S]*?-->/g, '');
-  const imgTags = withoutComments.match(/<img\b[^>]*>/gi) ?? [];
+  const region = html.slice(regionStart, titleMatch.index).trim();
+  const beginMarker = '<!--SSB_LOADER_LOGO_BEGIN-->';
+  const endMarker = '<!--SSB_LOADER_LOGO_END-->';
+  assert.ok(
+    region.startsWith(beginMarker) && region.endsWith(endMarker),
+    'loader logo markup must be wrapped by the loader logo markers',
+  );
+  const inner = region
+    .slice(beginMarker.length, region.length - endMarker.length)
+    .trim();
+  const imgTags = inner.match(/<img\b[^>]*>/gi) ?? [];
   assert.equal(
     imgTags.length,
     1,
     'loader logo area must contain exactly one <img>',
   );
   const tag = imgTags[0];
-  const remainder = withoutComments.replace(tag, '').replace(/\s+/g, '');
-  assert.equal(remainder, '', 'loader logo area must not contain other markup');
+  assert.equal(inner, tag, 'loader logo area must not contain other markup');
   assert.ok(
     !/<svg\b/i.test(region),
     'loader logo area must not contain an SVG',
