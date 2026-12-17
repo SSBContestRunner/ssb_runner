@@ -767,6 +767,17 @@ class _QsoInputAreaState extends State<_QsoInputArea> {
         }
         return;
       }
+      // The operator may have focused another control while our own unfocus
+      // was waiting for the frame; never steal that focus back for a repair.
+      final primaryFocus = FocusManager.instance.primaryFocus;
+      if (primaryFocus != null &&
+          primaryFocus != node &&
+          primaryFocus is! FocusScopeNode) {
+        if (_reattachRequest == request) {
+          _reattachRequest = null;
+        }
+        return;
+      }
       node.requestFocus();
       _afterFrame(() {
         if (_reattachRequest == request) {

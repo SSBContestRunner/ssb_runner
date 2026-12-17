@@ -34,6 +34,9 @@ import 'package:ssb_runner/training/training_profile.dart';
 
 const _defaultTimeoutDuration = Duration(seconds: 10);
 
+/// Outcome of trying to enqueue one of our own transmissions.
+enum _MyAudioOutcome { queued, empty, stale, failed }
+
 /// The single place where QSO side effects happen.
 ///
 /// It executes the declarative [QsoEffect] list produced by a transition and
@@ -117,6 +120,12 @@ class ContestStateChangeHandler {
   Timer? _delayedReplayTimer;
   int _delayedReplayRequest = 0;
 
+  /// Value key of the active unmatched Enter readback request:
+  /// `(roundGeneration, editRevision, call, exchange)`. While set, repeated
+  /// identical Enter presses coalesce into the same request no matter which
+  /// stage it is in (composition, own playback, 500 ms hold, group loading).
+  (int, int, String, String)? _unmatchedReplayKey;
+
   /// Monotonic token for the current transmission. Starting a transmission or
   /// stopping all audio bumps it, so a completion that arrives afterwards is
   /// silently discarded instead of advancing a state the operator left.
@@ -144,7 +153,7 @@ class ContestStateChangeHandler {
     _disposed = true;
     _isPaused = false;
     _txGeneration++;
-    _cancelDelayedReplay();
+    _cancelDelayedReplay(reason: 'disposed');
     _cancelPreparedAudio();
     _completeResumeWaiter();
     _retryTimer?.cancel();
@@ -156,7 +165,7 @@ class ContestStateChangeHandler {
   void pause() {
     _isPaused = true;
     _resumeCompleter ??= Completer<void>();
-    _cancelDelayedReplay();
+    _cancelDelayedReplay(reason: 'paused');
     _retryTimer?.cancel();
     _retryTimer = null;
   }
@@ -189,11 +198,26 @@ class ContestStateChangeHandler {
   ///   [StopAudio]) always run, so a signed-off QSO is never lost and the
   ///   machine never parks in the sign-off state.
   Future<void> runEffects(List<QsoEffect> effects) async {
-    // Any new transition invalidates a pending no-match replay unless it is the
-    // transition that schedules one. Relying on `_txGeneration` alone would miss
-    // consecutive submissions that never transmitted our audio.
+    // The unmatched Enter readback is its own single-effect batch. Compare its
+    // value key with the active request before touching any timer, so a repeat
+    // of the same draft coalesces instead of cancelling and restarting itself.
+    if (effects.length == 1 && effects.single is SendUnmatchedCallThenReplay) {
+      _acceptUnmatchedCallThenReplay(
+        effects.single as SendUnmatchedCallThenReplay,
+      );
+      return;
+    }
+    // Any other new transition invalidates a pending no-match replay unless it
+    // is the transition that schedules one. Relying on `_txGeneration` alone
+    // would miss consecutive submissions that never transmitted our audio.
     if (!effects.any((effect) => effect is DelayedRemoteAudio)) {
-      _cancelDelayedReplay();
+      final hadUnmatched = _cancelDelayedReplay();
+      // A new batch owns the listening timeout again. If the readback had
+      // suspended it, restore it unless a pause/dispose or a later
+      // UpdateRetryTimer in this same batch supersedes the decision.
+      if (hadUnmatched && _retryArmed && !_isPaused && !_disposed) {
+        _armRetryTimer();
+      }
     }
     int? batchGen;
     for (final effect in effects) {
@@ -235,6 +259,10 @@ class ContestStateChangeHandler {
         await _playRemoteAudio(effect, batchGen: batchGen);
       case DelayedRemoteAudio():
         _scheduleDelayedReplay(effect);
+      case SendUnmatchedCallThenReplay():
+        // Handled directly at the top of [runEffects] so the request is
+        // accepted synchronously before any cancellation.
+        break;
       case StopAudio():
         _txGeneration++;
         _audioPlayer.resetStream();
@@ -275,7 +303,6 @@ class ContestStateChangeHandler {
   /// completion callback, if any, is observed off the critical path.
   Future<int> _playMyAudio(PlayMyAudio effect) async {
     final generation = ++_txGeneration;
-    final loadWatch = Stopwatch()..start();
     log.debug(
       'transmission started',
       tag: 'contest.tx',
@@ -286,30 +313,16 @@ class ContestStateChangeHandler {
       },
     );
 
-    Uint8List pcm;
-    try {
-      pcm = await _composeMyAudio(effect.spec);
-    } on Object catch (error, stackTrace) {
-      // Audio is presentation only: a failed clip must never block the QSO.
-      log.error(
-        'Failed to compose my audio',
-        tag: 'contest.state',
-        fields: {'spec': effect.spec.runtimeType.toString()},
-        error: error,
-        stackTrace: stackTrace,
-      );
-      return generation;
-    }
-    if (_disposed || generation != _txGeneration) {
-      return generation;
-    }
-
-    _audioPlayer.addAudioData(
-      pcm,
-      isResetCurrentStream: true,
-      isMyAudio: true,
-      loadMs: loadWatch.elapsedMilliseconds,
+    final outcome = await _queueMyAudio(
+      spec: effect.spec,
+      generation: generation,
+      isStillValid: () => true,
+      checkPaused: false,
+      logFields: {'txGen': generation},
     );
+    if (outcome == _MyAudioOutcome.failed || outcome == _MyAudioOutcome.stale) {
+      return generation;
+    }
 
     final onComplete = effect.onComplete;
     if (onComplete != null) {
@@ -322,6 +335,60 @@ class ContestStateChangeHandler {
       );
     }
     return generation;
+  }
+
+  /// Composes [spec] and enqueues it as our own transmission.
+  ///
+  /// Shared by normal transmissions and the unmatched Enter readback. Callers
+  /// bind the transaction generation before composing and re-check it after
+  /// the await, so a stop, pause, dispose or newer request can never enqueue
+  /// stale audio.
+  Future<_MyAudioOutcome> _queueMyAudio({
+    required MyAudioSpec spec,
+    required int generation,
+    required bool Function() isStillValid,
+    required bool checkPaused,
+    Map<String, Object?> logFields = const <String, Object?>{},
+  }) async {
+    if (checkPaused && (_disposed || _isPaused || !isStillValid())) {
+      return _MyAudioOutcome.stale;
+    }
+    final loadWatch = Stopwatch()..start();
+    Uint8List pcm;
+    try {
+      pcm = await _composeMyAudio(spec);
+    } on Object catch (error, stackTrace) {
+      // Audio is presentation only: a failed clip must never block the QSO.
+      log.error(
+        'Failed to compose my audio',
+        tag: 'contest.state',
+        fields: {...logFields, 'spec': spec.runtimeType.toString()},
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return _MyAudioOutcome.failed;
+    }
+    if (_disposed ||
+        generation != _txGeneration ||
+        !isStillValid() ||
+        (checkPaused && _isPaused)) {
+      return _MyAudioOutcome.stale;
+    }
+    if (pcm.isEmpty) {
+      log.debug(
+        'my audio empty',
+        tag: 'contest.state',
+        fields: {...logFields, 'spec': spec.runtimeType.toString()},
+      );
+    }
+
+    _audioPlayer.addAudioData(
+      pcm,
+      isResetCurrentStream: true,
+      isMyAudio: true,
+      loadMs: loadWatch.elapsedMilliseconds,
+    );
+    return pcm.isEmpty ? _MyAudioOutcome.empty : _MyAudioOutcome.queued;
   }
 
   /// Waits for one transmission to finish, then routes its completion event.
@@ -870,17 +937,247 @@ class ContestStateChangeHandler {
 
   // region delayed replay
 
+  bool _isUnmatchedReplayValid(int request, (int, int, String, String) key) =>
+      !_disposed &&
+      !_isPaused &&
+      request == _delayedReplayRequest &&
+      _unmatchedReplayKey == key &&
+      key.$1 == _roundGeneration;
+
+  void _logUnmatched({
+    required String stage,
+    required int round,
+    required int request,
+    required (int, int, String, String)? key,
+    String? reason,
+    Map<String, Object?> extra = const <String, Object?>{},
+  }) {
+    log.debug(
+      'unmatched call replay',
+      tag: 'contest.replay',
+      fields: <String, Object?>{
+        'stage': stage,
+        'round': round,
+        'request': request,
+        if (key != null) ...{
+          'editRevision': key.$2,
+          'call': key.$3,
+          'exchange': key.$4,
+        },
+        'reason': ?reason,
+        ...extra,
+      },
+    );
+  }
+
   /// Drops the pending no-match replay and makes every in-flight copy of it
-  /// observe that it was superseded.
-  void _cancelDelayedReplay() {
+  /// observe that it was superseded. Returns whether an unmatched readback
+  /// request was active.
+  bool _cancelDelayedReplay({String reason = 'superseded'}) {
+    final key = _unmatchedReplayKey;
+    final request = _delayedReplayRequest;
+    if (key != null) {
+      _logUnmatched(
+        stage: 'cancelled',
+        round: key.$1,
+        request: request,
+        key: key,
+        reason: reason,
+      );
+    }
+    _unmatchedReplayKey = null;
     _delayedReplayRequest++;
     _delayedReplayTimer?.cancel();
     _delayedReplayTimer = null;
+    return key != null;
   }
 
-  /// Schedules the one replay a no-match decision is allowed to own.
+  /// Synchronously validates and registers one unmatched Enter readback.
+  ///
+  /// Must run before the old cancellation logic: an identical draft is
+  /// coalesced while the request is still valid in any stage; a different
+  /// draft first invalidates the old request and then starts a fresh one.
+  void _acceptUnmatchedCallThenReplay(SendUnmatchedCallThenReplay effect) {
+    final snapshot = effect.input;
+    final round = _roundGeneration;
+    final key = (
+      round,
+      snapshot.editRevision,
+      snapshot.call,
+      snapshot.exchange,
+    );
+    if (_disposed || _isPaused) {
+      _logUnmatched(
+        stage: 'cancelled',
+        round: round,
+        request: _delayedReplayRequest,
+        key: key,
+        reason: _disposed ? 'disposed' : 'paused',
+      );
+      return;
+    }
+    if (snapshot.editRevision != _inputHandler.editRevision) {
+      _logUnmatched(
+        stage: 'cancelled',
+        round: round,
+        request: _delayedReplayRequest,
+        key: key,
+        reason: 'staleSnapshot',
+      );
+      return;
+    }
+    final currentRequest = _delayedReplayRequest;
+    if (_unmatchedReplayKey == key &&
+        _isUnmatchedReplayValid(currentRequest, key)) {
+      _logUnmatched(
+        stage: 'coalesced',
+        round: round,
+        request: currentRequest,
+        key: key,
+      );
+      return;
+    }
+
+    // A different value key (or an older timer-only replay) is superseded.
+    _cancelDelayedReplay(reason: 'replaced');
+    final request = _delayedReplayRequest;
+    _unmatchedReplayKey = key;
+    // Hold the 10 s listening timeout while our readback and the replay that
+    // follows it run; it is restored when this request settles or is cancelled.
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _logUnmatched(stage: 'accepted', round: round, request: request, key: key);
+
+    final generation = ++_txGeneration;
+    unawaited(_runUnmatchedCallThenReplay(effect, request, key, generation));
+  }
+
+  Future<void> _runUnmatchedCallThenReplay(
+    SendUnmatchedCallThenReplay effect,
+    int request,
+    (int, int, String, String) key,
+    int generation,
+  ) async {
+    bool isValid() => _isUnmatchedReplayValid(request, key);
+    final outcome = await _queueMyAudio(
+      spec: MyHisCall(call: effect.input.call),
+      generation: generation,
+      isStillValid: isValid,
+      checkPaused: true,
+      logFields: {'round': key.$1, 'request': request},
+    );
+    if (outcome == _MyAudioOutcome.stale) {
+      return;
+    }
+    if (outcome == _MyAudioOutcome.failed || outcome == _MyAudioOutcome.empty) {
+      if (!isValid()) {
+        return;
+      }
+      _releaseUnmatchedReplay(
+        request,
+        key,
+        stage: 'cancelled',
+        reason: outcome == _MyAudioOutcome.failed
+            ? 'composeFailed'
+            : 'emptyPcm',
+      );
+      return;
+    }
+    if (!isValid()) {
+      return;
+    }
+    _logUnmatched(
+      stage: 'callQueued',
+      round: key.$1,
+      request: request,
+      key: key,
+    );
+    unawaited(_watchUnmatchedCallFinished(effect, request, key));
+  }
+
+  /// Waits off the command queue until our readback really finished, then
+  /// starts the single 500 ms hold before the whole-group replay.
+  Future<void> _watchUnmatchedCallFinished(
+    SendUnmatchedCallThenReplay effect,
+    int request,
+    (int, int, String, String) key,
+  ) async {
+    bool isValid() => _isUnmatchedReplayValid(request, key);
+    await _waitAudioNotPlaying();
+    if (!isValid()) {
+      return;
+    }
+    _logUnmatched(
+      stage: 'callFinished',
+      round: key.$1,
+      request: request,
+      key: key,
+    );
+    final replay = effect.replay;
+    _startDelayedReplayTimer(
+      replay,
+      isValid,
+      onTimerFired: () {
+        _logUnmatched(
+          stage: 'loading',
+          round: key.$1,
+          request: request,
+          key: key,
+        );
+      },
+      onValidFinished: (succeeded) {
+        _releaseUnmatchedReplay(
+          request,
+          key,
+          stage: 'finished',
+          reason: succeeded ? null : 'loadFailed',
+        );
+      },
+    );
+    _logUnmatched(
+      stage: 'scheduled',
+      round: key.$1,
+      request: request,
+      key: key,
+      extra: {'delayMs': replay.delay.inMilliseconds},
+    );
+  }
+
+  /// Releases a still-valid unmatched request and restores the 10 s retry
+  /// timer exactly once. Invalid (superseded) requests do nothing, so an old
+  /// finally can never clear a newer key or override a newer timer decision.
+  void _releaseUnmatchedReplay(
+    int request,
+    (int, int, String, String) key, {
+    required String stage,
+    String? reason,
+  }) {
+    if (!_isUnmatchedReplayValid(request, key)) {
+      return;
+    }
+    _logUnmatched(
+      stage: stage,
+      round: key.$1,
+      request: request,
+      key: key,
+      reason: reason,
+    );
+    _unmatchedReplayKey = null;
+    _delayedReplayRequest++;
+    _delayedReplayTimer?.cancel();
+    _delayedReplayTimer = null;
+    if (_retryArmed && !_isPaused && !_disposed) {
+      _armRetryTimer();
+    }
+  }
+
+  /// Cancels any previous request, then schedules the one replay a no-match
+  /// decision is allowed to own (semicolon / F2 / F5 legacy path).
   void _scheduleDelayedReplay(DelayedRemoteAudio effect) {
-    _cancelDelayedReplay();
+    final hadUnmatched = _cancelDelayedReplay();
+    if (hadUnmatched && _retryArmed && !_isPaused && !_disposed) {
+      _armRetryTimer();
+    }
     final request = _delayedReplayRequest;
     final round = _roundGeneration;
 
@@ -890,23 +1187,42 @@ class ContestStateChangeHandler {
         request == _delayedReplayRequest &&
         round == _roundGeneration;
 
+    _startDelayedReplayTimer(effect, isValid);
+  }
+
+  /// Starts the single 500 ms timer for an already established request.
+  ///
+  /// The unmatched Enter path calls this only after that request's own
+  /// readback finished, so it never cancels or restarts itself.
+  void _startDelayedReplayTimer(
+    DelayedRemoteAudio effect,
+    bool Function() isValid, {
+    void Function()? onTimerFired,
+    void Function(bool succeeded)? onValidFinished,
+  }) {
+    _delayedReplayTimer?.cancel();
     _delayedReplayTimer = _delayedReplayTimerFactory(effect.delay, () {
       _delayedReplayTimer = null;
       if (!isValid()) {
         return;
       }
-      unawaited(_playDelayedReplay(effect, isValid));
+      onTimerFired?.call();
+      unawaited(
+        _playDelayedReplay(effect, isValid, onValidFinished: onValidFinished),
+      );
     });
   }
 
   Future<void> _playDelayedReplay(
     DelayedRemoteAudio effect,
-    bool Function() isValid,
-  ) async {
+    bool Function() isValid, {
+    void Function(bool succeeded)? onValidFinished,
+  }) async {
     await _waitUntilResumed();
     if (!isValid()) {
       return;
     }
+    var succeeded = true;
     try {
       await _playAudioByPlayType(
         effect.playType,
@@ -918,6 +1234,7 @@ class ContestStateChangeHandler {
         isStillValid: isValid,
       );
     } on Object catch (error, stackTrace) {
+      succeeded = false;
       log.error(
         'Failed to play the delayed replay',
         tag: 'contest.state',
@@ -926,7 +1243,14 @@ class ContestStateChangeHandler {
         stackTrace: stackTrace,
       );
     }
-    if (!isValid() || !_retryArmed) {
+    if (!isValid()) {
+      return;
+    }
+    if (onValidFinished != null) {
+      onValidFinished(succeeded);
+      return;
+    }
+    if (!_retryArmed) {
       return;
     }
     // The replay restarts the listening window, so a quiet round does not
@@ -957,7 +1281,7 @@ class ContestStateChangeHandler {
     }
     // Typing a new guess must silence a pending full-group replay; the new key
     // press will decide again from scratch.
-    _cancelDelayedReplay();
+    _cancelDelayedReplay(reason: 'inputEdited');
     if (!_retryArmed) {
       return;
     }

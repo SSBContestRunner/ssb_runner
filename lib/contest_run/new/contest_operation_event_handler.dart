@@ -98,6 +98,7 @@ class ContestOperationEventHandler {
     final input = InputSnapshot(
       call: _inputHandler.hisCall,
       exchange: _inputHandler.exchange,
+      editRevision: _inputHandler.editRevision,
     );
 
     final QsoCommand command;

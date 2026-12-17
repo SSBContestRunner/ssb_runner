@@ -9,10 +9,17 @@ import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run
 /// this one snapshot, so an edit that lands while a database lookup or an audio
 /// load is in flight can never make the three disagree.
 class InputSnapshot {
-  const new({required this.call, required this.exchange});
+  const new({
+    required this.call,
+    required this.exchange,
+    this.editRevision = 0,
+  });
 
   final String call;
   final String exchange;
+
+  /// Revision of the two input fields at the instant this snapshot was taken.
+  final int editRevision;
 
   bool get hasCall => call.isNotEmpty;
   bool get hasExchange => exchange.isNotEmpty;
@@ -141,6 +148,18 @@ class DelayedRemoteAudio extends QsoEffect {
   final String targetCall;
   final String? accentDir;
   final Map<String, String> pileupAccents;
+}
+
+/// Read the unmatched input back in our own voice, then replay the whole
+/// pile-up after [replay]'s delay starts at the end of that readback.
+///
+/// The callsign is read straight from [input], so the speech and the snapshot
+/// used for coalescing can never drift apart.
+class SendUnmatchedCallThenReplay extends QsoEffect {
+  new({required this.input, required this.replay});
+
+  final InputSnapshot input;
+  final DelayedRemoteAudio replay;
 }
 
 /// Stop all audio and invalidate every pending transmission completion.

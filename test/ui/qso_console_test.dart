@@ -34,6 +34,7 @@ import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list_c
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
+import '../helpers/qso_test_rig.dart';
 import 'test_fonts.dart';
 
 void main() {
@@ -953,6 +954,272 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     },
   );
+  for (final difficulty in const [
+    TrainingDifficulty.beginner,
+    TrainingDifficulty.standard,
+    TrainingDifficulty.advanced,
+  ]) {
+    testWidgets(
+      'unmatched Enter never reveals a match in the console (${difficulty.name})',
+      (tester) async {
+        await _ensureAppFonts(tester);
+        final engine = QsoTestAudioEngine();
+        final player = AudioPlayer(engine: engine);
+        await player.startPlay();
+        final loader = QsoTestPileupLoader();
+        final scheduler = QsoTestManualTimerScheduler();
+        final rig = await createQsoTestRig(
+          initialState: _replayWaitingState(),
+          audioLoader: loader,
+          audioPlayer: player,
+          delayedReplayTimerFactory: scheduler.create,
+        );
+        final phases = StreamController<ContestSessionPhase>.broadcast();
+        final running = QsoTestRunningManager(rig: rig, difficulty: difficulty);
+        final manager = _PhaseContestManager(
+          contestDataManager: rig.dataManager,
+          runningManager: running,
+          phaseController: phases,
+          initial: ContestSessionPhase.running,
+        );
+        final harness = (
+          settings: rig.dataManager.appSettings,
+          dataManager: rig.dataManager,
+          inputHandler: rig.input,
+        );
+        await _pumpConsole(
+          tester,
+          harness,
+          manager: manager,
+          width: 1024,
+          consoleWidth: 668,
+          withToastOverlay: true,
+        );
+        await tester.pump();
+
+        final callFinder = find.byKey(const Key('call-field'));
+        final exchangeFinder = find.byKey(const Key('received-exchange-field'));
+        await tester.enterText(callFinder, 'W9QQ');
+        await tester.pump();
+        await tester.enterText(exchangeFinder, '123');
+        await tester.pump();
+        tester.widget<TextField>(callFinder).focusNode!.requestFocus();
+        await tester.pump();
+        await tester.pump();
+        expect(
+          tester.widget<TextField>(callFinder).focusNode!.hasPrimaryFocus,
+          isTrue,
+        );
+
+        final before = _captureNeutralConsole(tester, rig);
+
+        Future<void> submitUnmatched() async {
+          final handled = await rig.operationHandler.handleOperationEvent(
+            OperationEvent.submit,
+          );
+          if (!handled) {
+            rig.addIgnoredShortcut(OperationEvent.submit);
+          }
+          await tester.pump();
+          await tester.pump();
+        }
+
+        await submitUnmatched();
+        expect(loader.ownCalls, ['W9QQ']);
+        expect(engine.segments, hasLength(1));
+        expect(
+          _captureNeutralConsole(tester, rig),
+          equals(before),
+          reason: 'after submitting an unmatched call the console is unchanged',
+        );
+
+        // While our readback is audible.
+        expect(player.isPlaying(), isTrue);
+        expect(
+          _captureNeutralConsole(tester, rig),
+          equals(before),
+          reason: 'the playing readback must not alter the console',
+        );
+
+        // After the readback ends and the replay timer is pending.
+        engine.segments.single.finish();
+        await tester.pump();
+        await tester.pump();
+        expect(scheduler.activeTimers, 1);
+        expect(
+          _captureNeutralConsole(tester, rig),
+          equals(before),
+          reason: 'waiting for the replay must not alter the console',
+        );
+
+        // After the whole group has been replayed.
+        scheduler.advance(const Duration(milliseconds: 500));
+        await tester.pump();
+        await tester.pump();
+        expect(loader.pieces, 4);
+        expect(engine.segments, hasLength(2));
+        expect(
+          _captureNeutralConsole(tester, rig),
+          equals(before),
+          reason: 'after replaying the group the console is still unchanged',
+        );
+        expect(find.text('Nothing to send right now'), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await tester.pump();
+        unawaited(phases.close());
+        rig.dispose();
+      },
+    );
+  }
+
+  testWidgets(
+    'cross-layer: global Enter and Space drive the real handler without losing drafts',
+    (tester) async {
+      await _ensureAppFonts(tester);
+      final engine = QsoTestAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = QsoTestPileupLoader();
+      final scheduler = QsoTestManualTimerScheduler();
+      final rig = await createQsoTestRig(
+        initialState: _replayWaitingState(),
+        audioLoader: loader,
+        audioPlayer: player,
+        delayedReplayTimerFactory: scheduler.create,
+      );
+      final phases = StreamController<ContestSessionPhase>.broadcast();
+      final running = QsoTestRunningManager(
+        rig: rig,
+        difficulty: TrainingDifficulty.advanced,
+      );
+      final manager = _PhaseContestManager(
+        contestDataManager: rig.dataManager,
+        runningManager: running,
+        phaseController: phases,
+        initial: ContestSessionPhase.running,
+      );
+      final harness = (
+        settings: rig.dataManager.appSettings,
+        dataManager: rig.dataManager,
+        inputHandler: rig.input,
+      );
+      await _pumpConsole(
+        tester,
+        harness,
+        manager: manager,
+        width: 1024,
+        consoleWidth: 668,
+        withToastOverlay: true,
+      );
+      await tester.pump();
+
+      final keyHandler = KeyEventHandler();
+      bool onKeyEvent(KeyEvent event) => keyHandler.onKeyEvent(event);
+      ServicesBinding.instance.keyboard.addHandler(onKeyEvent);
+      final subscription = keyHandler.operationEventStream.listen((
+        event,
+      ) async {
+        final handled = await rig.operationHandler.handleOperationEvent(event);
+        if (!handled) {
+          rig.addIgnoredShortcut(event);
+        }
+      });
+      addTearDown(() async {
+        await subscription.cancel();
+        ServicesBinding.instance.keyboard.removeHandler(onKeyEvent);
+        HardwareKeyboard.instance.clearState();
+      });
+
+      final callFinder = find.byKey(const Key('call-field'));
+      final exchangeFinder = find.byKey(const Key('received-exchange-field'));
+      await tester.enterText(callFinder, 'W9QQ');
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(callFinder).focusNode!.hasPrimaryFocus,
+        isTrue,
+      );
+
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyDownEvent(key);
+        await tester.pump();
+        await tester.sendKeyUpEvent(key);
+        await tester.pump();
+      }
+
+      await press(LogicalKeyboardKey.enter);
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+      expect(loader.ownCalls, ['W9QQ']);
+      expect(engine.segments, hasLength(1));
+      expect(scheduler.activeTimers, 0);
+      expect(find.text('Nothing to send right now'), findsNothing);
+      await press(LogicalKeyboardKey.space);
+      expect(
+        tester.widget<TextField>(exchangeFinder).focusNode!.hasPrimaryFocus,
+        isTrue,
+      );
+      await press(LogicalKeyboardKey.space);
+      expect(
+        tester.widget<TextField>(callFinder).focusNode!.hasPrimaryFocus,
+        isTrue,
+      );
+      expect(tester.widget<TextField>(callFinder).controller!.text, 'W9QQ');
+      expect(rig.input.hisCall, 'W9QQ');
+
+      // The same draft after the Space round trip coalesces into the readback.
+      await press(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(loader.ownCalls, ['W9QQ']);
+      expect(engine.segments, hasLength(1));
+      expect(scheduler.activeTimers, 0);
+      expect(find.text('Nothing to send right now'), findsNothing);
+      expect(
+        tester.widget<TextField>(callFinder).focusNode!.hasPrimaryFocus,
+        isTrue,
+      );
+      expect(tester.widget<TextField>(callFinder).controller!.text, 'W9QQ');
+      expect(tester.widget<TextField>(exchangeFinder).controller!.text, '');
+      expect(rig.input.hisCall, 'W9QQ');
+      expect(rig.input.exchange, '');
+
+      // Explicitly finish our readback: exactly one pending replay timer.
+      engine.segments.single.finish();
+      await tester.pump();
+      await tester.pump();
+      expect(scheduler.createdTimers, 1);
+      expect(scheduler.activeTimers, 1);
+      expect(loader.pieces, 0);
+
+      // Changing to ZB and submitting enters SendingMyReport and drops the
+      // pending group replay before it can enqueue audio.
+      await tester.enterText(callFinder, 'ZB');
+      await tester.pump();
+      expect(scheduler.activeTimers, 0);
+      await press(LogicalKeyboardKey.enter);
+      await tester.pump();
+      final state = rig.machine.currentState;
+      expect(state, isA<SendingMyReport>());
+      expect((state as SendingMyReport).currentCallAnswer, '2M0NZB');
+      expect(loader.ownCalls, contains('ZB'));
+      expect(loader.pieces, 0);
+      expect(loader.pieceCalls, isEmpty);
+      final segmentsAfterZb = engine.segments.length;
+      scheduler.advance(const Duration(seconds: 1));
+      await tester.pump();
+      await tester.pump();
+      expect(loader.pieces, 0);
+      expect(engine.segments, hasLength(segmentsAfterZb));
+      expect(find.text('Nothing to send right now'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.pump();
+      unawaited(phases.close());
+      rig.dispose();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 bool _appFontsLoaded = false;
@@ -966,6 +1233,65 @@ Future<void> _ensureAppFonts(WidgetTester tester) async {
   // callback so it never lands after disposal or starves Priority.idle tasks.
   await tester.runAsync(loadBundledTestFonts);
   await tester.pump();
+}
+
+WaitingCallCopy _replayWaitingState() => WaitingCallCopy(
+  currentCallAnswer: 'AB4LD',
+  currentExchangeAnswer: '208',
+  pileupCallsigns: const ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'],
+  pileupExchanges: const {
+    'AB4LD': '208',
+    '2M0NZB': '519',
+    'K7ZZ': '104',
+    'WW7XX': '882',
+  },
+  pileupAccents: const {
+    'AB4LD': 'US',
+    '2M0NZB': 'UK',
+    'K7ZZ': 'US',
+    'WW7XX': 'US',
+  },
+);
+
+Map<String, Object?> _captureNeutralConsole(
+  WidgetTester tester,
+  QsoTestRig rig,
+) {
+  final call = tester.widget<TextField>(find.byKey(const Key('call-field')));
+  final exchange = tester.widget<TextField>(
+    find.byKey(const Key('received-exchange-field')),
+  );
+  final hintFinder = find.byKey(const Key('phase-hint'));
+  return <String, Object?>{
+    'callText': call.controller!.text,
+    'exchangeText': exchange.controller!.text,
+    'handlerCall': rig.input.hisCall,
+    'handlerExchange': rig.input.exchange,
+    'callFocused': call.focusNode!.hasPrimaryFocus,
+    'exchangeFocused': exchange.focusNode!.hasPrimaryFocus,
+    'callReadOnly': call.readOnly,
+    'exchangeReadOnly': exchange.readOnly,
+    'callStyle': call.style?.toString(),
+    'exchangeStyle': exchange.style?.toString(),
+    'callError': call.decoration?.errorText,
+    'exchangeError': exchange.decoration?.errorText,
+    'callEnabledBorder': call.decoration?.enabledBorder?.toString(),
+    'exchangeEnabledBorder': exchange.decoration?.enabledBorder?.toString(),
+    'callFocusedBorder': call.decoration?.focusedBorder?.toString(),
+    'exchangeFocusedBorder': exchange.decoration?.focusedBorder?.toString(),
+    'phaseHint': hintFinder.evaluate().isEmpty
+        ? null
+        : tester.widget<Text>(hintFinder).data,
+    'toastHints': find.text('Nothing to send right now').evaluate().length,
+    'liveRegions': tester
+        .widgetList<Semantics>(find.byType(Semantics))
+        .where((semantics) => semantics.properties.liveRegion == true)
+        .length,
+    'texts': tester
+        .widgetList<Text>(find.byType(Text))
+        .map((text) => text.data ?? text.textSpan?.toPlainText() ?? '')
+        .toList(),
+  };
 }
 
 class _ContestManagerSpy extends ContestManager {

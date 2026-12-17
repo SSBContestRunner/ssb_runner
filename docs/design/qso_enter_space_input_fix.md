@@ -1,6 +1,6 @@
 # QSO 键盘录入修复执行方案
 
-> 2026-12-17 · 基线 `main` / `bea0e9a` / 0.4.0+400004 · 设计待实施
+> 2026-12-17 · 基线 `main` / `bea0e9a` / 0.4.0+400004 · 已在实现分支实施（C2 平台手动核对待执行）
 >
 > 本文只交付方案。下列复选框用于后续实现 PR。先完成 A（空格），再完成 B（回车），最后按 C 验收。每一步先运行对应的失败用例，再改生产代码，记录变绿的测试名。
 
@@ -41,8 +41,8 @@ Windows x64 原生版诊断包 `ssb-runner-diagnostics-20261217-201239` 中混�
 
 ## 2. 实施准备
 
-- [ ] 按 [AGENTS.md](../../AGENTS.md) 从最新 `origin/main` 建独立工作树。以下命令都在实现工作树中运行。确认分支非 `main`，并记下基线 SHA。如果行号移动，按本文给出的类名和方法名定位。
-- [ ] 按[开发指引](../development.zh-CN.md) 准备 SDK 和子模块。先跑基线。若缺少资源或 SDK，先解决环境问题，勿将编译失败计作功能用例失败。
+- [x] 按 [AGENTS.md](../../AGENTS.md) 从最新 `origin/main` 建独立工作树。以下命令都在实现工作树中运行。确认分支非 `main`，并记下基线 SHA。如果行号移动，按本文给出的类名和方法名定位。
+- [x] 按[开发指引](../development.zh-CN.md) 准备 SDK 和子模块。先跑基线。若缺少资源或 SDK，先解决环境问题，勿将编译失败计作功能用例失败。
 
 ```bash
 git rev-parse --show-toplevel
@@ -58,9 +58,9 @@ fvm flutter test test/key_event_handler_test.dart test/contest_input_handler_tes
 
 ### A1. 先用真实按键锁定缺陷
 
-- [ ] 在 [qso_console_phase_test.dart](../../test/ui/qso_console_phase_test.dart) 复用 `_Harness`。当前 `_ConsoleManager.pushRunning` 只改布尔值。为假对象实现 `sessionPhase` 和 `sessionPhaseStream`，提供可推送的四阶段，启动时同步切到 `running`，结束回到 `idle`，清理时关闭流。使用 `TargetPlatformVariant.only(TargetPlatform.windows)`，再覆盖 macOS 和 Linux。
-- [ ] 用 `tester.sendKeyDownEvent`、`sendKeyRepeatEvent`、`sendKeyUpEvent` 替换原来直接调用 `onSwitchCallsignAndExchange()` 的测试。参考 [function_keys_test.dart](../../test/function_keys_test.dart) 在独立用例里安装真实全局 `KeyEventHandler.onKeyEvent`，退出时移除同一个回调。假运行管理器本身不会安装全局处理器。
-- [ ] 分别预填 `call-field` 为 K1ABC、`received-exchange-field` 为 123，显式把光标放在偏移 2 和 1。确保初始焦点在呼号框。每次按下后 `pump` 让焦点生效，逐次断言下表。比较 `TextEditingController` 和 `harness.inputHandler.hisCall/exchange` 两层值。只断言 `hasFocus` 会漏掉数据丢失。
+- [x] 在 [qso_console_phase_test.dart](../../test/ui/qso_console_phase_test.dart) 复用 `_Harness`。当前 `_ConsoleManager.pushRunning` 只改布尔值。为假对象实现 `sessionPhase` 和 `sessionPhaseStream`，提供可推送的四阶段，启动时同步切到 `running`，结束回到 `idle`，清理时关闭流。使用 `TargetPlatformVariant.only(TargetPlatform.windows)`，再覆盖 macOS 和 Linux。
+- [x] 用 `tester.sendKeyDownEvent`、`sendKeyRepeatEvent`、`sendKeyUpEvent` 替换原来直接调用 `onSwitchCallsignAndExchange()` 的测试。参考 [function_keys_test.dart](../../test/function_keys_test.dart) 在独立用例里安装真实全局 `KeyEventHandler.onKeyEvent`，退出时移除同一个回调。假运行管理器本身不会安装全局处理器。
+- [x] 分别预填 `call-field` 为 K1ABC、`received-exchange-field` 为 123，显式把光标放在偏移 2 和 1。确保初始焦点在呼号框。每次按下后 `pump` 让焦点生效，逐次断言下表。比较 `TextEditingController` 和 `harness.inputHandler.hisCall/exchange` 两层值。只断言 `hasFocus` 会漏掉数据丢失。
 
 | 操作 | 必须观察到的结果 |
 |---|---|
@@ -75,8 +75,8 @@ fvm flutter test test/key_event_handler_test.dart test/contest_input_handler_tes
 
 ### A2. 在有焦点的输入框同步处理 Space
 
-- [ ] 修改 [qso_console.dart](../../lib/ui/main_page/qso_console.dart) 的 `_QsoField._buildTextField`，给两个可编辑框传 `selectAllOnFocus: false`。用 `focusable` 区分只读展示框，暂停引起的临时 `locked` 不改变策略。保留文本选择、鼠标定位、复制粘贴和所有 formatter。
-- [ ] 将两个 `FocusNode` 改为可绑定实例方法的 `late final`，共用 `_onQsoFieldKey`。首先保留 `_consumeBareFunctionKey` 的处理结果。其余按键按以下顺序处理，必须在回调返回前作出消费决定。
+- [x] 修改 [qso_console.dart](../../lib/ui/main_page/qso_console.dart) 的 `_QsoField._buildTextField`，给两个可编辑框传 `selectAllOnFocus: false`。用 `focusable` 区分只读展示框，暂停引起的临时 `locked` 不改变策略。保留文本选择、鼠标定位、复制粘贴和所有 formatter。
+- [x] 将两个 `FocusNode` 改为可绑定实例方法的 `late final`，共用 `_onQsoFieldKey`。首先保留 `_consumeBareFunctionKey` 的处理结果。其余按键按以下顺序处理，必须在回调返回前作出消费决定。
 
 ```text
 非 Space 或当前 node 没有主焦点                         → ignored
@@ -88,9 +88,9 @@ KeyDownEvent                                          → 切到另一个编辑�
 其他事件                                               → ignored
 ```
 
-- [ ] 用 `value.isComposingRangeValid && !value.composing.isCollapsed` 判断输入法状态。按键来源取实际拥有主焦点的节点。目标框的选区有效且未越界时保留 `extentOffset`，否则取 `text.length`。只对目标设置 `TextSelection.collapsed`，不要给 `controller.text` 重新赋值。不要在每次获得焦点时强制移动光标，也不要改写有效组合区。
-- [ ] 手动切换在按键回调内直接请求目标节点焦点，更新 `_activeField`。将 `_focusField` 中请求后的 DOM 验证提为共用方法。保留自动 `fillRst`、`clearInput` 的帧后请求和 Web 的焦点修复。给延迟请求及 `_forceReattach` 增加递增请求号，新请求、暂停、结束、销毁或用户另选焦点时旧回调失效。在每个帧回调里先核对 `mounted`、请求号和目标，避免上一帧把焦点抢回去。区分主动 `unfocus()` 和真的转去其他控件，不能中断自身的重新附着。
-- [ ] 保留 `_uppercaseOnBlur`、`_onCallChanged` 和 `_onExchangeChanged` 的同步。已提交且规范化的文本在切换时不得触发 `onInputChanged`，否则会误取消待重播。
+- [x] 用 `value.isComposingRangeValid && !value.composing.isCollapsed` 判断输入法状态。按键来源取实际拥有主焦点的节点。目标框的选区有效且未越界时保留 `extentOffset`，否则取 `text.length`。只对目标设置 `TextSelection.collapsed`，不要给 `controller.text` 重新赋值。不要在每次获得焦点时强制移动光标，也不要改写有效组合区。
+- [x] 手动切换在按键回调内直接请求目标节点焦点，更新 `_activeField`。将 `_focusField` 中请求后的 DOM 验证提为共用方法。保留自动 `fillRst`、`clearInput` 的帧后请求和 Web 的焦点修复。给延迟请求及 `_forceReattach` 增加递增请求号，新请求、暂停、结束、销毁或用户另选焦点时旧回调失效。在每个帧回调里先核对 `mounted`、请求号和目标，避免上一帧把焦点抢回去。区分主动 `unfocus()` 和真的转去其他控件，不能中断自身的重新附着。
+- [x] 保留 `_uppercaseOnBlur`、`_onCallChanged` 和 `_onExchangeChanged` 的同步。已提交且规范化的文本在切换时不得触发 `onInputChanged`，否则会误取消待重播。
 
 ### A3. 删除第二条 Space 通路
 
@@ -103,7 +103,7 @@ KeyDownEvent                                          → 切到另一个编辑�
 | [key_event_handler_test.dart](../../test/key_event_handler_test.dart) | 移除旧输入流断言，单独断言全局处理器对 Space 不派发操作且返回 false。真正的消费由 A1 的焦点树测试证明 |
 | [contest_input_handler_test.dart](../../test/contest_input_handler_test.dart) | 第二次订阅后调用 `clear()`、`requestFocusExchange()`，期望 `[clearInput, fillRst]`，保留旧订阅已静默的断言 |
 
-- [ ] 下方检索应无结果。测试全部通过后再进入 B。不得在全局监听器和输入框各切换一次。
+- [x] 下方检索应无结果。测试全部通过后再进入 B。不得在全局监听器和输入框各切换一次。
 
 ```bash
 rg -n 'InputAreaEvent|inputAreaEventStream|[sS]witchCallsignAndExchange' lib test
@@ -125,9 +125,9 @@ CmdEnter(input.call = DK2KK) → 匹配一次 → 保留同一题和全部输入
 
 ### B1. 先固定行为矩阵
 
-- [ ] 在 [状态机边界测试](../../test/contest_run/single_call_run_state_machine_edges_test.dart) 增加 E1、E2 两组固定数据。直接构造初始状态和事件，不依赖随机种子。E1 分别从 `WaitingCallCopy` 和 `HeRepeatingCall` 测试，E2 从 `WaitingCallCopy` 开始按表中顺序推进。使用真实匹配器，不在 UI 重算。
-- [ ] 在 [副作用测试](../../test/contest_state_change_handler_test.dart) 复用 `_rig`、`_waitingCallCopy`、`_ManualTimerScheduler` 和 `_PileupPieceLoader`。其中 `W9QQ` 是零命中，`ZB` 唯一对应 2M0NZB。用 `rig.input.onCallEdit('W9QQ')` 初始化一次，再连续调用 `rig.operationHandler.handleOperationEvent(OperationEvent.submit)`。不要用 `rig.submit` 模拟连按，该辅助方法每次会重新编辑两框。
-- [ ] 将旧测试 `a resubmit before the boundary replaces the pending request` 拆为“内容未动”和“内容已变”两例。每次操作后 `await pumpEventQueue()`。使用手动时钟推进相邻事件的时间差，禁止用真实 sleep 掩盖竞态。
+- [x] 在 [状态机边界测试](../../test/contest_run/single_call_run_state_machine_edges_test.dart) 增加 E1、E2 两组固定数据。直接构造初始状态和事件，不依赖随机种子。E1 分别从 `WaitingCallCopy` 和 `HeRepeatingCall` 测试，E2 从 `WaitingCallCopy` 开始按表中顺序推进。使用真实匹配器，不在 UI 重算。
+- [x] 在 [副作用测试](../../test/contest_state_change_handler_test.dart) 复用 `_rig`、`_waitingCallCopy`、`_ManualTimerScheduler` 和 `_PileupPieceLoader`。其中 `W9QQ` 是零命中，`ZB` 唯一对应 2M0NZB。用 `rig.input.onCallEdit('W9QQ')` 初始化一次，再连续调用 `rig.operationHandler.handleOperationEvent(OperationEvent.submit)`。不要用 `rig.submit` 模拟连按，该辅助方法每次会重新编辑两框。
+- [x] 将旧测试 `a resubmit before the boundary replaces the pending request` 拆为“内容未动”和“内容已变”两例。每次操作后 `await pumpEventQueue()`。使用手动时钟推进相邻事件的时间差，禁止用真实 sleep 掩盖竞态。
 
 | 编号 | 输入与时序 | 期望断言 |
 |---|---|---|
@@ -143,23 +143,23 @@ CmdEnter(input.call = DK2KK) → 匹配一次 → 保留同一题和全部输入
 | B10 | 按 E1 五个时刻连按，保持己方语音未结束。播完后 150、300、499 ms 再按 | 只读一次 DK2KK，不打断、不重置。首次播放结束后 500 ms 开始整组加载 |
 | B11 | 合成己方片段失败、返回空 PCM，或整组加载异常 | 不伪造成功发射，不向用户提示匹配结果。释放请求、恢复空闲计时，下一次 Enter 可重试 |
 
-- [ ] 在测试中复用 F5 的 `_ControllableAudioEngine`、`AudioPlayer.startPlay()` 和 `engine.segments.single.finish()`。扩展 `_PileupPieceLoader`，让 `loadAudio` 记录己方 `CallsignPayload` 并像 `_FixedPcmAudioLoader` 一样返回非空 PCM，`loadCallsignPieces` 记录每台呼号和口音。原来的空字节会被播放器直接丢弃。需要验证整组入队时也给每台提供有效非空片段。将原测试中从提交直接推进 500 ms 的步骤改为先显式完成己方语音，再开始计时。退出时停止播放器并释放 rig。
-- [ ] 修订状态机边界测试中 `a submission that matches nobody`、`a legacy pile-up`、`Y, Q and a long wrong copy` 三处断言。保留不向主台发报告的约束，改查 B3 的组合副作用、输入快照和内含的整组重播。保留 F5、分号和 F2 的独立测试。
+- [x] 在测试中复用 F5 的 `_ControllableAudioEngine`、`AudioPlayer.startPlay()` 和 `engine.segments.single.finish()`。扩展 `_PileupPieceLoader`，让 `loadAudio` 记录己方 `CallsignPayload` 并像 `_FixedPcmAudioLoader` 一样返回非空 PCM，`loadCallsignPieces` 记录每台呼号和口音。原来的空字节会被播放器直接丢弃。需要验证整组入队时也给每台提供有效非空片段。将原测试中从提交直接推进 500 ms 的步骤改为先显式完成己方语音，再开始计时。退出时停止播放器并释放 rig。
+- [x] 修订状态机边界测试中 `a submission that matches nobody`、`a legacy pile-up`、`Y, Q and a long wrong copy` 三处断言。保留不向主台发报告的约束，改查 B3 的组合副作用、输入快照和内含的整组重播。保留 F5、分号和 F2 的独立测试。
 
 ### B2. 明确 Enter 入口与输入法边界
 
-- [ ] 在 [KeyEventHandler](../../lib/contest_run/key_event_handler.dart) 将 `LogicalKeyboardKey.enter`、`LogicalKeyboardKey.numpadEnter` 放进同一个逻辑键判断，只保留一个 `OperationEvent.submit` 派发点。小键盘兼容属于预防性修复，日志未证明该键失效。不增加物理键兜底，不在 `TextField.onSubmitted` 再提交一遍。
-- [ ] 保留全局 Enter 原有适用范围。为处理器注入可选的同步 `isQsoComposing` 查询，在 [ContestRunningManager](../../lib/contest_run/new/contest_running_manager.dart) 通过 `ContestInputHandler` 接通控制台。用注册方法返回注销回调，沿用控制台 DOM watch 的身份校验方式。只读当前有主焦点框的 composing 状态，未挂载时返回 false。不要将 `FocusNode` 或控制器保存在业务层。
-- [ ] 无修饰键、运行中且没有输入法选词时，两个逻辑键的 Down 都只派发一次并返回 true，Repeat 消费且不派发，Up 不派发。暂停和倒计时沿用现有门禁，组合键和选词交回原有处理链。原测试中“裸 Enter 返回 false”的断言随之更新。保留普通字符、Esc、F 键和分号断言。按键消费只阻断平台文本回退，不能用它推断其他 Flutter 回调不会运行。
-- [ ] 用 [键盘测试](../../test/key_event_handler_test.dart) 验证两个逻辑键的 Down/Repeat/Up、修饰键、暂停和选词。用 [操作队列测试](../../test/contest_run/contest_operation_event_handler_test.dart) 确认每次合法提交只产生一个 `CmdEnter`，快速两次独立 Down/Up 仍产生两次命令。不要改变串行命令队列和交换号查询顺序。
+- [x] 在 [KeyEventHandler](../../lib/contest_run/key_event_handler.dart) 将 `LogicalKeyboardKey.enter`、`LogicalKeyboardKey.numpadEnter` 放进同一个逻辑键判断，只保留一个 `OperationEvent.submit` 派发点。小键盘兼容属于预防性修复，日志未证明该键失效。不增加物理键兜底，不在 `TextField.onSubmitted` 再提交一遍。
+- [x] 保留全局 Enter 原有适用范围。为处理器注入可选的同步 `isQsoComposing` 查询，在 [ContestRunningManager](../../lib/contest_run/new/contest_running_manager.dart) 通过 `ContestInputHandler` 接通控制台。用注册方法返回注销回调，沿用控制台 DOM watch 的身份校验方式。只读当前有主焦点框的 composing 状态，未挂载时返回 false。不要将 `FocusNode` 或控制器保存在业务层。
+- [x] 无修饰键、运行中且没有输入法选词时，两个逻辑键的 Down 都只派发一次并返回 true，Repeat 消费且不派发，Up 不派发。暂停和倒计时沿用现有门禁，组合键和选词交回原有处理链。原测试中“裸 Enter 返回 false”的断言随之更新。保留普通字符、Esc、F 键和分号断言。按键消费只阻断平台文本回退，不能用它推断其他 Flutter 回调不会运行。
+- [x] 用 [键盘测试](../../test/key_event_handler_test.dart) 验证两个逻辑键的 Down/Repeat/Up、修饰键、暂停和选词。用 [操作队列测试](../../test/contest_run/contest_operation_event_handler_test.dart) 确认每次合法提交只产生一个 `CmdEnter`，快速两次独立 Down/Up 仍产生两次命令。不要改变串行命令队列和交换号查询顺序。
 
 ### B3. 只合并同一题、同一草稿的未命中 Enter
 
-- [ ] 在 [ContestInputHandler](../../lib/contest_run/new/contest_input_handler.dart) 加只读 `editRevision`，两框实际文字变化或 `clear()` 时递增。相同文字的重复通知不递增、不取消重播。手动编辑保持原有 `onInputChanged` 通知，程序清空保持原有清空语义。
-- [ ] 在 [qso_effect.dart](../../lib/contest_run/state_machine/single_call/qso_effect.dart) 给 `InputSnapshot` 增加 `editRevision`（默认 0 兼容手工构造）。[ContestOperationEventHandler](../../lib/contest_run/new/contest_operation_event_handler.dart) 在 `await _myExchange()` 前与呼号、交换一起捕获。新增单一副作用 `SendUnmatchedCallThenReplay`，携带此快照和 `DelayedRemoteAudio replay`。己方语音规格直接从快照构造 `MyHisCall(call: input.call)`，不要保存第二份可变呼号。
-- [ ] 在 `_submitFromWaitingCallCopy` 与 `_submitFromRepeating` 的多台 `PileupMatchNone` 分支，仅 `operation == 'enter'` 进入新路径。前者用 `state.withNarrowedCallsigns(null)`，后者用 `_waitingFromRepeating(state)` 恢复完整等待态。用 `_delayedReplayWaitingCallCopy(restored)` 构造内含的整组重播，返回仅含新副作用的列表。记录一次 `contest.match`，动作名 `sendInputThenReplayAll`。保留其他操作的 `_replayWholeGroupAfterPause`。
-- [ ] 在 [ContestStateChangeHandler](../../lib/contest_run/new/contest_state_change_handler.dart) 保存当前请求的值键 `(_roundGeneration, editRevision, call, exchange)`。沿用 `_delayedReplayRequest` 标记本次请求，`_txGeneration` 保护己方播放。不要用 Timer 是否存在代替请求有效性。
-- [ ] 在 `runEffects` 顶部原有自动取消逻辑之前同步处理只有一个新副作用的列表，先比较再取消。给 `_runEffect` 的穷尽 switch 增加该类型，沿用 `PlayMyAudio` 的分派模式。测试约束该副作用单独出现。其他批次照旧执行，保留签字强制副作用。
+- [x] 在 [ContestInputHandler](../../lib/contest_run/new/contest_input_handler.dart) 加只读 `editRevision`，两框实际文字变化或 `clear()` 时递增。相同文字的重复通知不递增、不取消重播。手动编辑保持原有 `onInputChanged` 通知，程序清空保持原有清空语义。
+- [x] 在 [qso_effect.dart](../../lib/contest_run/state_machine/single_call/qso_effect.dart) 给 `InputSnapshot` 增加 `editRevision`（默认 0 兼容手工构造）。[ContestOperationEventHandler](../../lib/contest_run/new/contest_operation_event_handler.dart) 在 `await _myExchange()` 前与呼号、交换一起捕获。新增单一副作用 `SendUnmatchedCallThenReplay`，携带此快照和 `DelayedRemoteAudio replay`。己方语音规格直接从快照构造 `MyHisCall(call: input.call)`，不要保存第二份可变呼号。
+- [x] 在 `_submitFromWaitingCallCopy` 与 `_submitFromRepeating` 的多台 `PileupMatchNone` 分支，仅 `operation == 'enter'` 进入新路径。前者用 `state.withNarrowedCallsigns(null)`，后者用 `_waitingFromRepeating(state)` 恢复完整等待态。用 `_delayedReplayWaitingCallCopy(restored)` 构造内含的整组重播，返回仅含新副作用的列表。记录一次 `contest.match`，动作名 `sendInputThenReplayAll`。保留其他操作的 `_replayWholeGroupAfterPause`。
+- [x] 在 [ContestStateChangeHandler](../../lib/contest_run/new/contest_state_change_handler.dart) 保存当前请求的值键 `(_roundGeneration, editRevision, call, exchange)`。沿用 `_delayedReplayRequest` 标记本次请求，`_txGeneration` 保护己方播放。不要用 Timer 是否存在代替请求有效性。
+- [x] 在 `runEffects` 顶部原有自动取消逻辑之前同步处理只有一个新副作用的列表，先比较再取消。给 `_runEffect` 的穷尽 switch 增加该类型，沿用 `PlayMyAudio` 的分派模式。测试约束该副作用单独出现。其他批次照旧执行，保留签字强制副作用。
 
 | 阶段 | 实现动作 |
 |---|---|
@@ -169,13 +169,13 @@ CmdEnter(input.call = DK2KK) → 匹配一次 → 保留同一题和全部输入
 | 整组重播 | 将 `_scheduleDelayedReplay` 拆成“取消并建立请求”和“为既有请求启动计时器”。新路径只调用后半段，避免取消自己。复用 `_playDelayedReplay`、`usePrepared: false` 和入队前 `isStillValid`，沿用原始列表和口音。成功或加载失败后仅由仍有效的请求释放键、恢复 10 秒重试 |
 | 中途取消 | 在 `_cancelDelayedReplay` 统一失效编号、取消计时器、清键。编辑不改写已入队的己方语音，取消其后续重播。Esc 仍停止播放。编辑和暂停取消了本来需要重试的请求时，分别恢复空闲计时、标记恢复训练后再计时。其他命令由新批次接管计时，不能让旧 finally 覆盖新决策 |
 
-- [ ] 保留 F5 等原路径的计时和 `_retryArmed` 逻辑。新路径暂停空闲计时后，不能依赖 `_playDelayedReplay` 现有的 `if (!_retryArmed) return` 自动恢复。给新路径单独设置有效请求的收尾逻辑，并保证只恢复一次。空 PCM 或异常时写诊断、释放请求并恢复计时。
-- [ ] 在开发日志记录 `accepted / coalesced / callQueued / callFinished / scheduled / loading / cancelled / finished`、轮次、请求号和取消原因。区分己方排队、实际播放完成和整组开始加载。复用已有输入快照日志，不新增原始键盘记录。
+- [x] 保留 F5 等原路径的计时和 `_retryArmed` 逻辑。新路径暂停空闲计时后，不能依赖 `_playDelayedReplay` 现有的 `if (!_retryArmed) return` 自动恢复。给新路径单独设置有效请求的收尾逻辑，并保证只恢复一次。空 PCM 或异常时写诊断、释放请求并恢复计时。
+- [x] 在开发日志记录 `accepted / coalesced / callQueued / callFinished / scheduled / loading / cancelled / finished`、轮次、请求号和取消原因。区分己方排队、实际播放完成和整组开始加载。复用已有输入快照日志，不新增原始键盘记录。
 
 ### B4. 验证界面不透露匹配结果
 
-- [ ] 在 [qso_console_test.dart](../../test/ui/qso_console_test.dart) 使用 `withToastOverlay: true` 和 `_PhaseContestManager(initial: ContestSessionPhase.running, …)`，接入真实未命中路径。分别检查初级、标准和高级。记录提交前的呼号框样式、焦点、两框文本和常规阶段信息。提交后、播放期间、等待重播及重播后分别检查，无新增提示组件、错误样式或语义公告，输入与焦点不变。
-- [ ] 状态机测试断言没有 `NotifyIgnoredShortcut`，操作处理器返回已处理。不得利用 `ignoredShortcutStream` 或 `inputControlStream` 传递匹配结果。保留已有分号无效操作提示测试，防止误删其他提示。
+- [x] 在 [qso_console_test.dart](../../test/ui/qso_console_test.dart) 使用 `withToastOverlay: true` 和 `_PhaseContestManager(initial: ContestSessionPhase.running, …)`，接入真实未命中路径。分别检查初级、标准和高级。记录提交前的呼号框样式、焦点、两框文本和常规阶段信息。提交后、播放期间、等待重播及重播后分别检查，无新增提示组件、错误样式或语义公告，输入与焦点不变。
+- [x] 状态机测试断言没有 `NotifyIgnoredShortcut`，操作处理器返回已处理。不得利用 `ignoredShortcutStream` 或 `inputControlStream` 传递匹配结果。保留已有分号无效操作提示测试，防止误删其他提示。
 
 ```bash
 fvm flutter test test/key_event_handler_test.dart test/contest_input_handler_test.dart test/contest_run/contest_operation_event_handler_test.dart
@@ -187,10 +187,10 @@ fvm flutter test test/ui/qso_console_test.dart test/ui/qso_console_phase_test.da
 
 ### C1. 自动化
 
-- [ ] 增加一个跨层用例，使用 [function_keys_test.dart](../../test/function_keys_test.dart) 的键盘注册方式和 [控制台测试](../../test/ui/qso_console_test.dart) 的 `withToastOverlay: true`，两端共享同一个 `ContestInputHandler`。通过 `final rig = await _rig(...)` 创建测试环境，把真实 `operationEventStream` 接到 `rig.operationHandler.handleOperationEvent`，不要额外注册第二个管理器。用 `tester.enterText` 填 W9QQ，再发 Enter、Space、Space、Enter，每次按下和松开后推进一帧，确认无提示、仅一次己方 W9QQ、焦点回呼号、两框值不变。显式结束己方片段，确认只有一个待重播。随后改成 ZB 并提交，确认进入发送态，旧音频不入队。测试结束解绑键盘、取消订阅、卸载组件并释放 rig。
-- [ ] 若跨文件复用私有 fixture，将所需构造器和辅助类提到 `test/helpers/` 并去掉跨文件使用的名称前导下划线，只在测试目录使用。Dart 文件私有标识符无法通过 import 直接访问。禁止为测试在生产环境开后门。
+- [x] 增加一个跨层用例，使用 [function_keys_test.dart](../../test/function_keys_test.dart) 的键盘注册方式和 [控制台测试](../../test/ui/qso_console_test.dart) 的 `withToastOverlay: true`，两端共享同一个 `ContestInputHandler`。通过 `final rig = await _rig(...)` 创建测试环境，把真实 `operationEventStream` 接到 `rig.operationHandler.handleOperationEvent`，不要额外注册第二个管理器。用 `tester.enterText` 填 W9QQ，再发 Enter、Space、Space、Enter，每次按下和松开后推进一帧，确认无提示、仅一次己方 W9QQ、焦点回呼号、两框值不变。显式结束己方片段，确认只有一个待重播。随后改成 ZB 并提交，确认进入发送态，旧音频不入队。测试结束解绑键盘、取消订阅、卸载组件并释放 rig。
+- [x] 若跨文件复用私有 fixture，将所需构造器和辅助类提到 `test/helpers/` 并去掉跨文件使用的名称前导下划线，只在测试目录使用。Dart 文件私有标识符无法通过 import 直接访问。禁止为测试在生产环境开后门。
 
-- [ ] 在 A、B 各自通过后，运行完整检查。格式错误只格式化本次改动的 Dart 文件。确认除预期路径外无生成文件或子模块指针变更。
+- [x] 在 A、B 各自通过后，运行完整检查。格式错误只格式化本次改动的 Dart 文件。确认除预期路径外无生成文件或子模块指针变更。
 
 ```bash
 fvm dart format --output=none --set-exit-if-changed lib test tool
@@ -218,5 +218,5 @@ git status --short --branch
 | 连按仍延迟，或新回复被旧重播打断 | 请求键是否在比较前已被清空、是否误把每次按键当编辑、加载时键是否过早释放、旧请求 finally 是否覆盖新请求 |
 | 有 loading 但无声音 | 检查入队前有效性、PCM 合成、播放器告警。不要靠修改选台算法处理音频故障 |
 
-- [ ] 实现 PR 按 A、B 分开提交，跨层测试随 B 提交，显式暂存文件。同步修订 [pileup_caller_matching_design.md](pileup_caller_matching_design.md) §3.1–3.3、日志动作与验收表，注明 Enter 原样播放、计时起点和同一草稿例外。保留原有不同输入和其他操作的取消测试。
-- [ ] 实现 PR 用英文列出失败用例、修复后结果、各平台实际验证状态和未验证项。附脱敏的重播请求时序，避免上传用户的原始日志。推送功能分支，创建指向 `main` 的正式 PR 并核对 `isDraft=false`。本设计 PR 不代表以上行为已修复。
+- [x] 实现 PR 按 A、B 分开提交，跨层测试随 B 提交，显式暂存文件。同步修订 [pileup_caller_matching_design.md](pileup_caller_matching_design.md) §3.1–3.3、日志动作与验收表，注明 Enter 原样播放、计时起点和同一草稿例外。保留原有不同输入和其他操作的取消测试。
+- [x] 实现 PR 用英文列出失败用例、修复后结果、各平台实际验证状态和未验证项。附脱敏的重播请求时序，避免上传用户的原始日志。推送功能分支，创建指向 `main` 的正式 PR 并核对 `isDraft=false`。实现 PR 说明自动化验证结果与 C2 平台未验证项。
