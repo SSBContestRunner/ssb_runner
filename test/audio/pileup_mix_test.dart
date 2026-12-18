@@ -2,11 +2,17 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/mix_pileup.dart';
 import 'package:ssb_runner/audio/noise_bed.dart';
 import 'package:ssb_runner/audio/pcm_level.dart';
 import 'package:ssb_runner/audio/ssb_frequency_shift.dart';
 import 'package:ssb_runner/audio/ssb_passband.dart';
+import 'package:ssb_runner/contest_run/new/contest_pileup_composer.dart';
+import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 const int _sampleRate = 24000;
@@ -385,6 +391,36 @@ void main() {
     final changeDb = 20 * log(soloAfter / soloBefore) / ln10;
     expect(changeDb.abs(), lessThan(0.5));
   });
+
+  test(
+    'ContestPileupComposer returns single-caller audio without mixing',
+    () async {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      final prefs = await SharedPreferencesWithCache.create(
+        cacheOptions: const SharedPreferencesWithCacheOptions(),
+      );
+      final composer = ContestPileupComposer(
+        loader: _SingleStationLoader(),
+        settings: AppSettings(prefs: prefs),
+        audioSeed: 42,
+        difficulty: TrainingDifficulty.standard,
+      );
+
+      final pcm = await composer.compose(const ['K1ABC'], const ['US']);
+
+      expect(pcm, isNotNull);
+      expect(pcm, isNotEmpty);
+    },
+  );
+}
+
+class _SingleStationLoader extends AudioLoader {
+  @override
+  Future<List<Uint8List>> loadCallsignPieces(
+    String accentDir,
+    CallsignPayload callsignPayload,
+  ) async => [_tone(samples: 2400, amplitude: 12000)];
 }
 
 double _rmsRange(Uint8List pcm, int start, int end) {

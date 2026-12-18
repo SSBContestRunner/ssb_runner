@@ -858,6 +858,43 @@ void main() {
       await tester.pump(const Duration(seconds: 12));
       await tester.pump();
     });
+
+    testWidgets(
+      'system locale changes resolve platform locales and load fonts',
+      (tester) async {
+        await _configureViewportAndFonts(tester);
+        tester.binding.platformDispatcher.localesTestValue = const [
+          Locale('en'),
+        ];
+        addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+        final harness = TestMainAppHarness();
+        addTearDown(harness.dispose);
+        await _pumpMainApp(tester, harness.providerOverrides);
+        await tester.pumpAndSettle();
+
+        final settings = _containerOf(
+          tester,
+          MainPage,
+        ).read(appSettingsProvider);
+        expect(settings.language, AppLanguage.auto);
+        expect(
+          tester.widget<MaterialApp>(find.byType(MaterialApp)).locale,
+          isNull,
+        );
+
+        tester.binding.platformDispatcher.localesTestValue = const [
+          Locale('ja'),
+        ];
+        tester.binding.handleLocaleChanged();
+        await tester.pumpAndSettle();
+
+        expect(harness.loadedFontLocales, contains(const Locale('ja')));
+        expect(find.text('今回の練習'), findsOneWidget);
+        toastification.dismissAll(delayForAnimation: false);
+        await tester.pump(const Duration(seconds: 12));
+        await tester.pump();
+      },
+    );
   });
 
   group('settings sheet live locale refresh', () {
