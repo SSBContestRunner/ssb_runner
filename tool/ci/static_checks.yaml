@@ -142,15 +142,10 @@ complexity:
     nesting: 4
     lines: 82
   - file: lib/contest_run/new/contest_state_change_handler.dart
-    name: ContestStateChangeHandler._composePileupPcm
-    cyclomatic: 12
-    nesting: 3
-    lines: 112
-  - file: lib/contest_run/new/contest_state_change_handler.dart
     name: ContestStateChangeHandler._playAudioByPlayType
-    cyclomatic: 25
+    cyclomatic: 18
     nesting: 3
-    lines: 190
+    lines: 186
   - file: lib/contest_run/new/run_plan_resolver.dart
     name: RunPlanResolver.resolve
     cyclomatic: 21
