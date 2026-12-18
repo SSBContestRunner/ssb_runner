@@ -5,15 +5,16 @@ publish_to: none
 # Deliberately isolated from the app package. `dart run` executes the build
 # hooks of every dependency in the invoked package's graph, and the app graph
 # contains cnativeapi/flutter_soloud/sqlite3, which compile Linux C++ that the
-# web output never links. Resolving only crypto and path means a web build no
-# longer needs GTK3/X11 packages and runs minutes faster
+# web output never links. Resolving only crypto, image and path means a web
+# build no longer needs GTK3/X11 packages and runs minutes faster
 # (docs/design/ci_linux_deps_zero_apt_design.md).
 environment:
   sdk: ^3.14.0
 
 dependencies:
-  # Exactly what bin/build_web.dart and bin/run_web_dev.dart import.
+  # Exactly what the web builder tools and lib/loader_logo.dart import.
   crypto: ^3.0.6
+  image: ^4.13.1
   path: ^1.9.1
 
 dev_dependencies:

@@ -454,6 +454,69 @@ test('source index.html keeps the zero-waste loading contract', () => {
   assert.ok(html.includes('id="ssb-support-gate"'));
 });
 
+test('loader logo is an inline PNG thumbnail derived from the master logo', () => {
+  const html = readIndex();
+  const loaderMatch = /<div\b[^>]*\bid="ssb-loader"[^>]*>/i.exec(html);
+  assert.ok(loaderMatch, 'index.html must contain the #ssb-loader container');
+  const titleMatch = /<div\b[^>]*\bclass="ssb-title"[^>]*>/i.exec(html);
+  assert.ok(titleMatch, 'index.html must contain the .ssb-title element');
+
+  const regionStart = loaderMatch.index + loaderMatch[0].length;
+  assert.ok(titleMatch.index > regionStart, '#ssb-loader must precede title');
+  const region = html.slice(regionStart, titleMatch.index).trim();
+  const beginMarker = '<!--SSB_LOADER_LOGO_BEGIN-->';
+  const endMarker = '<!--SSB_LOADER_LOGO_END-->';
+  assert.ok(
+    region.startsWith(beginMarker) && region.endsWith(endMarker),
+    'loader logo markup must be wrapped by the loader logo markers',
+  );
+  const inner = region
+    .slice(beginMarker.length, region.length - endMarker.length)
+    .trim();
+  const imgTags = inner.match(/<img\b[^>]*>/gi) ?? [];
+  assert.equal(
+    imgTags.length,
+    1,
+    'loader logo area must contain exactly one <img>',
+  );
+  const tag = imgTags[0];
+  assert.equal(inner, tag, 'loader logo area must not contain other markup');
+  assert.ok(
+    !/<svg\b/i.test(region),
+    'loader logo area must not contain an SVG',
+  );
+  const attrs = new Map<string, string>();
+  for (const match of tag.matchAll(
+    /\b([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*"([^"]*)"/g,
+  )) {
+    const name = match[1].toLowerCase();
+    assert.ok(!attrs.has(name), `duplicate loader logo attribute ${name}`);
+    attrs.set(name, match[2]);
+  }
+
+  assert.equal(attrs.get('id'), 'ssb-loader-logo');
+  assert.equal(attrs.get('width'), '64');
+  assert.equal(attrs.get('height'), '64');
+  assert.equal(attrs.get('alt'), '');
+  assert.equal(attrs.get('aria-hidden'), 'true');
+  assert.match(attrs.get('data-source-sha256') ?? '', /^[0-9a-f]{64}$/);
+  assert.ok(!attrs.has('srcset'), 'loader logo must not define srcset');
+  for (const value of attrs.values()) {
+    assert.ok(
+      !/^(?:https?:)?\/\//i.test(value),
+      'loader logo must not reference external URLs',
+    );
+  }
+
+  const src = attrs.get('src') ?? '';
+  const prefix = 'data:image/png;base64,';
+  assert.ok(src.startsWith(prefix), 'loader logo must use an inline PNG URI');
+  const png = Buffer.from(src.slice(prefix.length), 'base64');
+  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.equal(png.readUInt32BE(16), 128);
+  assert.equal(png.readUInt32BE(20), 128);
+});
+
 test('manifest no longer requests a mobile landscape orientation', () => {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(ROOT, 'web', 'manifest.json'), 'utf8'),

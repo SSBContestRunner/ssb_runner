@@ -37,6 +37,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:ssb_web_builder/loader_logo.dart';
 
 Future<void> main(List<String> args) async {
   final repoRoot = _resolveRepoRoot(args);
@@ -47,6 +48,7 @@ Future<void> main(List<String> args) async {
         : p.join(repoRoot, options.output),
   );
 
+  _checkLoaderLogo(repoRoot, p.join(repoRoot, 'web', 'index.html'));
   await _workerTool(repoRoot, ['verify']);
   final sqlite = _hashRootAsset(repoRoot, 'sqlite3.wasm');
   final drift = _hashRootAsset(repoRoot, 'drift_worker.js');
@@ -96,6 +98,7 @@ Future<void> main(List<String> args) async {
     driftName: drift,
     noiseWorkerName: noiseWorker.name,
   );
+  _checkLoaderLogo(repoRoot, p.join(out.path, 'index.html'));
   await _workerTool(repoRoot, ['verify', out.path]);
   _printSummary(out);
 }
@@ -1094,6 +1097,14 @@ void _deleteEmptyDirectories(Directory directory) {
 void _requireDirectory(Directory directory) {
   if (!directory.existsSync()) {
     _fail('build output directory does not exist: ${directory.path}');
+  }
+}
+
+void _checkLoaderLogo(String repoRoot, String htmlPath) {
+  try {
+    checkLoaderLogoHtmlFile(repoRoot, htmlPath);
+  } on LoaderLogoException catch (error) {
+    _fail(error.message);
   }
 }
 
