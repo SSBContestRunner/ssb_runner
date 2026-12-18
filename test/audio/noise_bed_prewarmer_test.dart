@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -91,6 +92,63 @@ void main() {
 
     expect(prewarmer.preparedFor(TrainingDifficulty.standard, 5), isNull);
   });
+
+  test('a repeated request for the in-flight slot reuses the render', () async {
+    final renderer = _ControlledRenderer();
+    final prewarmer = NoiseBedPrewarmer(renderer: renderer);
+
+    final first = prewarmer.prepare(
+      difficulty: TrainingDifficulty.standard,
+      audioSeed: 7,
+    );
+    final second = prewarmer.prepare(
+      difficulty: TrainingDifficulty.standard,
+      audioSeed: 7,
+    );
+    expect(renderer.pending, hasLength(1));
+    expect(prewarmer.isPreparing, isTrue);
+
+    renderer.complete(0);
+    await Future.wait(<Future<void>>[first, second]);
+
+    expect(prewarmer.isPreparing, isFalse);
+    expect(prewarmer.preparedFor(TrainingDifficulty.standard, 7), isNotNull);
+  });
+
+  test('a newer request supersedes an in-flight render', () async {
+    final renderer = _ControlledRenderer();
+    final prewarmer = NoiseBedPrewarmer(renderer: renderer);
+
+    final stale = prewarmer.prepare(
+      difficulty: TrainingDifficulty.standard,
+      audioSeed: 1,
+    );
+    final current = prewarmer.prepare(
+      difficulty: TrainingDifficulty.standard,
+      audioSeed: 2,
+    );
+    expect(renderer.pending, hasLength(2));
+    expect(prewarmer.isPreparing, isTrue);
+
+    await stale;
+    renderer.complete(0);
+    await pumpEventQueue();
+    expect(prewarmer.prepared, isNull);
+    expect(prewarmer.isPreparing, isTrue);
+
+    renderer.complete(1);
+    await current;
+
+    expect(prewarmer.isPreparing, isFalse);
+    final prepared = prewarmer.prepared;
+    expect(prepared, isNotNull);
+    expect(prepared!.audioSeed, 2);
+    expect(prewarmer.preparedFor(TrainingDifficulty.standard, 1), isNull);
+    expect(
+      prewarmer.preparedFor(TrainingDifficulty.standard, 2),
+      same(prepared),
+    );
+  });
 }
 
 class _FakeRenderer implements NoiseBedRenderer {
@@ -132,4 +190,33 @@ class _FakeRenderer implements NoiseBedRenderer {
   }
 
   void complete() => _manualComplete?.call();
+}
+
+class _ControlledRenderer implements NoiseBedRenderer {
+  final List<Completer<NoiseBedRenderResult>> pending =
+      <Completer<NoiseBedRenderResult>>[];
+
+  @override
+  bool get rendersOffMainThread => true;
+
+  @override
+  Future<NoiseBedRenderResult> render(
+    SsbSimConfig config,
+    Duration duration, {
+    bool Function()? isAudioActive,
+  }) {
+    final completer = Completer<NoiseBedRenderResult>();
+    pending.add(completer);
+    return completer.future;
+  }
+
+  void complete(int index) {
+    pending[index].complete(
+      NoiseBedRenderResult(
+        pcm: Uint8List(480),
+        rms: noiseBedReferenceRms,
+        offMainThread: true,
+      ),
+    );
+  }
 }

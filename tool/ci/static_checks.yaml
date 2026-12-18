@@ -135,7 +135,7 @@ complexity:
     name: ContestOperationEventHandler._handleOperationEvent
     cyclomatic: 17
     nesting: 2
-    lines: 49
+    lines: 46
   - file: lib/contest_run/new/contest_state_change_handler.dart
     name: ContestStateChangeHandler._commitQso
     cyclomatic: 5

@@ -1,7 +1,5 @@
-import 'dart:typed_data';
-
-import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart' show NativeDatabase;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -180,6 +178,62 @@ void main() {
         isTrue,
       );
       expect(harness.commands.single, isA<CmdNoCopy>());
+    },
+  );
+
+  test(
+    'each accepted submit dispatches one CmdEnter; two quick keys make two',
+    () async {
+      final keyboard = KeyEventHandler();
+      final subscription = keyboard.operationEventStream.listen(
+        harness.handler.handleOperationEvent,
+      );
+      addTearDown(subscription.cancel);
+
+      keyboard
+        ..onKeyEvent(
+          const KeyDownEvent(
+            logicalKey: LogicalKeyboardKey.enter,
+            physicalKey: PhysicalKeyboardKey.enter,
+            timeStamp: Duration.zero,
+          ),
+        )
+        ..onKeyEvent(
+          const KeyRepeatEvent(
+            logicalKey: LogicalKeyboardKey.enter,
+            physicalKey: PhysicalKeyboardKey.enter,
+            timeStamp: Duration.zero,
+          ),
+        )
+        ..onKeyEvent(
+          const KeyUpEvent(
+            logicalKey: LogicalKeyboardKey.enter,
+            physicalKey: PhysicalKeyboardKey.enter,
+            timeStamp: Duration.zero,
+          ),
+        );
+      await pumpEventQueue();
+      expect(harness.commands.whereType<CmdEnter>(), hasLength(1));
+
+      // A second independent press (numpad Enter) produces a second command.
+      keyboard
+        ..onKeyEvent(
+          const KeyDownEvent(
+            logicalKey: LogicalKeyboardKey.numpadEnter,
+            physicalKey: PhysicalKeyboardKey.numpadEnter,
+            timeStamp: Duration.zero,
+          ),
+        )
+        ..onKeyEvent(
+          const KeyUpEvent(
+            logicalKey: LogicalKeyboardKey.numpadEnter,
+            physicalKey: PhysicalKeyboardKey.numpadEnter,
+            timeStamp: Duration.zero,
+          ),
+        );
+      await pumpEventQueue();
+      expect(harness.commands.whereType<CmdEnter>(), hasLength(2));
+      HardwareKeyboard.instance.clearState();
     },
   );
 

@@ -151,6 +151,7 @@ class ContestRunningManager with WidgetsBindingObserver {
   late final _keyEventManager = KeyEventHandler(
     bindings: functionKeysFromSettings(_contestDataManager.appSettings),
     isPaused: () => _isPaused,
+    isQsoComposing: () => _inputHandler.isQsoComposing,
   );
 
   /// Operation events that were recognised but had nothing to do in the
@@ -239,10 +240,6 @@ class ContestRunningManager with WidgetsBindingObserver {
       if (!handled && !_ignoredShortcutController.isClosed) {
         _ignoredShortcutController.add(event);
       }
-    });
-
-    _keyEventManager.inputAreaEventStream.listen((event) {
-      _inputHandler.onSwitchCallsignAndExchange();
     });
 
     ServicesBinding.instance.keyboard.addHandler(_keyEventCallback);

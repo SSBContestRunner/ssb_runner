@@ -44,6 +44,8 @@ class NoiseBedPrewarmer {
 
   PreparedNoiseBed? _prepared;
   Completer<void>? _inFlight;
+  TrainingDifficulty? _inFlightDifficulty;
+  int? _inFlightAudioSeed;
   int _generation = 0;
 
   /// Whether the prepared random candidate has already been handed to a run.
@@ -115,14 +117,22 @@ class NoiseBedPrewarmer {
       return Future<void>.value();
     }
     final existing = _inFlight;
-    if (existing != null) {
+    if (existing != null &&
+        _inFlightDifficulty == difficulty &&
+        _inFlightAudioSeed == audioSeed) {
       return existing.future;
     }
 
     final generation = ++_generation;
     final completer = Completer<void>();
+    final previous = _inFlight;
     _inFlight = completer;
+    _inFlightDifficulty = difficulty;
+    _inFlightAudioSeed = audioSeed;
     _seedClaimed = false;
+    if (previous != null && !previous.isCompleted) {
+      previous.complete();
+    }
 
     unawaited(() async {
       try {
@@ -156,6 +166,8 @@ class NoiseBedPrewarmer {
       } finally {
         if (identical(_inFlight, completer)) {
           _inFlight = null;
+          _inFlightDifficulty = null;
+          _inFlightAudioSeed = null;
         }
         if (!completer.isCompleted) {
           completer.complete();
@@ -172,6 +184,8 @@ class NoiseBedPrewarmer {
     _seedClaimed = false;
     final completer = _inFlight;
     _inFlight = null;
+    _inFlightDifficulty = null;
+    _inFlightAudioSeed = null;
     if (completer != null && !completer.isCompleted) {
       completer.complete();
     }

@@ -439,7 +439,7 @@ void main() {
 
   group('pile-up matching', () {
     test('a submission that matches nobody never reports to the primary '
-        'caller', () {
+        'caller and queues a readback then replay', () {
       final recorder = _Recorder();
       final machine = _machine(initial: _waitingCallCopy(), recorder: recorder);
 
@@ -448,18 +448,28 @@ void main() {
       );
 
       expect(toState, isA<WaitingCallCopy>());
-      expect((toState! as WaitingCallCopy).narrowedCallsigns, isNull);
+      final waiting = toState! as WaitingCallCopy;
+      expect(waiting.narrowedCallsigns, isNull);
+      expect(waiting.currentCallAnswer, 'AB4LD');
+      expect(waiting.currentExchangeAnswer, '208');
+      expect(waiting.pileupCallsigns, _pileup);
+      expect(waiting.pileupExchanges, _exchanges);
+      expect(waiting.pileupAccents, _accents);
+      expect(recorder.lastEffects, hasLength(1));
+      final readback =
+          recorder.lastEffects.single as SendUnmatchedCallThenReplay;
+      expect(readback.input.call, 'W9QQ');
+      expect(readback.input.editRevision, 0);
+      expect(readback.replay.delay, const Duration(milliseconds: 500));
+      expect(readback.replay.playType, isA<PlayPileup>());
+      expect((readback.replay.playType as PlayPileup).calls, _pileup);
+      expect(readback.replay.pileupAccents, _accents);
       expect(recorder.lastEffects.whereType<PlayMyAudio>(), isEmpty);
-      final replay = recorder.lastEffects
-          .whereType<DelayedRemoteAudio>()
-          .single;
-      expect(replay.delay, const Duration(milliseconds: 500));
-      expect(replay.playType, isA<PlayPileup>());
-      expect((replay.playType as PlayPileup).calls, _pileup);
-      expect(
-        recorder.lastEffects.whereType<UpdateRetryTimer>().single.policy,
-        RetryTimerPolicy.arm,
-      );
+      expect(recorder.lastEffects.whereType<DelayedRemoteAudio>(), isEmpty);
+      expect(recorder.lastEffects.whereType<UpdateRetryTimer>(), isEmpty);
+      expect(recorder.lastEffects.whereType<NotifyIgnoredShortcut>(), isEmpty);
+      expect(recorder.lastEffects.whereType<MoveFocus>(), isEmpty);
+      expect(recorder.lastEffects.whereType<ClearInput>(), isEmpty);
     });
 
     test('F5 with a copy matching several callers narrows the round', () {
@@ -625,11 +635,17 @@ void main() {
       );
 
       expect(toState, isA<WaitingCallCopy>());
+      expect(recorder.lastEffects, hasLength(1));
+      final readback =
+          recorder.lastEffects.single as SendUnmatchedCallThenReplay;
+      expect(readback.input.call, 'K');
+      expect(readback.replay.playType, isA<PlayPileup>());
+      expect((readback.replay.playType as PlayPileup).calls, const [
+        'AB4LD',
+        'K7ZZ',
+      ]);
       expect(recorder.lastEffects.whereType<PlayMyAudio>(), isEmpty);
-      expect(
-        recorder.lastEffects.whereType<DelayedRemoteAudio>().single.playType,
-        isA<PlayPileup>(),
-      );
+      expect(recorder.lastEffects.whereType<NotifyIgnoredShortcut>(), isEmpty);
     });
   });
 
@@ -727,6 +743,146 @@ void main() {
         recorder.lastEffects.whereType<DelayedRemoteAudio>(),
         hasLength(1),
       );
+    });
+  });
+
+  group('E1 and E2 fixed scenarios', () {
+    test('E1 unmatched Enter reads the drawn call back from WaitingCallCopy '
+        'and repeats from HeRepeatingCall', () {
+      final waitingRecorder = _Recorder();
+      final waiting = _machine(
+        initial: _e1Waiting(),
+        recorder: waitingRecorder,
+        questionIndex: () => 17,
+      );
+      final transitioned = waiting.transition(
+        CmdEnter(input: _fields('DK2KK'), myExchange: '33'),
+      );
+      expect(transitioned, isA<WaitingCallCopy>());
+      final restore = transitioned! as WaitingCallCopy;
+      expect(restore.currentCallAnswer, 'DO2SBS');
+      expect(restore.currentExchangeAnswer, '1758');
+      expect(restore.pileupCallsigns, _e1Calls);
+      expect(restore.pileupExchanges, _e1Exchanges);
+      expect(restore.pileupAccents, _e1Accents);
+      expect(restore.narrowedCallsigns, isNull);
+      expect(waitingRecorder.lastEffects, hasLength(1));
+      final waitingEffect =
+          waitingRecorder.lastEffects.single as SendUnmatchedCallThenReplay;
+      expect(waitingEffect.input.call, 'DK2KK');
+      expect(waitingEffect.input.exchange, '');
+      expect(waitingEffect.replay.delay, const Duration(milliseconds: 500));
+      expect((waitingEffect.replay.playType as PlayPileup).calls, _e1Calls);
+      expect(waitingEffect.replay.pileupAccents, _e1Accents);
+      expect(
+        waitingRecorder.lastEffects.whereType<NotifyIgnoredShortcut>(),
+        isEmpty,
+      );
+
+      final repeatingRecorder = _Recorder();
+      final repeating = _machine(
+        initial: _e1Repeating(),
+        recorder: repeatingRecorder,
+        questionIndex: () => 17,
+      );
+      final restored = repeating.transition(
+        CmdEnter(input: _fields('DK2KK'), myExchange: '33'),
+      );
+      expect(restored, isA<WaitingCallCopy>());
+      final restoredWaiting = restored! as WaitingCallCopy;
+      expect(restoredWaiting.currentCallAnswer, 'DO2SBS');
+      expect(restoredWaiting.currentExchangeAnswer, '1758');
+      expect(restoredWaiting.pileupCallsigns, _e1Calls);
+      expect(restoredWaiting.narrowedCallsigns, isNull);
+      expect(repeatingRecorder.lastEffects, hasLength(1));
+      final repeatingEffect =
+          repeatingRecorder.lastEffects.single as SendUnmatchedCallThenReplay;
+      expect(repeatingEffect.input.call, 'DK2KK');
+      expect((repeatingEffect.replay.playType as PlayPileup).calls, _e1Calls);
+      expect(repeatingRecorder.lastEffects.whereType<PlayMyAudio>(), isEmpty);
+      expect(
+        repeatingRecorder.lastEffects.whereType<NotifyIgnoredShortcut>(),
+        isEmpty,
+      );
+    });
+
+    test('E2 a missed Enter still lets the operator copy and work K8LS', () {
+      final recorder = _Recorder();
+      final machine = _machine(
+        initial: _e2Waiting(),
+        recorder: recorder,
+        questionIndex: () => 3,
+      );
+
+      final missed = machine.transition(
+        CmdEnter(input: _fields('KK3K'), myExchange: '1'),
+      );
+      expect(missed, isA<WaitingCallCopy>());
+      expect((missed! as WaitingCallCopy).pileupCallsigns, _e2Calls);
+      expect((missed as WaitingCallCopy).narrowedCallsigns, isNull);
+      expect(recorder.lastEffects, hasLength(1));
+      expect(recorder.lastEffects.single, isA<SendUnmatchedCallThenReplay>());
+
+      final sent = machine.transition(CmdSendHisCall(input: _fields('S')));
+      expect(sent, isA<WaitingCallCopy>());
+      final hisCallAudio = recorder.lastEffects.whereType<PlayMyAudio>().single;
+      expect(hisCallAudio.spec, isA<MyHisCall>());
+      expect((hisCallAudio.spec as MyHisCall).call, 'S');
+
+      final repeated =
+          machine.transition(
+                EvtTxCompleted(kind: TxKind.hisCall, sentCall: 'S'),
+              )!
+              as HeRepeatingCall;
+      expect(repeated.currentCallAnswer, 'K8LS');
+      expect(repeated.currentExchangeAnswer, '1782');
+      expect(repeated.accentDir, 'DE');
+      expect(repeated.pileupCallsigns, _e2Calls);
+
+      final report =
+          machine.transition(
+                CmdEnter(input: _fields('K8LS'), myExchange: '59 001'),
+              )!
+              as SendingMyReport;
+      expect(report.currentCallAnswer, 'K8LS');
+      expect(report.currentExchangeAnswer, '1782');
+      expect(report.submitCall, 'K8LS');
+      expect(report.accentDir, 'DE');
+      expect(report.includeCall, isTrue);
+      expect(report.focusOnComplete, QsoFocusTarget.exchange);
+
+      final waitingHisExchange =
+          machine.transition(
+                EvtTxCompleted(kind: TxKind.report, sentCall: 'K8LS'),
+              )!
+              as WaitingHisExchange;
+      expect(waitingHisExchange.currentCallAnswer, 'K8LS');
+      expect(waitingHisExchange.currentExchangeAnswer, '1782');
+      expect(waitingHisExchange.lastSentCall, 'K8LS');
+      expect(
+        recorder.lastEffects.whereType<MoveFocus>().single.target,
+        QsoFocusTarget.exchange,
+      );
+
+      final signing =
+          machine.transition(
+                CmdEnter(
+                  input: const InputSnapshot(call: 'K8LS', exchange: '1782'),
+                  myExchange: '59 001',
+                ),
+              )!
+              as SigningOff;
+      expect(signing.currentCallAnswer, 'K8LS');
+      expect(signing.currentExchangeAnswer, '1782');
+      expect(signing.submitCall, 'K8LS');
+      expect(signing.submitExchange, '1782');
+      expect(signing.correctedCall, isNull);
+      final commit = recorder.lastEffects.whereType<CommitQso>().single;
+      expect(commit.correctCall, 'K8LS');
+      expect(commit.correctExchange, '1782');
+      expect(commit.submitCall, 'K8LS');
+      expect(commit.submitExchange, '1782');
+      expect(recorder.lastEffects.whereType<CommitQso>(), hasLength(1));
     });
   });
 
@@ -831,10 +987,23 @@ void main() {
         ).transition(CmdEnter(input: _fields(input), myExchange: '1'));
 
         expect(toState, isA<WaitingCallCopy>(), reason: input);
+        expect((toState! as WaitingCallCopy).narrowedCallsigns, isNull);
+        expect(recorder.lastEffects, hasLength(1), reason: input);
+        final readback =
+            recorder.lastEffects.single as SendUnmatchedCallThenReplay;
+        expect(readback.input.call, input, reason: input);
+        expect(readback.replay.playType, isA<PlayPileup>(), reason: input);
+        expect((readback.replay.playType as PlayPileup).calls, const [
+          'W6EFI',
+          '9A44FF',
+          'K9JWV',
+          'SP2BYT',
+        ], reason: input);
         expect(recorder.lastEffects.whereType<PlayMyAudio>(), isEmpty);
+        expect(recorder.lastEffects.whereType<DelayedRemoteAudio>(), isEmpty);
         expect(
-          recorder.lastEffects.whereType<DelayedRemoteAudio>(),
-          hasLength(1),
+          recorder.lastEffects.whereType<NotifyIgnoredShortcut>(),
+          isEmpty,
           reason: input,
         );
       }
@@ -992,24 +1161,45 @@ void main() {
       expect(event, isNot(contains('targetCall=')));
     });
 
-    test('a missed decision logs an empty hit list and replayAll', () {
+    test(
+      'a missed Enter logs an empty hit list and sendInputThenReplayAll',
+      () {
+        final logger = AppLogger.memoryBacked();
+        installLogger(logger);
+        addTearDown(() => installLogger(AppLogger.consoleOnly()));
+
+        _machine(
+          initial: _questionFive(),
+          questionIndex: () => 5,
+        ).transition(CmdEnter(input: _fields('Y'), myExchange: '1'));
+
+        final events = logger.diagnosticLines
+            .where((line) => line.contains('contest.match'))
+            .toList();
+        expect(events, hasLength(1));
+        final event = events.single;
+        expect(event, contains('result="none"'));
+        expect(event, contains('hits="[]"'));
+        expect(event, contains('basis="{}"'));
+        expect(event, contains('action="sendInputThenReplayAll"'));
+        expect(event, isNot(contains('targetCall=')));
+      },
+    );
+
+    test('a missed semicolon keeps the replayAll action', () {
       final logger = AppLogger.memoryBacked();
       installLogger(logger);
       addTearDown(() => installLogger(AppLogger.consoleOnly()));
 
-      _machine(
-        initial: _questionFive(),
-        questionIndex: () => 5,
-      ).transition(CmdEnter(input: _fields('Y'), myExchange: '1'));
+      _machine(initial: _questionFive(), questionIndex: () => 5).transition(
+        CmdSendCallAndMyExchange(input: _fields('Y'), myExchange: '1'),
+      );
 
       final event = logger.diagnosticLines.firstWhere(
         (line) => line.contains('contest.match'),
       );
       expect(event, contains('result="none"'));
-      expect(event, contains('hits="[]"'));
-      expect(event, contains('basis="{}"'));
       expect(event, contains('action="replayAll"'));
-      expect(event, isNot(contains('targetCall=')));
     });
 
     test('a subset miss records both searches in order', () {
@@ -1097,6 +1287,55 @@ WaitingCallCopy _questionFive() => WaitingCallCopy(
     'RZ3Z': 'RU',
     'BD3QA': 'IN',
   },
+);
+
+const _e1Calls = ['DO2SBS', 'SQ9MDF', 'DV9KAY', 'KD4JMV'];
+const _e1Exchanges = {
+  'DO2SBS': '1758',
+  'SQ9MDF': '1390',
+  'DV9KAY': '2478',
+  'KD4JMV': '769',
+};
+const _e1Accents = {
+  'DO2SBS': 'DE',
+  'SQ9MDF': 'UK',
+  'DV9KAY': 'RU',
+  'KD4JMV': 'US',
+};
+
+WaitingCallCopy _e1Waiting() => WaitingCallCopy(
+  currentCallAnswer: 'DO2SBS',
+  currentExchangeAnswer: '1758',
+  pileupCallsigns: _e1Calls,
+  pileupExchanges: _e1Exchanges,
+  pileupAccents: _e1Accents,
+);
+
+HeRepeatingCall _e1Repeating() => HeRepeatingCall(
+  currentCallAnswer: 'DO2SBS',
+  currentExchangeAnswer: '1758',
+  lastSentCall: 'DK2FK',
+  pileupCallsigns: _e1Calls,
+  pileupExchanges: _e1Exchanges,
+  pileupAccents: _e1Accents,
+  accentDir: 'DE',
+);
+
+const _e2Calls = ['OO4P', 'K4JH', 'P3Z', 'K8LS'];
+const _e2Exchanges = {
+  'OO4P': '1104',
+  'K4JH': '442',
+  'P3Z': '1622',
+  'K8LS': '1782',
+};
+const _e2Accents = {'OO4P': 'US', 'K4JH': 'JP', 'P3Z': 'UK', 'K8LS': 'DE'};
+
+WaitingCallCopy _e2Waiting() => WaitingCallCopy(
+  currentCallAnswer: 'OO4P',
+  currentExchangeAnswer: '1104',
+  pileupCallsigns: _e2Calls,
+  pileupExchanges: _e2Exchanges,
+  pileupAccents: _e2Accents,
 );
 
 // region fixtures

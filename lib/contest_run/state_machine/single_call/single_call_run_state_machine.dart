@@ -927,6 +927,14 @@ QsoTransitionDefinition _submitFromWaitingCallCopy(
           focusOnComplete: focusOnComplete,
         );
       }
+      if (operation == 'enter') {
+        matchLog.record(input.call, selection, 'sendInputThenReplayAll');
+        return _sendUnmatchedCallThenReplay(
+          definition,
+          state.withNarrowedCallsigns(null),
+          input,
+        );
+      }
       matchLog.record(input.call, selection, 'replayAll');
       return _replayWholeGroupAfterPause(
         definition,
@@ -1064,6 +1072,14 @@ QsoTransitionDefinition _submitFromRepeating(
           focusOnComplete: focusOnComplete,
         );
       }
+      if (operation == 'enter') {
+        matchLog.record(input.call, selection, 'sendInputThenReplayAll');
+        return _sendUnmatchedCallThenReplay(
+          definition,
+          _waitingFromRepeating(state),
+          input,
+        );
+      }
       matchLog.record(input.call, selection, 'replayAll');
       return _replayWholeGroupAfterPause(
         definition,
@@ -1153,6 +1169,21 @@ QsoTransitionDefinition _repeatSubset(
       resetStream: true,
     ),
     UpdateRetryTimer(RetryTimerPolicy.arm),
+  ]);
+}
+
+/// Reads the submitted call back in our own voice first; the runner starts the
+/// whole-group replay timer only once that readback actually finished.
+QsoTransitionDefinition _sendUnmatchedCallThenReplay(
+  QsoEventDefinition definition,
+  WaitingCallCopy restored,
+  InputSnapshot input,
+) {
+  return definition.transitionTo(restored, [
+    SendUnmatchedCallThenReplay(
+      input: input,
+      replay: _delayedReplayWaitingCallCopy(restored),
+    ),
   ]);
 }
 

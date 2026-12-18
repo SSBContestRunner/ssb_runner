@@ -12,12 +12,16 @@ List<FunctionKeyBinding> get defaultFunctionKeyBindings => [
 ];
 
 class KeyEventHandler {
-  new({List<FunctionKeyBinding>? bindings, this.isPaused})
+  new({List<FunctionKeyBinding>? bindings, this.isPaused, this.isQsoComposing})
     : _bindings = bindings ?? defaultFunctionKeyBindings;
 
   /// Gates every shortcut while the session is paused. Pause and resume are
-  /// button-only, and a paused run must not react to Enter/Esc/Space/`;`/F-keys.
+  /// button-only, and a paused run must not react to Enter/Esc/`;`/F-keys.
   final bool Function()? isPaused;
+
+  /// Synchronous query: true while an IME candidate composition is open in
+  /// the focused QSO field. Enter belongs to the input method then.
+  final bool Function()? isQsoComposing;
 
   final List<FunctionKeyBinding> _bindings;
 
@@ -36,11 +40,6 @@ class KeyEventHandler {
       StreamController.broadcast();
   Stream<OperationEvent> get operationEventStream =>
       _operationEventController.stream;
-
-  final StreamController<InputAreaEvent> _inputAreaEventController =
-      StreamController.broadcast();
-  Stream<InputAreaEvent> get inputAreaEventStream =>
-      _inputAreaEventController.stream;
 
   /// Any modifier held counts as a combination, not as the shortcut itself.
   ///
@@ -74,6 +73,12 @@ class KeyEventHandler {
       event.logicalKey == LogicalKeyboardKey.semicolon ||
       event.physicalKey == PhysicalKeyboardKey.semicolon;
 
+  bool _matchesEnter(KeyEvent event) =>
+      event.logicalKey == LogicalKeyboardKey.enter ||
+      event.logicalKey == LogicalKeyboardKey.numpadEnter;
+
+  bool _isImeComposing() => isQsoComposing?.call() ?? false;
+
   /// Handles [event] and returns whether the shortcut was consumed.
   ///
   /// Returning `true` tells Flutter's keyboard manager not to fall back to the
@@ -89,10 +94,13 @@ class KeyEventHandler {
       if (_isBareFunctionKey(event.logicalKey)) {
         return true;
       }
-      if (!(isPaused?.call() ?? false) &&
-          !_hasModifierPressed &&
-          _matchesSemicolon(event)) {
-        return true;
+      if (!(isPaused?.call() ?? false) && !_hasModifierPressed) {
+        if (_matchesEnter(event) && !_isImeComposing()) {
+          return true;
+        }
+        if (_matchesSemicolon(event)) {
+          return true;
+        }
       }
       return false;
     }
@@ -150,9 +158,17 @@ class KeyEventHandler {
       }
     }
 
-    _checkSingleKeyPressed(event, LogicalKeyboardKey.enter, () {
-      _operationEventController.add(OperationEvent.submit);
-    });
+    if (_checkSingleKeyPressed(
+      event,
+      LogicalKeyboardKey.enter,
+      () {
+        _operationEventController.add(OperationEvent.submit);
+      },
+      referenceLogicalKey: LogicalKeyboardKey.numpadEnter,
+      canActivate: () => !_isImeComposing(),
+    )) {
+      consumed = true;
+    }
 
     _checkSingleKeyPressed(event, LogicalKeyboardKey.escape, () {
       _operationEventController.add(OperationEvent.cancel);
@@ -167,10 +183,6 @@ class KeyEventHandler {
       consumed = true;
     }
 
-    _checkSingleKeyPressed(event, LogicalKeyboardKey.space, () {
-      _inputAreaEventController.add(InputAreaEvent.switchCallsignAndExchange);
-    });
-
     return consumed;
   }
 
@@ -179,9 +191,13 @@ class KeyEventHandler {
     LogicalKeyboardKey referenceKey,
     void Function() block, {
     PhysicalKeyboardKey? referencePhysicalKey,
+    LogicalKeyboardKey? referenceLogicalKey,
+    bool Function()? canActivate,
   }) {
     final matches =
         event.logicalKey == referenceKey ||
+        (referenceLogicalKey != null &&
+            event.logicalKey == referenceLogicalKey) ||
         (referencePhysicalKey != null &&
             event.physicalKey == referencePhysicalKey);
     if (!matches) {
@@ -191,6 +207,15 @@ class KeyEventHandler {
     if (_hasModifierPressed) {
       log.debug(
         'shortcut ignored: modifier held',
+        tag: 'key',
+        fields: {'key': referenceKey.debugName, 'modifiers': _modifierLabel},
+      );
+      return false;
+    }
+
+    if (canActivate != null && !canActivate()) {
+      log.debug(
+        'shortcut ignored: input method composing',
         tag: 'key',
         fields: {'key': referenceKey.debugName, 'modifiers': _modifierLabel},
       );
@@ -271,5 +296,3 @@ enum OperationEvent {
 
   final String btnText;
 }
-
-enum InputAreaEvent { switchCallsignAndExchange }

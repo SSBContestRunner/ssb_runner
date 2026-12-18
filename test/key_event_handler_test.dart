@@ -25,12 +25,10 @@ void main() {
       expect(operations, [OperationEvent.hisCallAndMyExchange]);
     });
 
-    test('回车提交、Esc 停止、空格切换输入框', () async {
+    test('回车提交、Esc 停止，空格不派发操作', () async {
       final handler = KeyEventHandler();
       final operations = <OperationEvent>[];
-      final inputs = <InputAreaEvent>[];
       handler.operationEventStream.listen(operations.add);
-      handler.inputAreaEventStream.listen(inputs.add);
 
       _press(handler, LogicalKeyboardKey.enter, PhysicalKeyboardKey.enter);
       _press(handler, LogicalKeyboardKey.escape, PhysicalKeyboardKey.escape);
@@ -38,7 +36,34 @@ void main() {
       await pumpEventQueue();
 
       expect(operations, [OperationEvent.submit, OperationEvent.cancel]);
-      expect(inputs, [InputAreaEvent.switchCallsignAndExchange]);
+    });
+
+    test('全局处理器对 Space 返回 false 且不派发操作', () async {
+      final handler = KeyEventHandler();
+      final operations = <OperationEvent>[];
+      handler.operationEventStream.listen(operations.add);
+
+      for (final event in const [
+        KeyDownEvent(
+          logicalKey: LogicalKeyboardKey.space,
+          physicalKey: PhysicalKeyboardKey.space,
+          timeStamp: Duration.zero,
+        ),
+        KeyRepeatEvent(
+          logicalKey: LogicalKeyboardKey.space,
+          physicalKey: PhysicalKeyboardKey.space,
+          timeStamp: Duration.zero,
+        ),
+        KeyUpEvent(
+          logicalKey: LogicalKeyboardKey.space,
+          physicalKey: PhysicalKeyboardKey.space,
+          timeStamp: Duration.zero,
+        ),
+      ]) {
+        expect(handler.onKeyEvent(event), isFalse);
+      }
+      await pumpEventQueue();
+      expect(operations, isEmpty);
     });
   });
 
@@ -364,7 +389,7 @@ void main() {
       expect(operations, [OperationEvent.hisCall, OperationEvent.hisCall]);
     });
 
-    test('裸分号 Down/Repeat 返回 true；Enter/Space/Esc 与普通字母返回 false', () async {
+    test('裸分号 Down/Repeat 与裸回车 Down 返回 true；Space/Esc 与普通字母返回 false', () async {
       final handler = KeyEventHandler();
       final operations = <OperationEvent>[];
       handler.operationEventStream.listen(operations.add);
@@ -390,8 +415,18 @@ void main() {
         isTrue,
       );
 
+      expect(
+        handler.onKeyEvent(
+          const KeyDownEvent(
+            logicalKey: LogicalKeyboardKey.enter,
+            physicalKey: PhysicalKeyboardKey.enter,
+            timeStamp: Duration.zero,
+          ),
+        ),
+        isTrue,
+        reason: 'bare Enter is consumed so it cannot fall back to text input',
+      );
       for (final pair in [
-        (LogicalKeyboardKey.enter, PhysicalKeyboardKey.enter),
         (LogicalKeyboardKey.space, PhysicalKeyboardKey.space),
         (LogicalKeyboardKey.escape, PhysicalKeyboardKey.escape),
         (LogicalKeyboardKey.keyY, PhysicalKeyboardKey.keyY),
@@ -417,6 +452,150 @@ void main() {
         OperationEvent.cancel,
       ]);
     });
+
+    for (final (logical, physical) in const [
+      (LogicalKeyboardKey.enter, PhysicalKeyboardKey.enter),
+      (LogicalKeyboardKey.numpadEnter, PhysicalKeyboardKey.numpadEnter),
+    ]) {
+      test('${logical.debugName} Down 派发一次、Repeat 消费不派发、Up 不派发', () async {
+        final handler = KeyEventHandler();
+        final operations = <OperationEvent>[];
+        handler.operationEventStream.listen(operations.add);
+
+        expect(
+          handler.onKeyEvent(
+            KeyDownEvent(
+              logicalKey: logical,
+              physicalKey: physical,
+              timeStamp: Duration.zero,
+            ),
+          ),
+          isTrue,
+        );
+        expect(
+          handler.onKeyEvent(
+            KeyRepeatEvent(
+              logicalKey: logical,
+              physicalKey: physical,
+              timeStamp: Duration.zero,
+            ),
+          ),
+          isTrue,
+        );
+        expect(
+          handler.onKeyEvent(
+            KeyUpEvent(
+              logicalKey: logical,
+              physicalKey: physical,
+              timeStamp: Duration.zero,
+            ),
+          ),
+          isFalse,
+        );
+        await pumpEventQueue();
+        expect(operations, [OperationEvent.submit]);
+
+        // Two independent presses still dispatch twice.
+        expect(
+          handler.onKeyEvent(
+            KeyDownEvent(
+              logicalKey: logical,
+              physicalKey: physical,
+              timeStamp: Duration.zero,
+            ),
+          ),
+          isTrue,
+        );
+        expect(
+          handler.onKeyEvent(
+            KeyUpEvent(
+              logicalKey: logical,
+              physicalKey: physical,
+              timeStamp: Duration.zero,
+            ),
+          ),
+          isFalse,
+        );
+        expect(
+          handler.onKeyEvent(
+            KeyDownEvent(
+              logicalKey: logical,
+              physicalKey: physical,
+              timeStamp: Duration.zero,
+            ),
+          ),
+          isTrue,
+        );
+        await pumpEventQueue();
+        expect(operations, [
+          OperationEvent.submit,
+          OperationEvent.submit,
+          OperationEvent.submit,
+        ]);
+      });
+
+      test('${logical.debugName} 组合键、暂停和输入法选词期间不消费不派发', () async {
+        var paused = false;
+        var composing = false;
+        final handler = KeyEventHandler(
+          isPaused: () => paused,
+          isQsoComposing: () => composing,
+        );
+        final operations = <OperationEvent>[];
+        handler.operationEventStream.listen(operations.add);
+
+        KeyEvent down() => KeyDownEvent(
+          logicalKey: logical,
+          physicalKey: physical,
+          timeStamp: Duration.zero,
+        );
+        KeyEvent repeat() => KeyRepeatEvent(
+          logicalKey: logical,
+          physicalKey: physical,
+          timeStamp: Duration.zero,
+        );
+        KeyEvent up() => KeyUpEvent(
+          logicalKey: logical,
+          physicalKey: physical,
+          timeStamp: Duration.zero,
+        );
+
+        for (final modifier in const [
+          (LogicalKeyboardKey.shiftLeft, PhysicalKeyboardKey.shiftLeft),
+          (LogicalKeyboardKey.controlLeft, PhysicalKeyboardKey.controlLeft),
+          (LogicalKeyboardKey.altLeft, PhysicalKeyboardKey.altLeft),
+          (LogicalKeyboardKey.metaLeft, PhysicalKeyboardKey.metaLeft),
+        ]) {
+          _holdModifier(modifier.$1, modifier.$2);
+          expect(handler.onKeyEvent(down()), isFalse);
+          expect(handler.onKeyEvent(repeat()), isFalse);
+          expect(handler.onKeyEvent(up()), isFalse);
+          HardwareKeyboard.instance.clearState();
+        }
+        await pumpEventQueue();
+        expect(operations, isEmpty);
+
+        paused = true;
+        expect(handler.onKeyEvent(down()), isFalse);
+        expect(handler.onKeyEvent(repeat()), isFalse);
+        expect(handler.onKeyEvent(up()), isFalse);
+        paused = false;
+
+        composing = true;
+        expect(handler.onKeyEvent(down()), isFalse);
+        expect(handler.onKeyEvent(repeat()), isFalse);
+        expect(handler.onKeyEvent(up()), isFalse);
+        await pumpEventQueue();
+        expect(operations, isEmpty);
+
+        composing = false;
+        expect(handler.onKeyEvent(down()), isTrue);
+        expect(handler.onKeyEvent(repeat()), isTrue);
+        expect(handler.onKeyEvent(up()), isFalse);
+        await pumpEventQueue();
+        expect(operations, [OperationEvent.submit]);
+      });
+    }
   });
 }
 

@@ -95,10 +95,7 @@ class ContestOperationEventHandler {
 
     // Snapshot the fields at the instant the key is accepted: the audio, the
     // transition and the QSO finally logged all use exactly this copy.
-    final input = InputSnapshot(
-      call: _inputHandler.hisCall,
-      exchange: _inputHandler.exchange,
-    );
+    final input = _snapshotInput();
 
     final QsoCommand command;
     switch (event) {
@@ -142,6 +139,12 @@ class ContestOperationEventHandler {
     return !(effects?.any((effect) => effect is NotifyIgnoredShortcut) ??
         false);
   }
+
+  InputSnapshot _snapshotInput() => InputSnapshot(
+    call: _inputHandler.hisCall,
+    exchange: _inputHandler.exchange,
+    editRevision: _inputHandler.editRevision,
+  );
 
   List<QsoEffect>? _apply(QsoCommand command) {
     log.debug(

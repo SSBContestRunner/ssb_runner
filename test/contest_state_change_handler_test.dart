@@ -24,6 +24,7 @@ import 'package:ssb_runner/contest_run/new/contest_operation_event_handler.dart'
 import 'package:ssb_runner/contest_run/new/contest_state_change_handler.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_run/score_manager.dart';
+import 'package:ssb_runner/contest_run/state_machine/single_call/audio_play_type.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
@@ -1318,261 +1319,1057 @@ void main() {
     });
   });
 
-  group('未命中延迟重播', () {
-    test('a no-match submit replays the whole group after the pause', () async {
-      final loader = _PileupPieceLoader();
-      final rig = await _rig(
-        initialState: _waitingCallCopy(),
-        audioLoader: loader,
-      );
-      addTearDown(rig.dispose);
+  group('未命中 Enter 行为矩阵', () {
+    test(
+      'B01 unmatched Enter reads the drawn call once and keeps the round',
+      () async {
+        final fixture = await _startUnmatched(stage: _UnmatchedStage.playing);
+        final rig = fixture.rig;
+        final loader = fixture.loader;
 
-      rig.input.onCallEdit('W9QQ');
+        expect(fixture.initialHandled, isTrue);
+        final state = rig.machine.currentState;
+        expect(state, isA<WaitingCallCopy>());
+        final waiting = state as WaitingCallCopy;
+        expect(waiting.currentCallAnswer, 'AB4LD');
+        expect(waiting.currentExchangeAnswer, '208');
+        expect(waiting.pileupCallsigns, const [
+          'AB4LD',
+          '2M0NZB',
+          'K7ZZ',
+          'WW7XX',
+        ]);
+        expect(waiting.narrowedCallsigns, isNull);
+        expect(waiting.pileupExchanges['2M0NZB'], '519');
+        expect(waiting.pileupAccents['2M0NZB'], 'UK');
+        expect(rig.input.hisCall, 'W9QQ');
+        expect(rig.input.exchange, '');
+
+        expect(loader.ownCalls, ['W9QQ']);
+        expect(fixture.engine.segments, hasLength(1));
+        expect(fixture.player.isPlaying(), isTrue);
+        expect(loader.pieces, 0);
+        expect(fixture.scheduler.activeTimers, 0);
+        expect(await rig.database.select(rig.database.qsoTable).get(), isEmpty);
+        expect(rig.answers.calls, 0);
+
+        expect(rig.transitions.last.effects, hasLength(1));
+        expect(
+          rig.transitions.last.effects.single,
+          isA<SendUnmatchedCallThenReplay>(),
+        );
+        expect(rig.transitions.last.effects.whereType<PlayMyAudio>(), isEmpty);
+        expect(rig.transitions.last.effects.whereType<MoveFocus>(), isEmpty);
+        expect(rig.transitions.last.effects.whereType<ClearInput>(), isEmpty);
+        expect(
+          rig.transitions.last.effects.whereType<NotifyIgnoredShortcut>(),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'B02 the 500 ms replay timer starts only when our readback finishes',
+      () async {
+        final fixture = await _startUnmatched(stage: _UnmatchedStage.playing);
+        final loader = fixture.loader;
+        final scheduler = fixture.scheduler;
+        final engine = fixture.engine;
+
+        scheduler.advance(const Duration(seconds: 2));
+        await pumpEventQueue();
+        expect(scheduler.activeTimers, 0);
+        expect(loader.pieces, 0);
+        expect(engine.segments, hasLength(1));
+        expect(fixture.player.isPlaying(), isTrue);
+
+        engine.segments.single.finish();
+        await pumpEventQueue();
+        expect(scheduler.activeTimers, 1);
+        expect(loader.pieces, 0);
+        expect(engine.segments, hasLength(1));
+
+        scheduler.advance(const Duration(milliseconds: 499));
+        await pumpEventQueue();
+        expect(loader.pieces, 0);
+
+        scheduler.advance(const Duration(milliseconds: 1));
+        await pumpEventQueue();
+        expect(loader.pieces, 4);
+        expect(loader.pieceCalls, const ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX']);
+        expect(loader.pieceAccents, const ['US', 'UK', 'US', 'US']);
+        expect(engine.segments, hasLength(2));
+        expect(fixture.player.isPlaying(), isTrue);
+      },
+    );
+
+    test(
+      'B03 another wrong call replaces the request and restarts its hold',
+      () async {
+        final fixture = await _startUnmatched(stage: _UnmatchedStage.hold);
+        final rig = fixture.rig;
+        final loader = fixture.loader;
+        final scheduler = fixture.scheduler;
+        expect(scheduler.activeTimers, 1);
+
+        rig.input.onCallEdit('QQQQQQ');
+        await pumpEventQueue();
+        expect(scheduler.activeTimers, 0);
+
+        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+        await pumpEventQueue();
+        expect(loader.ownCalls, ['W9QQ', 'QQQQQQ']);
+        expect(loader.pieces, 0);
+        expect(fixture.engine.segments, hasLength(2));
+
+        fixture.engine.segments.last.finish();
+        await pumpEventQueue();
+        expect(scheduler.activeTimers, 1);
+        scheduler.advance(const Duration(milliseconds: 499));
+        await pumpEventQueue();
+        expect(loader.pieces, 0);
+        scheduler.advance(const Duration(milliseconds: 1));
+        await pumpEventQueue();
+        expect(loader.pieces, 4);
+      },
+    );
+
+    test(
+      'B03 editing away and back to the same call is still a new request',
+      () async {
+        final fixture = await _startUnmatched(stage: _UnmatchedStage.hold);
+        final rig = fixture.rig;
+        final loader = fixture.loader;
+        final scheduler = fixture.scheduler;
+
+        rig.input
+          ..onCallEdit('QQQQQQ')
+          ..onCallEdit('W9QQ');
+        await pumpEventQueue();
+        expect(scheduler.activeTimers, 0);
+
+        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+        await pumpEventQueue();
+        expect(loader.ownCalls, ['W9QQ', 'W9QQ']);
+        expect(fixture.engine.segments, hasLength(2));
+
+        fixture.engine.segments.last.finish();
+        await pumpEventQueue();
+        expect(scheduler.activeTimers, 1);
+        scheduler.advance(const Duration(milliseconds: 499));
+        await pumpEventQueue();
+        expect(loader.pieces, 0);
+        scheduler.advance(const Duration(milliseconds: 1));
+        await pumpEventQueue();
+        expect(loader.pieces, 4);
+      },
+    );
+
+    for (final stage in _UnmatchedStage.values) {
+      group('B04 ${stage.name}', () {
+        test(
+          'editing only the exchange cancels without cutting our clip',
+          () async {
+            final fixture = await _startUnmatched(stage: stage);
+            fixture.rig.input.onExchangeEdit('123');
+            await pumpEventQueue();
+            expect(fixture.scheduler.activeTimers, 0);
+            expect(fixture.loader.pieces, 0);
+
+            if (stage == _UnmatchedStage.composing) {
+              fixture.loader.releaseOwnCall();
+              await pumpEventQueue();
+              expect(fixture.engine.segments, isEmpty);
+            } else if (stage == _UnmatchedStage.playing) {
+              expect(fixture.engine.segments, hasLength(1));
+              expect(fixture.player.isPlaying(), isTrue);
+              fixture.engine.segments.single.finish();
+              await pumpEventQueue();
+            }
+            fixture.scheduler.advance(const Duration(seconds: 1));
+            await pumpEventQueue();
+            expect(fixture.loader.pieces, 0);
+            expect(fixture.scheduler.activeTimers, 0);
+            expect(fixture.rig.machine.currentState, isA<WaitingCallCopy>());
+          },
+        );
+
+        test(
+          'a matching ZB submission sends normally and drops the old replay',
+          () async {
+            final fixture = await _startUnmatched(stage: stage);
+            final beforeSegments = fixture.engine.segments.length;
+            final rig = fixture.rig;
+
+            rig.input.onCallEdit('ZB');
+            await pumpEventQueue();
+            expect(fixture.scheduler.activeTimers, 0);
+            final handled = await rig.operationHandler.handleOperationEvent(
+              OperationEvent.submit,
+            );
+            await pumpEventQueue();
+            expect(handled, isTrue);
+            final state = rig.machine.currentState as SendingMyReport;
+            expect(state.currentCallAnswer, '2M0NZB');
+            expect(state.currentExchangeAnswer, '519');
+            expect(state.submitCall, 'ZB');
+            expect(fixture.loader.ownCalls, contains('ZB'));
+
+            fixture.loader.releaseOwnCall();
+            await pumpEventQueue();
+            expect(fixture.engine.segments, hasLength(beforeSegments + 1));
+            fixture.scheduler.advance(const Duration(seconds: 1));
+            await pumpEventQueue();
+            expect(fixture.loader.pieces, 0);
+            expect(fixture.scheduler.activeTimers, 0);
+          },
+        );
+
+        test('Esc cancels the request and stops our clip', () async {
+          final fixture = await _startUnmatched(stage: stage);
+          final rig = fixture.rig;
+          await rig.operationHandler.handleOperationEvent(
+            OperationEvent.cancel,
+          );
+          await pumpEventQueue();
+          expect(fixture.scheduler.activeTimers, 0);
+          if (stage == _UnmatchedStage.playing) {
+            expect(fixture.player.isPlaying(), isFalse);
+          }
+          fixture.loader.releaseOwnCall();
+          await pumpEventQueue();
+          fixture.scheduler.advance(const Duration(seconds: 1));
+          await pumpEventQueue();
+          expect(fixture.loader.pieces, 0);
+          expect(fixture.scheduler.activeTimers, 0);
+          expect(fixture.player.isPlaying(), isFalse);
+          expect(
+            rig.transitions.last.effects
+                .whereType<UpdateRetryTimer>()
+                .single
+                .policy,
+            RetryTimerPolicy.arm,
+          );
+          expect(rig.machine.currentState, isA<WaitingCallCopy>());
+        });
+
+        test('AGN still replays the whole group on its own', () async {
+          final fixture = await _startUnmatched(stage: stage);
+          final rig = fixture.rig;
+          final beforeSegments = fixture.engine.segments.length;
+
+          await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+          await pumpEventQueue();
+          fixture.loader.releaseOwnCall();
+          await pumpEventQueue();
+          expect(fixture.loader.pieces, 4);
+          final expectedSegments = stage == _UnmatchedStage.composing
+              ? 1
+              : beforeSegments + 1;
+          expect(fixture.engine.segments, hasLength(expectedSegments));
+
+          fixture.scheduler.advance(const Duration(seconds: 1));
+          await pumpEventQueue();
+          expect(fixture.loader.pieces, 4);
+          expect(fixture.scheduler.activeTimers, 0);
+          fixture.engine.segments.last.finish();
+          await pumpEventQueue();
+          // AGN's queued group replay starts after AGN itself ends.
+          expect(fixture.engine.segments, hasLength(expectedSegments + 1));
+        });
+
+        test('a replacement question cancels the old request', () async {
+          final fixture = await _startUnmatched(stage: stage);
+          final rig = fixture.rig;
+          await rig.operationHandler.dispatch(
+            EvtRoundReplaced(
+              nextAnswer: ContestAnswer(
+                callSign: 'C3CCC',
+                exchange: '59 002',
+                pileupCallsigns: const ['C3CCC'],
+                pileupExchanges: const {'C3CCC': '59 002'},
+                mode: TrainingMode.pileup,
+              ),
+              pileupAccents: const {'C3CCC': 'US'},
+              reason: RoundReplaceReason.nextCall,
+            ),
+          );
+          await pumpEventQueue();
+          expect(fixture.scheduler.activeTimers, 0);
+          final segmentsBeforeRelease = fixture.engine.segments.length;
+          fixture.loader.releaseOwnCall();
+          await pumpEventQueue();
+          expect(fixture.engine.segments, hasLength(segmentsBeforeRelease));
+          fixture.scheduler.advance(const Duration(seconds: 1));
+          await pumpEventQueue();
+          expect(fixture.loader.pieces, 0);
+          expect(fixture.scheduler.activeTimers, 0);
+          final state = rig.machine.currentState as WaitingCallCopy;
+          expect(state.currentCallAnswer, 'C3CCC');
+        });
+
+        test('pause cancels and resume never replays the old group', () async {
+          final fixture = await _startUnmatched(stage: stage);
+          final rig = fixture.rig;
+          rig.handler.pause();
+          fixture.player.pause();
+          await pumpEventQueue();
+          expect(fixture.scheduler.activeTimers, 0);
+          fixture.loader.releaseOwnCall();
+          await pumpEventQueue();
+
+          rig.handler.resume();
+          fixture.player.resume();
+          await pumpEventQueue();
+          if (stage == _UnmatchedStage.playing) {
+            fixture.engine.segments.single.finish();
+            await pumpEventQueue();
+          }
+          fixture.scheduler.advance(const Duration(seconds: 1));
+          await pumpEventQueue();
+          expect(fixture.loader.pieces, 0);
+          expect(fixture.scheduler.activeTimers, 0);
+          expect(rig.machine.currentState, isA<WaitingCallCopy>());
+        });
+
+        test('disposing the handler cancels the request', () async {
+          final fixture = await _startUnmatched(stage: stage);
+          fixture.rig.handler.dispose();
+          await pumpEventQueue();
+          expect(fixture.scheduler.activeTimers, 0);
+          fixture.loader.releaseOwnCall();
+          await pumpEventQueue();
+          if (fixture.engine.segments.isNotEmpty) {
+            fixture.engine.segments.last.finish();
+            await pumpEventQueue();
+          }
+          fixture.scheduler.advance(const Duration(seconds: 1));
+          await pumpEventQueue();
+          expect(fixture.loader.pieces, 0);
+          expect(fixture.scheduler.activeTimers, 0);
+        });
+      });
+    }
+
+    test('B05 identical Enter during group load coalesces; submitting after '
+        'the group is queued starts a new readback', () async {
+      final fixture = await _startUnmatched(
+        stage: _UnmatchedStage.hold,
+        gateGroupLoad: true,
+      );
+      final rig = fixture.rig;
+      final loader = fixture.loader;
+      final scheduler = fixture.scheduler;
+      final engine = fixture.engine;
+
+      scheduler.advance(const Duration(milliseconds: 1));
+      await pumpEventQueue();
+      expect(loader.pieces, 4, reason: 'all four loads are in flight');
+      expect(engine.segments, hasLength(1));
+
+      final handled = await rig.operationHandler.handleOperationEvent(
+        OperationEvent.submit,
+      );
+      await pumpEventQueue();
+      expect(handled, isTrue);
+      expect(loader.ownCalls, ['W9QQ']);
+      expect(loader.pieces, 4, reason: 'no second group composition');
+      expect(engine.segments, hasLength(1));
+      expect(scheduler.activeTimers, 0);
+
+      loader.releaseGroupLoad();
+      await pumpEventQueue();
+      await pumpEventQueue();
+      expect(loader.pieces, 4);
+      expect(
+        engine.segments,
+        hasLength(2),
+        reason: 'group queued exactly once',
+      );
+
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
       await pumpEventQueue();
-
-      expect(rig.machine.currentState, isA<WaitingCallCopy>());
-      expect(loader.pieces, 0);
-
-      await Future<void>.delayed(const Duration(milliseconds: 650));
-      await pumpEventQueue();
-
+      expect(loader.ownCalls, ['W9QQ', 'W9QQ']);
+      expect(engine.segments, hasLength(3));
       expect(loader.pieces, 4);
     });
 
-    test('the replay waits the full 500 ms before playing', () async {
-      final scheduler = _ManualTimerScheduler();
-      final loader = _PileupPieceLoader();
-      final rig = await _rig(
-        initialState: _waitingCallCopy(),
-        audioLoader: loader,
-        delayedReplayTimerFactory: scheduler.create,
+    test('B06 editing to a new request during group load drops the stale PCM '
+        'without touching the new request', () async {
+      final fixture = await _startUnmatched(
+        stage: _UnmatchedStage.hold,
+        gateGroupLoad: true,
       );
-      addTearDown(rig.dispose);
-
-      rig.input.onCallEdit('W9QQ');
-      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await pumpEventQueue();
-
-      expect(scheduler.activeTimers, 1);
-      scheduler.advance(const Duration(milliseconds: 499));
-      await pumpEventQueue();
-      expect(loader.pieces, 0);
+      final rig = fixture.rig;
+      final loader = fixture.loader;
+      final scheduler = fixture.scheduler;
+      final engine = fixture.engine;
 
       scheduler.advance(const Duration(milliseconds: 1));
       await pumpEventQueue();
       expect(loader.pieces, 4);
+      expect(engine.segments, hasLength(1));
+
+      rig.input.onCallEdit('QQQQQQ');
+      await pumpEventQueue();
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      expect(loader.ownCalls, ['W9QQ', 'QQQQQQ']);
+      expect(engine.segments, hasLength(2));
+      expect(scheduler.activeTimers, 0);
+
+      loader.releaseGroupLoad();
+      await pumpEventQueue();
+      expect(engine.segments, hasLength(2), reason: 'stale group PCM dropped');
+      expect(fixture.player.isPlaying(), isTrue);
+      expect(scheduler.activeTimers, 0, reason: 'stale load starts no timer');
+
+      engine.segments.last.finish();
+      await pumpEventQueue();
+      expect(
+        scheduler.activeTimers,
+        1,
+        reason: 'new request still owns the 500 ms hold',
+      );
+      scheduler.advance(const Duration(milliseconds: 499));
+      await pumpEventQueue();
+      expect(loader.pieces, 4);
+      scheduler.advance(const Duration(milliseconds: 1));
+      await pumpEventQueue();
+      expect(loader.pieces, 8, reason: 'only the new request loads the group');
+      expect(engine.segments, hasLength(3));
     });
 
     test(
-      'a resubmit before the boundary replaces the pending request',
+      'B06 replacing the question during group load drops the stale PCM',
       () async {
-        final scheduler = _ManualTimerScheduler();
+        final fixture = await _startUnmatched(
+          stage: _UnmatchedStage.hold,
+          gateGroupLoad: true,
+        );
+        final rig = fixture.rig;
+        final loader = fixture.loader;
+        final scheduler = fixture.scheduler;
+        final engine = fixture.engine;
+
+        scheduler.advance(const Duration(milliseconds: 1));
+        await pumpEventQueue();
+        expect(loader.pieces, 4);
+
+        await rig.operationHandler.dispatch(
+          EvtRoundReplaced(
+            nextAnswer: ContestAnswer(
+              callSign: 'C3CCC',
+              exchange: '59 002',
+              pileupCallsigns: const ['C3CCC'],
+              pileupExchanges: const {'C3CCC': '59 002'},
+              mode: TrainingMode.pileup,
+            ),
+            pileupAccents: const {'C3CCC': 'US'},
+            reason: RoundReplaceReason.nextCall,
+          ),
+        );
+        await pumpEventQueue();
+        final segmentsBeforeRelease = engine.segments.length;
+        expect(segmentsBeforeRelease, 2);
+        loader.releaseGroupLoad();
+        await pumpEventQueue();
+        expect(engine.segments, hasLength(segmentsBeforeRelease));
+        expect(fixture.player.isPlaying(), isTrue);
+        expect(scheduler.activeTimers, 0);
+        scheduler.advance(const Duration(seconds: 1));
+        await pumpEventQueue();
+        expect(loader.pieces, 4);
+        expect(
+          (rig.machine.currentState as WaitingCallCopy).currentCallAnswer,
+          'C3CCC',
+        );
+      },
+    );
+
+    test(
+      'B07 semicolon keeps its immediate delayed replay without readback',
+      () async {
+        final engine = _ControllableAudioEngine();
+        final player = AudioPlayer(engine: engine);
+        await player.startPlay();
         final loader = _PileupPieceLoader();
+        final scheduler = _ManualTimerScheduler();
         final rig = await _rig(
           initialState: _waitingCallCopy(),
           audioLoader: loader,
+          audioPlayer: player,
           delayedReplayTimerFactory: scheduler.create,
         );
-        addTearDown(rig.dispose);
+        addTearDown(() async {
+          player.stopPlay();
+          await rig.dispose();
+        });
+        rig.input.onCallEdit('W9QQ');
+        await rig.operationHandler.handleOperationEvent(
+          OperationEvent.hisCallAndMyExchange,
+        );
+        await pumpEventQueue();
+        expect(loader.ownCalls, isEmpty);
+        expect(scheduler.activeTimers, 1);
+        expect(loader.pieces, 0);
+        scheduler.advance(const Duration(milliseconds: 500));
+        await pumpEventQueue();
+        expect(loader.pieces, 4);
+        expect(
+          (rig.machine.currentState as WaitingCallCopy).narrowedCallsigns,
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'B07 F2 miss in the repeat phase keeps the old full-group replay',
+      () async {
+        final engine = _ControllableAudioEngine();
+        final player = AudioPlayer(engine: engine);
+        await player.startPlay();
+        final loader = _PileupPieceLoader();
+        final scheduler = _ManualTimerScheduler();
+        final rig = await _rig(
+          initialState: _heRepeating(),
+          audioLoader: loader,
+          audioPlayer: player,
+          delayedReplayTimerFactory: scheduler.create,
+        );
+        addTearDown(() async {
+          player.stopPlay();
+          await rig.dispose();
+        });
+        rig.input.onCallEdit('W9QQ');
+        await rig.operationHandler.handleOperationEvent(OperationEvent.exch);
+        await pumpEventQueue();
+        expect(loader.ownCalls, isEmpty);
+        expect(scheduler.activeTimers, 1);
+        scheduler.advance(const Duration(milliseconds: 500));
+        await pumpEventQueue();
+        expect(loader.pieces, 4);
+        expect(rig.machine.currentState, isA<WaitingCallCopy>());
+      },
+    );
+
+    test(
+      'B07 F5 reads once and decides only after the transmission finishes',
+      () async {
+        final engine = _ControllableAudioEngine();
+        final player = AudioPlayer(engine: engine);
+        await player.startPlay();
+        final loader = _PileupPieceLoader();
+        final scheduler = _ManualTimerScheduler();
+        final rig = await _rig(
+          initialState: _waitingCallCopy(),
+          audioLoader: loader,
+          audioPlayer: player,
+          delayedReplayTimerFactory: scheduler.create,
+        );
+        addTearDown(() async {
+          player.stopPlay();
+          await rig.dispose();
+        });
+        rig.input.onCallEdit('W9QQ');
+        await rig.operationHandler.handleOperationEvent(OperationEvent.hisCall);
+        await pumpEventQueue();
+        expect(loader.ownCalls, ['W9QQ']);
+        expect(loader.pieces, 0);
+        expect(scheduler.activeTimers, 0);
+        expect(rig.machine.currentState, isA<WaitingCallCopy>());
+
+        engine.segments.single.finish();
+        await pumpEventQueue();
+        expect(loader.ownCalls, ['W9QQ']);
+        expect(scheduler.activeTimers, 1);
+        expect(loader.pieces, 0);
+        scheduler.advance(const Duration(milliseconds: 500));
+        await pumpEventQueue();
+        expect(loader.pieces, 4);
+      },
+    );
+
+    test('B07 ambiguous Enter still replays only the subset', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _PileupPieceLoader();
+      final scheduler = _ManualTimerScheduler();
+      final rig = await _rig(
+        initialState: WaitingCallCopy(
+          currentCallAnswer: 'AB4LD',
+          currentExchangeAnswer: '208',
+          pileupCallsigns: const ['AB4LD', '2M0NZB', 'K7ZZ', 'W7ZZ'],
+          pileupExchanges: const {
+            'AB4LD': '208',
+            '2M0NZB': '519',
+            'K7ZZ': '104',
+            'W7ZZ': '305',
+          },
+          pileupAccents: const {
+            'AB4LD': 'US',
+            '2M0NZB': 'UK',
+            'K7ZZ': 'US',
+            'W7ZZ': 'US',
+          },
+        ),
+        audioLoader: loader,
+        audioPlayer: player,
+        delayedReplayTimerFactory: scheduler.create,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+      rig.input.onCallEdit('ZZ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      expect(loader.ownCalls, isEmpty);
+      expect(loader.pieceCalls, const ['K7ZZ', 'W7ZZ']);
+      expect(loader.pieces, 2);
+      expect(scheduler.activeTimers, 0);
+      final state = rig.machine.currentState as WaitingCallCopy;
+      expect(state.narrowedCallsigns, const ['K7ZZ', 'W7ZZ']);
+    });
+
+    test(
+      'B07 empty Enter replays the full group without reading our call',
+      () async {
+        final engine = _ControllableAudioEngine();
+        final player = AudioPlayer(engine: engine);
+        await player.startPlay();
+        final loader = _PileupPieceLoader();
+        final scheduler = _ManualTimerScheduler();
+        final rig = await _rig(
+          initialState: _waitingCallCopy().withNarrowedCallsigns(const [
+            'K7ZZ',
+          ]),
+          audioLoader: loader,
+          audioPlayer: player,
+          delayedReplayTimerFactory: scheduler.create,
+        );
+        addTearDown(() async {
+          player.stopPlay();
+          await rig.dispose();
+        });
+        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+        await pumpEventQueue();
+        expect(loader.ownCalls, isEmpty);
+        expect(loader.pieces, 4);
+        expect(scheduler.activeTimers, 0);
+        expect(
+          rig.transitions.last.effects.whereType<SendUnmatchedCallThenReplay>(),
+          isEmpty,
+        );
+        expect(
+          (rig.machine.currentState as WaitingCallCopy).narrowedCallsigns,
+          isNull,
+        );
+      },
+    );
+
+    test('B08 E2 reads KK3K once then works K8LS and logs one QSO', () async {
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _PileupPieceLoader();
+      final scheduler = _ManualTimerScheduler();
+      final rig = await _rig(
+        initialState: _e2Waiting(),
+        audioLoader: loader,
+        audioPlayer: player,
+        delayedReplayTimerFactory: scheduler.create,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      rig.input.onCallEdit('KK3K');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      expect(loader.ownCalls.where((call) => call == 'KK3K'), hasLength(1));
+      expect(engine.segments, hasLength(1));
+      engine.segments.single.finish();
+      await pumpEventQueue();
+      expect(scheduler.activeTimers, 1);
+
+      rig.input.onCallEdit('S');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.hisCall);
+      await pumpEventQueue();
+      expect(scheduler.activeTimers, 0);
+      engine.segments.last.finish();
+      await pumpEventQueue();
+      final repeat = rig.machine.currentState as HeRepeatingCall;
+      expect(repeat.currentCallAnswer, 'K8LS');
+      expect(repeat.currentExchangeAnswer, '1782');
+      expect(repeat.accentDir, 'DE');
+
+      rig.input.onCallEdit('K8LS');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      final reporting = rig.machine.currentState as SendingMyReport;
+      expect(reporting.currentCallAnswer, 'K8LS');
+      expect(reporting.currentExchangeAnswer, '1782');
+      expect(reporting.focusOnComplete, QsoFocusTarget.exchange);
+      expect(rig.transitions.last.effects.whereType<MoveFocus>(), isEmpty);
+
+      engine.segments.last.finish();
+      await _settle();
+      expect(rig.machine.currentState, isA<WaitingHisExchange>());
+      expect(
+        rig.transitions.last.effects.whereType<MoveFocus>().single.target,
+        QsoFocusTarget.exchange,
+      );
+
+      rig.input.onExchangeEdit('1782');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      expect(rig.machine.currentState, isA<SigningOff>());
+      final qsos = await rig.database.select(rig.database.qsoTable).get();
+      expect(qsos, hasLength(1));
+      expect(qsos.single.callsign, 'K8LS');
+      expect(qsos.single.callsignCorrect, 'K8LS');
+      expect(qsos.single.exchange, '1782');
+      expect(qsos.single.exchangeCorrect, '1782');
+      expect(loader.ownCalls.where((call) => call == 'KK3K'), hasLength(1));
+      expect(loader.pieces, 0);
+    });
+
+    test(
+      'B08 a single-caller Run keeps the original correction path',
+      () async {
+        final engine = _ControllableAudioEngine();
+        final player = AudioPlayer(engine: engine);
+        await player.startPlay();
+        final loader = _PileupPieceLoader();
+        final scheduler = _ManualTimerScheduler();
+        final rig = await _rig(
+          initialState: _waitingCallCopySingle(),
+          audioLoader: loader,
+          audioPlayer: player,
+          delayedReplayTimerFactory: scheduler.create,
+        );
+        addTearDown(() async {
+          player.stopPlay();
+          await rig.dispose();
+        });
+        rig.input.onCallEdit('W9QQ');
+        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+        await pumpEventQueue();
+        final report = rig.machine.currentState as SendingMyReport;
+        expect(report.currentCallAnswer, 'YH7BAR');
+        expect(
+          rig.transitions.last.effects.whereType<SendUnmatchedCallThenReplay>(),
+          isEmpty,
+        );
+        expect(
+          rig.transitions.last.effects.whereType<PlayMyAudio>(),
+          hasLength(1),
+        );
+        expect(scheduler.activeTimers, 0);
+        expect(loader.pieces, 0);
+      },
+    );
+
+    test(
+      'B09 identical text notifications keep the hold; a real edit cancels',
+      () async {
+        final fixture = await _startUnmatched(stage: _UnmatchedStage.hold);
+        final rig = fixture.rig;
+        final loader = fixture.loader;
+        final scheduler = fixture.scheduler;
+
+        rig.input
+          ..onCallEdit('W9QQ')
+          ..onExchangeEdit('');
+        await pumpEventQueue();
+        expect(scheduler.activeTimers, 1);
+        expect(loader.ownCalls, ['W9QQ']);
+
+        scheduler.advance(const Duration(milliseconds: 1));
+        await pumpEventQueue();
+        expect(loader.pieces, 4);
+
+        final second = await _startUnmatched(stage: _UnmatchedStage.hold);
+        second.rig.input.onExchangeEdit('123');
+        await pumpEventQueue();
+        expect(second.scheduler.activeTimers, 0);
+        second.scheduler.advance(const Duration(seconds: 1));
+        await pumpEventQueue();
+        expect(second.loader.pieces, 0);
+      },
+    );
+
+    test('B10 repeated Enter while reading back reads once and never resets '
+        'the replay deadline', () async {
+      final fixture = await _startUnmatched(
+        stage: _UnmatchedStage.playing,
+        initial: _e1Waiting(),
+        call: 'DK2KK',
+      );
+      final rig = fixture.rig;
+      final loader = fixture.loader;
+      final scheduler = fixture.scheduler;
+      final engine = fixture.engine;
+
+      // Five rapid presses while our clip is still playing.
+      var elapsed = 0;
+      for (final at in const [0, 363, 558, 768, 931]) {
+        scheduler.advance(Duration(milliseconds: at - elapsed));
+        elapsed = at;
+        await pumpEventQueue();
+        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+        await pumpEventQueue();
+      }
+      expect(loader.ownCalls, ['DK2KK']);
+      expect(engine.segments, hasLength(1));
+      expect(loader.pieces, 0);
+      expect(scheduler.activeTimers, 0);
+
+      engine.segments.single.finish();
+      await pumpEventQueue();
+      expect(scheduler.activeTimers, 1);
+      expect(loader.pieces, 0);
+
+      // Presses at 150, 300 and 499 ms after our clip ended must neither read
+      // again nor restart the 500 ms timer.
+      for (final delta in const [150, 150, 199]) {
+        scheduler.advance(Duration(milliseconds: delta));
+        await pumpEventQueue();
+        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+        await pumpEventQueue();
+        expect(loader.ownCalls, ['DK2KK']);
+        expect(loader.pieces, 0);
+        expect(scheduler.activeTimers, 1);
+      }
+      scheduler.advance(const Duration(milliseconds: 1));
+      await pumpEventQueue();
+      expect(loader.pieces, 4);
+      expect(loader.ownCalls, ['DK2KK']);
+      expect(engine.segments, hasLength(2));
+      expect(scheduler.activeTimers, 0);
+    });
+
+    test(
+      'B11 failed composition releases the request and lets Enter retry',
+      () async {
+        final setup = await _rigWithLoader(
+          _PileupPieceLoader()..failOwnCall = true,
+        );
+        final rig = setup.rig;
+        final loader = setup.loader;
+        final scheduler = setup.scheduler;
 
         rig.input.onCallEdit('W9QQ');
         await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
         await pumpEventQueue();
-
-        scheduler.advance(const Duration(milliseconds: 499));
-        await pumpEventQueue();
-
-        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-        await pumpEventQueue();
-
-        scheduler.advance(const Duration(milliseconds: 1));
-        await pumpEventQueue();
+        expect(loader.ownCalls, ['W9QQ']);
+        expect(setup.engine.segments, isEmpty);
+        expect(loader.pieces, 0);
+        expect(scheduler.activeTimers, 0);
         expect(
-          loader.pieces,
-          0,
-          reason: 'the replacement request has its own 500 ms window',
+          rig.transitions.last.effects.whereType<NotifyIgnoredShortcut>(),
+          isEmpty,
         );
 
-        scheduler.advance(const Duration(milliseconds: 499));
+        loader.failOwnCall = false;
+        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
         await pumpEventQueue();
-        expect(loader.pieces, 4);
-
-        scheduler.advance(const Duration(milliseconds: 1000));
-        await pumpEventQueue();
-        expect(loader.pieces, 4, reason: 'the full group replays only once');
+        expect(loader.ownCalls, ['W9QQ', 'W9QQ']);
+        expect(setup.engine.segments, hasLength(1));
       },
     );
 
-    test('editing at the last millisecond cancels the replay', () async {
-      final scheduler = _ManualTimerScheduler();
-      final loader = _PileupPieceLoader();
-      final rig = await _rig(
-        initialState: _waitingCallCopy(),
-        audioLoader: loader,
-        delayedReplayTimerFactory: scheduler.create,
+    test('B11 empty PCM releases the request and lets Enter retry', () async {
+      final setup = await _rigWithLoader(_PileupPieceLoader());
+      addTearDown(setup.rig.dispose);
+      setup.loader.emptyOwnCall = true;
+      setup.rig.input.onCallEdit('W9QQ');
+      await setup.rig.operationHandler.handleOperationEvent(
+        OperationEvent.submit,
       );
-      addTearDown(rig.dispose);
-
-      rig.input.onCallEdit('W9QQ');
-      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
       await pumpEventQueue();
+      expect(setup.loader.ownCalls, ['W9QQ']);
+      expect(setup.engine.segments, isEmpty);
+      expect(setup.scheduler.activeTimers, 0);
 
-      scheduler.advance(const Duration(milliseconds: 499));
-      rig.input.onCallEdit('ZB');
-
-      scheduler.advance(const Duration(milliseconds: 1000));
+      setup.loader.emptyOwnCall = false;
+      await setup.rig.operationHandler.handleOperationEvent(
+        OperationEvent.submit,
+      );
       await pumpEventQueue();
-      expect(loader.pieces, 0);
+      expect(setup.loader.ownCalls, ['W9QQ', 'W9QQ']);
+      expect(setup.engine.segments, hasLength(1));
     });
 
-    test('a new question cancels the pending replay', () async {
-      final scheduler = _ManualTimerScheduler();
-      final loader = _PileupPieceLoader();
-      final rig = await _rig(
-        initialState: _waitingCallCopy(),
-        audioLoader: loader,
-        delayedReplayTimerFactory: scheduler.create,
-      );
-      addTearDown(rig.dispose);
+    test(
+      'B11 a failing group load releases the request and lets Enter retry',
+      () async {
+        final fixture = await _startUnmatched(stage: _UnmatchedStage.hold);
+        final rig = fixture.rig;
+        final loader = fixture.loader;
+        final scheduler = fixture.scheduler;
+        final engine = fixture.engine;
 
-      rig.input.onCallEdit('W9QQ');
-      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await pumpEventQueue();
+        loader.failGroupPieces = true;
+        scheduler.advance(const Duration(milliseconds: 1));
+        await pumpEventQueue();
+        await pumpEventQueue();
+        expect(loader.pieces, 4);
+        expect(engine.segments, hasLength(1), reason: 'no group audio queued');
+        expect(scheduler.activeTimers, 0);
+        expect(
+          rig.transitions.last.effects.whereType<NotifyIgnoredShortcut>(),
+          isEmpty,
+        );
 
-      await rig.operationHandler.dispatch(
-        EvtRoundReplaced(
-          nextAnswer: ContestAnswer(
-            callSign: 'C3CCC',
-            exchange: '59 002',
-            pileupCallsigns: const ['C3CCC'],
-            pileupExchanges: const {'C3CCC': '59 002'},
-            mode: TrainingMode.pileup,
+        loader.failGroupPieces = false;
+        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+        await pumpEventQueue();
+        expect(loader.ownCalls, ['W9QQ', 'W9QQ']);
+        expect(engine.segments, hasLength(2));
+        engine.segments.last.finish();
+        await pumpEventQueue();
+        expect(scheduler.activeTimers, 1);
+        scheduler.advance(const Duration(milliseconds: 500));
+        await pumpEventQueue();
+        expect(loader.pieces, 8);
+        expect(engine.segments, hasLength(3));
+      },
+    );
+
+    test(
+      'a late unmatched batch on a paused or disposed handler is ignored',
+      () async {
+        final setup = await _rigWithLoader(_PileupPieceLoader());
+        final rig = setup.rig;
+        rig.input.onCallEdit('W9QQ');
+        final effect = SendUnmatchedCallThenReplay(
+          input: InputSnapshot(
+            call: 'W9QQ',
+            exchange: '',
+            editRevision: rig.input.editRevision,
           ),
-          pileupAccents: const {'C3CCC': 'US'},
-          reason: RoundReplaceReason.nextCall,
+          replay: DelayedRemoteAudio(
+            delay: const Duration(milliseconds: 500),
+            playType: PlayCall(callToPlay: 'W9QQ'),
+            targetCall: 'W9QQ',
+          ),
+        );
+
+        rig.handler.pause();
+        await rig.handler.runEffects([effect]);
+        await pumpEventQueue();
+        rig.handler.resume();
+        rig.handler.dispose();
+        await rig.handler.runEffects([effect]);
+        await pumpEventQueue();
+
+        expect(setup.loader.ownCalls, isEmpty);
+        expect(setup.engine.segments, isEmpty);
+        expect(setup.scheduler.activeTimers, 0);
+      },
+    );
+
+    test('a stale snapshot is ignored before any readback', () async {
+      final setup = await _rigWithLoader(_PileupPieceLoader());
+      final rig = setup.rig;
+      rig.input.onCallEdit('W9QQ');
+
+      await rig.handler.runEffects([
+        SendUnmatchedCallThenReplay(
+          // The default revision 0 predates the edit above.
+          input: const InputSnapshot(call: 'W9QQ', exchange: ''),
+          replay: DelayedRemoteAudio(
+            delay: const Duration(milliseconds: 500),
+            playType: PlayCall(callToPlay: 'W9QQ'),
+            targetCall: 'W9QQ',
+          ),
         ),
-      );
+      ]);
       await pumpEventQueue();
 
-      expect(rig.machine.currentState, isA<WaitingCallCopy>());
-      expect(
-        (rig.machine.currentState as WaitingCallCopy).currentCallAnswer,
-        'C3CCC',
-      );
-
-      scheduler.advance(const Duration(milliseconds: 1000));
-      await pumpEventQueue();
-      expect(loader.pieces, 0);
+      expect(setup.loader.ownCalls, isEmpty);
+      expect(setup.engine.segments, isEmpty);
+      expect(setup.scheduler.activeTimers, 0);
     });
 
-    test('disposing the run cancels the pending replay', () async {
-      final scheduler = _ManualTimerScheduler();
-      final loader = _PileupPieceLoader();
-      final rig = await _rig(
-        initialState: _waitingCallCopy(),
-        audioLoader: loader,
-        delayedReplayTimerFactory: scheduler.create,
-      );
+    test(
+      'a replacement batch restores the suspended listening timer',
+      () async {
+        final setup = await _rigWithLoader(
+          _PileupPieceLoader(),
+          retryTimeout: const Duration(milliseconds: 100),
+        );
+        final rig = setup.rig;
+        await rig.handler.runEffects([UpdateRetryTimer(RetryTimerPolicy.arm)]);
+        rig.input.onCallEdit('W9QQ');
+        await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+        await pumpEventQueue();
+        expect(setup.scheduler.activeTimers, 0);
 
+        await rig.handler.runEffects([MoveFocus(QsoFocusTarget.callSign)]);
+        await Future<void>.delayed(const Duration(milliseconds: 180));
+        await pumpEventQueue();
+
+        expect(
+          rig.transitions.any(
+            (transition) => transition.event is EvtIdleTimeout,
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test('a delayed replay effect restores the listening timer after an '
+        'unmatched request', () async {
+      final setup = await _rigWithLoader(
+        _PileupPieceLoader(),
+        retryTimeout: const Duration(milliseconds: 100),
+      );
+      final rig = setup.rig;
+      await rig.handler.runEffects([UpdateRetryTimer(RetryTimerPolicy.arm)]);
       rig.input.onCallEdit('W9QQ');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
       await pumpEventQueue();
 
-      await rig.dispose();
-      scheduler.advance(const Duration(milliseconds: 1000));
+      await rig.handler.runEffects([
+        DelayedRemoteAudio(
+          delay: const Duration(milliseconds: 500),
+          playType: PlayCall(callToPlay: 'W9QQ'),
+          targetCall: 'W9QQ',
+        ),
+      ]);
       await pumpEventQueue();
-
-      expect(loader.pieces, 0);
-    });
-
-    test('editing the callsign cancels the pending replay', () async {
-      final loader = _PileupPieceLoader();
-      final rig = await _rig(
-        initialState: _waitingCallCopy(),
-        audioLoader: loader,
-      );
-      addTearDown(rig.dispose);
-
-      rig.input.onCallEdit('W9QQ');
-      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await pumpEventQueue();
-
-      rig.input.onCallEdit('ZB');
-      await Future<void>.delayed(const Duration(milliseconds: 650));
-      await pumpEventQueue();
-
-      expect(loader.pieces, 0);
-    });
-
-    test('Esc cancels the pending replay', () async {
-      final loader = _PileupPieceLoader();
-      final rig = await _rig(
-        initialState: _waitingCallCopy(),
-        audioLoader: loader,
-      );
-      addTearDown(rig.dispose);
-
-      rig.input.onCallEdit('W9QQ');
-      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await pumpEventQueue();
-
-      await rig.operationHandler.handleOperationEvent(OperationEvent.cancel);
-      await Future<void>.delayed(const Duration(milliseconds: 650));
-      await pumpEventQueue();
-
-      expect(loader.pieces, 0);
-    });
-
-    test('pause cancels the pending replay', () async {
-      final loader = _PileupPieceLoader();
-      final rig = await _rig(
-        initialState: _waitingCallCopy(),
-        audioLoader: loader,
-      );
-      addTearDown(rig.dispose);
-
-      rig.input.onCallEdit('W9QQ');
-      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await pumpEventQueue();
-
-      rig.handler.pause();
-      await Future<void>.delayed(const Duration(milliseconds: 650));
-      await pumpEventQueue();
-
-      expect(loader.pieces, 0);
-      rig.handler.resume();
-    });
-
-    test('a later matching selection wins over the pending replay', () async {
-      final loader = _PileupPieceLoader();
-      final rig = await _rig(
-        initialState: _waitingCallCopy(),
-        audioLoader: loader,
-      );
-      addTearDown(rig.dispose);
-
-      rig.input.onCallEdit('W9QQ');
-      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await pumpEventQueue();
-
-      rig.input.onCallEdit('ZB');
-      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await pumpEventQueue();
-
-      expect(rig.machine.currentState, isA<SendingMyReport>());
-      expect(
-        (rig.machine.currentState as SendingMyReport).currentCallAnswer,
-        '2M0NZB',
-      );
-
-      await Future<void>.delayed(const Duration(milliseconds: 650));
+      expect(setup.scheduler.activeTimers, 1);
+      await Future<void>.delayed(const Duration(milliseconds: 180));
       await pumpEventQueue();
 
       expect(
-        loader.pieces,
-        0,
-        reason: 'the superseded replay must not touch the stream',
+        rig.transitions.any((transition) => transition.event is EvtIdleTimeout),
+        isTrue,
+      );
+    });
+
+    test('B11 failure restores the 10 s idle timer', () async {
+      final loader = _PileupPieceLoader()..failOwnCall = true;
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+        retryTimeout: const Duration(milliseconds: 40),
+      );
+      addTearDown(rig.dispose);
+      await rig.handler.runEffects([UpdateRetryTimer(RetryTimerPolicy.arm)]);
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      await pumpEventQueue();
+      expect(
+        rig.transitions.any((transition) => transition.event is EvtIdleTimeout),
+        isTrue,
       );
     });
   });
@@ -1654,6 +2451,116 @@ void main() {
       expect((next as WaitingCallCopy).pileupCallsigns, hasLength(2));
     });
   });
+}
+
+enum _UnmatchedStage { composing, playing, hold }
+
+class _UnmatchedFixture {
+  new({
+    required this.rig,
+    required this.engine,
+    required this.player,
+    required this.loader,
+    required this.scheduler,
+    required this.initialHandled,
+  });
+
+  final _Rig rig;
+  final _ControllableAudioEngine engine;
+  final AudioPlayer player;
+  final _PileupPieceLoader loader;
+  final _ManualTimerScheduler scheduler;
+  final bool initialHandled;
+}
+
+class _LoaderSetup {
+  new({
+    required this.rig,
+    required this.engine,
+    required this.player,
+    required this.loader,
+    required this.scheduler,
+  });
+
+  final _Rig rig;
+  final _ControllableAudioEngine engine;
+  final AudioPlayer player;
+  final _PileupPieceLoader loader;
+  final _ManualTimerScheduler scheduler;
+}
+
+Future<_UnmatchedFixture> _startUnmatched({
+  required _UnmatchedStage stage,
+  SingleCallRunState? initial,
+  String call = 'W9QQ',
+  bool gateGroupLoad = false,
+  Duration holdAdvance = const Duration(milliseconds: 499),
+}) async {
+  final composeGate = stage == _UnmatchedStage.composing
+      ? Completer<void>()
+      : null;
+  final loader = _PileupPieceLoader(
+    gateOwnCall: composeGate,
+    gateGroupLoad: gateGroupLoad ? Completer<void>() : null,
+  );
+  final setup = await _rigWithLoader(loader, initial: initial);
+  final rig = setup.rig;
+  rig.input.onCallEdit(call);
+  final handled = await rig.operationHandler.handleOperationEvent(
+    OperationEvent.submit,
+  );
+  await pumpEventQueue();
+  switch (stage) {
+    case _UnmatchedStage.composing:
+      expect(loader.ownCalls, [call]);
+      expect(setup.engine.segments, isEmpty);
+    case _UnmatchedStage.playing:
+      expect(setup.engine.segments, hasLength(1));
+      expect(setup.player.isPlaying(), isTrue);
+    case _UnmatchedStage.hold:
+      expect(setup.engine.segments, hasLength(1));
+      setup.engine.segments.single.finish();
+      await pumpEventQueue();
+      setup.scheduler.advance(holdAdvance);
+      await pumpEventQueue();
+  }
+  return _UnmatchedFixture(
+    rig: rig,
+    engine: setup.engine,
+    player: setup.player,
+    loader: loader,
+    scheduler: setup.scheduler,
+    initialHandled: handled,
+  );
+}
+
+Future<_LoaderSetup> _rigWithLoader(
+  _PileupPieceLoader loader, {
+  SingleCallRunState? initial,
+  Duration? retryTimeout,
+}) async {
+  final engine = _ControllableAudioEngine();
+  final player = AudioPlayer(engine: engine);
+  await player.startPlay();
+  final scheduler = _ManualTimerScheduler();
+  final rig = await _rig(
+    initialState: initial ?? _waitingCallCopy(),
+    audioLoader: loader,
+    audioPlayer: player,
+    retryTimeout: retryTimeout,
+    delayedReplayTimerFactory: scheduler.create,
+  );
+  addTearDown(() async {
+    player.stopPlay();
+    await rig.dispose();
+  });
+  return _LoaderSetup(
+    rig: rig,
+    engine: engine,
+    player: player,
+    loader: loader,
+    scheduler: scheduler,
+  );
 }
 
 // region rig
@@ -1839,6 +2746,65 @@ Future<_Rig> _rig({
     audioPlayer: player,
   );
 }
+
+const _e1Calls = ['DO2SBS', 'SQ9MDF', 'DV9KAY', 'KD4JMV'];
+const _e1Exchanges = {
+  'DO2SBS': '1758',
+  'SQ9MDF': '1390',
+  'DV9KAY': '2478',
+  'KD4JMV': '769',
+};
+const _e1Accents = {
+  'DO2SBS': 'DE',
+  'SQ9MDF': 'UK',
+  'DV9KAY': 'RU',
+  'KD4JMV': 'US',
+};
+
+WaitingCallCopy _e1Waiting() => WaitingCallCopy(
+  currentCallAnswer: 'DO2SBS',
+  currentExchangeAnswer: '1758',
+  pileupCallsigns: _e1Calls,
+  pileupExchanges: _e1Exchanges,
+  pileupAccents: _e1Accents,
+);
+
+const _e2Calls = ['OO4P', 'K4JH', 'P3Z', 'K8LS'];
+const _e2Exchanges = {
+  'OO4P': '1104',
+  'K4JH': '442',
+  'P3Z': '1622',
+  'K8LS': '1782',
+};
+const _e2Accents = {'OO4P': 'US', 'K4JH': 'JP', 'P3Z': 'UK', 'K8LS': 'DE'};
+
+WaitingCallCopy _e2Waiting() => WaitingCallCopy(
+  currentCallAnswer: 'OO4P',
+  currentExchangeAnswer: '1104',
+  pileupCallsigns: _e2Calls,
+  pileupExchanges: _e2Exchanges,
+  pileupAccents: _e2Accents,
+);
+
+HeRepeatingCall _heRepeating() => HeRepeatingCall(
+  currentCallAnswer: 'AB4LD',
+  currentExchangeAnswer: '208',
+  lastSentCall: 'AB4LD',
+  pileupCallsigns: const ['AB4LD', '2M0NZB', 'K7ZZ', 'WW7XX'],
+  pileupExchanges: const {
+    'AB4LD': '208',
+    '2M0NZB': '519',
+    'K7ZZ': '104',
+    'WW7XX': '882',
+  },
+  pileupAccents: const {
+    'AB4LD': 'US',
+    '2M0NZB': 'UK',
+    'K7ZZ': 'US',
+    'WW7XX': 'US',
+  },
+  accentDir: 'US',
+);
 
 WaitingCallCopy _waitingCallCopy() {
   return WaitingCallCopy(
@@ -2044,10 +3010,60 @@ class _ManualTimer implements Timer {
   }
 }
 
-/// Counts pile-up caller loads, so a delayed replay is observable without
-/// producing audio.
+/// Records and synthesises every clip used by the unmatched readback tests.
+///
+/// Non-empty PCM is required because [AudioPlayer] drops empty buffers before
+/// any segment is created. Optional gates reproduce a composition or network
+/// load that is still in flight when the operator acts.
 class _PileupPieceLoader extends _SilentAudioLoader {
+  new({this.gateOwnCall, this.gateGroupLoad});
+
+  final Completer<void>? gateOwnCall;
+  final Completer<void>? gateGroupLoad;
+  bool failOwnCall = false;
+  bool emptyOwnCall = false;
+  bool failGroupPieces = false;
+
   int pieces = 0;
+  final List<String> ownCalls = <String>[];
+  final List<String> pieceCalls = <String>[];
+  final List<String> pieceAccents = <String>[];
+  bool _ownCallGateUsed = false;
+
+  void releaseOwnCall() {
+    final gate = gateOwnCall;
+    if (gate != null && !gate.isCompleted) {
+      gate.complete();
+    }
+  }
+
+  void releaseGroupLoad() {
+    final gate = gateGroupLoad;
+    if (gate != null && !gate.isCompleted) {
+      gate.complete();
+    }
+  }
+
+  @override
+  Future<Uint8List> loadAudio(
+    String accentDir,
+    AudioPayload audioPayload,
+  ) async {
+    if (audioPayload is CallsignPayload) {
+      ownCalls.add(audioPayload.callsign);
+      if (!_ownCallGateUsed && gateOwnCall != null) {
+        _ownCallGateUsed = true;
+        await gateOwnCall!.future;
+      }
+      if (failOwnCall) {
+        throw StateError('own call load failed');
+      }
+      if (emptyOwnCall) {
+        return Uint8List(0);
+      }
+    }
+    return Uint8List.fromList(const [1, 2, 3, 4, 5, 6, 7, 8]);
+  }
 
   @override
   Future<List<Uint8List>> loadCallsignPieces(
@@ -2055,9 +3071,17 @@ class _PileupPieceLoader extends _SilentAudioLoader {
     CallsignPayload callsignPayload,
   ) async {
     pieces++;
+    pieceCalls.add(callsignPayload.callsign);
+    pieceAccents.add(accentDir);
+    if (gateGroupLoad != null && !gateGroupLoad!.isCompleted) {
+      await gateGroupLoad!.future;
+    }
+    if (failGroupPieces) {
+      throw StateError('pile-up piece load failed');
+    }
     return List<Uint8List>.generate(
       callsignPayload.callsign.length,
-      (_) => Uint8List(0),
+      (_) => Uint8List.fromList(const [1, 2, 3, 4, 5, 6, 7, 8]),
     );
   }
 }
