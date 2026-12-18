@@ -59,7 +59,7 @@ Future<AppExitResponse> handlePlatformExitRequest({
   }
 
   _trace('enter');
-  Timer(fallbackTimeout, forceExit);
+  final fallbackTimer = Timer(fallbackTimeout, forceExit);
 
   // CI only: keeps the request unanswered so the smoke test can prove that
   // the fallback above ends the process on its own.
@@ -111,6 +111,7 @@ Future<AppExitResponse> handlePlatformExitRequest({
     );
   }
 
+  fallbackTimer.cancel();
   _trace('answering_exit');
   return AppExitResponse.exit;
 }

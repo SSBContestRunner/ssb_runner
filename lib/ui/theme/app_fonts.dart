@@ -62,6 +62,15 @@ void resetAppFontsForTesting() {
   debugAssetLoader = null;
 }
 
+/// Whether the bundled font subset required by [locale] is already loaded.
+///
+/// Latin locales rely solely on Iosevka, which is declared in `pubspec.yaml`,
+/// so they are always ready without downloading a CJK subset.
+bool areAppFontsLoadedForLocale(Locale locale) {
+  final script = appFontScriptForLocale(locale);
+  return script == AppFontScript.latin || _loadedScripts.contains(script);
+}
+
 /// Loads the CJK subset for [locale], if it needs one.
 ///
 /// English uses Iosevka only, so no CJK font is downloaded at all. The call is

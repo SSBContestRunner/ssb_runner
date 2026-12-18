@@ -6,6 +6,7 @@ import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/l10n/app_l10n.dart';
+import 'package:ssb_runner/l10n/locale_resolution.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/logging/boot_trace.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
@@ -195,6 +196,16 @@ class MainAppBootCubit extends Cubit<MainAppBootState> {
 
     // Apply the persisted verbosity choice as early as possible.
     log.setVerbose(settings.verboseLogging);
+
+    // Hold the boot splash until the persisted language's font subset is
+    // ready, so the first home frame never paints with missing glyphs.
+    final explicitLocale = appLanguageLocale(settings.language);
+    if (explicitLocale != null && !_bootstrap.areFontsLoaded(explicitLocale)) {
+      await _bootstrap.loadFonts(explicitLocale);
+      if (_aborted()) {
+        return null;
+      }
+    }
     return settings;
   }
 
