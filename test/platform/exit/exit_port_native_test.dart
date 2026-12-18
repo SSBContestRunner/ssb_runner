@@ -136,6 +136,25 @@ void main() {
     });
   });
 
+  test('cancels the watchdog timer once cleanup answers exit', () {
+    fakeAsync((async) {
+      final probe = _ExitProbe()..start(audio: AudioInitTracker());
+      async.elapse(const Duration(seconds: 10));
+
+      expect(probe.response, AppExitResponse.exit);
+      expect(probe.completed, isTrue);
+      expect(probe.kills, isEmpty);
+      expect(probe.exitCodes, isEmpty);
+      expect(_marks(traceDirectory), isNot(contains('fallback_fired')));
+      expect(
+        logger.diagnosticLines.any(
+          (line) => line.contains('exit fallback fired'),
+        ),
+        isFalse,
+      );
+    });
+  });
+
   test('honours the injected settle timeout', () {
     fakeAsync((async) {
       final audio = AudioInitTracker();
