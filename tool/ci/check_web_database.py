@@ -1,10 +1,13 @@
 """Exercise the release worker with a fresh browser profile on loopback."""
 
 import argparse
+import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -49,6 +52,54 @@ def stage(folder):
     return f"?worker={names[0]}&wasm={names[1]}"
 
 
+def launch_browser(command):
+    if os.name == "posix":
+        return subprocess.Popen(command, start_new_session=True)
+    return subprocess.Popen(command)
+
+
+def process_group_alive(pgid):
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def stop_browser(browser):
+    if os.name != "posix":
+        browser.terminate()
+        try:
+            browser.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            browser.kill()
+            browser.wait(timeout=10)
+        return
+    try:
+        os.killpg(browser.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        browser.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
+    # Browser helper processes can outlive the main process and keep writing to
+    # the profile while TemporaryDirectory removes it.
+    if process_group_alive(browser.pid):
+        try:
+            os.killpg(browser.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        browser.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        browser.kill()
+        browser.wait(timeout=10)
+    deadline = time.monotonic() + 10
+    while process_group_alive(browser.pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+
 with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
     root = Path(tmp) / "site"
     root.mkdir()
@@ -91,7 +142,7 @@ with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
         with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             url = f"http://127.0.0.1:{server.server_port}/{previous}&seed"
-            with subprocess.Popen([executable, *flags, url]) as browser:
+            with launch_browser([executable, *flags, url]) as browser:
                 try:
                     if not done.wait(60):
                         raise SystemExit(
@@ -99,8 +150,4 @@ with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
                         )
                 finally:
                     server.shutdown()
-                    browser.terminate()
-                    try:
-                        browser.wait(timeout=10)
-                    except subprocess.TimeoutExpired:
-                        browser.kill()
+                    stop_browser(browser)
