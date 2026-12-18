@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:ssb_runner/common/constants.dart';
 import 'package:ssb_runner/common/upper_case_formatter.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
@@ -9,8 +8,8 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/platform/input/text_input_focus.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/state/qso_console_providers.dart';
+import 'package:ssb_runner/ui/main_page/qso_console_field_builders.dart';
 import 'package:ssb_runner/ui/main_page/qso_dom_focus.dart';
-import 'package:ssb_runner/ui/main_page/qso_field.dart';
 import 'package:ssb_runner/ui/main_page/sent_exchange_field.dart';
 
 /// The four console cells (call, RST, sent and received) in N1MM order.
@@ -149,9 +148,8 @@ class _QsoConsoleFieldRowState extends ConsumerState<QsoConsoleFieldRow>
   }
 
   KeyEventResult _onQsoFieldKey(FocusNode node, KeyEvent event) {
-    final functionResult = consumeBareFunctionKey(node, event);
-    if (functionResult == KeyEventResult.handled) {
-      return functionResult;
+    if (consumeBareFunctionKey(node, event) == KeyEventResult.handled) {
+      return KeyEventResult.handled;
     }
     if (!_canHandleSpaceKey(node, event)) {
       return KeyEventResult.ignored;
@@ -162,14 +160,17 @@ class _QsoConsoleFieldRowState extends ConsumerState<QsoConsoleFieldRow>
     if (hasOpenComposition(_controllerFor(source).value)) {
       return KeyEventResult.ignored;
     }
-    if (event is KeyRepeatEvent) {
-      return KeyEventResult.handled;
-    }
+    return _dispatchSpaceKey(source, event);
+  }
+
+  KeyEventResult _dispatchSpaceKey(QsoFieldSlot source, KeyEvent event) {
     if (event is KeyDownEvent) {
       _handleSpaceDown(source);
       return KeyEventResult.handled;
     }
-    return KeyEventResult.ignored;
+    return event is KeyRepeatEvent
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
   }
 
   bool _canHandleSpaceKey(FocusNode node, KeyEvent event) {
@@ -298,88 +299,43 @@ class _QsoConsoleFieldRowState extends ConsumerState<QsoConsoleFieldRow>
     );
   }
 
-  Widget _buildCallField(AppLocalizations l10n) => QsoField(
-    style: (
-      height: widget.fieldHeight,
-      striped: false,
-      fillColor: null,
-      horizontalPadding: 13,
-    ),
-    content: (
-      fieldKey: const Key('call-field'),
-      label: l10n.callLabel,
-      suffix: l10n.autoUppercase,
-      suffixIcon: null,
-    ),
-    editing: (
+  QsoEditableCellBindings _cellBindings({
+    required TextEditingController controller,
+    required FocusNode focusNode,
+    required ValueChanged<String> onChanged,
+  }) => (
+    height: widget.fieldHeight,
+    controller: controller,
+    focusNode: focusNode,
+    locked: inputLocked,
+    onChanged: onChanged,
+  );
+
+  Widget _buildCallField(AppLocalizations l10n) => buildQsoCallField(
+    l10n,
+    _cellBindings(
       controller: _callSignEditorController,
       focusNode: _callSignFocusNode,
-      readOnly: false,
-      locked: inputLocked,
-      focusable: true,
-      textCapitalization: TextCapitalization.characters,
-      inputFormatters: [
-        UpperCaseTextFormatter(),
-        LengthLimitingTextInputFormatter(maxCallsignLength),
-        FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9/]')),
-      ],
       onChanged: _onCallChanged,
     ),
   );
 
-  Widget _buildRstField(AppLocalizations l10n, ColorScheme scheme) => QsoField(
-    style: (
-      height: widget.fieldHeight,
-      striped: true,
-      fillColor: scheme.surfaceContainerHighest,
-      horizontalPadding: 10,
-    ),
-    content: (
-      fieldKey: const Key('rst-field'),
-      label: l10n.rstLabel,
-      suffix: null,
-      suffixIcon: null,
-    ),
-    editing: (
-      controller: _rstEditorController,
-      focusNode: null,
-      readOnly: true,
-      locked: false,
-      focusable: false,
-      textCapitalization: TextCapitalization.none,
-      inputFormatters: null,
-      onChanged: null,
-    ),
-  );
+  Widget _buildRstField(AppLocalizations l10n, ColorScheme scheme) =>
+      buildQsoRstField(
+        height: widget.fieldHeight,
+        l10n: l10n,
+        scheme: scheme,
+        controller: _rstEditorController,
+      );
 
-  Widget _buildExchangeField(AppLocalizations l10n) => QsoField(
-    style: (
-      height: widget.fieldHeight,
-      striped: false,
-      fillColor: null,
-      horizontalPadding: 13,
-    ),
-    content: (
-      fieldKey: const Key('received-exchange-field'),
-      label: l10n.exchangeFieldLabel,
-      suffix: null,
-      suffixIcon: null,
-    ),
-    editing: (
+  Widget _buildExchangeField(AppLocalizations l10n) => buildQsoExchangeField(
+    l10n,
+    _cellBindings(
       controller: _exchangeEditorController,
       focusNode: _exchangeFocusNode,
-      readOnly: false,
-      locked: inputLocked,
-      focusable: true,
-      textCapitalization: TextCapitalization.characters,
-      inputFormatters: [
-        UpperCaseTextFormatter(),
-        FilteringTextInputFormatter.allow(
-          ref.watch(allowedExchangeRegexProvider) ?? RegExp('[A-Za-z0-9/]'),
-        ),
-      ],
       onChanged: _onExchangeChanged,
     ),
+    ref.watch(allowedExchangeRegexProvider) ?? RegExp('[A-Za-z0-9/]'),
   );
 
   @override

@@ -161,6 +161,7 @@ mixin _Transmitter on ContestHandlerBase {
     if (batchGen != null && batchGen != _txGeneration) {
       return;
     }
+    final generation = batchGen ?? _txGeneration;
     final roundGeneration = _roundGeneration;
     try {
       await _playRemote(
@@ -169,7 +170,10 @@ mixin _Transmitter on ContestHandlerBase {
           voice: effect.voice,
           resetStream: effect.resetStream,
         ),
-        () => batchGen == null || batchGen == _txGeneration,
+        () =>
+            !_disposed &&
+            generation == _txGeneration &&
+            roundGeneration == _roundGeneration,
         roundGeneration: roundGeneration,
       );
     } on Object catch (error, stackTrace) {

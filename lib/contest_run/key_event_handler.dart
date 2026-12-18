@@ -4,6 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 
+typedef _KeySpec = ({
+  LogicalKeyboardKey key,
+  LogicalKeyboardKey? altKey,
+  PhysicalKeyboardKey? physicalKey,
+});
+
 /// The default F1–F12 bindings, derived from [FunctionKey] so the keys and the
 /// settings share one source.
 List<FunctionKeyBinding> get _defaultBindings => [
@@ -133,76 +139,100 @@ class KeyEventHandler {
     // Bare function keys are still reported as consumed so macOS does not open
     // `NSTextView.complete:` on F5 while the run is paused.
     if (isPaused?.call() ?? false) {
-      if (!_pausedKeyLogged) {
-        _pausedKeyLogged = true;
-        log.info(
-          'key swallowed: run is paused',
-          tag: 'key',
-          fields: {'key': key.debugName},
-        );
-      }
-      return _isBareFunctionKey(key);
+      return _swallowPausedKey(key);
     }
     _pausedKeyLogged = false;
 
-    var consumed = false;
-
-    if (_actionByKey.containsKey(key)) {
-      if (_hasModifierPressed) {
-        log.debug(
-          'function key ignored: modifier held',
-          tag: 'key',
-          fields: {'key': key.debugName, 'modifiers': _modifierLabel},
-        );
-      } else {
-        _handleFunctionKeyPressed(key);
-        consumed = true;
-      }
+    var consumed = _dispatchFunctionKey(key);
+    if (_dispatchFixedShortcuts(event)) {
+      consumed = true;
     }
+    return consumed;
+  }
 
+  bool _swallowPausedKey(LogicalKeyboardKey key) {
+    if (!_pausedKeyLogged) {
+      _pausedKeyLogged = true;
+      log.info(
+        'key swallowed: run is paused',
+        tag: 'key',
+        fields: {'key': key.debugName},
+      );
+    }
+    return _isBareFunctionKey(key);
+  }
+
+  bool _dispatchFunctionKey(LogicalKeyboardKey key) {
+    if (!_actionByKey.containsKey(key)) {
+      return false;
+    }
+    if (_hasModifierPressed) {
+      log.debug(
+        'function key ignored: modifier held',
+        tag: 'key',
+        fields: {'key': key.debugName, 'modifiers': _modifierLabel},
+      );
+      return false;
+    }
+    _handleFunctionKeyPressed(key);
+    return true;
+  }
+
+  bool _dispatchFixedShortcuts(KeyEvent event) {
+    var consumed = false;
     if (_checkSingleKeyPressed(
       event,
-      LogicalKeyboardKey.enter,
-      () {
-        _operationEventController.add(OperationEvent.submit);
-      },
-      referenceLogicalKey: LogicalKeyboardKey.numpadEnter,
+      (
+        key: LogicalKeyboardKey.enter,
+        altKey: LogicalKeyboardKey.numpadEnter,
+        physicalKey: null,
+      ),
+      () => _operationEventController.add(OperationEvent.submit),
       canActivate: () => !_isImeComposing(),
     )) {
       consumed = true;
     }
 
-    _checkSingleKeyPressed(event, LogicalKeyboardKey.escape, () {
-      _operationEventController.add(OperationEvent.cancel);
-    });
+    _checkSingleKeyPressed(event, (
+      key: LogicalKeyboardKey.escape,
+      altKey: null,
+      physicalKey: null,
+    ), () => _operationEventController.add(OperationEvent.cancel));
 
     // Only a bare `;` counts. The physical key is still accepted so a layout
     // that reports `:` for the same key keeps working, but Shift is treated as
     // a modifier like everywhere else and suppresses the shortcut.
-    if (_checkSingleKeyPressed(event, LogicalKeyboardKey.semicolon, () {
-      _operationEventController.add(OperationEvent.hisCallAndMyExchange);
-    }, referencePhysicalKey: PhysicalKeyboardKey.semicolon)) {
+    if (_checkSingleKeyPressed(
+      event,
+      (
+        key: LogicalKeyboardKey.semicolon,
+        altKey: null,
+        physicalKey: PhysicalKeyboardKey.semicolon,
+      ),
+      () => _operationEventController.add(OperationEvent.hisCallAndMyExchange),
+    )) {
       consumed = true;
     }
-
     return consumed;
+  }
+
+  bool _matchesKeySpec(KeyEvent event, _KeySpec spec) {
+    if (event.logicalKey == spec.key) {
+      return true;
+    }
+    if (spec.altKey != null && event.logicalKey == spec.altKey) {
+      return true;
+    }
+    return spec.physicalKey != null && event.physicalKey == spec.physicalKey;
   }
 
   bool _checkSingleKeyPressed(
     KeyEvent event,
-    LogicalKeyboardKey referenceKey,
+    _KeySpec spec,
     void Function() block, {
-    PhysicalKeyboardKey? referencePhysicalKey,
-    LogicalKeyboardKey? referenceLogicalKey,
     bool Function()? canActivate,
   }) {
-    final matches =
-        event.logicalKey == referenceKey ||
-        (referenceLogicalKey != null &&
-            event.logicalKey == referenceLogicalKey) ||
-        (referencePhysicalKey != null &&
-            event.physicalKey == referencePhysicalKey);
-    if (!matches) {
+    if (!_matchesKeySpec(event, spec)) {
       return false;
     }
 
@@ -210,7 +240,7 @@ class KeyEventHandler {
       log.debug(
         'shortcut ignored: modifier held',
         tag: 'key',
-        fields: {'key': referenceKey.debugName, 'modifiers': _modifierLabel},
+        fields: {'key': spec.key.debugName, 'modifiers': _modifierLabel},
       );
       return false;
     }
@@ -219,7 +249,7 @@ class KeyEventHandler {
       log.debug(
         'shortcut ignored: input method composing',
         tag: 'key',
-        fields: {'key': referenceKey.debugName, 'modifiers': _modifierLabel},
+        fields: {'key': spec.key.debugName, 'modifiers': _modifierLabel},
       );
       return false;
     }
@@ -227,7 +257,7 @@ class KeyEventHandler {
     log.debug(
       'shortcut',
       tag: 'key',
-      fields: {'key': referenceKey.debugName, 'modifiers': _modifierLabel},
+      fields: {'key': spec.key.debugName, 'modifiers': _modifierLabel},
     );
     block();
     return true;

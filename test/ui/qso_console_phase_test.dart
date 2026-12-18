@@ -164,6 +164,7 @@ void main() {
   ]) {
     testWidgets(
       'Space down, repeats and up consume once and switch focus exactly once',
+      variant: TargetPlatformVariant.only(platform),
       (tester) async {
         final harness = await _Harness.create();
         await harness.pump(tester);
@@ -205,11 +206,11 @@ void main() {
 
         await harness.tearDown(tester);
       },
-      variant: TargetPlatformVariant.only(platform),
     );
 
     testWidgets(
       'repeated Space round trips keep both drafts and collapsed carets',
+      variant: TargetPlatformVariant.only(platform),
       (tester) async {
         final harness = await _Harness.create();
         await harness.pump(tester);
@@ -245,11 +246,11 @@ void main() {
 
         await harness.tearDown(tester);
       },
-      variant: TargetPlatformVariant.only(platform),
     );
 
     testWidgets(
       'manual selection survives leaving a field and collapses on return',
+      variant: TargetPlatformVariant.only(platform),
       (tester) async {
         final harness = await _Harness.create();
         await harness.pump(tester);
@@ -292,7 +293,6 @@ void main() {
 
         await harness.tearDown(tester);
       },
-      variant: TargetPlatformVariant.only(platform),
     );
   }
 
