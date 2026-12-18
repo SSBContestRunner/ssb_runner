@@ -397,7 +397,7 @@ void main() {
         configure: (settings) => settings.stationCallsign = 'W1AW',
       );
 
-      await tester.tap(find.byType(DropdownMenu<String>));
+      await tester.tap(find.byType(SettingsSelectField<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('ARRL DX').last);
       await tester.pumpAndSettle();
@@ -503,7 +503,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
       expect(find.text('Log export failed'), findsNothing);
 
-      await tester.tap(find.byType(DropdownMenu<AppLanguage>));
+      await tester.tap(find.byType(SettingsSelectField<AppLanguage>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('日本語').last);
       await tester.pumpAndSettle();

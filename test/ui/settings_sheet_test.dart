@@ -393,7 +393,9 @@ void main() {
     );
     expect(
       tester
-          .widget<DropdownMenu<String>>(find.byType(DropdownMenu<String>))
+          .widget<SettingsSelectField<String>>(
+            find.byType(SettingsSelectField<String>),
+          )
           .enabled,
       isFalse,
     );
@@ -443,7 +445,9 @@ void main() {
       expect(find.textContaining('Replaying CQ WPX'), findsOneWidget);
       expect(
         tester
-            .widget<DropdownMenu<String>>(find.byType(DropdownMenu<String>))
+            .widget<SettingsSelectField<String>>(
+              find.byType(SettingsSelectField<String>),
+            )
             .enabled,
         isFalse,
       );
@@ -459,8 +463,8 @@ void main() {
       );
       expect(
         tester
-            .widget<DropdownMenu<TrainingDifficulty>>(
-              find.byType(DropdownMenu<TrainingDifficulty>),
+            .widget<SettingsSelectField<TrainingDifficulty>>(
+              find.byType(SettingsSelectField<TrainingDifficulty>),
             )
             .enabled,
         isFalse,
@@ -477,7 +481,9 @@ void main() {
       await _openTab(tester, 'Contest & station');
       expect(
         tester
-            .widget<DropdownMenu<String>>(find.byType(DropdownMenu<String>))
+            .widget<SettingsSelectField<String>>(
+              find.byType(SettingsSelectField<String>),
+            )
             .enabled,
         isTrue,
       );
@@ -545,7 +551,7 @@ void main() {
 
     expect(harness.settings.incomingAccent, IncomingAccent.auto);
 
-    await tester.tap(find.byType(DropdownMenu<IncomingAccent>));
+    await tester.tap(find.byType(SettingsSelectField<IncomingAccent>));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('UK').last);

@@ -61,6 +61,7 @@ class MainAppBootstrap {
     this.disposeAudioMonitor = _disposeAudioMonitor,
     this.restartApplication = _restartApplication,
     this.loadFonts = _loadFonts,
+    this.areFontsLoaded = _areFontsLoaded,
     this.initComputePool = _initComputePool,
     this.disposeComputePool = _disposeComputePool,
     this.prefetchDeferredUi = prefetchDeferredUiForSettings,
@@ -119,6 +120,9 @@ class MainAppBootstrap {
   final Future<void> Function() restartApplication;
 
   final Future<void> Function(Locale locale) loadFonts;
+
+  /// Whether the font subset required by a given locale is already available.
+  final bool Function(Locale locale) areFontsLoaded;
 
   final Future<void> Function() initComputePool;
 
@@ -283,6 +287,8 @@ void _disposeAudioMonitor() => disposeAudioMonitor();
 Future<void> _restartApplication() => restartApplication();
 
 Future<void> _loadFonts(Locale locale) => loadAppFontsForLocale(locale);
+
+bool _areFontsLoaded(Locale locale) => areAppFontsLoadedForLocale(locale);
 
 Future<void> _initComputePool() => computePool.init(maxWorkers: 4);
 

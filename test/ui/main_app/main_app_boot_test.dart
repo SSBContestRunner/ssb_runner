@@ -222,6 +222,65 @@ void main() {
     expect(failed.retryable, isFalse);
   });
 
+  group('persisted language font preloading', () {
+    test(
+      'preloads CJK fonts for a persisted language before emitting ready',
+      () async {
+        SharedPreferencesAsyncPlatform.instance =
+            InMemorySharedPreferencesAsync.withData(<String, Object>{
+              'setting_language': AppLanguage.simplifiedChinese.id,
+            });
+        final fontGate = Completer<void>();
+        final fontLoadStarted = Completer<void>();
+        final harness = TestMainAppHarness(
+          loadFonts: (locale) async {
+            if (!fontLoadStarted.isCompleted) fontLoadStarted.complete();
+            await fontGate.future;
+          },
+        );
+        addTearDown(harness.dispose);
+        final cubit = createCubit(harness);
+        addTearDown(cubit.close);
+
+        final loadFuture = cubit.load(
+          database: harness.database,
+          dxccManager: harness.dxccManager,
+          callsignLoader: harness.callsignLoader,
+        );
+
+        // The boot state stays in loading while the font download is gated.
+        await fontLoadStarted.future;
+        expect(cubit.state, isA<MainAppBootLoading>());
+        expect(
+          harness.loadedFontLocales,
+          contains(
+            const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+          ),
+        );
+
+        fontGate.complete();
+        await loadFuture;
+        expect(cubit.state, isA<MainAppBootReady>());
+      },
+    );
+
+    test('auto language does not preload any fonts', () async {
+      final harness = TestMainAppHarness();
+      addTearDown(harness.dispose);
+      final cubit = createCubit(harness);
+      addTearDown(cubit.close);
+
+      await cubit.load(
+        database: harness.database,
+        dxccManager: harness.dxccManager,
+        callsignLoader: harness.callsignLoader,
+      );
+
+      expect(cubit.state, isA<MainAppBootReady>());
+      expect(harness.loadedFontLocales, isEmpty);
+    });
+  });
+
   group('exit signal aborts', () {
     test('aborts immediately when requested before load begins', () async {
       final signal = MainAppExitSignal()..requested = true;

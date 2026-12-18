@@ -15,6 +15,7 @@ import 'package:ssb_runner/platform/window/window_geometry.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/ui/main_app/exit_flow.dart';
 import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
+import 'package:ssb_runner/ui/theme/app_fonts.dart';
 
 class FakeDxccManager extends DxccManager {
   new({required super.database, this.onLoad});
@@ -60,6 +61,7 @@ class TestMainAppHarness {
     requestAppExit,
     Future<void> Function()? restartApplication,
     Future<void> Function(Locale locale)? loadFonts,
+    bool Function(Locale locale)? areFontsLoaded,
     Future<void> Function()? initComputePool,
     Duration databaseHealthTimeout = const Duration(seconds: 10),
   }) {
@@ -133,7 +135,13 @@ class TestMainAppHarness {
       loadFonts: (locale) async {
         loadedFontLocales.add(locale);
         await (loadFonts ?? (_) async {})(locale);
+        _loadedFontLocales.add(locale);
       },
+      areFontsLoaded:
+          areFontsLoaded ??
+          (locale) =>
+              appFontScriptForLocale(locale) == AppFontScript.latin ||
+              _loadedFontLocales.contains(locale),
       initComputePool: () async {
         computePoolInits++;
         await (initComputePool ?? () async {})();
@@ -172,6 +180,7 @@ class TestMainAppHarness {
   int audioMonitorDisposals = 0;
   int restartCalls = 0;
   final List<Locale> loadedFontLocales = <Locale>[];
+  final Set<Locale> _loadedFontLocales = <Locale>{};
   int computePoolInits = 0;
   int computePoolDisposals = 0;
   final List<AppSettings?> prefetchedSettings = <AppSettings?>[];

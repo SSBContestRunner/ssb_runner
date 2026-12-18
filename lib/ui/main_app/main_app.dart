@@ -39,7 +39,7 @@ class MainApp extends StatefulWidget {
   }
 }
 
-class _MainAppState extends State<MainApp> {
+class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   late final AppLifecycleListener _listener;
 
   /// One database instance for the whole app: the provider, the startup health
@@ -54,6 +54,15 @@ class _MainAppState extends State<MainApp> {
 
   /// Owned here so the MaterialApp can rebuild when the theme changes.
   final ValueNotifier<ThemeMode> _themeMode = ValueNotifier(ThemeMode.light);
+
+  /// Language actually handed to `MaterialApp.locale`. It only advances once
+  /// the target locale's font subset is ready, so a switch never paints a
+  /// frame with missing glyphs.
+  AppLanguage _appliedLanguage = AppLanguage.auto;
+
+  /// Monotonic generation used to drop stale font loads that finish after a
+  /// newer language switch has already been requested.
+  int _localeSwitchGeneration = 0;
 
   /// Restores the saved window size after prefs load and records later
   /// resizes. The window itself is configured in `revealWindow`.
@@ -70,6 +79,7 @@ class _MainAppState extends State<MainApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _listener = AppLifecycleListener(onExitRequested: _handleExitRequest);
     widget.bootstrap.installExitHooks(onPageHide: widget.bootstrap.deinitAudio);
     // The web engine drops the post-composition update, so the uppercase
@@ -99,26 +109,71 @@ class _MainAppState extends State<MainApp> {
     widget.bootstrap.scheduleTestWindowClose();
   }
 
-  /// Loads the CJK subset for the newly selected language and repaints.
-  ///
-  /// Startup already loaded the system locale's subset; this covers a saved
-  /// language that differs from the system and any later settings change.
-  void _handleLanguageChanged() {
-    unawaited(_ensureFontsForCurrentLanguage());
-  }
-
-  Future<void> _ensureFontsForCurrentLanguage() async {
-    final explicit = appLanguageLocale(_language.value);
-    final resolved = resolveAppLocale(
+  Locale _resolveLocaleFor(AppLanguage language) {
+    final explicit = appLanguageLocale(language);
+    return resolveAppLocale(
       explicit == null
           ? WidgetsBinding.instance.platformDispatcher.locales
           : <Locale>[explicit],
       AppLocalizations.supportedLocales,
     );
+  }
+
+  /// Applies a language only after its font subset is ready.
+  ///
+  /// When the fonts are already loaded the switch happens synchronously in
+  /// the same frame. Otherwise the locale is held back until the download
+  /// completes, and a generation counter guards against a stale completion
+  /// from an earlier switch.
+  void _handleLanguageChanged() {
+    _applyLanguage(_language.value);
+  }
+
+  void _applyLanguage(AppLanguage target) {
+    final resolved = _resolveLocaleFor(target);
+    final generation = ++_localeSwitchGeneration;
+    if (widget.bootstrap.areFontsLoaded(resolved)) {
+      if (_appliedLanguage != target) {
+        setState(() => _appliedLanguage = target);
+      }
+      return;
+    }
+    unawaited(_loadFontsAndApplyLanguage(target, resolved, generation));
+  }
+
+  Future<void> _loadFontsAndApplyLanguage(
+    AppLanguage target,
+    Locale resolved,
+    int generation,
+  ) async {
     await widget.bootstrap.loadFonts(resolved);
-    if (mounted) {
+    if (!mounted || generation != _localeSwitchGeneration) {
+      return;
+    }
+    if (_appliedLanguage != target) {
+      setState(() => _appliedLanguage = target);
+    } else {
       setState(() {});
     }
+  }
+
+  /// Keeps `auto` following the platform locale once its fonts are ready.
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (_language.value != AppLanguage.auto) {
+      return;
+    }
+    final resolved = resolveAppLocale(
+      locales ?? WidgetsBinding.instance.platformDispatcher.locales,
+      AppLocalizations.supportedLocales,
+    );
+    if (widget.bootstrap.areFontsLoaded(resolved)) {
+      return;
+    }
+    final generation = ++_localeSwitchGeneration;
+    unawaited(
+      _loadFontsAndApplyLanguage(AppLanguage.auto, resolved, generation),
+    );
   }
 
   /// Last line of defence for "the window closed but the process stays".
@@ -190,38 +245,33 @@ class _MainAppState extends State<MainApp> {
         }
       },
       child: ToastificationWrapper(
-        child: ValueListenableBuilder<AppLanguage>(
-          valueListenable: _language,
-          builder: (context, language, _) {
-            return ValueListenableBuilder<ThemeMode>(
-              valueListenable: _themeMode,
-              builder: (context, themeMode, _) => MaterialApp(
-                navigatorKey: Catcher2.navigatorKey,
-                title: 'SSB Runner',
-                locale: appLanguageLocale(language),
-                localeListResolutionCallback: resolveAppLocale,
-                localizationsDelegates: appLocalizationsDelegates,
-                supportedLocales: AppLocalizations.supportedLocales,
-                builder: (context, child) {
-                  AppL10n.current = AppLocalizations.of(context);
-                  return child ?? const SizedBox.shrink();
-                },
-                theme: AppTheme.light,
-                darkTheme: AppTheme.dark,
-                themeMode: themeMode,
-                home: _MainAppHome(
-                  database: _database,
-                  geometry: _geometry,
-                  audio: _audio,
-                  exitSignal: _exitSignal,
-                  language: _language,
-                  themeMode: _themeMode,
-                  bootstrap: widget.bootstrap,
-                  onHandover: _handOverInstance,
-                ),
-              ),
-            );
-          },
+        child: ValueListenableBuilder<ThemeMode>(
+          valueListenable: _themeMode,
+          builder: (context, themeMode, _) => MaterialApp(
+            navigatorKey: Catcher2.navigatorKey,
+            title: 'SSB Runner',
+            locale: appLanguageLocale(_appliedLanguage),
+            localeListResolutionCallback: resolveAppLocale,
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) {
+              AppL10n.current = AppLocalizations.of(context);
+              return child ?? const SizedBox.shrink();
+            },
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: themeMode,
+            home: _MainAppHome(
+              database: _database,
+              geometry: _geometry,
+              audio: _audio,
+              exitSignal: _exitSignal,
+              language: _language,
+              themeMode: _themeMode,
+              bootstrap: widget.bootstrap,
+              onHandover: _handOverInstance,
+            ),
+          ),
         ),
       ),
     );
@@ -229,6 +279,7 @@ class _MainAppState extends State<MainApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.bootstrap.disposeAudioMonitor();
     _geometry.dispose();
     storagePressureRevision.removeListener(_showStoragePressureWarning);

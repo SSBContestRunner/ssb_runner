@@ -40,6 +40,57 @@ void main() {
     });
   });
 
+  group('areAppFontsLoadedForLocale', () {
+    test('Latin locales are always ready without a download', () {
+      expect(areAppFontsLoadedForLocale(const Locale('en')), isTrue);
+      expect(areAppFontsLoadedForLocale(const Locale('en', 'HK')), isTrue);
+    });
+
+    test('CJK locales are not ready until their subset is loaded', () async {
+      const hans = Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans');
+      const hant = Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant');
+      const ja = Locale('ja');
+      expect(areAppFontsLoadedForLocale(hans), isFalse);
+      expect(areAppFontsLoadedForLocale(hant), isFalse);
+      expect(areAppFontsLoadedForLocale(ja), isFalse);
+
+      final sampleBytes = File('fonts/noto/NotoSansSC-ja-Regular-sub.otf')
+          .readAsBytesSync();
+      debugAssetLoader = (_) async => ByteData.sublistView(sampleBytes);
+      await loadAppFontsForLocale(ja);
+
+      expect(areAppFontsLoadedForLocale(ja), isTrue);
+      expect(areAppFontsLoadedForLocale(hans), isFalse);
+      expect(areAppFontsLoadedForLocale(hant), isFalse);
+    });
+
+    test(
+      'failed loads stay unready and reset restores unready state',
+      () async {
+        const hans = Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans');
+        final sampleBytes = File('fonts/noto/NotoSansSC-zhHans-Regular-sub.otf')
+            .readAsBytesSync();
+        var shouldFail = true;
+        debugAssetLoader = (key) async {
+          if (shouldFail && key.contains('Regular')) {
+            throw StateError('asset read failed');
+          }
+          return ByteData.sublistView(sampleBytes);
+        };
+
+        await loadAppFontsForLocale(hans);
+        expect(areAppFontsLoadedForLocale(hans), isFalse);
+
+        shouldFail = false;
+        await loadAppFontsForLocale(hans);
+        expect(areAppFontsLoadedForLocale(hans), isTrue);
+
+        resetAppFontsForTesting();
+        expect(areAppFontsLoadedForLocale(hans), isFalse);
+      },
+    );
+  });
+
   group('loadAppFontsForLocale', () {
     test('skips asset loading for Latin locales', () async {
       var calls = 0;

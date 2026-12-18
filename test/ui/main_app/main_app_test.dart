@@ -32,10 +32,12 @@ import 'package:ssb_runner/platform/share/web_challenge_query.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/share_payload.dart';
+import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_app/home_page.dart';
 import 'package:ssb_runner/ui/main_app/main_app.dart';
 import 'package:ssb_runner/ui/main_app/main_app_bootstrap.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
+import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
@@ -674,5 +676,223 @@ void main() {
     toastification.dismissAll(delayForAnimation: false);
     await tester.pump(const Duration(seconds: 12));
     await tester.pump();
+  });
+
+  group('locale switch font gating', () {
+    testWidgets('holds the locale until the CJK font is ready', (tester) async {
+      await _configureViewportAndFonts(tester);
+      final fontGate = Completer<void>();
+      final gated = TestMainAppHarness(loadFonts: (locale) => fontGate.future);
+      addTearDown(gated.dispose);
+      await tester.pumpWidget(MainApp(bootstrap: gated.bootstrap));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(MainPage), findsOneWidget);
+      expect(find.text('This session'), findsOneWidget);
+
+      tester.element(find.byType(MainPage)).read<AppSettings>().language =
+          AppLanguage.simplifiedChinese;
+      await tester.pump();
+
+      // The font is still downloading, so the locale and visible text stay
+      // English: no blank frame and no garbled fallback.
+      final waiting = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(waiting.locale, isNull);
+      expect(find.text('This session'), findsOneWidget);
+      expect(find.text('本次练习'), findsNothing);
+
+      fontGate.complete();
+      await tester.pumpAndSettle();
+      final switched = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(
+        switched.locale,
+        const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+      );
+      expect(find.text('本次练习'), findsOneWidget);
+      toastification.dismissAll(delayForAnimation: false);
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pump();
+    });
+
+    testWidgets('does not let a stale font load overwrite a newer language', (
+      tester,
+    ) async {
+      await _configureViewportAndFonts(tester);
+      final zhGate = Completer<void>();
+      final jaGate = Completer<void>();
+      final gated = TestMainAppHarness(
+        loadFonts: (locale) =>
+            locale.languageCode == 'zh' ? zhGate.future : jaGate.future,
+      );
+      addTearDown(gated.dispose);
+      await tester.pumpWidget(MainApp(bootstrap: gated.bootstrap));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      final settings = tester.element(find.byType(MainPage)).read<AppSettings>()
+        // Start a switch to Simplified Chinese, then supersede it with
+        // Japanese while the first font download is still pending.
+        ..language = AppLanguage.simplifiedChinese;
+      await tester.pump();
+      settings.language = AppLanguage.japanese;
+      await tester.pump();
+
+      // The newer switch finishes first.
+      jaGate.complete();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).locale,
+        const Locale('ja'),
+      );
+
+      // The stale Simplified Chinese load finishing later must not revert.
+      zhGate.complete();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).locale,
+        const Locale('ja'),
+      );
+      expect(find.text('今回の練習'), findsOneWidget);
+      toastification.dismissAll(delayForAnimation: false);
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pump();
+    });
+
+    testWidgets('takes the synchronous fast path for a loaded locale', (
+      tester,
+    ) async {
+      await _configureViewportAndFonts(tester);
+      final gated = TestMainAppHarness();
+      addTearDown(gated.dispose);
+      await tester.pumpWidget(MainApp(bootstrap: gated.bootstrap));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      final settings = tester.element(find.byType(MainPage)).read<AppSettings>()
+        ..language = AppLanguage.japanese;
+      await tester.pumpAndSettle();
+      expect(
+        gated.loadedFontLocales.where((l) => l == const Locale('ja')).length,
+        1,
+      );
+
+      // Switch away and back; the font is cached, so no second download and
+      // the locale applies on the first frame.
+      settings.language = AppLanguage.english;
+      await tester.pumpAndSettle();
+      settings.language = AppLanguage.japanese;
+      await tester.pump();
+      expect(
+        gated.loadedFontLocales.where((l) => l == const Locale('ja')).length,
+        1,
+      );
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).locale,
+        const Locale('ja'),
+      );
+      toastification.dismissAll(delayForAnimation: false);
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pump();
+    });
+  });
+
+  group('settings sheet live locale refresh', () {
+    Future<void> tapTab(WidgetTester tester, String label) async {
+      final tab = find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text(label),
+      );
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openDrawerAndMountTabs(WidgetTester tester) async {
+      // Open via the top-bar button's context: the tooltip itself is covered
+      // by the toast overlay in the test, so a direct tap cannot hit-test.
+      final buttonContext = tester.element(find.byTooltip('Settings'));
+      showSettingsSheet(buttonContext);
+      await tester.pumpAndSettle();
+      expect(find.text('Settings'), findsOneWidget);
+      // Visit every tab so all four pages are mounted in the IndexedStack.
+      for (final tab in const <String>[
+        'Training',
+        'Audio',
+        'System',
+        'Contest & station',
+      ]) {
+        await tapTab(tester, tab);
+      }
+    }
+
+    Future<void> switchLanguage(
+      WidgetTester tester,
+      String label, {
+      String systemTabLabel = 'System',
+    }) async {
+      await tapTab(tester, systemTabLabel);
+      await tester.tap(find.byType(SettingsSelectField<AppLanguage>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    Finder selectedText<T>(String label) => find.descendant(
+      of: find.byType(SettingsSelectField<T>),
+      matching: find.text(label),
+    );
+
+    testWidgets('refreshes mounted selectors when switching to Chinese', (
+      tester,
+    ) async {
+      await _configureViewportAndFonts(tester);
+      final harness = TestMainAppHarness();
+      addTearDown(harness.dispose);
+      await tester.pumpWidget(MainApp(bootstrap: harness.bootstrap));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(MainPage), findsOneWidget);
+      // The boot warning toast would otherwise cover the drawer's tab bar.
+      toastification.dismissAll(delayForAnimation: false);
+      await tester.pumpAndSettle();
+
+      await openDrawerAndMountTabs(tester);
+      // English baseline on the mounted selectors.
+      await tapTab(tester, 'Training');
+      expect(selectedText<TrainingDifficulty>('Standard'), findsOneWidget);
+      await tapTab(tester, 'Audio');
+      expect(selectedText<IncomingAccent>('Auto'), findsOneWidget);
+      expect(selectedText<PhonicType>('Standard'), findsOneWidget);
+
+      await switchLanguage(tester, '简体中文');
+
+      // Without closing the drawer or re-tapping any selector, every mounted
+      // tab repaints with the new localization in the same frame.
+      expect(find.text('系统').hitTestable(), findsOneWidget);
+      await tapTab(tester, '训练');
+      expect(selectedText<TrainingDifficulty>('标准'), findsOneWidget);
+      expect(selectedText<TrainingDifficulty>('Standard'), findsNothing);
+      await tapTab(tester, '音频');
+      expect(selectedText<IncomingAccent>('自动'), findsOneWidget);
+      expect(selectedText<IncomingAccent>('Auto'), findsNothing);
+      expect(selectedText<PhonicType>('标准'), findsOneWidget);
+      await tapTab(tester, '比赛与电台');
+      expect(find.text('59 序号'), findsOneWidget);
+
+      // Switching back to English restores every label immediately.
+      await switchLanguage(tester, 'English', systemTabLabel: '系统');
+      await tapTab(tester, 'Training');
+      expect(selectedText<TrainingDifficulty>('Standard'), findsOneWidget);
+      await tapTab(tester, 'Audio');
+      expect(selectedText<IncomingAccent>('Auto'), findsOneWidget);
+      expect(selectedText<PhonicType>('Standard'), findsOneWidget);
+      await tapTab(tester, 'Contest & station');
+      expect(find.text('59 #'), findsOneWidget);
+
+      toastification.dismissAll(delayForAnimation: false);
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pump();
+    });
   });
 }

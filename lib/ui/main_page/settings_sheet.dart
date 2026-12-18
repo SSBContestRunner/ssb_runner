@@ -36,10 +36,13 @@ import 'package:ssb_runner/ui/main_page/key_reference_dialog.dart';
 import 'package:ssb_runner/ui/main_page/release_channel_controls.dart';
 import 'package:ssb_runner/ui/main_page/replay_armed_banner.dart';
 import 'package:ssb_runner/ui/main_page/settings_cubits.dart';
+import 'package:ssb_runner/ui/main_page/settings_select_field.dart';
 import 'package:ssb_runner/ui/main_settings/contest_rules_dialog.dart';
 import 'package:ssb_runner/ui/share/share_session_dialog.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
+
+export 'package:ssb_runner/ui/main_page/settings_select_field.dart';
 
 /// Test-only override of [readDatabaseStorageStatus] so VM widget tests can
 /// verify the browser persistence row without conditional imports.
@@ -620,13 +623,12 @@ class _DurationDifficultyFields extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: _menu<TrainingDifficulty>(
-            context: context,
             enabled: enabled,
             label: l10n.difficultyFieldLabel,
             value: cubit.state.difficulty,
-            entries: TrainingDifficulty.values
+            options: TrainingDifficulty.values
                 .map(
-                  (it) => DropdownMenuEntry(
+                  (it) => SettingsSelectOption<TrainingDifficulty>(
                     value: it,
                     label: l10n.trainingDifficultyLabel(it),
                   ),
@@ -712,13 +714,12 @@ class _AudioPanel extends StatelessWidget {
     final accentLocked =
         settings.pendingReplay != null || settings.pendingChallenge != null;
     return _menu<IncomingAccent>(
-      context: context,
       enabled: enabled && !accentLocked,
       label: l10n.incomingAccentFieldLabel,
       value: cubit.state.incomingAccent,
-      entries: IncomingAccent.values
+      options: IncomingAccent.values
           .map(
-            (it) => DropdownMenuEntry(
+            (it) => SettingsSelectOption<IncomingAccent>(
               value: it,
               label: l10n.incomingAccentLabel(it),
             ),
@@ -734,14 +735,19 @@ class _AudioPanel extends StatelessWidget {
     TrainingOptionsCubit cubit,
     bool enabled,
   ) => _menu<PhonicType>(
-    context: context,
     enabled: enabled,
     label: l10n.phonicTypeFieldLabel,
     value: cubit.state.phonicType,
-    entries: [
-      DropdownMenuEntry(value: PhonicType.standard, label: l10n.phonicStandard),
-      DropdownMenuEntry(value: PhonicType.location, label: l10n.phonicLocation),
-      DropdownMenuEntry(value: PhonicType.mixed, label: l10n.phonicMixed),
+    options: [
+      SettingsSelectOption(
+        value: PhonicType.standard,
+        label: l10n.phonicStandard,
+      ),
+      SettingsSelectOption(
+        value: PhonicType.location,
+        label: l10n.phonicLocation,
+      ),
+      SettingsSelectOption(value: PhonicType.mixed, label: l10n.phonicMixed),
     ],
     onSelected: cubit.setPhonic,
   );
@@ -894,38 +900,34 @@ class _SystemPanelState extends State<_SystemPanel> {
   Widget _buildLanguageSelector(AppLocalizations l10n, AppSettings settings) {
     return ValueListenableBuilder<AppLanguage>(
       valueListenable: settings.languageNotifier,
-      builder: (context, language, _) => Semantics(
+      builder: (context, language, _) => SettingsSelectField<AppLanguage>(
         label: l10n.language,
-        child: DropdownMenu<AppLanguage>(
-          expandedInsets: EdgeInsets.zero,
-          initialSelection: language,
-          label: Text(l10n.language),
-          dropdownMenuEntries: [
-            DropdownMenuEntry(
-              value: AppLanguage.auto,
-              label: l10n.languageAuto,
-            ),
-            DropdownMenuEntry(
-              value: AppLanguage.english,
-              label: l10n.languageEnglish,
-            ),
-            DropdownMenuEntry(
-              value: AppLanguage.simplifiedChinese,
-              label: l10n.languageSimplifiedChinese,
-            ),
-            DropdownMenuEntry(
-              value: AppLanguage.traditionalChinese,
-              label: l10n.languageTraditionalChinese,
-            ),
-            DropdownMenuEntry(
-              value: AppLanguage.japanese,
-              label: l10n.languageJapanese,
-            ),
-          ],
-          onSelected: (value) {
-            if (value != null) settings.language = value;
-          },
-        ),
+        value: language,
+        options: [
+          SettingsSelectOption(
+            value: AppLanguage.auto,
+            label: l10n.languageAuto,
+          ),
+          SettingsSelectOption(
+            value: AppLanguage.english,
+            label: l10n.languageEnglish,
+          ),
+          SettingsSelectOption(
+            value: AppLanguage.simplifiedChinese,
+            label: l10n.languageSimplifiedChinese,
+          ),
+          SettingsSelectOption(
+            value: AppLanguage.traditionalChinese,
+            label: l10n.languageTraditionalChinese,
+          ),
+          SettingsSelectOption(
+            value: AppLanguage.japanese,
+            label: l10n.languageJapanese,
+          ),
+        ],
+        onSelected: (value) {
+          if (value != null) settings.language = value;
+        },
       ),
     );
   }
@@ -1335,91 +1337,55 @@ class _SystemPanelState extends State<_SystemPanel> {
   }
 }
 
-class _ContestFields extends StatefulWidget {
+class _ContestFields extends StatelessWidget {
   const new({required this.enabled});
 
   final bool enabled;
 
   @override
-  State<_ContestFields> createState() => _ContestFieldsState();
-}
-
-class _ContestFieldsState extends State<_ContestFields> {
-  final _contestNameController = TextEditingController();
-  final _contestExchangeController = TextEditingController();
-
-  ContestDefinition? _syncedContest;
-  AppLocalizations? _syncedL10n;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncControllers(
-      context.read<ContestSettingCubit>().state,
-      AppLocalizations.of(context),
-    );
-  }
-
-  void _syncControllers(ContestDefinition contest, AppLocalizations l10n) {
-    if (identical(contest, _syncedContest) && identical(l10n, _syncedL10n)) {
-      return;
-    }
-    _syncedContest = contest;
-    _syncedL10n = l10n;
-    _contestNameController.text = contest.name;
-    _contestExchangeController.text = l10n.contestExchangeLabel(
-      contest.id,
-      contest.exchangeLabel,
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return BlocListener<ContestSettingCubit, ContestDefinition>(
-      listener: (context, contest) {
-        _syncControllers(contest, AppLocalizations.of(context));
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          DropdownMenu<String>(
-            enabled: widget.enabled,
-            controller: _contestNameController,
-            expandedInsets: EdgeInsets.zero,
-            onSelected: (id) {
-              if (id != null) {
-                context.read<ContestSettingCubit>().changeContest(id);
-              }
-            },
-            dropdownMenuEntries: ContestRegistry.all
-                .map(
-                  (contest) =>
-                      DropdownMenuEntry(value: contest.id, label: contest.name),
-                )
-                .toList(),
-            label: Text(l10n.contestNameLabel),
-          ),
-          TextField(
-            enabled: widget.enabled,
-            readOnly: true,
-            maxLines: null,
-            controller: _contestExchangeController,
+    final contest = context.watch<ContestSettingCubit>().state;
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        SettingsSelectField<String>(
+          enabled: enabled,
+          label: l10n.contestNameLabel,
+          value: contest.id,
+          options: ContestRegistry.all
+              .map(
+                (it) =>
+                    SettingsSelectOption<String>(value: it.id, label: it.name),
+              )
+              .toList(),
+          onSelected: (id) {
+            if (id != null) {
+              context.read<ContestSettingCubit>().changeContest(id);
+            }
+          },
+        ),
+        Semantics(
+          label: l10n.contestExchangeFieldLabel,
+          child: InputDecorator(
             decoration: InputDecoration(
               labelText: l10n.contestExchangeFieldLabel,
+              enabled: enabled,
+            ),
+            child: Text(
+              l10n.contestExchangeLabel(contest.id, contest.exchangeLabel),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: enabled
+                    ? scheme.onSurface
+                    : scheme.onSurface.withValues(alpha: 0.38),
+              ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
-  }
-
-  @override
-  void dispose() {
-    _contestExchangeController.dispose();
-    _contestNameController.dispose();
-    super.dispose();
   }
 }
 
@@ -1937,23 +1903,18 @@ class _ListRow extends StatelessWidget {
 }
 
 Widget _menu<T>({
-  required BuildContext context,
   required bool enabled,
   required String label,
   required T value,
-  required List<DropdownMenuEntry<T>> entries,
+  required List<SettingsSelectOption<T>> options,
   required void Function(T?) onSelected,
 }) {
-  return Semantics(
+  return SettingsSelectField<T>(
     label: label,
-    child: DropdownMenu<T>(
-      enabled: enabled,
-      expandedInsets: EdgeInsets.zero,
-      initialSelection: value,
-      label: Text(label),
-      dropdownMenuEntries: entries,
-      onSelected: onSelected,
-    ),
+    value: value,
+    options: options,
+    enabled: enabled,
+    onSelected: onSelected,
   );
 }
 
