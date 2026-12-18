@@ -81,4 +81,16 @@ void main() {
     expect(unchanged.successContainer, semantic.successContainer);
     expect(unchanged.onSuccessContainer, semantic.onSuccessContainer);
   });
+
+  test(
+    'lerp keeps current colors for null and blends between light and dark',
+    () {
+      final light = AppTheme.light.extension<AppSemanticColors>()!;
+      final dark = AppTheme.dark.extension<AppSemanticColors>()!;
+
+      expect(light.lerp(null, 0.5).success, light.success);
+      final mid = light.lerp(dark, 0.5);
+      expect(mid.success, Color.lerp(light.success, dark.success, 0.5));
+    },
+  );
 }

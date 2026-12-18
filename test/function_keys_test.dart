@@ -461,6 +461,20 @@ void main() {
       expect(focusNode.hasFocus, isTrue);
     },
   );
+
+  test(
+    'legacy migration ignores unknown key labels while keeping valid keys',
+    () async {
+      final harness = await _createHarness();
+      await harness.prefs.setString('setting_key_binding_cq', 'UNKNOWN');
+      await harness.prefs.setString('setting_key_binding_tu', 'F10');
+
+      final bindings = harness.settings.functionKeyBindings;
+
+      expect(bindings[FunctionKey.f10.index].action, OperationAction.tu);
+      expect(bindings[FunctionKey.f1.index].action, OperationAction.cq);
+    },
+  );
 }
 
 Future<void> _press(

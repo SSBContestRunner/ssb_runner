@@ -231,6 +231,20 @@ void main() {
     expect(harness.commands, isEmpty);
   });
 
+  test(
+    'Enter during IME composition is not consumed by keyboard routing',
+    () async {
+      final unregister = input.registerQsoComposingQuery(() => true);
+      addTearDown(unregister);
+
+      final handled = lifecycle.onKey!(_down(LogicalKeyboardKey.enter));
+      await pumpEventQueue();
+
+      expect(handled, isFalse);
+      expect(harness.commands, isEmpty);
+    },
+  );
+
   test('leaving the foreground drops a held function key', () async {
     lifecycle.onKey!(_down(LogicalKeyboardKey.f5));
     await pumpEventQueue();

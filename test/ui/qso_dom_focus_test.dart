@@ -24,6 +24,7 @@ class _FocusHost extends StatefulWidget {
 class _FocusHostState extends State<_FocusHost> with QsoDomFocus<_FocusHost> {
   final callNode = FocusNode(debugLabel: 'call');
   final exchangeNode = FocusNode(debugLabel: 'exchange');
+  final externalNode = FocusNode(debugLabel: 'external');
 
   @override
   bool get inputLocked => widget.controls.locked;
@@ -41,6 +42,7 @@ class _FocusHostState extends State<_FocusHost> with QsoDomFocus<_FocusHost> {
   void dispose() {
     callNode.dispose();
     exchangeNode.dispose();
+    externalNode.dispose();
     super.dispose();
   }
 
@@ -52,6 +54,7 @@ class _FocusHostState extends State<_FocusHost> with QsoDomFocus<_FocusHost> {
           children: [
             TextField(key: const Key('call'), focusNode: callNode),
             TextField(key: const Key('exchange'), focusNode: exchangeNode),
+            TextField(key: const Key('external'), focusNode: externalNode),
           ],
         ),
       ),
@@ -160,5 +163,42 @@ void main() {
     expect(logged('text input not attached after focus'), isTrue);
     expect(key.currentState!.exchangeNode.hasFocus, isTrue);
     expect(key.currentState!.activeField, QsoFieldSlot.exchange);
+  });
+
+  testWidgets('invalidating focus during reattach aborts the re-focus', (
+    tester,
+  ) async {
+    final controls = _Controls();
+    final key = GlobalKey<_FocusHostState>();
+    await tester.pumpWidget(_FocusHost(key: key, controls: controls));
+
+    key.currentState!.callNode.requestFocus();
+    await tester.pump();
+    key.currentState!.scheduleDomFocusRepair('test');
+    await tester.pump();
+    key.currentState!.invalidatePendingFocus();
+    await tester.pump();
+    await tester.pump();
+
+    expect(key.currentState!.callNode.hasFocus, isFalse);
+  });
+
+  testWidgets('an external focus move during reattach cancels re-focus', (
+    tester,
+  ) async {
+    final controls = _Controls();
+    final key = GlobalKey<_FocusHostState>();
+    await tester.pumpWidget(_FocusHost(key: key, controls: controls));
+
+    key.currentState!.callNode.requestFocus();
+    await tester.pump();
+    key.currentState!.scheduleDomFocusRepair('test');
+    await tester.pump();
+    key.currentState!.externalNode.requestFocus();
+    await tester.pump();
+    await tester.pump();
+
+    expect(key.currentState!.externalNode.hasFocus, isTrue);
+    expect(key.currentState!.callNode.hasFocus, isFalse);
   });
 }
