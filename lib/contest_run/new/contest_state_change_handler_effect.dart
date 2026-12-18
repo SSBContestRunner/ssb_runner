@@ -15,26 +15,8 @@ mixin _EffectRunner on ContestHandlerBase {
   ///   [StopAudio]) always run, so a signed-off QSO is never lost and the
   ///   machine never parks in the sign-off state.
   Future<void> runEffects(List<QsoEffect> effects) async {
-    // The unmatched Enter readback is its own single-effect batch. Compare its
-    // value key with the active request before touching any timer, so a repeat
-    // of the same draft coalesces instead of cancelling and restarting itself.
-    if (effects.length == 1 && effects.single is SendUnmatchedCallThenReplay) {
-      _acceptUnmatchedCallThenReplay(
-        effects.single as SendUnmatchedCallThenReplay,
-      );
+    if (_prepareUnmatchedReplay(effects)) {
       return;
-    }
-    // Any other new transition invalidates a pending no-match replay unless it
-    // is the transition that schedules one. Relying on the generation alone
-    // would miss consecutive submissions that never transmitted our audio.
-    if (!effects.any((effect) => effect is DelayedRemoteAudio)) {
-      final hadUnmatched = _cancelDelayedReplay();
-      // A new batch owns the listening timeout again. If the readback had
-      // suspended it, restore it unless a pause/dispose or a later
-      // UpdateRetryTimer in this same batch supersedes the decision.
-      if (hadUnmatched && _retryArmed && !_isPaused && !_disposed) {
-        _armRetryTimer();
-      }
     }
     int? batchGen;
     for (final effect in effects) {
@@ -50,6 +32,33 @@ mixin _EffectRunner on ContestHandlerBase {
           ? await _playMyAudio(effect)
           : await _runEffect(effect, batchGen: batchGen);
     }
+  }
+
+  /// Coalesces a single unmatched readback or cancels any pending replay before
+  /// a new non-replay batch runs.
+  bool _prepareUnmatchedReplay(List<QsoEffect> effects) {
+    // The unmatched Enter readback is its own single-effect batch. Compare its
+    // value key with the active request before touching any timer, so a repeat
+    // of the same draft coalesces instead of cancelling and restarting itself.
+    if (effects.length == 1 && effects.single is SendUnmatchedCallThenReplay) {
+      _acceptUnmatchedCallThenReplay(
+        effects.single as SendUnmatchedCallThenReplay,
+      );
+      return true;
+    }
+    // Any other new transition invalidates a pending no-match replay unless it
+    // is the transition that schedules one. Relying on the generation alone
+    // would miss consecutive submissions that never transmitted our audio.
+    if (!effects.any((effect) => effect is DelayedRemoteAudio)) {
+      final hadUnmatched = _cancelDelayedReplay();
+      // A new batch owns the listening timeout again. If the readback had
+      // suspended it, restore it unless a pause/dispose or a later
+      // UpdateRetryTimer in this same batch supersedes the decision.
+      if (hadUnmatched && _retryArmed && !_isPaused && !_disposed) {
+        _armRetryTimer();
+      }
+    }
+    return false;
   }
 
   /// Whether a disposed run must stop before [effect] instead of skipping it.

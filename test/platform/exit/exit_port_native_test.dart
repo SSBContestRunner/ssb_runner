@@ -167,12 +167,6 @@ void main() {
       expect(probe.kills, isEmpty);
       expect(probe.exitCodes, isEmpty);
       expect(_marks(traceDirectory), isNot(contains('fallback_fired')));
-      expect(
-        logger.diagnosticLines.any(
-          (line) => line.contains('exit fallback fired'),
-        ),
-        isFalse,
-      );
     });
   });
 

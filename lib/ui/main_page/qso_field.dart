@@ -82,6 +82,9 @@ class QsoField extends StatelessWidget {
       textInputAction: TextInputAction.none,
       autocorrect: false,
       enableSuggestions: false,
+      // Desktop/web single-line fields otherwise select everything on refocus,
+      // so the next Space replaces the whole draft before formatters run.
+      selectAllOnFocus: false,
       controller: editing.controller,
       focusNode: editing.focusNode,
       readOnly: editing.readOnly || editing.locked,

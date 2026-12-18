@@ -65,6 +65,7 @@ void main() {
       data.callsignLoader.callSigns.add('4X6ZM');
       data.appSettings
         ..contestId = 'CQ-WPX'
+        ..contestDuration = 10
         ..contestModeId = TrainingMode.searchAndPounce.id
         ..difficulty = TrainingDifficulty.beginner
         ..pendingQuestionSeed = 42
@@ -2512,16 +2513,27 @@ void main() {
     test('a delayed replay that cannot load keeps the round listening', () async {
       final scheduler = _ManualTimerScheduler();
       final loader = _ToggleFailingAudioLoader();
+      final engine = _ControllableAudioEngine();
+      final player = AudioPlayer(engine: engine);
+      await player.startPlay();
       final rig = await _rig(
         initialState: _waitingCallCopy(),
         audioLoader: loader,
+        audioPlayer: player,
         delayedReplayTimerFactory: scheduler.create,
         retryTimeout: const Duration(milliseconds: 20),
       );
-      addTearDown(rig.dispose);
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
 
+      await rig.handler.runEffects([UpdateRetryTimer(RetryTimerPolicy.arm)]);
       rig.input.onCallEdit('W9QQ');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await pumpEventQueue();
+      expect(engine.segments, hasLength(1));
+      engine.segments.single.finish();
       await pumpEventQueue();
       expect(scheduler.activeTimers, 1);
 
@@ -2981,6 +2993,7 @@ void main() {
               rig.machine.currentState is WaitingCallCopy,
           reason: 'replacement round queued',
         );
+        expect(source.calls, 1);
         _expectPileupStarts(_pileupAdded(player).last.pcm, const [
           0,
           13323,
@@ -4133,7 +4146,7 @@ class _ToggleFailingAudioLoader extends _SilentAudioLoader {
     if (failNow) {
       throw StateError('audio backend offline');
     }
-    return Uint8List(0);
+    return Uint8List.fromList(const [1, 2, 3, 4, 5, 6, 7, 8]);
   }
 
   @override
