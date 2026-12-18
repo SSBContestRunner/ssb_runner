@@ -1,7 +1,7 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart' show NativeDatabase;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,8 +22,10 @@ import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/dxcc/prefix_row.dart';
+import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
+import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
@@ -412,6 +414,90 @@ void main() {
     final prepared = noiseBedPrewarmer.prepared;
     expect(noiseBedPrewarmer.isPreparing || prepared?.audioSeed == 6, isTrue);
   });
+
+  test('首题以轮次 0 和锁定音频种子派生随机延迟', () async {
+    final previousLogger = log;
+    final recorder = AppLogger.memoryBacked();
+    installLogger(recorder);
+    addTearDown(() => installLogger(previousLogger));
+
+    settings
+      ..contestModeId = TrainingMode.pileup.id
+      ..difficulty = TrainingDifficulty.standard
+      ..lockQuestionSeed = true
+      ..questionSeed = 4242
+      ..lockAudioSeed = true;
+    callsignLoader.callSigns.add('JA1XYZ');
+
+    final observations =
+        <int, ({List<String> calls, Map<String, String> exchanges})>{};
+    final tone = _managerTone();
+    for (final seed in [42, 43]) {
+      settings.audioSeed = seed;
+      final loader = _PileupManagerLoader(tone);
+      final player = _RecordingManagerPlayer(engine: _SilentAudioEngine());
+      final runManager = ContestManager(
+        contestDataManager: ContestDataManager(
+          audioLoader: loader,
+          audioPlayer: player,
+          appSettings: settings,
+          appDatabase: database,
+          callsignLoader: callsignLoader,
+          dxccManager: dxccManager,
+          inputHandler: ContestInputHandler(),
+        ),
+      );
+
+      await runManager.startContest();
+      for (
+        var attempt = 0;
+        attempt < 400 && player.pileupPcm.isEmpty;
+        attempt++
+      ) {
+        await pumpEventQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(player.pileupPcm, isNotEmpty);
+
+      final running = runManager.contestRunningManager!;
+      expect(running.difficulty, TrainingDifficulty.standard);
+      final state = running.currentState as WaitingCallCopy;
+      final calls = List<String>.of(state.pileupCallsigns);
+      final exchanges = Map<String, String>.of(state.pileupExchanges);
+      expect(calls, hasLength(3));
+      expect(loader.pieceCalls, calls);
+
+      final mixLines = recorder.diagnosticLines
+          .where(
+            (line) =>
+                line.contains('audio.pileup') &&
+                line.contains('msg="pile-up mix"'),
+          )
+          .toList();
+      expect(mixLines, isNotEmpty);
+      final latest = mixLines.last;
+      expect(latest, contains('roundGeneration=0'));
+      expect(latest, contains('difficulty="standard"'));
+      expect(latest, contains('playbackRate=1.08'));
+
+      final gaps = SessionRandom.pileupGapsMs(
+        audioSeed: seed,
+        difficultyId: 'standard',
+        roundGeneration: 0,
+        callsigns: calls,
+        minGapMs: 350,
+        maxGapMs: 600,
+      );
+      _expectSchedule(player.pileupPcm.single, _offsetsFromGaps(gaps, 1.08));
+      observations[seed] = (calls: calls, exchanges: exchanges);
+
+      runManager.stopContest();
+      await pumpEventQueue();
+    }
+
+    expect(observations[42]!.calls, observations[43]!.calls);
+    expect(observations[42]!.exchanges, observations[43]!.exchanges);
+  });
 }
 
 PendingReplay _pendingReplay(String runId) =>
@@ -471,4 +557,116 @@ class _SilentAudioEngine implements AudioEngine {
 
   @override
   Future<void> stopNoiseBed() async {}
+}
+
+class _PileupManagerLoader extends AudioLoader {
+  new(this.tone);
+
+  final Uint8List tone;
+  final List<String> pieceCalls = <String>[];
+
+  @override
+  Future<Uint8List> loadAudio(
+    String accentDir,
+    AudioPayload audioPayload,
+  ) async => Uint8List.fromList(tone);
+
+  @override
+  Future<List<Uint8List>> loadCallsignPieces(
+    String accentDir,
+    CallsignPayload callsignPayload,
+  ) async {
+    pieceCalls.add(callsignPayload.callsign);
+    return <Uint8List>[Uint8List.fromList(tone)];
+  }
+}
+
+class _RecordingManagerPlayer extends AudioPlayer {
+  new({required AudioEngine engine}) : super(engine: engine);
+
+  final List<Uint8List> pileupPcm = <Uint8List>[];
+
+  @override
+  void addAudioData(
+    Uint8List pcmData, {
+    bool isResetCurrentStream = false,
+    bool isMyAudio = false,
+    bool isLevelNormalized = false,
+    bool isQsbApplied = false,
+    int? loadMs,
+  }) {
+    if (isLevelNormalized && isQsbApplied) {
+      pileupPcm.add(Uint8List.fromList(pcmData));
+    }
+    super.addAudioData(
+      pcmData,
+      isResetCurrentStream: isResetCurrentStream,
+      isMyAudio: isMyAudio,
+      isLevelNormalized: isLevelNormalized,
+      isQsbApplied: isQsbApplied,
+      loadMs: loadMs,
+    );
+  }
+}
+
+Uint8List _managerTone({int samples = 2400, double frequency = 700}) {
+  final bytes = Uint8List(samples * 2);
+  final data = ByteData.sublistView(bytes);
+  for (var index = 0; index < samples; index++) {
+    data.setInt16(
+      index * 2,
+      (sin(2 * pi * frequency * index / 24000) * 8000).round(),
+      Endian.little,
+    );
+  }
+  return bytes;
+}
+
+List<int> _offsetsFromGaps(List<int> gaps, double rate) {
+  var start = 0;
+  final offsets = <int>[0];
+  for (final gap in gaps) {
+    start += gap;
+    offsets.add((start * 24 * rate).round());
+  }
+  return offsets;
+}
+
+void _expectSchedule(Uint8List pcm, List<int> offsets) {
+  const stationSamples = 2400;
+  const fadeSamples = 360;
+  expect(offsets.first, 0);
+  expect(pcm.length ~/ 2, greaterThan(offsets.last + fadeSamples + 900));
+  expect(_rmsInRange(pcm, fadeSamples, fadeSamples + 800), greaterThan(0.005));
+  for (var index = 1; index < offsets.length; index++) {
+    final offset = offsets[index];
+    final silentStart = offsets[index - 1] + stationSamples + 40;
+    final silentEnd = offset - 40;
+    if (silentEnd > silentStart) {
+      expect(_maxAbsInRange(pcm, silentStart, silentEnd), 0);
+    }
+    expect(
+      _rmsInRange(pcm, offset + fadeSamples, offset + fadeSamples + 800),
+      greaterThan(0.005),
+    );
+  }
+}
+
+int _maxAbsInRange(Uint8List pcm, int start, int end) {
+  final data = ByteData.sublistView(pcm);
+  var peak = 0;
+  for (var index = start; index < end; index++) {
+    peak = max(peak, data.getInt16(index * 2, Endian.little).abs());
+  }
+  return peak;
+}
+
+double _rmsInRange(Uint8List pcm, int start, int end) {
+  final data = ByteData.sublistView(pcm);
+  var sumSquares = 0.0;
+  for (var index = start; index < end; index++) {
+    final value = data.getInt16(index * 2, Endian.little) / 32768.0;
+    sumSquares += value * value;
+  }
+  return sqrt(sumSquares / (end - start));
 }

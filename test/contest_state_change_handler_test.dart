@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -2451,6 +2452,645 @@ void main() {
       expect((next as WaitingCallCopy).pileupCallsigns, hasLength(2));
     });
   });
+
+  group('Pile-up 随机起播时序（播放链）', () {
+    test('调度确实进入混音：预期偏移前静音，淡入后有能量，末台尾部完整', () async {
+      final tone = _testTone();
+      final engine = _ControllableAudioEngine();
+      final player = _RecordingAudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _PileupPieceLoader(
+        piecesForCallsign: (_) => [Uint8List.fromList(tone)],
+      );
+      final rig = await _rig(
+        initialState: _abcWaiting(),
+        audioLoader: loader,
+        audioPlayer: player,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.handler.runEffects(initialEffectsFor(rig.machine.currentState));
+      await _waitForCondition(
+        () => _pileupAdded(player).isNotEmpty,
+        reason: 'initial pile-up mix',
+      );
+
+      final pcm = _pileupAdded(player).single.pcm;
+      _expectPileupStarts(pcm, const [0, 9253, 20892]);
+      _expectPileupTail(pcm, 20892);
+      expect(_pileupAdded(player).single.isLevelNormalized, isTrue);
+      expect(_pileupAdded(player).single.isQsbApplied, isTrue);
+    });
+
+    for (final later in [false, true]) {
+      test('预合成${later ? '晚于' : '早于'}签字完成时只消费一次准备槽', () async {
+        final tone = _testTone();
+        final engine = _ControllableAudioEngine();
+        final player = _RecordingAudioPlayer(engine: engine);
+        await player.startPlay();
+        final loader = _PileupPieceLoader(
+          gateGroupLoad: later ? Completer<void>() : null,
+          piecesForCallsign: (_) => [Uint8List.fromList(tone)],
+        );
+        final rig = await _rig(
+          initialState: _waitingHisExchange(),
+          audioLoader: loader,
+          audioPlayer: player,
+          answerSource: _StaticAnswerSource(_abcAnswer()),
+        );
+        addTearDown(() async {
+          player.stopPlay();
+          await rig.dispose();
+        });
+
+        await rig.submit('B100IARU', '59 001');
+        await _waitForCondition(
+          () => loader.pieces == 3,
+          reason: 'prefetch group load started',
+        );
+
+        if (later) {
+          expect(_pileupPrepared(player), isEmpty);
+          engine.segments.single.finish();
+          await _waitForCondition(
+            () => rig.machine.currentState is WaitingCallCopy,
+            reason: 'round replaced while prefetch is still loading',
+          );
+          expect(_pileupPrepared(player), isEmpty);
+          expect(player.preparedHits, 0);
+          loader.releaseGroupLoad();
+        } else {
+          await _waitForCondition(
+            () => _pileupPrepared(player).isNotEmpty,
+            reason: 'prefetch completed before sign-off',
+          );
+          engine.segments.single.finish();
+        }
+
+        await _waitForCondition(
+          () =>
+              player.preparedHits == 1 &&
+              rig.machine.currentState is WaitingCallCopy,
+          reason: 'prepared audio consumed once',
+        );
+        expect(_pileupPrepared(player), hasLength(1));
+        expect(_pileupPrepared(player).single.isLevelNormalized, isTrue);
+        expect(_pileupPrepared(player).single.isQsbApplied, isTrue);
+        expect(_pileupAdded(player), isEmpty);
+        expect(player.preparedHits, 1);
+        expect(loader.pieces, 3);
+      });
+    }
+
+    test('预合成失败回退后的混音字节与两个标志完全一致', () async {
+      final tone = _testTone();
+      final engine = _ControllableAudioEngine();
+      final player = _RecordingAudioPlayer(engine: engine)..failPrepare = true;
+      await player.startPlay();
+      final loader = _PileupPieceLoader(
+        piecesForCallsign: (_) => [Uint8List.fromList(tone)],
+      );
+      final rig = await _rig(
+        initialState: _waitingHisExchange(),
+        audioLoader: loader,
+        audioPlayer: player,
+        answerSource: _StaticAnswerSource(_abcAnswer()),
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.submit('B100IARU', '59 001');
+      await _waitForCondition(
+        () => loader.pieces == 3 && _pileupPrepared(player).isNotEmpty,
+        reason: 'failed prefetch recorded',
+      );
+      final prepared = _pileupPrepared(player).single;
+      expect(prepared.isLevelNormalized, isTrue);
+      expect(prepared.isQsbApplied, isTrue);
+
+      engine.segments.single.finish();
+      await _waitForCondition(
+        () =>
+            rig.machine.currentState is WaitingCallCopy &&
+            _pileupAdded(player).isNotEmpty,
+        reason: 'live fallback queued',
+      );
+
+      final added = _pileupAdded(player).single;
+      expect(added.isLevelNormalized, isTrue);
+      expect(added.isQsbApplied, isTrue);
+      expect(added.pcm, orderedEquals(prepared.pcm));
+      expect(player.preparedHits, 0);
+      expect(loader.pieces, 6);
+    });
+
+    test('整组、歧义子集、AGN 恢复、空闲重试和未命中重播复用正确的时间表', () async {
+      final tone = _testTone();
+      final engine = _ControllableAudioEngine();
+      final player = _RecordingAudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _PileupPieceLoader(
+        piecesForCallsign: (_) => [Uint8List.fromList(tone)],
+      );
+      final scheduler = _ManualTimerScheduler();
+      final rig = await _rig(
+        initialState: _zzWaiting(),
+        audioLoader: loader,
+        audioPlayer: player,
+        delayedReplayTimerFactory: scheduler.create,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.handler.runEffects(initialEffectsFor(rig.machine.currentState));
+      await _waitForCondition(
+        () => _pileupAdded(player).length == 1,
+        reason: 'initial full-group playback',
+      );
+      final full = _pileupAdded(player).single.pcm;
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+      await _waitForCondition(
+        () => _pileupAdded(player).length == 2,
+        reason: 'AGN replay',
+      );
+      expect(_pileupAdded(player).last.pcm, orderedEquals(full));
+
+      rig.input.onCallEdit('ZZ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await _waitForCondition(
+        () => _pileupAdded(player).length == 3,
+        reason: 'ambiguous subset replay',
+      );
+      final subset = _pileupAdded(player).last.pcm;
+      expect(subset, isNot(orderedEquals(full)));
+      final subsetGaps = SessionRandom.pileupGapsMs(
+        audioSeed: 42,
+        difficultyId: 'standard',
+        roundGeneration: 0,
+        callsigns: const ['K7ZZ', 'W7ZZ'],
+        minGapMs: 350,
+        maxGapMs: 600,
+      );
+      expect(subsetGaps, hasLength(1));
+      final subsetOffset = (subsetGaps.single * 24 * 1.08).round();
+      _expectPileupStarts(subset, [0, subsetOffset]);
+      expect(
+        (rig.machine.currentState as WaitingCallCopy).narrowedCallsigns,
+        const ['K7ZZ', 'W7ZZ'],
+      );
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.agn);
+      await _waitForCondition(
+        () => _pileupAdded(player).length == 4,
+        reason: 'AGN restores the full group',
+      );
+      expect(_pileupAdded(player).last.pcm, orderedEquals(full));
+      expect(
+        (rig.machine.currentState as WaitingCallCopy).narrowedCallsigns,
+        isNull,
+      );
+
+      await rig.operationHandler.dispatch(EvtIdleTimeout());
+      await _waitForCondition(
+        () => _pileupAdded(player).length == 5,
+        reason: 'idle retry replay',
+      );
+      expect(_pileupAdded(player).last.pcm, orderedEquals(full));
+
+      final segmentsBeforeUnmatched = engine.segments.length;
+      rig.input.onCallEdit('W9QQ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await _waitForCondition(
+        () =>
+            loader.ownCalls.contains('W9QQ') &&
+            engine.segments.length > segmentsBeforeUnmatched,
+        reason: 'unmatched readback queued',
+      );
+      engine.segments.last.finish();
+      await pumpEventQueue();
+      await _waitForCondition(
+        () => scheduler.activeTimers == 1,
+        reason: 'unmatched replay hold armed',
+      );
+      scheduler.advance(const Duration(milliseconds: 500));
+      await pumpEventQueue();
+      await _waitForCondition(
+        () => _pileupAdded(player).length == 6,
+        reason: 'unmatched full-group replay',
+      );
+      expect(_pileupAdded(player).last.pcm, orderedEquals(full));
+
+      rig.input.onCallEdit('ZZ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await _waitForCondition(
+        () => _pileupAdded(player).length == 7,
+        reason: 'repeated subset replay',
+      );
+      expect(_pileupAdded(player).last.pcm, orderedEquals(subset));
+    });
+
+    test('只剩一台或精确匹配后的单台响应沿用直接播放，不加前置等待', () async {
+      final tone = _testTone();
+      final engine = _ControllableAudioEngine();
+      final player = _RecordingAudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _PileupPieceLoader(
+        loadedAudio: tone,
+        piecesForCallsign: (_) => [Uint8List.fromList(tone)],
+      );
+      final rig = await _rig(
+        initialState: _waitingCallCopySingle(),
+        audioLoader: loader,
+        audioPlayer: player,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.handler.runEffects(initialEffectsFor(rig.machine.currentState));
+      await _waitForCondition(
+        () => player.addedCalls.any(
+          (entry) =>
+              !entry.isMyAudio &&
+              !entry.isLevelNormalized &&
+              !entry.isQsbApplied,
+        ),
+        reason: 'single caller playback',
+      );
+      final single = player.addedCalls.lastWhere(
+        (entry) =>
+            !entry.isMyAudio && !entry.isLevelNormalized && !entry.isQsbApplied,
+      );
+      expect(single.pcm, orderedEquals(tone));
+      expect(loader.pieces, 0);
+      expect(engine.segments, hasLength(1));
+    });
+
+    test('精确匹配后进入单台询问时同样不经过多台延迟', () async {
+      final tone = _testTone();
+      final engine = _ControllableAudioEngine();
+      final player = _RecordingAudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _PileupPieceLoader(
+        loadedAudio: tone,
+        piecesForCallsign: (_) => [Uint8List.fromList(tone)],
+      );
+      final rig = await _rig(
+        initialState: _waitingCallCopy(),
+        audioLoader: loader,
+        audioPlayer: player,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      rig.input.onCallEdit('K7ZZ');
+      await rig.operationHandler.handleOperationEvent(OperationEvent.hisCall);
+      await _waitForCondition(
+        () => engine.segments.isNotEmpty,
+        reason: 'readback queued',
+      );
+      engine.segments.last.finish();
+      await _waitForCondition(
+        () => rig.machine.currentState is HeAskingMyExchange,
+        reason: 'exact match answered as a single caller',
+      );
+      await _waitForCondition(
+        () => player.addedCalls.any(
+          (entry) =>
+              !entry.isMyAudio &&
+              !entry.isLevelNormalized &&
+              !entry.isQsbApplied,
+        ),
+        reason: 'single caller response queued',
+      );
+      final response = player.addedCalls.lastWhere(
+        (entry) =>
+            !entry.isMyAudio && !entry.isLevelNormalized && !entry.isQsbApplied,
+      );
+      expect(response.pcm, orderedEquals(tone));
+      expect(loader.pieces, 0);
+    });
+
+    test('通联后补台的新题使用新轮次和实际出题顺序', () async {
+      final tone = _testTone();
+      final engine = _ControllableAudioEngine();
+      final player = _RecordingAudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _PileupPieceLoader(
+        piecesForCallsign: (_) => [Uint8List.fromList(tone)],
+      );
+      final callsignLoader = CallsignLoader()
+        ..callSigns.addAll(const ['K1ABC', 'JA1XYZ', 'DL2DEF', 'G3ABC']);
+      final generator = ContestAnswerGenerator(
+        callsignLoader: callsignLoader,
+        contestType: _FixedContestType(),
+        mode: TrainingMode.pileup,
+        difficulty: TrainingDifficulty.standard,
+        random: SessionRandom(42),
+      );
+      final first = generator.generateAnswer();
+      final rig = await _rig(
+        initialState: _waitingHisExchange(
+          call: first.callSign,
+          exchange: first.exchange,
+        ),
+        audioLoader: loader,
+        audioPlayer: player,
+        answerSource: generator,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.submit(first.callSign, first.exchange);
+      await _waitForCondition(
+        () => _pileupPrepared(player).isNotEmpty,
+        reason: 'refilled next question prefetched',
+      );
+      engine.segments.single.finish();
+      await _waitForCondition(
+        () =>
+            rig.machine.currentState is WaitingCallCopy &&
+            player.preparedHits == 1,
+        reason: 'refilled question consumed its prepared mix',
+      );
+
+      final next = rig.machine.currentState as WaitingCallCopy;
+      expect(next.pileupCallsigns, hasLength(3));
+      expect(next.pileupCallsigns, isNot(orderedEquals(first.pileupCallsigns)));
+      final gaps = SessionRandom.pileupGapsMs(
+        audioSeed: 42,
+        difficultyId: 'standard',
+        roundGeneration: 1,
+        callsigns: next.pileupCallsigns,
+        minGapMs: 350,
+        maxGapMs: 600,
+      );
+      final starts = _startsFromGaps(gaps);
+      final offsets = _offsetsFromStarts(starts, 1.08);
+      _expectPileupStarts(_pileupPrepared(player).single.pcm, offsets);
+    });
+
+    for (final event in [OperationEvent.cq, OperationEvent.nil]) {
+      test('${event.name} 换题后按新轮次重新派生间隔', () async {
+        final tone = _testTone();
+        final engine = _ControllableAudioEngine();
+        final player = _RecordingAudioPlayer(engine: engine);
+        await player.startPlay();
+        final loader = _PileupPieceLoader(
+          piecesForCallsign: (_) => [Uint8List.fromList(tone)],
+        );
+        final source = _StaticAnswerSource(_abcAnswer());
+        final rig = await _rig(
+          initialState: _abcWaiting(),
+          audioLoader: loader,
+          audioPlayer: player,
+          answerSource: source,
+        );
+        addTearDown(() async {
+          player.stopPlay();
+          await rig.dispose();
+        });
+
+        await rig.handler.runEffects(
+          initialEffectsFor(rig.machine.currentState),
+        );
+        await _waitForCondition(
+          () => _pileupAdded(player).length == 1,
+          reason: 'initial round playback',
+        );
+        _expectPileupStarts(_pileupAdded(player).single.pcm, const [
+          0,
+          9253,
+          20892,
+        ]);
+        final segmentsBefore = engine.segments.length;
+
+        await rig.operationHandler.handleOperationEvent(event);
+        await _waitForCondition(
+          () => engine.segments.length > segmentsBefore,
+          reason: 'abandon clip queued',
+        );
+        engine.segments.last.finish();
+        await _waitForCondition(
+          () =>
+              source.calls == 1 &&
+              _pileupAdded(player).length == 2 &&
+              rig.machine.currentState is WaitingCallCopy,
+          reason: 'replacement round queued',
+        );
+        _expectPileupStarts(_pileupAdded(player).last.pcm, const [
+          0,
+          13323,
+          23795,
+        ]);
+      });
+    }
+
+    test('加载中被新题失效的旧请求不会覆盖新题或重复入队', () async {
+      final tone = _testTone();
+      final engine = _ControllableAudioEngine();
+      final player = _RecordingAudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _PileupPieceLoader(
+        gateGroupLoad: Completer<void>(),
+        piecesForCallsign: (_) => [Uint8List.fromList(tone)],
+      );
+      final source = _StaticAnswerSource(_abcAnswer());
+      final rig = await _rig(
+        initialState: _waitingHisExchange(),
+        audioLoader: loader,
+        audioPlayer: player,
+        answerSource: source,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.submit('B100IARU', '59 001');
+      await _waitForCondition(
+        () => loader.pieces == 3,
+        reason: 'old prefetch is gated',
+      );
+      engine.segments.single.finish();
+      await _waitForCondition(
+        () => rig.machine.currentState is WaitingCallCopy,
+        reason: 'old round playback waits for the gated prefetch',
+      );
+
+      await rig.operationHandler.handleOperationEvent(OperationEvent.cq);
+      await _waitForCondition(
+        () => engine.segments.length >= 2,
+        reason: 'abandon clip queued while old prefetch still gated',
+      );
+      engine.segments.last.finish();
+      await _waitForCondition(
+        () => source.calls == 2 && loader.pieces == 6,
+        reason: 'new round replaces old request before gate release',
+      );
+
+      loader.releaseGroupLoad();
+      await _waitForCondition(
+        () =>
+            rig.machine.currentState is WaitingCallCopy &&
+            _pileupAdded(player).isNotEmpty,
+        reason: 'new round plays once',
+      );
+
+      expect(_pileupPrepared(player), isEmpty);
+      expect(player.preparedHits, 0);
+      expect(_pileupAdded(player), hasLength(1));
+      expect(loader.pieces, 6);
+      final gaps = SessionRandom.pileupGapsMs(
+        audioSeed: 42,
+        difficultyId: 'standard',
+        roundGeneration: 2,
+        callsigns: const ['K1ABC', 'JA1XYZ', 'DL2DEF'],
+        minGapMs: 350,
+        maxGapMs: 600,
+      );
+      _expectPileupStarts(
+        _pileupAdded(player).single.pcm,
+        _offsetsFromStarts(_startsFromGaps(gaps), 1.08),
+      );
+    });
+
+    test('暂停保留已完成的预合成，恢复后只消费一次', () async {
+      final tone = _testTone();
+      final engine = _ControllableAudioEngine();
+      final player = _RecordingAudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _PileupPieceLoader(
+        gateGroupLoad: Completer<void>(),
+        piecesForCallsign: (_) => [Uint8List.fromList(tone)],
+      );
+      final rig = await _rig(
+        initialState: _waitingHisExchange(),
+        audioLoader: loader,
+        audioPlayer: player,
+        answerSource: _StaticAnswerSource(_abcAnswer()),
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.submit('B100IARU', '59 001');
+      await _waitForCondition(
+        () => loader.pieces == 3,
+        reason: 'prefetch gated before pause',
+      );
+      rig.handler.pause();
+      player.pause();
+      loader.releaseGroupLoad();
+      await _waitForCondition(
+        () => _pileupPrepared(player).isNotEmpty,
+        reason: 'prefetch completes while paused',
+      );
+      expect(player.preparedHits, 0);
+      expect(_pileupAdded(player), isEmpty);
+
+      rig.handler.resume();
+      player.resume();
+      engine.segments.single.finish();
+      await _waitForCondition(
+        () =>
+            rig.machine.currentState is WaitingCallCopy &&
+            player.preparedHits == 1,
+        reason: 'resumed run consumes prepared audio once',
+      );
+      expect(_pileupPrepared(player), hasLength(1));
+      expect(_pileupAdded(player), isEmpty);
+    });
+
+    test('加载中按 Esc 取消后释放门闩不再入队旧混音', () async {
+      final tone = _testTone();
+      final engine = _ControllableAudioEngine();
+      final player = _RecordingAudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _PileupPieceLoader(
+        gateGroupLoad: Completer<void>(),
+        piecesForCallsign: (_) => [Uint8List.fromList(tone)],
+      );
+      final rig = await _rig(
+        initialState: _abcWaiting(),
+        audioLoader: loader,
+        audioPlayer: player,
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      unawaited(
+        rig.handler.runEffects(initialEffectsFor(rig.machine.currentState)),
+      );
+      await _waitForCondition(
+        () => loader.pieces == 3,
+        reason: 'initial group load gated',
+      );
+      await rig.operationHandler.handleOperationEvent(OperationEvent.cancel);
+      loader.releaseGroupLoad();
+      await pumpEventQueue();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(_pileupAdded(player), isEmpty);
+      expect(engine.segments, isEmpty);
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+    });
+
+    test('停止时被取消的旧预取释放门闩后不再准备或入队', () async {
+      final tone = _testTone();
+      final engine = _ControllableAudioEngine();
+      final player = _RecordingAudioPlayer(engine: engine);
+      await player.startPlay();
+      final loader = _PileupPieceLoader(
+        gateGroupLoad: Completer<void>(),
+        piecesForCallsign: (_) => [Uint8List.fromList(tone)],
+      );
+      final rig = await _rig(
+        initialState: _waitingHisExchange(),
+        audioLoader: loader,
+        audioPlayer: player,
+        answerSource: _StaticAnswerSource(_abcAnswer()),
+      );
+      addTearDown(() async {
+        player.stopPlay();
+        await rig.dispose();
+      });
+
+      await rig.submit('B100IARU', '59 001');
+      await _waitForCondition(
+        () => loader.pieces == 3,
+        reason: 'prefetch gated before dispose',
+      );
+      rig.handler.dispose();
+      loader.releaseGroupLoad();
+      await _waitForCondition(
+        () => loader.pieces == 3,
+        reason: 'gated load resolved',
+      );
+      await pumpEventQueue();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(_pileupPrepared(player), isEmpty);
+      expect(_pileupAdded(player), isEmpty);
+      expect(player.preparedHits, 0);
+    });
+  });
 }
 
 enum _UnmatchedStage { composing, playing, hold }
@@ -2640,6 +3280,8 @@ Future<_Rig> _rig({
   void Function(String reason)? onAnswersExhausted,
   Timer Function(Duration delay, void Function() callback)?
   delayedReplayTimerFactory,
+  int audioSeed = 42,
+  TrainingDifficulty difficulty = TrainingDifficulty.standard,
 }) async {
   final db = database ?? AppDatabase(NativeDatabase.memory());
   final input = ContestInputHandler();
@@ -2707,6 +3349,8 @@ Future<_Rig> _rig({
       stationCallsign: 'A1AAA',
       scoreCalculator: _FixedScoreCalculator(),
     ),
+    audioSeed: audioSeed,
+    difficulty: difficulty,
     contestAnswerGenerator: answerSource ?? answers,
     onAnswersExhausted: onAnswersExhausted,
     accentPolicy: const AccentPolicy(IncomingAccent.auto),
@@ -3016,10 +3660,17 @@ class _ManualTimer implements Timer {
 /// any segment is created. Optional gates reproduce a composition or network
 /// load that is still in flight when the operator acts.
 class _PileupPieceLoader extends _SilentAudioLoader {
-  new({this.gateOwnCall, this.gateGroupLoad});
+  new({
+    this.gateOwnCall,
+    this.gateGroupLoad,
+    this.piecesForCallsign,
+    this.loadedAudio,
+  });
 
   final Completer<void>? gateOwnCall;
   final Completer<void>? gateGroupLoad;
+  final List<Uint8List> Function(CallsignPayload payload)? piecesForCallsign;
+  final Uint8List? loadedAudio;
   bool failOwnCall = false;
   bool emptyOwnCall = false;
   bool failGroupPieces = false;
@@ -3062,6 +3713,9 @@ class _PileupPieceLoader extends _SilentAudioLoader {
         return Uint8List(0);
       }
     }
+    if (loadedAudio != null) {
+      return Uint8List.fromList(loadedAudio!);
+    }
     return Uint8List.fromList(const [1, 2, 3, 4, 5, 6, 7, 8]);
   }
 
@@ -3078,6 +3732,10 @@ class _PileupPieceLoader extends _SilentAudioLoader {
     }
     if (failGroupPieces) {
       throw StateError('pile-up piece load failed');
+    }
+    final custom = piecesForCallsign;
+    if (custom != null) {
+      return custom(callsignPayload);
     }
     return List<Uint8List>.generate(
       callsignPayload.callsign.length,
@@ -3387,6 +4045,250 @@ class _StaticAnswerSource implements AnswerSource {
     calls++;
     return _answer;
   }
+}
+
+const _abcCalls = ['K1ABC', 'JA1XYZ', 'DL2DEF'];
+
+ContestAnswer _abcAnswer() => ContestAnswer(
+  callSign: 'K1ABC',
+  exchange: '59 001',
+  pileupCallsigns: _abcCalls,
+  pileupExchanges: const {
+    'K1ABC': '59 001',
+    'JA1XYZ': '59 002',
+    'DL2DEF': '59 003',
+  },
+  mode: TrainingMode.pileup,
+);
+
+WaitingCallCopy _abcWaiting() => WaitingCallCopy(
+  currentCallAnswer: 'K1ABC',
+  currentExchangeAnswer: '59 001',
+  pileupCallsigns: _abcCalls,
+  pileupExchanges: const {
+    'K1ABC': '59 001',
+    'JA1XYZ': '59 002',
+    'DL2DEF': '59 003',
+  },
+  pileupAccents: const {'K1ABC': 'US', 'JA1XYZ': 'JP', 'DL2DEF': 'DE'},
+);
+
+WaitingCallCopy _zzWaiting() => WaitingCallCopy(
+  currentCallAnswer: 'AB4LD',
+  currentExchangeAnswer: '208',
+  pileupCallsigns: const ['AB4LD', '2M0NZB', 'K7ZZ', 'W7ZZ'],
+  pileupExchanges: const {
+    'AB4LD': '208',
+    '2M0NZB': '519',
+    'K7ZZ': '104',
+    'W7ZZ': '305',
+  },
+  pileupAccents: const {
+    'AB4LD': 'US',
+    '2M0NZB': 'UK',
+    'K7ZZ': 'US',
+    'W7ZZ': 'US',
+  },
+);
+
+Uint8List _testTone({int samples = 2400, double frequency = 700}) {
+  final bytes = Uint8List(samples * 2);
+  final data = ByteData.sublistView(bytes);
+  for (var index = 0; index < samples; index++) {
+    data.setInt16(
+      index * 2,
+      (sin(2 * pi * frequency * index / 24000) * 8000).round(),
+      Endian.little,
+    );
+  }
+  return bytes;
+}
+
+List<int> _startsFromGaps(List<int> gaps) {
+  final starts = <int>[0];
+  for (final gap in gaps) {
+    starts.add(starts.last + gap);
+  }
+  return starts;
+}
+
+List<int> _offsetsFromStarts(List<int> starts, double rate) => [
+  for (final start in starts) (start * 24 * rate).round(),
+];
+
+class _RecordedAudio {
+  new({
+    required this.pcm,
+    required this.isMyAudio,
+    required this.isLevelNormalized,
+    required this.isQsbApplied,
+    this.key,
+  });
+
+  final Object? key;
+  final Uint8List pcm;
+  final bool isMyAudio;
+  final bool isLevelNormalized;
+  final bool isQsbApplied;
+}
+
+class _RecordingAudioPlayer extends AudioPlayer {
+  new({required AudioEngine engine}) : super(engine: engine);
+
+  final List<_RecordedAudio> preparedCalls = <_RecordedAudio>[];
+  final List<_RecordedAudio> addedCalls = <_RecordedAudio>[];
+  int preparedHits = 0;
+  bool failPrepare = false;
+
+  @override
+  bool prepareNextAudio(
+    Uint8List pcmData, {
+    required Object key,
+    bool isMyAudio = false,
+    bool isLevelNormalized = false,
+    bool isQsbApplied = false,
+  }) {
+    preparedCalls.add(
+      _RecordedAudio(
+        key: key,
+        pcm: Uint8List.fromList(pcmData),
+        isMyAudio: isMyAudio,
+        isLevelNormalized: isLevelNormalized,
+        isQsbApplied: isQsbApplied,
+      ),
+    );
+    if (failPrepare) {
+      return false;
+    }
+    return super.prepareNextAudio(
+      pcmData,
+      key: key,
+      isMyAudio: isMyAudio,
+      isLevelNormalized: isLevelNormalized,
+      isQsbApplied: isQsbApplied,
+    );
+  }
+
+  @override
+  bool addPreparedAudio(Object key) {
+    final used = super.addPreparedAudio(key);
+    if (used) {
+      preparedHits++;
+    }
+    return used;
+  }
+
+  @override
+  void addAudioData(
+    Uint8List pcmData, {
+    bool isResetCurrentStream = false,
+    bool isMyAudio = false,
+    bool isLevelNormalized = false,
+    bool isQsbApplied = false,
+    int? loadMs,
+  }) {
+    addedCalls.add(
+      _RecordedAudio(
+        pcm: Uint8List.fromList(pcmData),
+        isMyAudio: isMyAudio,
+        isLevelNormalized: isLevelNormalized,
+        isQsbApplied: isQsbApplied,
+      ),
+    );
+    super.addAudioData(
+      pcmData,
+      isResetCurrentStream: isResetCurrentStream,
+      isMyAudio: isMyAudio,
+      isLevelNormalized: isLevelNormalized,
+      isQsbApplied: isQsbApplied,
+      loadMs: loadMs,
+    );
+  }
+}
+
+List<_RecordedAudio> _pileupPrepared(_RecordingAudioPlayer player) => [
+  for (final entry in player.preparedCalls)
+    if (entry.isLevelNormalized && entry.isQsbApplied) entry,
+];
+
+List<_RecordedAudio> _pileupAdded(_RecordingAudioPlayer player) => [
+  for (final entry in player.addedCalls)
+    if (entry.isLevelNormalized && entry.isQsbApplied) entry,
+];
+
+Future<void> _waitForCondition(
+  bool Function() condition, {
+  required String reason,
+}) async {
+  for (var attempt = 0; attempt < 400; attempt++) {
+    if (condition()) {
+      return;
+    }
+    await pumpEventQueue();
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+  fail('timed out waiting for $reason');
+}
+
+void _expectPileupStarts(Uint8List pcm, List<int> offsets) {
+  const stationSamples = 2400;
+  const fadeSamples = 360;
+  expect(offsets.first, 0);
+  expect(
+    pcm.length ~/ 2,
+    greaterThan(offsets.last + fadeSamples + 900),
+    reason: 'mix must include the last station tail',
+  );
+  expect(
+    _rmsInRange(pcm, fadeSamples, fadeSamples + 800),
+    greaterThan(0.005),
+    reason: 'target starts immediately at sample 0',
+  );
+  for (var index = 1; index < offsets.length; index++) {
+    final offset = offsets[index];
+    final silentStart = offsets[index - 1] + stationSamples + 40;
+    final silentEnd = offset - 40;
+    if (silentEnd > silentStart) {
+      expect(
+        _maxAbsInRange(pcm, silentStart, silentEnd),
+        0,
+        reason: 'silence before station $index offset $offset',
+      );
+    }
+    expect(
+      _rmsInRange(pcm, offset + fadeSamples, offset + fadeSamples + 800),
+      greaterThan(0.005),
+      reason: 'energy after station $index offset $offset',
+    );
+  }
+}
+
+void _expectPileupTail(Uint8List pcm, int lastOffset) {
+  final samples = pcm.length ~/ 2;
+  expect(samples, greaterThanOrEqualTo(lastOffset + 2200));
+  final end = samples - 365;
+  final start = max(lastOffset + 400, end - 800);
+  expect(end - start, greaterThan(100));
+  expect(_rmsInRange(pcm, start, end), greaterThan(0.005));
+}
+
+int _maxAbsInRange(Uint8List pcm, int start, int end) {
+  final data = ByteData.sublistView(pcm);
+  var peak = 0;
+  for (var index = start; index < end; index++) {
+    peak = max(peak, data.getInt16(index * 2, Endian.little).abs());
+  }
+  return peak;
+}
+
+double _rmsInRange(Uint8List pcm, int start, int end) {
+  final data = ByteData.sublistView(pcm);
+  var sumSquares = 0.0;
+  for (var index = start; index < end; index++) {
+    final value = data.getInt16(index * 2, Endian.little) / 32768.0;
+    sumSquares += value * value;
+  }
+  return sqrt(sumSquares / (end - start));
 }
 
 // endregion

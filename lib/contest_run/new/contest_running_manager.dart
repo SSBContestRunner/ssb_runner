@@ -35,6 +35,7 @@ class ContestRunningManager with WidgetsBindingObserver {
     required this._mode,
     required this._difficulty,
     required this._seed,
+    required this._audioSeed,
     required this._accentPolicy,
     AnswerSource? answerSource,
     this._onAnswerGenerated,
@@ -59,6 +60,7 @@ class ContestRunningManager with WidgetsBindingObserver {
   final AccentPolicy _accentPolicy;
   late final SessionRandom _sessionRandom = SessionRandom(_seed);
   final int _seed;
+  final int _audioSeed;
 
   /// Shared with [ContestStateChangeHandler] so the first question's accents
   /// are cached for playback, pre-synthesis and the QSO commit.
@@ -139,6 +141,8 @@ class ContestRunningManager with WidgetsBindingObserver {
         contestType: _contestType,
         contestDataManager: _contestDataManager,
         scoreManager: scoreManager,
+        audioSeed: _audioSeed,
+        difficulty: _difficulty,
         contestAnswerGenerator: _answerGenerator,
         onAnswersExhausted: _onAnswersExhausted,
         accentPolicy: _accentPolicy,

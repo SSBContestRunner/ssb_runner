@@ -253,10 +253,15 @@ void main() {
   });
 
   test('the difficulty presets follow the pile-up design table', () {
+    const expectedGaps = {
+      TrainingDifficulty.beginner: (500, 800),
+      TrainingDifficulty.standard: (350, 600),
+      TrainingDifficulty.advanced: (250, 450),
+    };
     for (final difficulty in TrainingDifficulty.values) {
-      // 24 kHz: samples / 24 = milliseconds.
-      final spacingMs = difficulty.pileupStaggerSamples / 24;
-      expect(spacingMs, inInclusiveRange(100, 350));
+      final (minGapMs, maxGapMs) = expectedGaps[difficulty]!;
+      expect(difficulty.pileupMinGapMs, minGapMs);
+      expect(difficulty.pileupMaxGapMs, maxGapMs);
       expect(difficulty.pileupInterfererGains, isNotEmpty);
       for (final gain in difficulty.pileupInterfererGains) {
         expect(gain, inInclusiveRange(0.60, 0.90));
@@ -349,7 +354,9 @@ void main() {
         PileupInterferer(
           pcm: pcm,
           gain: 1,
-          offsetSamples: difficulty.pileupStaggerSamples * index,
+          // Explicit fixed offsets keep the overlap stress independent of the
+          // random per-round gaps.
+          offsetSamples: 3600 * index,
         ),
       );
     }

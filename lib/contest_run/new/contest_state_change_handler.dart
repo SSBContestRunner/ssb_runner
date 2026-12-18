@@ -13,6 +13,7 @@ import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/mix_pileup.dart';
 import 'package:ssb_runner/audio/payload_to_audio.dart';
 import 'package:ssb_runner/audio/pcm_level.dart';
+import 'package:ssb_runner/audio/pileup_timing.dart';
 import 'package:ssb_runner/audio/ssb_frequency_shift.dart';
 import 'package:ssb_runner/audio/ssb_passband.dart';
 import 'package:ssb_runner/common/concat_bytes.dart';
@@ -30,6 +31,7 @@ import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 const _defaultTimeoutDuration = Duration(seconds: 10);
@@ -50,6 +52,8 @@ class ContestStateChangeHandler {
     required ContestType contestType,
     required ContestDataManager contestDataManager,
     required ScoreManager scoreManager,
+    required int audioSeed,
+    required TrainingDifficulty difficulty,
     required AnswerSource contestAnswerGenerator,
     required AccentPolicy accentPolicy,
     required Future<void> Function(QsoCommand command) dispatch,
@@ -63,6 +67,8 @@ class ContestStateChangeHandler {
        _contestType = contestType,
        _contestDataManager = contestDataManager,
        _scoreManager = scoreManager,
+       _audioSeed = audioSeed,
+       _difficulty = difficulty,
        _accentResolver =
            accentResolver ??
            AccentResolver(
@@ -82,6 +88,8 @@ class ContestStateChangeHandler {
   final ContestType _contestType;
   final ContestDataManager _contestDataManager;
   final ScoreManager _scoreManager;
+  final int _audioSeed;
+  final TrainingDifficulty _difficulty;
   final AnswerSource _answerGenerator;
   final void Function(String reason)? _onAnswersExhausted;
   final Duration _retryTimeout;
@@ -531,6 +539,8 @@ class ContestStateChangeHandler {
     bool usePrepared = true,
     bool Function()? isStillValid,
   }) async {
+    final roundGeneration = _roundGeneration;
+    final txGeneration = _txGeneration;
     // Own audio never consults the DXCC table; a pinned accent and an already
     // locked caller both resolve without a lookup. Only an unresolved incoming
     // caller reaches the per-round resolver.
@@ -552,7 +562,10 @@ class ContestStateChangeHandler {
       if (preparedKey == task.key) {
         _preparedAudioTask = null;
         final ready = await task.ready;
-        if (_disposed || (batchGen != null && batchGen != _txGeneration)) {
+        if (_disposed ||
+            _roundGeneration != roundGeneration ||
+            _txGeneration != txGeneration ||
+            (batchGen != null && batchGen != _txGeneration)) {
           return;
         }
         if (ready && _audioPlayer.addPreparedAudio(task.key)) {
@@ -576,7 +589,9 @@ class ContestStateChangeHandler {
       bool levelNormalized = false,
       bool qsbApplied = false,
     }) {
-      if (batchGen != null && batchGen != _txGeneration) {
+      if (_roundGeneration != roundGeneration ||
+          _txGeneration != txGeneration ||
+          (batchGen != null && batchGen != _txGeneration)) {
         return;
       }
       if (isStillValid != null && !isStillValid()) {
@@ -669,7 +684,11 @@ class ContestStateChangeHandler {
         // caller locked by the state is reused verbatim, including its US
         // fallback, so a partial re-send never changes a voice.
         final accentDirs = _pileupAccentDirs(playType.calls, pileupAccents);
-        final pcm = await _composePileupPcm(playType.calls, accentDirs);
+        final pcm = await _composePileupPcm(
+          playType.calls,
+          accentDirs,
+          roundGeneration: roundGeneration,
+        );
         if (pcm == null) {
           break;
         }
@@ -1320,8 +1339,9 @@ class ContestStateChangeHandler {
   /// always produce identical bytes.
   Future<Uint8List?> _composePileupPcm(
     List<String> calls,
-    List<String> accentDirs,
-  ) async {
+    List<String> accentDirs, {
+    required int roundGeneration,
+  }) async {
     final pieces = await Future.wait(<Future<List<Uint8List>>>[
       for (var index = 0; index < calls.length; index++)
         _audioLoader.loadCallsignPieces(
@@ -1336,20 +1356,8 @@ class ContestStateChangeHandler {
       return null;
     }
 
-    final difficulty = _appSettings.difficulty;
+    final difficulty = _difficulty;
     final headroom = difficulty.pileupHeadroom;
-    log.debug(
-      'pile-up mix',
-      tag: 'audio.pileup',
-      fields: {
-        'stations': pieces.length,
-        'accents': accentDirs.join(','),
-        'gains': difficulty.pileupInterfererGains.join(','),
-        'headroom': difficulty.pileupHeadroom,
-        'staggerMs': difficulty.pileupStaggerSamples / 24,
-        'frequencyOffsetHz': difficulty.pileupFrequencyOffsetHz,
-      },
-    );
 
     Uint8List stationPcm(
       List<Uint8List> parts, {
@@ -1406,11 +1414,7 @@ class ContestStateChangeHandler {
       targetRms: referenceSpeechRms * headroom,
     );
 
-    if (pieces.length <= 1) {
-      return targetPcm;
-    }
-
-    final interferers = <PileupInterferer>[];
+    final stationPcms = <Uint8List>[targetPcm];
     for (var index = 1; index < pieces.length; index++) {
       final callsign = calls[index];
       final hash = _pileupHash(callsign);
@@ -1423,28 +1427,66 @@ class ContestStateChangeHandler {
       final shift = index == 1 ? difficulty.pileupFrequencyOffsetHz : 0;
       final timbre = difficulty.pileupTimbreDb * (hash.isEven ? 1 : -1);
       final qsbPhase = (hash % 360) * pi / 180;
-      final pcm = stationPcm(
-        pieces[index],
-        hash: hash,
-        rate: rate,
-        shiftHz: shift,
-        timbreDb: timbre,
-        qsbDepth: difficulty.qsbDepth,
-        qsbPhase: qsbPhase,
-        targetRms: referenceSpeechRms * gain * headroom,
-      );
-      interferers.add(
-        PileupInterferer(
-          pcm: pcm,
-          gain: 1,
-          // Near-simultaneous callers: every station enters within a few
-          // hundred milliseconds, so the result is a pile-up rather than a
-          // queue of single voices.
-          offsetSamples: difficulty.pileupStaggerSamples * index + hash % 601,
+      stationPcms.add(
+        stationPcm(
+          pieces[index],
+          hash: hash,
+          rate: rate,
+          shiftHz: shift,
+          timbreDb: timbre,
+          qsbDepth: difficulty.qsbDepth,
+          qsbPhase: qsbPhase,
+          targetRms: referenceSpeechRms * gain * headroom,
         ),
       );
     }
 
+    final drawnGapsMs = SessionRandom.pileupGapsMs(
+      audioSeed: _audioSeed,
+      difficultyId: difficulty.id,
+      roundGeneration: roundGeneration,
+      callsigns: calls,
+      minGapMs: difficulty.pileupMinGapMs,
+      maxGapMs: difficulty.pileupMaxGapMs,
+    );
+    final timing = planPileupTiming(
+      stationSamples: <int>[for (final pcm in stationPcms) pcm.length ~/ 2],
+      drawnGapsMs: drawnGapsMs,
+      minGapMs: difficulty.pileupMinGapMs,
+      playbackRate: difficulty.playbackRate,
+    );
+    log.debug(
+      'pile-up mix',
+      tag: 'audio.pileup',
+      fields: {
+        'stations': stationPcms.length,
+        'accents': accentDirs.join(','),
+        'gains': difficulty.pileupInterfererGains.join(','),
+        'headroom': difficulty.pileupHeadroom,
+        'frequencyOffsetHz': difficulty.pileupFrequencyOffsetHz,
+        'roundGeneration': roundGeneration,
+        'difficulty': difficulty.id,
+        'playbackRate': difficulty.playbackRate,
+        'drawnGapsMs': drawnGapsMs,
+        'startMs': timing.startMs,
+        'offsetSamples': timing.offsetSamples,
+        'compressed': timing.compressed,
+        'estimatedDurationMs': timing.estimatedDurationMs,
+      },
+    );
+
+    if (stationPcms.length <= 1) {
+      return targetPcm;
+    }
+
+    final interferers = <PileupInterferer>[
+      for (var index = 1; index < stationPcms.length; index++)
+        PileupInterferer(
+          pcm: stationPcms[index],
+          gain: 1,
+          offsetSamples: timing.offsetSamples[index],
+        ),
+    ];
     return mixPileup(targetPcm, interferers);
   }
 
@@ -1533,6 +1575,7 @@ class ContestStateChangeHandler {
     ContestAnswer answer, {
     required Map<String, String> pileupAccents,
   }) async {
+    final roundGeneration = _roundGeneration;
     _cancelPreparedAudio();
     final key = _preparedKeyForAnswer(answer, pileupAccents);
     final task = _PreparedAudioTask(key);
@@ -1564,7 +1607,17 @@ class ContestStateChangeHandler {
           answer.pileupCallsigns,
           pileupAccents,
         );
-        final pcm = await _composePileupPcm(answer.pileupCallsigns, accents);
+        final pcm = await _composePileupPcm(
+          answer.pileupCallsigns,
+          accents,
+          roundGeneration: roundGeneration,
+        );
+        if (_disposed ||
+            _roundGeneration != roundGeneration ||
+            task.isCompleted) {
+          task.complete(false);
+          return;
+        }
         prepared =
             pcm != null &&
             _audioPlayer.prepareNextAudio(
@@ -1647,6 +1700,8 @@ class _PreparedAudioTask {
   final Completer<bool> _ready = Completer<bool>();
 
   Future<bool> get ready => _ready.future;
+
+  bool get isCompleted => _ready.isCompleted;
 
   void complete(bool prepared) {
     if (!_ready.isCompleted) {
