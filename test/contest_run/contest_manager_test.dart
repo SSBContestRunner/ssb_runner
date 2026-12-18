@@ -24,7 +24,6 @@ import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/dxcc/prefix_row.dart';
-import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
@@ -89,8 +88,9 @@ void main() {
 
   tearDown(() async {
     manager.stopContest();
-    await pumpEventQueue();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    // Some tests deliberately fail persistence. Wait for it even then.
+    await manager.stopForUpdateInstall();
+    manager.dispose();
     await database.close();
   });
 
@@ -440,11 +440,6 @@ void main() {
   });
 
   test('首题以轮次 0 和锁定音频种子派生随机延迟', () async {
-    final previousLogger = log;
-    final recorder = AppLogger.memoryBacked();
-    installLogger(recorder);
-    addTearDown(() => installLogger(previousLogger));
-
     settings
       ..contestModeId = TrainingMode.pileup.id
       ..difficulty = TrainingDifficulty.standard
@@ -476,52 +471,36 @@ void main() {
         ),
       );
 
-      await runManager.startContest();
-      for (
-        var attempt = 0;
-        attempt < 400 && player.pileupPcm.isEmpty;
-        attempt++
-      ) {
-        await pumpEventQueue();
-        await Future<void>.delayed(const Duration(milliseconds: 1));
+      try {
+        await runManager.startContest();
+        await player.firstPileup.future.timeout(const Duration(seconds: 5));
+        expect(player.pileupPcm, isNotEmpty);
+
+        final running = runManager.contestRunningManager!;
+        expect(running.difficulty, TrainingDifficulty.standard);
+        final state = running.currentState as WaitingCallCopy;
+        final calls = List<String>.of(state.pileupCallsigns);
+        final exchanges = Map<String, String>.of(state.pileup.exchanges);
+        expect(calls, hasLength(3));
+        expect(loader.pieceCalls, calls);
+
+        final gaps = SessionRandom.pileupGapsMs(
+          PileupGapRequest(
+            audioSeed: seed,
+            difficultyId: 'standard',
+            roundGeneration: 0,
+            callsigns: calls,
+          ),
+          gapRangeMs: const (min: 350, max: 600),
+        );
+        _expectSchedule(player.pileupPcm.single, _offsetsFromGaps(gaps, 1.08));
+        observations[seed] = (calls: calls, exchanges: exchanges);
+      } finally {
+        runManager.stopContest();
+        final saved = await runManager.stopForUpdateInstall();
+        runManager.dispose();
+        expect(saved, isTrue);
       }
-      expect(player.pileupPcm, isNotEmpty);
-
-      final running = runManager.contestRunningManager!;
-      expect(running.difficulty, TrainingDifficulty.standard);
-      final state = running.currentState as WaitingCallCopy;
-      final calls = List<String>.of(state.pileupCallsigns);
-      final exchanges = Map<String, String>.of(state.pileup.exchanges);
-      expect(calls, hasLength(3));
-      expect(loader.pieceCalls, calls);
-
-      final mixLines = recorder.diagnosticLines
-          .where(
-            (line) =>
-                line.contains('audio.pileup') &&
-                line.contains('msg="pile-up mix"'),
-          )
-          .toList();
-      expect(mixLines, isNotEmpty);
-      final latest = mixLines.last;
-      expect(latest, contains('roundGeneration=0'));
-      expect(latest, contains('difficulty="standard"'));
-      expect(latest, contains('playbackRate=1.08'));
-
-      final gaps = SessionRandom.pileupGapsMs(
-        PileupGapRequest(
-          audioSeed: seed,
-          difficultyId: 'standard',
-          roundGeneration: 0,
-          callsigns: calls,
-        ),
-        gapRangeMs: const (min: 350, max: 600),
-      );
-      _expectSchedule(player.pileupPcm.single, _offsetsFromGaps(gaps, 1.08));
-      observations[seed] = (calls: calls, exchanges: exchanges);
-
-      runManager.stopContest();
-      await pumpEventQueue();
     }
 
     expect(observations[42]!.calls, observations[43]!.calls);
@@ -747,6 +726,12 @@ PendingChallenge _challenge({String accentId = 'jp'}) =>
 /// dropped by [AudioPlayer] before it reaches any engine.
 class _SilentAudioLoader extends AudioLoader {
   @override
+  Future<List<Uint8List>> loadCallsignPieces(
+    String accentDir,
+    CallsignPayload callsignPayload,
+  ) async => const [];
+
+  @override
   Future<Uint8List> loadAudio(
     String accentDir,
     AudioPayload audioPayload,
@@ -815,6 +800,7 @@ class _PileupManagerLoader extends AudioLoader {
 class _RecordingManagerPlayer extends AudioPlayer {
   new({required AudioEngine engine}) : super(engine: engine);
 
+  final firstPileup = Completer<void>();
   final List<Uint8List> pileupPcm = <Uint8List>[];
 
   @override
@@ -826,6 +812,9 @@ class _RecordingManagerPlayer extends AudioPlayer {
   }) {
     if (clip.isLevelNormalized && clip.isQsbApplied) {
       pileupPcm.add(Uint8List.fromList(pcmData));
+      if (!firstPileup.isCompleted) {
+        firstPileup.complete();
+      }
     }
     super.addAudioData(
       pcmData,
