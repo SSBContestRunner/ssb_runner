@@ -1,5 +1,7 @@
 # Pile-up 题层与临频干扰层分离设计（Issue #75 续）
 
+> 2026-12-18 补充 · 台间起播间隔的后续调整见 [Pile-up 随机起播延迟实施方案](pileup_random_delay_design.md)。该方案待实现，本文保留原设计和当时的试听依据。
+
 - 状态：已实现（P0 题层分离 + P1 临频 babble；参数待三平台听感校准）
 - 日期：2026-12-03
 - 关联：https://github.com/SSBContestRunner/ssb_runner/issues/75
