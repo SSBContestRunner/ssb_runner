@@ -1,6 +1,6 @@
 # Pile-up 随机起播延迟实施方案
 
-> 2026-12-18 · 基线 `origin/main` / `92937a5` · 待实现，参数待试听。复选框供后续实现 PR 使用。
+> 2026-12-18 · 基线 `origin/main` / `3c0e730` · 已实施，桌面与 Web 对照试听待人工执行。复选框供后续实现 PR 使用。
 
 **目标**　第一台照常立即开口。后续每台在前一台开始后随机等一段时间再加入，给用户留出辨认呼号开头和结尾的机会。标准难度三台、每台 2 秒的固定样例中，三台同时播放的时间占单台时长的比例应从约 85% 降到 60% 以下。真实语音另做听辨验收。
 
@@ -8,7 +8,7 @@
 
 ## 1. 复现并划定改动范围
 
-- [ ] 按 [AGENTS.md](../../AGENTS.md) 从最新 `origin/main` 建独立实现工作树，按[开发指引](../development.zh-CN.md)准备环境。记录基线提交和测试结果。以下命令均在实现工作树中运行。
+- [x] 按 [AGENTS.md](../../AGENTS.md) 从最新 `origin/main` 建独立实现工作树，按[开发指引](../development.zh-CN.md)准备环境。记录基线提交和测试结果。以下命令均在实现工作树中运行。
 
 ```bash
 git rev-parse --show-toplevel
@@ -21,9 +21,9 @@ rg -n 'pileupStaggerSamples|staggerMs|hash % 601|_composePileupPcm|_roundGenerat
 fvm flutter test test/training/training_profile_test.dart test/audio/pileup_mix_test.dart test/contest_state_change_handler_test.dart test/replay_test.dart
 ```
 
-- [ ] 在 [接收副作用执行器](../../lib/contest_run/new/contest_state_change_handler.dart) 定位 `_composePileupPcm`。当前首台偏移为 0，后续台按下标乘固定步长，再加呼号散列的余数 0～600 个采样点。24 kHz 下只抖动 0～25 ms，同一呼号的抖动不随题目变化。
-- [ ] 核对[接收链](../../lib/audio/channel_sim/app_integration.dart)的 `processIncoming`。Standard 和 Advanced 的 3,600 点基础步长经过 1.08、1.18 倍速后只剩约 139、127 ms。对照 US 语音库的 26 个 ICAO 字母和 10 个单数字，文件时长中位数约 348 ms，后一台常在首字符中途加入。
-- [ ] 只调整多台呼号的相对起播位置。保留[出题器](../../lib/contest_run/new/contest_answer_generator.dart)的台数、顺序和未通联电台留存规则。保留增益、语速、字母间停顿、频移、音色、QSB、底噪、限幅、计分和快捷键。无需改设置界面、数据表、分享格式、素材、Run 或 S&P。
+- [x] 在 [接收副作用执行器](../../lib/contest_run/new/contest_state_change_handler.dart) 定位 `_composePileupPcm`。当前首台偏移为 0，后续台按下标乘固定步长，再加呼号散列的余数 0～600 个采样点。24 kHz 下只抖动 0～25 ms，同一呼号的抖动不随题目变化。
+- [x] 核对[接收链](../../lib/audio/channel_sim/app_integration.dart)的 `processIncoming`。Standard 和 Advanced 的 3,600 点基础步长经过 1.08、1.18 倍速后只剩约 139、127 ms。对照 US 语音库的 26 个 ICAO 字母和 10 个单数字，文件时长中位数约 348 ms，后一台常在首字符中途加入。
+- [x] 只调整多台呼号的相对起播位置。保留[出题器](../../lib/contest_run/new/contest_answer_generator.dart)的台数、顺序和未通联电台留存规则。保留增益、语速、字母间停顿、频移、音色、QSB、底噪、限幅、计分和快捷键。无需改设置界面、数据表、分享格式、素材、Run 或 S&P。
 
 ## 2. 替换难度参数
 
@@ -35,9 +35,9 @@ fvm flutter test test/training/training_profile_test.dart test/audio/pileup_mix_
 | Standard | 3 | 3,600 | 350 | 600 | 475 | 950 / 1,200 |
 | Advanced | 4 | 3,600 | 250 | 450 | 350 | 1,050 / 1,350 |
 
-- [ ] 在 [training_profile.dart](../../lib/training/training_profile.dart) 将 `TrainingDifficulty.pileupStaggerSamples` 替换为两个整数 `pileupMinGapMs` 和 `pileupMaxGapMs`。同步更新三档常量、构造参数、字段、英文注释和 `AudioTrainingProfile` 的转发 getter。保留 `pileupLetterGapSamples`，它只影响一台内部的字符节奏。
-- [ ] 在 [training_profile_test.dart](../../test/training/training_profile_test.dart) 和 [pileup_mix_test.dart](../../test/audio/pileup_mix_test.dart) 逐档断言表中的精确值和 getter。删除旧的 100～350 ms 断言。旧峰值测试用 9,600 点短音和显式固定偏移 0、3,600、7,200、10,800 点保留重叠压力，继续检查峰值和首台独播电平。另加第 6 节的新时序测试，勿用新间隔把旧测试变成互不重叠的短音。
-- [ ] 使用实际收到的 `calls.length`。出题池不足、历史题、歧义子集都可能少于表中台数。按第 5 节接入后，确认 `lib/`、`test/` 中旧字段及旧偏移公式均无残留。
+- [x] 在 [training_profile.dart](../../lib/training/training_profile.dart) 将 `TrainingDifficulty.pileupStaggerSamples` 替换为两个整数 `pileupMinGapMs` 和 `pileupMaxGapMs`。同步更新三档常量、构造参数、字段、英文注释和 `AudioTrainingProfile` 的转发 getter。保留 `pileupLetterGapSamples`，它只影响一台内部的字符节奏。
+- [x] 在 [training_profile_test.dart](../../test/training/training_profile_test.dart) 和 [pileup_mix_test.dart](../../test/audio/pileup_mix_test.dart) 逐档断言表中的精确值和 getter。删除旧的 100～350 ms 断言。旧峰值测试用 9,600 点短音和显式固定偏移 0、3,600、7,200、10,800 点保留重叠压力，继续检查峰值和首台独播电平。另加第 6 节的新时序测试，勿用新间隔把旧测试变成互不重叠的短音。
+- [x] 使用实际收到的 `calls.length`。出题池不足、历史题、歧义子集都可能少于表中台数。按第 5 节接入后，确认 `lib/`、`test/` 中旧字段及旧偏移公式均无残留。
 
 ## 3. 固定每轮的输入和随机序列
 
@@ -52,14 +52,14 @@ fvm flutter test test/training/training_profile_test.dart test/audio/pileup_mix_
 
 首题由 `ContestRunningManager._setupStateMachine` 直接出题，执行器的 `_roundGeneration` 为 **0**。后续题已在 `_generateNextAnswer` 中自增一次。沿用这个编号，不再增加计数器。它与从 1 开始的诊断题号 `_questionIndex` 相差一位。
 
-- [ ] 在 `_playAudioByPlayType` 和 `_prefetchAnswerAudio` 进入异步等待前分别保存本次轮次。两条路径调用 `_composePileupPcm` 时传入快照。加载素材完成后不要再用可能已改变的轮次派生延迟。
-- [ ] 预合成的标识沿用 `_pileupKey` 的轮次、呼号顺序和口音。种子和难度在同一执行器内固定。保留现有取消、失效检查和准备失败回退。在多台合成返回后、调用 `prepareNextAudio` 前，若已释放、轮次已变或任务已由取消路径完成，结束该任务并返回，不能覆盖新题的准备槽。
-- [ ] 注意正常消费路径会先清空 `_preparedAudioTask` 再等待 `task.ready`。不要根据槽位为空判断任务已取消。可以给 `_PreparedAudioTask` 增加只读的 `isCompleted`，转发内部 `Completer.isCompleted`。丢弃结果时调用已有的幂等 `task.complete(false)`，确保等待方能退出。
+- [x] 在 `_playAudioByPlayType` 和 `_prefetchAnswerAudio` 进入异步等待前分别保存本次轮次。两条路径调用 `_composePileupPcm` 时传入快照。加载素材完成后不要再用可能已改变的轮次派生延迟。
+- [x] 预合成的标识沿用 `_pileupKey` 的轮次、呼号顺序和口音。种子和难度在同一执行器内固定。保留现有取消、失效检查和准备失败回退。在多台合成返回后、调用 `prepareNextAudio` 前，若已释放、轮次已变或任务已由取消路径完成，结束该任务并返回，不能覆盖新题的准备槽。
+- [x] 注意正常消费路径会先清空 `_preparedAudioTask` 再等待 `task.ready`。不要根据槽位为空判断任务已取消。可以给 `_PreparedAudioTask` 增加只读的 `isCompleted`，转发内部 `Completer.isCompleted`。丢弃结果时调用已有的幂等 `task.complete(false)`，确保等待方能退出。
 
 ### 3.2 为每组呼号生成可复现的台间间隔
 
-- [ ] 在 [session_random.dart](../../lib/training/session_random.dart) 的 `SessionRandom` 内增加无状态静态方法 `pileupGapsMs`。输入为音频种子、难度 ID 字符串、轮次、按播放顺序排列的呼号、最小和最大毫秒数。返回长度为 `max(0, 台数 − 1)` 的整数列表。只传标量和呼号列表，避免从这里反向导入训练配置。
-- [ ] 使用以下固定算法。它只需要局部整数，便于在桌面和 Web 对照计算。不要消耗已有的呼号、交换、拼读、噪声随机流，也不要用系统时间、运行 ID 或 Dart 的 `hashCode`。
+- [x] 在 [session_random.dart](../../lib/training/session_random.dart) 的 `SessionRandom` 内增加无状态静态方法 `pileupGapsMs`。输入为音频种子、难度 ID 字符串、轮次、按播放顺序排列的呼号、最小和最大毫秒数。返回长度为 `max(0, 台数 − 1)` 的整数列表。只传标量和呼号列表，避免从这里反向导入训练配置。
+- [x] 使用以下固定算法。它只需要局部整数，便于在桌面和 Web 对照计算。不要消耗已有的呼号、交换、拼读、噪声随机流，也不要用系统时间、运行 ID 或 Dart 的 `hashCode`。
 
 1. 将版本标记 `pileup-delay-v1`、`difficulty.id`、十进制轮次、用英文逗号连接的原始呼号列表用竖线连接。无空格，不排序、不去重、不加尾部分隔符。例如 `pileup-delay-v1|standard|0|K1ABC,JA1XYZ,DL2DEF`。
 2. 用现有 `_derive(audioSeed, tag)` 得到初值。它已将 0 映射为 1。若结果恰好等于模数 2,147,483,647，也改为 1。
@@ -78,8 +78,8 @@ fvm flutter test test/training/training_profile_test.dart test/audio/pileup_mix_
 
 ## 4. 从间隔计算混音偏移
 
-- [ ] 新增纯计算文件 `lib/audio/pileup_timing.dart`。将随机抽取与时长计算分开，测试可直接提供间隔。建议函数名 `planPileupTiming`。输入为各台处理后的采样点数、原始台间间隔列表、档位最小间隔和整体播放倍率。返回各台最终起播毫秒数、对应采样偏移、是否压缩、预计总时长。
-- [ ] 输入按同一台序对齐。空列表返回空计划，单台返回偏移 0。多台须有恰好 N−1 个间隔，长度不匹配抛出 `ArgumentError`。本节时间单位统一为毫秒，采样率 24 kHz，首台下标为 0。
+- [x] 新增纯计算文件 `lib/audio/pileup_timing.dart`。将随机抽取与时长计算分开，测试可直接提供间隔。建议函数名 `planPileupTiming`。输入为各台处理后的采样点数、原始台间间隔列表、档位最小间隔和整体播放倍率。返回各台最终起播毫秒数、对应采样偏移、是否压缩、预计总时长。
+- [x] 输入按同一台序对齐。空列表返回空计划，单台返回偏移 0。多台须有恰好 N−1 个间隔，长度不匹配抛出 `ArgumentError`。本节时间单位统一为毫秒，采样率 24 kHz，首台下标为 0。
 
 ### 4.1 限制长呼号造成的额外等待
 
@@ -107,17 +107,17 @@ fvm flutter test test/training/training_profile_test.dart test/audio/pileup_mix_
 
 按下列顺序调整 `ContestStateChangeHandler._composePileupPcm`。预合成与实时播放共用此方法。
 
-- [ ] 保持按呼号并行加载和原有全空返回 `null` 的行为。保留 `stationPcm`、`_pileupHash`、`_pileupRateJitter` 和 `_letterGapFor`。单台沿用直接返回首台 PCM 的分支。
-- [ ] 目前循环内会立即构造 `PileupInterferer`。改成先按原顺序收集首台和其余各台已处理的 PCM 引用。局部空素材也保留原下标，不要把后一台的口音、增益或延迟移给前一台。
-- [ ] 用第 3 节的方法生成 N−1 个间隔，再用第 4 节的方法得到 N 个采样偏移。仅对下标 1 到 N−1 创建 `PileupInterferer`，使用同下标的 PCM 和偏移，保持 `gain` 为 1。移除旧的固定步长、`hash % 601` 及近乎同时起播的旧注释。只调用一次 `mixPileup`，首台仍作为第一个参数。
-- [ ] 实时入队和预合成都保留 `isLevelNormalized` 与 `isQsbApplied` 为真。预合成命中后直接消费，勿再次随机、再次处理音频或重复入队。无需在状态机上存储延迟。
-- [ ] 把现有 `audio.pileup` 的 `pile-up mix` 调试记录移到得到时间表之后。保留台数、口音、增益等字段，移除 `staggerMs`。增加 `roundGeneration`、`difficulty`、`playbackRate`、`drawnGapsMs`、`startMs`、`offsetSamples`、`compressed`、`estimatedDurationMs`。列表按台序输出，不新增呼号或答案日志。该记录表示一次合成，预合成命中时无需再打一条。
+- [x] 保持按呼号并行加载和原有全空返回 `null` 的行为。保留 `stationPcm`、`_pileupHash`、`_pileupRateJitter` 和 `_letterGapFor`。单台沿用直接返回首台 PCM 的分支。
+- [x] 目前循环内会立即构造 `PileupInterferer`。改成先按原顺序收集首台和其余各台已处理的 PCM 引用。局部空素材也保留原下标，不要把后一台的口音、增益或延迟移给前一台。
+- [x] 用第 3 节的方法生成 N−1 个间隔，再用第 4 节的方法得到 N 个采样偏移。仅对下标 1 到 N−1 创建 `PileupInterferer`，使用同下标的 PCM 和偏移，保持 `gain` 为 1。移除旧的固定步长、`hash % 601` 及近乎同时起播的旧注释。只调用一次 `mixPileup`，首台仍作为第一个参数。
+- [x] 实时入队和预合成都保留 `isLevelNormalized` 与 `isQsbApplied` 为真。预合成命中后直接消费，勿再次随机、再次处理音频或重复入队。无需在状态机上存储延迟。
+- [x] 把现有 `audio.pileup` 的 `pile-up mix` 调试记录移到得到时间表之后。保留台数、口音、增益等字段，移除 `staggerMs`。增加 `roundGeneration`、`difficulty`、`playbackRate`、`drawnGapsMs`、`startMs`、`offsetSamples`、`compressed`、`estimatedDurationMs`。列表按台序输出，不新增呼号或答案日志。该记录表示一次合成，预合成命中时无需再打一条。
 
 ## 6. 验收与交付
 
 ### 6.1 固定输入对照
 
-- [ ] 新建 `test/audio/pileup_timing_test.dart`。令 A、B、C、D 依次代表 `K1ABC`、`JA1XYZ`、`DL2DEF`、`G3ABC`。标签使用完整呼号。每台整体变速后恰好 2 秒，取 Beginner 48,000、Standard 51,840、Advanced 56,640 个混音前采样点。以下期望值直接写入断言，不能调用被测函数生成期望值。
+- [x] 新建 `test/audio/pileup_timing_test.dart`。令 A、B、C、D 依次代表 `K1ABC`、`JA1XYZ`、`DL2DEF`、`G3ABC`。标签使用完整呼号。每台整体变速后恰好 2 秒，取 Beginner 48,000、Standard 51,840、Advanced 56,640 个混音前采样点。以下期望值直接写入断言，不能调用被测函数生成期望值。
 
 | 难度 | 种子 | 轮次 | 台序 | 抽取间隔 ms | 最终起播 ms | 混音偏移（采样点） |
 |---|---:|---:|---|---|---|---|
@@ -128,8 +128,8 @@ fvm flutter test test/training/training_profile_test.dart test/audio/pileup_mix_
 | Standard | 42 | 0 | BC | 549 | 0 / 549 | 0 / 14230 |
 | Advanced | 42 | 0 | ABCD | 371 / 395 / 306 | 0 / 371 / 766 / 1072 | 0 / 10507 / 21693 / 30359 |
 
-- [ ] 覆盖空组、单台、台数不足、错误长度、最小和最大间隔、首台超长、第 4 节全部样例。给同一组输入反复调用，中间插入其他组，结果应相同。交换呼号顺序要重新派生。比较两份相同种子的 `SessionRandom`，仅在一侧穿插延迟计算，四条原随机流后续取值仍相同。
-- [ ] 每档遍历轮次 0～99，检查首台为 0、每个相邻差落在闭区间内、出现多组不同间隔。将采样偏移除以倍率还原到最终采样位置，与 `startMs × 24` 比较，单台误差不超过 1 个采样点。检查接收链时使用[实际重采样函数](../../lib/audio/pcm_level.dart)和已知位置的合成测试脉冲，避免把文件开头的静音或 15 ms 淡入算成调度延迟。
+- [x] 覆盖空组、单台、台数不足、错误长度、最小和最大间隔、首台超长、第 4 节全部样例。给同一组输入反复调用，中间插入其他组，结果应相同。交换呼号顺序要重新派生。比较两份相同种子的 `SessionRandom`，仅在一侧穿插延迟计算，四条原随机流后续取值仍相同。
+- [x] 每档遍历轮次 0～99，检查首台为 0、每个相邻差落在闭区间内、出现多组不同间隔。将采样偏移除以倍率还原到最终采样位置，与 `startMs × 24` 比较，单台误差不超过 1 个采样点。检查接收链时使用[实际重采样函数](../../lib/audio/pcm_level.dart)和已知位置的合成测试脉冲，避免把文件开头的静音或 15 ms 淡入算成调度延迟。
 
 **重叠率回归**　用 Standard、种子 42、ABC、轮次 0～99。按整段 PCM 的起止位置计算，包含内部停顿。每台 51,840 点，取末台起播偏移与首台终点之间的重叠长度，下限为 0，再除以 51,840。对 100 轮取算术平均。
 
@@ -138,7 +138,7 @@ fvm flutter test test/training/training_profile_test.dart test/audio/pileup_mix_
 | 基线固定步长加呼号抖动 | 7,758 点 | 85.03% |
 | 本方案按公式推算 | 平均 24,518.46 点 | 52.70% |
 
-- [ ] 断言新方案平均值小于 60%，并保留最小间隔和最大起播时间断言。上述数字是固定长度模型的计算结果，不能证明实际抄收率，也不保证中间台有独播片段。
+- [x] 断言新方案平均值小于 60%，并保留最小间隔和最大起播时间断言。上述数字是固定长度模型的计算结果，不能证明实际抄收率，也不保证中间台有独播片段。
 
 ### 6.2 播放链回归
 
@@ -155,7 +155,7 @@ fvm flutter test test/training/training_profile_test.dart test/audio/pileup_mix_
 
 ### 6.3 执行命令和试听
 
-- [ ] 在实现工作树中运行以下检查。第一条应无匹配，`rg` 返回 1 表示未命中。若有失败，先比对第 1 节基线。记录实际执行结果。
+- [x] 在实现工作树中运行以下检查。第一条应无匹配，`rg` 返回 1 表示未命中。若有失败，先比对第 1 节基线。记录实际执行结果。
 
 ```bash
 rg -n 'pileupStaggerSamples|staggerMs|hash % 601' lib test
@@ -168,4 +168,4 @@ git diff --check
 
 - [ ] 在桌面和 Web 各做一次对照试听。Web 按开发指引运行 `fvm dart run tool/web/builder/bin/run_web_dev.dart`。基线和实现版使用相同的录制题序、音频种子、音量和拼读设置。每档先听 10 组固定 US 口音，再听自动口音。包含同前缀、长短呼号混合和带斜杠呼号。
 - [ ] 每组记录首听能抄出的完整呼号、可辨认的前后缀、是否仍有抢呼感、是否出现空等或截断。优先核对 Standard 首尾是否更清楚、Advanced 是否仍有多台重叠。若中间台仍难辨，单独记录样例，不顺带调音量或降噪。若出现明显轮流报号，先复核倍率和单位。
-- [ ] 实现 PR 交付时附上固定样例的实际日志、100 轮重叠率、测试结果和试听平台。将未完成的试听明确列出。只暂存相关路径，按仓库约定提交、推送并向 `main` 创建可审阅的非草稿 PR。
+- [x] 实现 PR 交付时附上固定样例的实际日志、100 轮重叠率、测试结果和试听平台。将未完成的试听明确列出。只暂存相关路径，按仓库约定提交、推送并向 `main` 创建可审阅的非草稿 PR。

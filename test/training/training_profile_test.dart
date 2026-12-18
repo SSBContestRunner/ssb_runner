@@ -23,10 +23,23 @@ void main() {
     });
 
     test('the pile-up parameters mirror the difficulty', () {
-      expect(
-        profile.pileupStaggerSamples,
-        TrainingDifficulty.standard.pileupStaggerSamples,
-      );
+      for (final difficulty in TrainingDifficulty.values) {
+        final expected = switch (difficulty) {
+          TrainingDifficulty.beginner => (500, 800),
+          TrainingDifficulty.standard => (350, 600),
+          TrainingDifficulty.advanced => (250, 450),
+        };
+        expect(difficulty.pileupMinGapMs, expected.$1);
+        expect(difficulty.pileupMaxGapMs, expected.$2);
+        final mirrored = AudioTrainingProfile.fromDifficulty(
+          difficulty: difficulty,
+          volume: 0.5,
+          questionSeed: 1,
+          audioSeed: 2,
+        );
+        expect(mirrored.pileupMinGapMs, expected.$1);
+        expect(mirrored.pileupMaxGapMs, expected.$2);
+      }
       expect(
         profile.pileupInterfererGains,
         TrainingDifficulty.standard.pileupInterfererGains,

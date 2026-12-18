@@ -382,6 +382,8 @@ Future<QsoTestRig> createQsoTestRig({
   AnswerSource? answerSource,
   CallsignLoader? callsignLoader,
   bool searchAndPounce = false,
+  int audioSeed = 42,
+  TrainingDifficulty difficulty = TrainingDifficulty.standard,
 }) async {
   final db = AppDatabase(NativeDatabase.memory());
   final input = ContestInputHandler();
@@ -475,6 +477,8 @@ Future<QsoTestRig> createQsoTestRig({
     contestType: contestType,
     contestDataManager: dataManager,
     scoreManager: scoreManager,
+    audioSeed: audioSeed,
+    difficulty: difficulty,
     contestAnswerGenerator: answerSource ?? answers,
     accentPolicy: const AccentPolicy(IncomingAccent.auto),
     dispatch: (command) => operationHandler.dispatch(command),

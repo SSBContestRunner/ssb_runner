@@ -427,6 +427,7 @@ class ContestManager {
       mode: mode,
       difficulty: difficulty,
       seed: questionSeed,
+      audioSeed: plan.audioSeed,
       answerSource: replaySource,
       accentPolicy: accentPolicy,
     );
@@ -550,6 +551,7 @@ class ContestManager {
     required TrainingMode mode,
     required TrainingDifficulty difficulty,
     required int seed,
+    required int audioSeed,
     required AccentPolicy accentPolicy,
     AnswerSource? answerSource,
   }) {
@@ -562,6 +564,7 @@ class ContestManager {
       mode: mode,
       difficulty: difficulty,
       seed: seed,
+      audioSeed: audioSeed,
       answerSource: answerSource,
       accentPolicy: accentPolicy,
       onAnswerGenerated: _recordAnswer,

@@ -48,7 +48,8 @@ enum TrainingDifficulty {
     qsbDepth: 0,
     qsbRate: 0,
     pileupCallers: 0,
-    pileupStaggerSamples: 7200,
+    pileupMinGapMs: 500,
+    pileupMaxGapMs: 800,
     pileupInterfererGains: <double>[0.794328],
     pileupHeadroom: 1,
     pileupSpeedSpread: 0.04,
@@ -73,7 +74,8 @@ enum TrainingDifficulty {
     qsbDepth: 0.10,
     qsbRate: 0.5,
     pileupCallers: 2,
-    pileupStaggerSamples: 3600,
+    pileupMinGapMs: 350,
+    pileupMaxGapMs: 600,
     pileupInterfererGains: <double>[0.841395, 0.707946],
     pileupHeadroom: 0.90,
     pileupSpeedSpread: 0.06,
@@ -100,7 +102,8 @@ enum TrainingDifficulty {
     qsbDepth: 0.22,
     qsbRate: 1,
     pileupCallers: 3,
-    pileupStaggerSamples: 3600,
+    pileupMinGapMs: 250,
+    pileupMaxGapMs: 450,
     pileupInterfererGains: <double>[0.841395, 0.749894, 0.707946],
     pileupHeadroom: 0.80,
     pileupSpeedSpread: 0.07,
@@ -123,7 +126,8 @@ enum TrainingDifficulty {
     required this.qsbDepth,
     required this.qsbRate,
     required this.pileupCallers,
-    required this.pileupStaggerSamples,
+    required this.pileupMinGapMs,
+    required this.pileupMaxGapMs,
     required this.pileupInterfererGains,
     required this.pileupHeadroom,
     required this.pileupSpeedSpread,
@@ -163,12 +167,13 @@ enum TrainingDifficulty {
   /// Interfering callers mixed behind the target in pile-up mode.
   final int pileupCallers;
 
-  /// Base spacing between pile-up callers at the project's 24 kHz rate.
-  ///
-  /// The i-th interferer starts `i × pileupStaggerSamples` after the target.
-  /// The value is intentionally short: a pile-up is several stations calling at
-  /// almost the same time, not a queue of single callers.
-  final int pileupStaggerSamples;
+  /// Inclusive lower bound for the random gap between consecutive pile-up
+  /// callers, in milliseconds after the overall playback speed is applied.
+  final int pileupMinGapMs;
+
+  /// Inclusive upper bound for the random gap between consecutive pile-up
+  /// callers, in milliseconds after the overall playback speed is applied.
+  final int pileupMaxGapMs;
 
   /// Linear gain of each interferer relative to the target caller.
   ///
@@ -321,7 +326,8 @@ class AudioTrainingProfile {
       difficulty.snrNoiseDb + (isPileup ? pileupSnrNoiseReliefDb : 0);
   double get qsbDepth => difficulty.qsbDepth;
   double get qsbRate => difficulty.qsbRate;
-  int get pileupStaggerSamples => difficulty.pileupStaggerSamples;
+  int get pileupMinGapMs => difficulty.pileupMinGapMs;
+  int get pileupMaxGapMs => difficulty.pileupMaxGapMs;
   List<double> get pileupInterfererGains => difficulty.pileupInterfererGains;
   double get pileupHeadroom => difficulty.pileupHeadroom;
   double get pileupSpeedSpread => difficulty.pileupSpeedSpread;
