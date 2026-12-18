@@ -811,7 +811,7 @@ void main() {
       // Open via the top-bar button's context: the tooltip itself is covered
       // by the toast overlay in the test, so a direct tap cannot hit-test.
       final buttonContext = tester.element(find.byTooltip('Settings'));
-      showSettingsSheet(buttonContext);
+      unawaited(showSettingsSheet(buttonContext));
       await tester.pumpAndSettle();
       expect(find.text('Settings'), findsOneWidget);
       // Visit every tab so all four pages are mounted in the IndexedStack.
