@@ -1,6 +1,7 @@
 """Exercise the release worker with a fresh browser profile on loopback."""
 
 import argparse
+import contextlib
 import os
 import shutil
 import signal
@@ -79,17 +80,13 @@ def stop_browser(browser):
         os.killpg(browser.pid, signal.SIGTERM)
     except ProcessLookupError:
         return
-    try:
+    with contextlib.suppress(subprocess.TimeoutExpired):
         browser.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        pass
     # Browser helper processes can outlive the main process and keep writing to
     # the profile while TemporaryDirectory removes it.
     if process_group_alive(browser.pid):
-        try:
+        with contextlib.suppress(ProcessLookupError):
             os.killpg(browser.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
     try:
         browser.wait(timeout=10)
     except subprocess.TimeoutExpired:
