@@ -307,7 +307,7 @@ def _group_results(
     extra = sorted(set(manifest) - set(group_task_ids))
     if extra:
         blockers.append(
-            f"group {group!r} manifest contains unknown tasks: " + ", ".join(extra)
+            f"group {group!r} manifest contains {len(extra)} unknown task(s)"
         )
     for task_id in group_task_ids:
         if task_id not in manifest:
@@ -315,7 +315,7 @@ def _group_results(
         value = manifest[task_id]
         if not isinstance(value, str) or value not in VALID_RESULTS:
             blockers.append(
-                f"group {group!r} reported invalid result {value!r} for {task_id!r}"
+                f"group {group!r} reported an invalid result for {task_id!r}"
             )
             continue
         actual[task_id] = normalize_result(value)
