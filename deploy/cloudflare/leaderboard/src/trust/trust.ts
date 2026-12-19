@@ -21,8 +21,7 @@ export interface TrustConfig {
 }
 
 export type TrustParseResult =
-  | { ok: true; config: TrustConfig }
-  | { ok: false; error: string };
+  { ok: true; config: TrustConfig } | { ok: false; error: string };
 
 const ALG_WHITELIST = new Set(['Ed25519']);
 const ENTRY_KEYS = new Set([
@@ -220,8 +219,7 @@ export function issueNewVersions(trust: TrustConfig): number[] {
 export type PolicyPurpose = 'existing' | 'new';
 
 export type PolicyResult =
-  | { ok: true; entry: TrustVersionEntry }
-  | { ok: false; reason: string };
+  { ok: true; entry: TrustVersionEntry } | { ok: false; reason: string };
 
 /** Evaluates trust policy at request time; never cached. */
 export function evaluateManifestPolicy(

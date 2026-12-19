@@ -47,8 +47,7 @@ export interface Pack {
 }
 
 export type PackDecodeResult =
-  | { ok: true; pack: Pack }
-  | { ok: false; reason: string };
+  { ok: true; pack: Pack } | { ok: false; reason: string };
 
 const PACK_KEYS = new Set([
   'packFormat',

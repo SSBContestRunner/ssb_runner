@@ -100,8 +100,7 @@ function leadingZeroBits(hex: string, bits: number): boolean {
 }
 
 export type PowVerifyResult =
-  | { ok: true }
-  | { ok: false; code: 'pow_invalid' | 'pow_expired' };
+  { ok: true } | { ok: false; code: 'pow_invalid' | 'pow_expired' };
 
 function decodePayload(
   challenge: string,

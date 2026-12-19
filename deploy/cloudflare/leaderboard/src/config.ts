@@ -93,8 +93,7 @@ export interface AppConfig {
 }
 
 export type ConfigResult =
-  | { ok: true; config: AppConfig }
-  | { ok: false; error: string };
+  { ok: true; config: AppConfig } | { ok: false; error: string };
 
 type EnvRecord = Record<string, unknown>;
 

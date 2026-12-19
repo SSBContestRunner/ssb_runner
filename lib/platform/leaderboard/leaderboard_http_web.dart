@@ -30,7 +30,9 @@ class _WebLeaderboardHttpClient implements LeaderboardHttpClient {
     }
     final headers = _buildHeaders(request);
     final controller = web.AbortController();
-    final timer = Timer(timeouts.overall, controller.abort);
+    // dart2js disallows tear-offs of external JS interop methods.
+    void abortRequest() => controller.abort();
+    final timer = Timer(timeouts.overall, abortRequest);
     try {
       final response = await _fetch(target, request, headers, controller);
       return await _readResponse(response);
@@ -45,7 +47,9 @@ class _WebLeaderboardHttpClient implements LeaderboardHttpClient {
 
   web.Headers _buildHeaders(LeaderboardHttpRequest request) {
     final headers = web.Headers();
-    request.headers.forEach(headers.set);
+    for (final entry in request.headers.entries) {
+      headers.set(entry.key, entry.value);
+    }
     _applyCsrfHeader(request.method.toUpperCase(), headers);
     final body = request.body;
     if (body != null && !headers.has('content-type')) {

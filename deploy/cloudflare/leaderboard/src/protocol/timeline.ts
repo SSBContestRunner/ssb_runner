@@ -38,8 +38,7 @@ export type TimelineErrorCode =
   | 'event_invalid';
 
 export type TimelineResult =
-  | { ok: true }
-  | { ok: false; code: TimelineErrorCode };
+  { ok: true } | { ok: false; code: TimelineErrorCode };
 
 const OK: TimelineResult = { ok: true };
 

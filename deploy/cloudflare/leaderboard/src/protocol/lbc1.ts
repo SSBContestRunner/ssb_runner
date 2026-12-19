@@ -6,12 +6,7 @@ import { MAX_SAFE_INT, MIN_SAFE_INT } from './constants.ts';
 import { asciiBytes, concatBytes, utf8Decode, utf8Encode } from './crypto.ts';
 
 export type LbcValue =
-  | number
-  | string
-  | boolean
-  | Uint8Array
-  | LbcValue[]
-  | LbcMap;
+  number | string | boolean | Uint8Array | LbcValue[] | LbcMap;
 
 export type LbcMap = { [key: string]: LbcValue };
 
