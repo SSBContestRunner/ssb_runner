@@ -900,7 +900,8 @@ void main() {
               runningManager: _FakeRunningManager(state: state),
             ),
           );
-          await tester.pump();
+          // _pumpConsole ends with a frame: the previous extra pump only
+          // rebuilt unchanged state for every locale/scale/state combination.
           await measure('$locale x$scale ${state.runtimeType}');
         }
 
@@ -921,7 +922,6 @@ void main() {
             initial: ContestSessionPhase.paused,
           ),
         );
-        await tester.pump();
         await measure('$locale x$scale paused');
       }
     }
@@ -1596,7 +1596,8 @@ Future<void> _pumpConsole(
       ),
     ],
   );
-  await tester.pump();
+  // pumpWidget has already produced the first frame; tests that need a later
+  // frame pump explicitly after changing state.
 }
 
 Future<_Harness> _createHarness() async {

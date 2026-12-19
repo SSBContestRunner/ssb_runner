@@ -904,7 +904,8 @@ void main() {
         matching: find.text(label),
       );
       await tester.tap(tab);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
     }
 
     Future<void> openDrawerAndMountTabs(WidgetTester tester) async {
@@ -912,7 +913,8 @@ void main() {
       // by the toast overlay in the test, so a direct tap cannot hit-test.
       final buttonContext = tester.element(find.byTooltip('Settings'));
       unawaited(showSettingsSheet(buttonContext));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Settings'), findsOneWidget);
       // Visit every tab so all four pages are mounted in the IndexedStack.
       for (final tab in const <String>[
@@ -932,9 +934,12 @@ void main() {
     }) async {
       await tapTab(tester, systemTabLabel);
       await tester.tap(find.byType(SettingsSelectField<AppLanguage>));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.text(label).last);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
     }
 
     Finder selectedText<T>(String label) => find.descendant(
@@ -955,7 +960,7 @@ void main() {
       expect(find.byType(MainPage), findsOneWidget);
       // The boot warning toast would otherwise cover the drawer's tab bar.
       toastification.dismissAll(delayForAnimation: false);
-      await tester.pumpAndSettle();
+      await tester.pump();
 
       await openDrawerAndMountTabs(tester);
       // English baseline on the mounted selectors.
