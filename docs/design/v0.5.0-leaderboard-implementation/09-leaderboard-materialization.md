@@ -13,7 +13,7 @@
 - `contestId`、`modeId`、`difficultyId`、`durationBucket`；
 - `rulesetVersion`、`contentVersion`、`generatorVersion`、`seedPoolVersion`。
 
-不进入 `boardKey`：`packHash`、`window`、`accentId`、`stationContinent`。首版只有 `CQ-WPX` + 30 分钟，但键仍按全部维度构造，未来扩展不重编旧键。所有输入来自服务端票/run，不接受客户端任意字符串拼键；查询参数先经过枚举/版本白名单映射。
+不进入 `boardKey`：`packHash`、`window`、`accentId`、`stationContinent`。首版固定 `CQ-WPX / run / standard / 1800s / auto`，口音映射随内容版本管理，但键仍按全部维度构造，未来扩展不重编旧键。所有输入来自服务端票/run，不接受客户端任意字符串拼键；查询参数先经过枚举/版本白名单映射。
 
 ### 1.2 窗口
 
@@ -32,10 +32,10 @@
 - `visibility=public`（隐藏不进入）；
 - 所属玩家此刻 `status=active`（封禁、待删除、已删除都不进入）；
 - `verified_qso_count > 0`；
-- `leaderboard_eligible=1`（认领交接时，认领前产生的成绩默认置 0；只有人工显式批准且通过当时当前 `rulesetVersion` 的 verified 成绩才可置回 1）；
+- `leaderboard_eligible=1`。认领争议中原持有者对应旧绑定的成绩永久置 0。复核、取消隐藏和恢复不得覆盖该限制。
 - 按 `ended_at` 属于该窗口、维度匹配该 `board_key`。
 
-`verified` 但 0 正确 QSO 的 run 保留审计，不改变 `run_count`/top-3；quarantined 不改变；被复核降级、隐藏、封禁、删号后该 run 从所有相关窗口移除，解除/恢复后按同一规则重新加入。
+正确 QSO 大于零但罚至零分时，其他条件满足仍计入局数。`verified` 但 0 正确 QSO 的 run 保留审计，不改变 `run_count`/top-3；quarantined 不改变；被复核降级、隐藏、封禁、删号后该 run 从所有相关窗口移除，解除/恢复后按同一规则重新加入。
 
 ### 2.2 单局排序与 top-3
 
@@ -65,7 +65,7 @@
 实现必须是“给定 `(playerId, boardKey, windowKeys)` 从 `runs` 重新计算物化行”的**唯一 canonical 重算单元**：在 D1 事务内用固定的集合式 SQL 从 `runs` 计算并 upsert/delete `player_board_scores`，不是 Worker 先读 `runs`、回应用层算完、再在另一个 batch 写回的增量逻辑。
 
 - 初次提交成功：阶段 8 的同一 D1 事务 batch 内、在带条件插入新 run 之后执行它，从包含新 run 的 `runs` 集合重算 all/本周/本月；不得用 `changes()` 返回值当 JavaScript 分支，是否重算由同一组 SQL 条件保护。
-- 复核通过/降级、隐藏/恢复、封禁/解封、删号、认领交接：改完 run/player 的同一事务/batch 内执行它重算受影响的全部窗口；如果当前规则/版本/可见性使玩家不再合格，必须删除对应空物化行。
+- 复核通过/降级、隐藏/恢复、封禁/解封、删号、呼号认领：改完 run/player 的同一事务/batch 内执行它重算受影响的全部窗口；如果当前规则/版本/可见性使玩家不再合格，必须删除对应空物化行。
 - 不做“提交时增量累加、复核时重建”两套逻辑，避免两条实现漂移。D1 写入后 `runs` 已是权威来源，读取只读 `player_board_scores`。
 - 低于 3 局仍可物化 0–2 个 top 值以便恢复/展示；公开榜查询以 `run_count >=3` 为硬过滤。玩家被禁用/删除时不能只改玩家状态后等缓存过期。
 - 重算与状态变更是**同一原子单元**；只改 `runs.status` 不重算、或先改状态后异步补榜都算事故。针对单个 `(player, board, window)` 的重算必须在同一 D1 事务中完成；固定的 SQL 集合必须由存储层封装并用并发/故障测试证明，不能写成应用层读后写或依赖“稍后重试”。
@@ -90,8 +90,8 @@
 
 - 对完整维度+窗口+版本计算/映射 `board_key`；无效/未知版本/窗口或注入字符串 `400`，不返回数据也不泄露查询错误细节。
 - 只读 `player_board_scores` + 玩家公开资料；不扫 `runs`。过滤 `run_count >=3`，按 §2.2 的最终排序，用稳定的键游标或确定的偏移/限制；分页间若有新写入，使用契约定义的一致性策略，不能重复/漏读数超过声明范围。最低要求是同一快照内顺序稳定、总分相同不乱序。
-- 公开字段只含：名次、公开玩家标识（`publicId` 或隐藏呼号时的匿名标识）、`displayName`（若有）、呼号（未隐藏时）、呼号验证标记、大洲、`board_total`/`board_score`（按展示约定）、`best_qso`/速率、`endedAt`/必要窗口信息。绝不含 `playerId`、token/恢复码、run 明细、风险标志/证据、内部 `runId`（若作不透明键也需单独评估）。
-- “隐藏呼号”必须隐藏主身份呼号，返回 `Anonymous` + `publicId`；`displayName` 不能继续泄露被隐藏的呼号。展示名不得被拿来当主身份。`publicId` 与恢复用 `playerId` 不同。
+- 公开字段只含：名次、窗口有效局数、公开玩家标识（`publicId` 或隐藏呼号时的匿名标识）、`displayName`（若有）、呼号（未隐藏时）、呼号验证标记、大洲、`board_total`/`board_score`（按展示约定）、`best_qso`/速率、`endedAt`/必要窗口信息。绝不含 `playerId`、token/恢复码、run 明细、风险标志/证据、内部 `runId`（若作不透明键也需单独评估）。
+- “隐藏呼号”必须隐藏主身份呼号，返回 `Anonymous` + `publicId`；`displayName` 不能继续泄露被隐藏的呼号。展示名不得被拿来当主身份。历史最佳三局平均须标明统计窗口与有效局数，说明参赛次数会影响最佳成绩。`publicId` 与恢复用 `playerId` 不同。
 - 无鉴权响应可被公共缓存，但实现必须按 §3.2 的缓存规则处理；不得缓存非 200、错误或鉴权响应。
 
 ### 3.2 缓存与失效
@@ -124,7 +124,7 @@
 | 复核通过、隔离降级 | 该玩家该 board 的 all + endedAt 周/月 |
 | 隐藏/恢复成绩 | 同上；更新可见性后重算 |
 | 封禁/解封、注销请求/撤销、删号 | 该玩家所有 board 的相关窗口；必要时删除空行 |
-| 认领交接/改呼号/展示名变化 | 旧主与新主的所有受影响 board（展示字段不参与排序但影响缓存）；呼号变更不改变历史 run 的呼号快照，展示用快照 |
+| 认领、改呼号、展示名变化 | 重算双方受影响的榜并推进缓存版本。争议绑定不再展示，身份和成绩所有者不变，不能把旧局归给新呼号持有人 |
 | 版本/规则变更 | 不重算旧 `boardKey`；新版本建新 board；旧板按发布策略只读/下线 |
 
 提供一个管理侧对账能力：以 `runs` 为真值重建一个 board/window 或所有玩家的物化行，并报告差异、修复。不要把对账 SQL 放进公共读路径；日常提交与生命周期变更仍用 canonical 函数，不做“等对账修复”。对账发现差异时必须可告警、可重复执行且不影响正在服务的快照一致性。
@@ -137,7 +137,7 @@
 - 时间窗：all/周/月三行；`endedAt` 而非 `submittedAt`；UTC ISO 周跨年；边界 ±1ms。
 - top-3：1/2/3/4 局；`run_count` 正确；同分用同一局的 `best_*`，不从不同局拼最大值；最后一层 `runId` 保证完全并列稳定。
 - 资格：0 答案 verified、quarantined、rejected、hidden、banned、pending deletion、deleted 都不计入；解除/恢复/撤销后重算正确；没有残留空行或旧名次。
-- 认领资格：`leaderboard_eligible=0` 的旧 verified 不入榜/不计 run_count；同事务置回 1 后 canonical 重算立即纳入；quarantined/rejected/非当前 rulesetVersion 永远不能被置 1。
+- 争议旧绑定的 `leaderboard_eligible=0` 成绩永不回榜。修改绑定、复核、恢复快照后检查双方成绩、公开标记与名次。普通补池只换 `poolEpoch` 和清单，三窗键、已有成绩和未定级进度不变。
 - 公开榜：只读物化表、排序/分页稳定、无效参数 `400`、无泄漏字段、隐藏呼号用 `Anonymous + publicId`；不同 board/window/玩家不串缓存。
 - 我的名次：与公开榜排序一致、未定级正确、`no-store`、身份只能从凭据取、无跨用户缓存。
 - 原子性：verified 且 QSO>0 的消费/run/三窗口物化在同一 batch；失败全回滚；0 答案/quarantine 不写聚合。

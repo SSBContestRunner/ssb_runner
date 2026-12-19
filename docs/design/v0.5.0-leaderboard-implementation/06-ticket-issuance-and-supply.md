@@ -9,7 +9,7 @@
 - 票签发即消耗当日配额并烧掉一个包：放弃、过期、被拒、成功都不回池、不返还配额。
 - 同一玩家同时最多一张 `open` 票；同一 `packHash` 在 `tickets` 中全表最多出现一次。
 - 发票先在 D1 预留：写 `reservedAt`、`quotaDay` 并计配额/预算，此时 `issuedAt`/`expiresAt` 尚未成立、票不可交付。外部账本确认后才写 `issuedAt=ledgerConfirmedAt` 与 `expiresAt=issuedAt + START_GRACE + durationSeconds + SUBMIT_GRACE`；60 秒开跑窗口从**交付确认时间**起算，不因账本慢响应被提前耗掉。`startedAt` 只在 `start` 时由服务端写一次、不可覆盖；截止按 `issuedAt + START_GRACE`。
-- 未确认预留必须有界：预留时写 `reservation_expires_at = reservedAt + RESERVATION_TTL`（G1 冻结的只读配置，至少覆盖正常账本追加与重试）。超过该时刻仍未确认的票由已鉴权读路径条件置为 `expired`，不得交付、不得 start；配额/包不回退。确认必须在 `reservation_expires_at` 之前完成，确认后按新 `issuedAt` 重新起算正常的 `expiresAt`。
+- 未确认预留必须有界：预留时写 `reservation_expires_at = reservedAt + RESERVATION_TTL`（G1 冻结的只读配置，至少覆盖正常账本追加与重试）。超过该时刻仍未确认的票由已鉴权读路径条件置为 `expired`，不得交付、不得 start；配额/包不回退。确认必须在 `reservation_expires_at` 或之前完成，确认后按新 `issuedAt` 重新起算正常的 `expiresAt`。
 - 配额、全局预算、单次发放与“一个 open”都在发票的同一条条件插入里成立；**插入是唯一 gate**。
 - 新发票只读 `seed_pool.status=available`；提交（阶段 7）不看这个状态，撤销只影响新发票。
 - 没有外部账本的追加成功确认，不向客户端返回票。
@@ -20,7 +20,7 @@
 
 1. **先鉴权**：有效 Bearer/Cookie 后才从凭据解析出 `player_id`；未鉴权返回 401，不读业务表、不读正文、不产生任何状态。之后确认玩家正常可领票；`pending_deletion`/封禁/只读开关下拒绝。呼号从 `players.station_callsign` 取，领票时按当前只读呼号→大洲映射**实时解析**，不使用缓存列代替（缓存可用来发现不一致）。
 2. **再按 `(player_id, issueAttemptId)` 查已有票/attempt**：若本次尝试已存在且 `ledger_confirmed_at` 已写，返回该票当前状态并结束，不能进入新发票 gate、不能再烧包/扣配额/写账本；过期或已消费也只能返回终态/错误，不能重新发票。**若票已存在但账本尚未确认**，不能用“存在”当成功：按同一 `ticketId`/eventId 幂等补写账本并确认，再完成投影与 `ledger_confirmed_at`，确认前不返回票。
-3. 赛制/模式/难度/时长在 v0.5.0 白名单内；`contentVersion` 与服务端当前版本一致。请求不能指定种子、大洲变体、时长、分数或包哈希。
+3. 只接受 `CQ-WPX / run / standard / 1800s`。服务端锁定 `accentId=auto` 与官方版本。拒绝其他模式、难度、种子、大洲变体、口音覆盖及自报时长。未绑定呼号、绑定已变更或账号受限时拒绝领票。
 4. **同意前置**：玩家 `consent_version` 必须是当前接受的版本，否则拒绝领票；`consented_at`/版本非空会在提交审计中使用。把已接受的版本快照到票。
 5. 惰性过期：仅对当前玩家的过期 `open` 票做条件更新；然后检查配额、预算、冻结级别与 open 票条件。
 6. 选包条件包含：`status=available`、与票面大洲/全部版本/维度完全匹配、清单版本在 `issue_new` 允许集内且验签有效、存在 `pick_rank`。
@@ -30,8 +30,8 @@
 
 发票写入在一个 D1 batch 中完成，语义顺序是：
 
-1. 按当前玩家做惰性过期（只更新属于该玩家、状态为 `open` 且已过 `expiresAt` 的行）。
-2. 用一条“**插入票**”的条件操作完成所有并发敏感判定：从 `seed_pool` 选择一个满足维度/大洲/可用状态/清单条件、按 `pick_rank` 排序的候选，同时要求玩家在当前 UTC `quota_day` 的配额未满（票表实际预留计数与 `player_quota_high_water` 取最大）、全局/分区预算未满（计数器与 `daily_budget_high_water` 取最大）、该玩家没有 `open` 票、该 `pack_hash` 没有出现过（`tickets.pack_hash` 与 `ledger_issued_packs` 都无）、该 `issue_attempt_id` 没有已用记录（票与 `ledger_issued_attempts` 都无），并把选出包的当前快照写入票面。**插入票本身**是这组并发条件的唯一 gate。
+1. 对当前玩家的 `open` 票按 §3.3 分别检查预留、首次开跑和交卷截止，条件更新过期票。
+2. 用一条“**插入票**”的条件操作完成所有并发敏感判定：校验玩家 active、同意和绑定版本未变，从 `seed_pool` 选择一个满足维度/大洲/可用状态/清单条件、按 `pick_rank` 排序的候选，同时要求玩家在当前 UTC `quota_day` 的配额未满（票表实际预留计数与 `player_quota_high_water` 取最大）、全局/分区预算未满（计数器与 `daily_budget_high_water` 取最大）、该玩家没有 `open` 票、该 `pack_hash` 没有出现过（`tickets.pack_hash` 与 `ledger_issued_packs` 都无）、该 `issue_attempt_id` 没有已用记录（票与 `ledger_issued_attempts` 都无），并把选出包的当前快照写入票面。**插入票本身**是这组并发条件的唯一 gate。
 3. 仅当票插入成功，后续更新才把被选包的 `seed_pool.status` 改为 `issued`（通过刚插入票的 `pack_hash` 子查询定位）；插入时写 `reserved_at` 为当前服务端时间、`quota_day` 为其 UTC 日、`reservation_expires_at` 为预留 TTL 截止，`issued_at`/`expires_at` 留待账本确认。若票插入 0 行，这个更新自然 0 行，**不能先烧包再判断**。
 4. 读取票、配额/预算计数、包状态，确认一致后进入外部账本步骤；此时票的 `ledger_confirmed_at` 仍为空，不是可交付状态，`start`/提交也不能接受它。
 
@@ -54,7 +54,7 @@
 
 ### 2.4 发票响应
 
-响应只包含票面和必要的规则常量，至少包括 `ticketId`、`runId`、赛制/模式/难度/时长、呼号/大洲、`questionSeed`、`audioSeed`、**仅本变体**的 `variantNonce`、`packHash`、`packLength`、`maxScore`、`manifestVersion` 与全部版本、服务端 `issuedAt`/`expiresAt`、start/submit 宽限秒数。不得包含 `packObjectKey`、签名私钥/清单全文、候选包其他字段、其他大洲 nonce 或内部排序信息。
+响应只包含票面和必要的规则常量，至少包括 `ticketId`、`runId`、赛制/模式/难度/时长、呼号/大洲、`accentId=auto`、`questionSeed`、`audioSeed`、**仅本变体**的 `variantNonce`、`packHash`、`packLength`、`maxScore`、`manifestVersion` 与全部版本、服务端 `issuedAt`/`expiresAt`、start/submit 宽限秒数。不得包含 `packObjectKey`、签名私钥/清单全文、候选包其他字段、其他大洲 nonce 或内部排序信息。
 
 `questionSeed`、`audioSeed` 若是 JSON number 必须小于 2^53，否则用十进制字符串；客户端两端的包哈希不得因精度丢失不一致。
 
@@ -75,21 +75,21 @@
 
 ### 3.1 `start`
 
-- `POST /tickets/{ticketId}/start` 需要当前玩家本人；请求可带 `accentId`，只接受 G1 枚举白名单并写入票面，后续不可改；交卷载荷不含这个字段。
-- 条件更新：仅当票属于当前玩家、`status=open`、`started_at` 为空且 **`ledger_confirmed_at` 非空（确认已发出）**时写服务端当前时间。首次成功后返回服务端 `startedAt`、`expiresAt`，以及处理响应时的服务端采样时刻 `serverNow`（供客户端按阶段 1 C5/阶段 10 的 RTT 映射锚点；不得当成新授权）；重复调用同一票若已 start，返回同一 `startedAt` + 当前 `serverNow`（幂等）；不同 `accentId` 的重复请求不覆盖原值，按 G1 的幂等/冲突规则处理。未确认的票视为不可用，不能因为猜测 `ticketId` 来开跑。
-- 60 秒限制只作用于**尚未 start**（`started_at IS NULL`）的票：在 `issuedAt + START_GRACE` 之后到达的首次 start 拒绝并置为已过期（`410`），不能把 `startedAt` 写成超时时间。**已经成功 start 的票即使响应丢失、客户端在 60 秒后才重试，也按幂等返回原 `startedAt` + 当前 `serverNow`；不能把已开跑票改成过期或 410。** 未 start 就交卷在阶段 7 按语义拒绝消费票。
+- `POST /tickets/{ticketId}/start` 只允许原玩家。`accentId` 已锁定，请求带此字段返回 `400`，不改变票面或锚点。
+- 条件更新：仅当玩家仍 active、绑定版本与票一致、票属于当前玩家、`status=open`、`started_at` 为空、`issuedAt <= now <= issuedAt + 60000` 且 **`ledger_confirmed_at` 非空（确认已发出）**时写服务端当前时间。首次成功后返回服务端 `startedAt`、`expiresAt`，以及处理响应时的服务端采样时刻 `serverNow`（供客户端按阶段 1 C5/阶段 10 的 RTT 映射锚点；不得当成新授权）；重复调用同一票若已 start，返回同一 `startedAt` + 当前 `serverNow`（幂等）；重复请求不刷新截止时间。未确认的票视为不可用，不能因为猜测 `ticketId` 来开跑。
+- 60 秒限制只作用于**尚未 start**（`started_at IS NULL`）的票：在 `issuedAt + START_GRACE` 之后到达的首次 start 拒绝并置为已过期（`410`），不能把 `startedAt` 写成超时时间。**已 start 且仍在交卷窗口内的 open 票即使响应丢失、客户端在 60 秒后才重试，也按幂等返回原 `startedAt` + 当前 `serverNow`；不能把已开跑票改成过期或 410。** 未 start 就交卷在阶段 7 按语义拒绝消费票。
 - `start` 成功不是“客户端已预检”的证明；服务端只信写一次的服务端时间与后续交卷时间轴。客户端必须在成功响应后立即服务第一题，不能展示可停留的待机页。
 - 未授权的票不存在/不属于本人对外不可区分，且不写 start；限流在小票 ID 路径上单独保护。
 
 ### 3.2 `abandon`
 
-- `POST /tickets/{ticketId}/abandon` 需要本人；只把 `open` 票改为 `consumed(reason=abandoned)`，不产生 run，不再把包放回 available。重复放弃同一票返回此前的成功终态；已成功交卷/已 rejected 的票返回冲突终态（`409`），已过期返回 `410`。
+- 放弃用原玩家与 open 条件消费为 `abandoned`，不写 run，不回池。同批写阶段 4 的 `settlement_outbox`，按后端 §6.3 追加精简事件。待回执返回 `202`，确认后重复放弃回放成功。已提交或拒绝返回 `409`，已过期返回 `410`。放弃后交卷为 `409 abandoned`，不能按缺少 run 告警。
 - 客户端在预检失败时要调用 abandon，并带 `precheck_fail` 原因；该信号只用于告警与人工/双人确认的熔断评估，绝不能自动暂停大洲/版本/全局发票。不能依据 `maxScore` 自动弃票重抽；放弃只有用户显式动作或预检失败后的规则动作。
 - 放弃后刷新/重启客户端不得再对该票发起提交；票据已消耗，提交路径应返回已消费冲突。
 
 ### 3.3 惰性过期
 
-- 未过期的 `open` 票（含未确认预留）占用唯一 open 名额；已确认票超过 `expiresAt`、未确认票超过 `reservation_expires_at` 时，在领票/start/提交/me 等需要读取票的已鉴权路径中条件置为 `expired`。不依赖定时任务；未鉴权的读取/请求不得推动任何状态。
+- 未过期的 `open` 票（含未确认预留）占用唯一 open 名额；已确认且未开跑的票超过 `issuedAt + 60000`、已开跑的票超过 `expiresAt`、未确认票超过 `reservation_expires_at` 时，在领票/start/提交/me 等需要读取票的已鉴权路径中条件置为 `expired`。不依赖定时任务；未鉴权的读取/请求不得推动任何状态。
 - 过期不返还配额、不回池，也不产生 run。过期票与已消费票在后续提交中分别遵守 G1 的 `410`/`409` 语义；幂等同载荷重放仍先于票状态（阶段 7）。
 - 过期判断使用同一个服务端 `now` 快照；time 常量来自只读配置，不能由请求覆盖。
 
@@ -128,7 +128,7 @@ D1 Time Travel/备份会整体回滚 `seed_pool.status`、`tickets`、配额计�
 - D1 成功、账本未成功：客户端拿不到包；恢复 D1 后即使该包未被账本记为 issued，也没有客户端持有它，安全上可继续视为不可用（D1 中已有 issued，不自动回 available）。账本重试可补齐；未补齐的对账应冻结该批异常并人工审查。
 - 账本成功、响应丢失：恢复后账本证明必须保持 issued；客户端用同 `issueAttemptId` 重试取回同票，或票到期后配额已消耗。
 - D1 成功、账本未成功或确认状态未写入：票存在但 `ledger_confirmed_at` 为空，**不能返回票、不能 start**；同 attempt 重试必须先幂等补账本并确认。若账本最终无事件，恢复时该票仍是未交付，包保持已烧，不能当未发票重用。
-- 账本成功、D1 提交失败：不会发生（顺序如此）。若适配器自己不可靠则不能上线。
+- 外部追加成功后，D1 确认批次仍可能失败或超时。按原事件和 attempt 重读，不重复预留，不在结果未知时回票。确认只允许首次写入，重试不得刷新截止时间。
 
 ### 5.3 恢复对账
 
@@ -136,7 +136,7 @@ D1 快照恢复是安全事件：先进入只读/禁止新发票写入，按外�
 
 - 重建 `ledger_issued_packs`：账本中出现的所有 `packHash` 都是不可发；即使快照中对应 `seed_pool` 行缺失、以后重新导入，发票 gate 的 `NOT EXISTS ledger_issued_packs` 也必须挡住；对快照中仍标 `available` 的行同步阻塞/标 issued。
 - 重建 `ledger_issued_attempts`：由账本恢复 `(player_id, issue_attempt_id)` 关联；即使快照里票行缺失，同 attempt 的后续请求也不能再插入新票/烧新包。只有 `ledger_confirmed_at` 非空的票才是曾向客户端交付的票；未确认票不允许 start/提交、不重造凭据；已确认票若在快照里缺失也不伪造授权。
-- 用账本重建 `player_quota_high_water` 与全局/分区 `daily_budget_high_water`；发票 gate 对这些计数与 D1 当前票表/计数器取最大值，而不只认快照中的 tickets/计数器。
+- 用账本重建 `player_quota_high_water` 与全局/分区 `daily_budget_high_water`；发票 gate 对这些计数与 D1 当前票表/计数器取最大值作为已用下限。恢复后每次成功预留必须在同一事务将有效计数更新至该下限加一，不能只增加已回滚的较小计数。测试高水位 2、票表 0 的老号只能再领 1 张。
 - 安全/生命周期状态（token 版本、删除/隐藏/封禁、墓碑）按阶段 1 R11 的外部日志恢复/保守覆盖；仅重建发放投影不够，详见阶段 11、13。
 - 对账完成、哈希/签名/删除状态复查通过后才解除只读。账本不得包含明文呼号/token/恢复码；访问凭据独立管理。
 
@@ -146,7 +146,7 @@ D1 快照恢复是安全事件：先进入只读/禁止新发票写入，按外�
 
 - 10 个并发请求同一玩家只有一张 `open`，无多余扣配额；并发不同玩家不拿到同一个 `packHash`，`tickets.pack_hash` 与 `seed_pool.status` 一致。
 - 配额刚好用尽、预算刚好用尽、无可用包、冻结级别触发：返回对应 `429` 类别，包状态/配额计数不变。
-- 放弃/过期/被拒/成功四种终态的包均不回 available；同一 `packHash` 第二张票被唯一约束挡住。
+- 放弃/过期/被拒/成功四种终态的包均不回 available，放弃无 run 不触发异常。`frozen` 与 `voided` 不能开跑、提交或再领原包；同一 `packHash` 第二张票被唯一约束挡住。
 - `start` 60 秒边界前后（含恰好 60 秒）、首次/重放/超时/已消费/非本人；`startedAt` 只写一次且不覆盖。
 - 过期在领票/start/提交/`me` 等已鉴权路径惰性发生，不返还配额、不产生 run；未授权请求无状态变化。
 - 账本不可确认为成功时**没有票响应**；同 `issueAttemptId` 重试不重复扣配额/写账本；账本成功响应丢失后同票可重试取回。
@@ -162,7 +162,7 @@ D1 快照恢复是安全事件：先进入只读/禁止新发票写入，按外�
 |---|---|---|
 | 6.1 | 发票单条件 gate 与 D1 batch | 惰性过期、单 open、配额/预算/池条件、pick_rank、票面快照 |
 | 6.2 | 发票响应与 `issueAttemptId` 幂等 | 重试同票、不重复烧包；失败分类 |
-| 6.3 | `start` / `abandon` / 惰性过期 | 条件更新、幂等/冲突/410 分支、accent 白名单 |
+| 6.3 | `start` / `abandon` / 惰性过期 | 条件更新、幂等/冲突/410 分支、票面口音锁定 |
 | 6.4 | 配额/预算/供给冻结 | UTC 日计数、高水位、原子预算、阈值开关 |
 | 6.5 | 外部发放账本适配器与恢复对账 | 幂等追加、先账本后响应、只读对账；无生产 fallback |
 | 6.6 | 并发/故障测试 | 并发发票/start、账本故障、恢复回滚 fixture |
@@ -172,7 +172,7 @@ D1 快照恢复是安全事件：先进入只读/禁止新发票写入，按外�
 
 - [ ] 并发 10 次发票不会突破“一 open”、配额、单次发放；失败类别准确且不烧包。
 - [ ] 发票只有单条件 gate；没有先用独立读取选择包再插入的路径；`pick_rank` 的排序/唯一性测试通过。
-- [ ] `start`、`abandon`、惰性过期与包/配额终态符合 G1 表；没有定时任务以外的隐式状态变化。
+- [ ] `start`、`abandon`、惰性过期与包/配额终态符合 G1 表；仅在规定路径按条件更新，不依赖定时任务。
 - [ ] 配额、预算、冻结档与只读裁决已实现并被测试；`429` 有机器码与 `Retry-After`。
 - [ ] 账本追加失败/响应丢失/D1 快照恢复三种故障都可复现，并证明账本先于响应、已发 `packHash` 不会复活、已用 attempt 不可重发、玩家配额与全局/分区预算高水位不被回滚。
 - [ ] `/me` 的配额摘要与已确认当前票视图和发票 gate 同源；未同意当前版本无法领票；没有未确认票/他人票泄漏。
