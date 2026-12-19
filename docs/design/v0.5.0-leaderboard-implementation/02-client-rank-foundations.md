@@ -52,11 +52,11 @@
 
 - 为题目生成引入冻结的显式随机源，禁止把 `dart:math Random` 作为可复现性依赖。
 - 把随机源、题目数、抽样策略、跳过策略做成生成配置；`profile` 至少区分练习/挑战（均匀）与排位（大洲配平）。不要在同一 seed 下让两种 profile 共用一份已缓存的题目序列。
-- 配平 profile 对每个 `(seed, stationContinent, variantNonce)` 独立生成；同洲题数严格 25%，其他五洲的权重只在这五洲内重归一化；包长必须覆盖 30 分钟物理上限并留余量。
+- 配平 profile 对每个 `(seed, stationContinent, variantNonce)` 独立生成；按阶段 3 §3.3 分段配平，同洲题数严格 25%，其他五洲的权重只在这五洲内重归一化；包长必须覆盖 30 分钟物理上限并留余量。
 - 生成期断言：
   - 真值呼号/交换等于自身归一化；真值呼号互不重复；
-  - 非末题的 `minAnswerMs <= minServeMs`；
-  - `sum(minServeMs) <= duration + submitGrace`，最后一道有非空回答窗口；
+  - `0 <= minAnswerMs < minServeMs`，跳题按钮在满足最短服务间隔后才可推进。
+  - 按最快合法路径验证包长，允许未用尾部。计时到点终止出题，耗尽时等待统一终点。
   - 跳过、先错后对、跳过后的下一题 ordinal 不重新编号（题目身份是包内 ordinal）。
 - 为每个 profile 保存固定 seed 的黄金序列，覆盖 6 个大洲的不同序列与不同 `variantNonce`；序列相同则测试失败。
 
@@ -79,12 +79,12 @@
 
 ### 3.4 本地排位记录与 review 扩展
 
-- `TrainingRunReview`（位于 `session_review.dart` / `session_review_run.dart` / `session_review_json.dart`，相关摘要值对象位于 `training_run_result.dart`）只新增可空字段：`verifiedScore`、`verifiedQsoCount`、`normalizedScore`，以及排位所需的版本与 `packHash`/`packLength`；构造与序列化须遵守 4 参数上限（L11），将这些字段收拢为 `TrainingRunReview` 的第 4 个可选具名参数对象（如 `RankedRunSummary? ranked`），不改变既有 3 个参数的构造签名，旧数据反序列化保持可用。
+- `TrainingRunReview`（位于 `session_review.dart` / `session_review_run.dart` / `session_review_json.dart`，相关摘要值对象位于 `training_run_result.dart`）只新增可空字段：`initialStatus`、当前 `status`、`reviewReason`、`verifiedScore`、`verifiedQsoCount`、`normalizedScore`，以及排位所需的版本与 `packHash`/`packLength`；构造与序列化须遵守 4 参数上限（L11），将这些字段收拢为 `TrainingRunReview` 的第 4 个可选具名参数对象（如 `RankedRunSummary? ranked`），不改变既有 3 个参数的构造签名，旧数据反序列化保持可用。
 - 开跑 header/元数据写入与记录构建需分别对齐 `ContestRunStarter` / `RecordedRunHeader`（`recorded_run_header.dart`）、`ContestRunRecords`（`contest_run_records.dart`）与 `ContestRunReviewWriter`（`contest_run_review.dart`）；本阶段允许用测试提供的 `startedAt` 锚点，不引入网络时间。
 - 新增排位事件记录载体（新表或新增事件类型均可），**显式**记录：
   - 每题被服务的 `ordinal` 与相对时间；
   - 每题键入答案、回答的 `ordinal` 与相对时间；
-  - `submitElapsedMs` 的毫秒来源是单调时钟，不是 `utcInSeconds`，也不依赖可修改的墙钟；
+  - 同进程单调时钟驱动的输入截止及 `finishedAtMs`，结束事件独立于尾题并进入载荷哈希，详见业务 §3.4。
   - `accepted`/`skipped`/`answered` 的关联和最终提交所需的有序数组。
 - 现有 QSO 表/事件日志继续供练习与复盘使用；不要为了排位去改旧字段含义，也不要把事件日志“播出的答案”当键入答案。
 - `lib/db/history_backup.dart`（含 `history_backup_codec.dart` / `history_backup_json.dart`）的导入导出保持向后兼容，只增可空或向后兼容的已结算摘要字段；本地未提交的排位草稿/journal 不混入历史备份导出，防止跨设备误导入或覆盖旧复盘。
@@ -103,7 +103,7 @@
 - 6 个大洲、固定 seed + independent nonce 的序列黄金样本；同 seed 不同 nonce 的变体不同。
 - 跨运行时的包哈希一致：至少用 Dart VM、Flutter Web（经编译运行）和阶段 1 的测试编码夹具/本地测试实现对照同一合成包比对，并使用 G1 固定的测试内容时延向量；**不依赖阶段 3 的真实离线生成 job**。真实离线 job 与真实内容时延清单的对拍归 G3。
 - 每个算分向量与手算结果一致；错呼号罚分不乘乘数；重复不计分；只报正确答案时 0 罚分；归一化分母不随 served 改变。
-- 非末题最短时延不变量、最后一题回答窗口、真值归一化断言：构造反例必须被生成器/解码器拒绝。
+- 对每题验证 `0 <= minAnswerMs < minServeMs` 与真值归一化。反例必须被生成器和解码器拒绝。剩余时间不足时允许尾题无答案。
 - 跳过只消耗当前题并保留 ordinal；不回池；练习局回归测试证明原回池行为仍存在。
 - 旧 review（缺 verified 字段）仍能读取，展示为未排位；数据库迁移与 `history_backup` 导入导出在旧样本上可重复执行且不丢数据。
 - 新版挑战链接分别覆盖版本一致/不一致（命中 `ReplayAbortReason.challengeInvalid`）两条路径；旧链接不被误比较。

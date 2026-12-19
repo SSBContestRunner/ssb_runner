@@ -43,11 +43,11 @@
 
 | 表 | 责任 | 必须存在的字段/约束 |
 |---|---|---|
-| `players` | 匿名身份与凭据摘要 | `id` 为不可公开的内部/恢复键；独立 `public_id`（公开榜不透明标识，不复用 `playerId`）；`station_callsign`、`name_norm`、`station_continent`（派生缓存）、`callsign_verified`、`callsign_changed_at`、`display_name`、`hide_callsign`；`token_hash`、`token_expires_at`、`token_version`、`last_seen_at`；`recovery_hash`；`consent_version`、`consented_at`；`status`、`delete_requested_at`、`purge_after`、`created_at`。`public_id` 全局唯一、`name_norm` 在活跃身份中唯一 |
+| `players` | 匿名身份与凭据摘要 | `id` 为不可公开的内部/恢复键；独立 `public_id`（公开榜不透明标识，不复用 `playerId`）；`claim_only`（仅限申诉的未绑定账号）、`binding_version`、`station_callsign`、`name_norm`、`station_continent`（解绑后三者为空）、`callsign_verified`、`callsign_changed_at`、`display_name`、`hide_callsign`；`token_hash`、`token_expires_at`、`token_version`、`last_seen_at`；`recovery_hash`；`consent_version`、`consented_at`；`status`、`delete_requested_at`、`purge_after`、`created_at`。`public_id` 全局唯一、`name_norm` 在活跃身份中唯一 |
 | `deleted_callsigns` | 90 天呼号墓碑 | `name_hmac`、`key_version`、`source`（主动改呼号/删号/管理改判）、`deleted_at`、`purge_after`；只存 HMAC 与到期时间，不存明文呼号；墓碑键不存 D1 |
 | `seed_pool` | 可用/已发/撤销的变体元数据 | 唯一 `pack_hash`；`pool_epoch`、seed、大洲、`variant_nonce`、版本、`pack_object_key`、`pack_length`、`max_score`、质量向量、`manifest_version`、`pick_rank`、`status`、`issued_at`；`pick_rank` 非空且在发票候选范围唯一；索引覆盖“维度+大洲+status+pick_rank” |
-| `tickets` | 一次排位票的完整事实 | `id`、`player_id`、`run_id`（唯一）、`issue_attempt_id`（同一玩家内唯一）、赛制/模式/难度/时长/呼号/大洲/Seed/nonce/`pack_hash`/`pack_object_key`/长度/`max_score`/清单与全部版本/`accent_id`/`consent_version` 快照；`reserved_at`（D1 预留/配额归属时间）、`quota_day`、`reservation_expires_at`（未确认预留的存活上限）、`status`、`malformed_attempts`、`issued_at`（账本确认交付时写入）、`started_at`、`expires_at`、`consumed_at`、`consumed_reason`、`ledger_confirmed_at`（为空时不可交付/不可 start；与 `issued_at` 同时写入）。`run_id` 唯一索引；`pack_hash` **全表唯一**（含放弃/过期/被拒）；`(player_id) WHERE status=open` 唯一索引；`(player_id, quota_day)` 配额查询索引 |
-| `runs` | 裁决结果、审计与榜单来源 | `id=run_id` 主键；票/玩家快照、成绩/计数/客户端 raw 不作为权威、`pack_hash`、各版本、`board_key`、`status`、`visibility`、`leaderboard_eligible`（默认 1；认领交接时只把显式批准的合格成绩置 1，其他旧成绩置 0）、`risk_score/risk_flags`、`quarantined_at`、`review_*`、`reject_reason`、`created/submitted/ended`、`payload_sha256` **NOT NULL**（语义 rejected 均有合法规范载荷）、明细对象键与到期时间。`(player_id, pack_hash) WHERE status IN (verified,quarantined)` 唯一；榜单重建索引覆盖 `(player_id, board_key, status, visibility)` 与 `ended_at`。`ended_at = started_at + durationSeconds`，不用提交时刻 |
+| `tickets` | 一次排位票的完整事实 | `id`、`player_id`、`run_id`（唯一）、`issue_attempt_id`（同一玩家内唯一）、赛制/模式/难度/时长/呼号/大洲/Seed/nonce/`pack_hash`/`pack_object_key`/长度/`max_score`/清单与全部版本/`binding_version`、`accent_id=auto`/`consent_version` 快照；`reserved_at`（D1 预留/配额归属时间）、`quota_day`、`reservation_expires_at`（未确认预留的存活上限）、`status`、`malformed_attempts`、`issued_at`（账本确认交付时写入）、`started_at`、`expires_at`、`consumed_at`、`consumed_reason`、`ledger_confirmed_at`（为空时不可交付/不可 start；与 `issued_at` 同时写入）。`run_id` 唯一索引；`pack_hash` **全表唯一**（含放弃/过期/被拒）；`(player_id) WHERE status=open` 唯一索引；`(player_id, quota_day)` 配额查询索引 |
+| `runs` | 裁决结果、审计与榜单来源 | `id=run_id` 主键；票/玩家快照、成绩/计数/客户端 raw 不作为权威、`pack_hash`、各版本、`board_key`、`binding_version`、`finished_at_ms`、`initial_status`、当前 `status`、`review_reason`、`visibility`、`leaderboard_eligible`（默认 1，争议旧绑定永久置 0）、`risk_score/risk_flags`、`quarantined_at`、`review_*`、`reject_reason`、`started_at`、`submitted_at`、`ended_at`、`payload_sha256` **NOT NULL**（语义 rejected 均有合法规范载荷）、明细对象键与到期时间。`(player_id, pack_hash) WHERE status IN (verified,quarantined)` 唯一；榜单重建索引覆盖 `(player_id, board_key, status, visibility)` 与 `ended_at`。`ended_at = started_at + durationSeconds × 1000`（未开始即拒绝时为空），不用提交时刻 |
 | `submission_rejections` | 没有合法规范载荷的耗尽型拒绝审计 | `run_id` 主键（与票 run_id 同源）、`ticket_id` 唯一、`reason`（含 `malformed_attempts_exceeded`）、尝试次数、发生时间；不存原始请求体/假 `payload_sha256`；成功/语义 run 不在本表；阶段 7 的共享拒绝写入原语同时负责带条件消费票和带条件写这张表 |
 | `player_board_scores` | 每玩家每榜每窗口的物化 | 主键 `(player_id, board_key, window_key)`；`run_count`、`top1..top3`、`board_total`、`best_qso`、`best_rate`、`best_end`、`best_run_id`、更新时间。`board_total` 为整数排名键；`best_*` 必须来自同一局；排名索引匹配最终 `ORDER BY`。榜单查询只读本表 |
 | `player_quota_high_water` | 账本恢复后的玩家配额下限 | `(player_id, utc_day)` 与高水位计数；发券时与票表实际计数取最大值，防止 D1 恢复回滚配额 |
@@ -58,11 +58,13 @@
 | `daily_budget_counters` | 注册/发票全局日预算与分区 | `(utc_day, scope, partition)`、计数值；用原子条件递增，不可先读后写；上限与冻结策略由只读配置给出 |
 | `callsign_claims` | 认领申请与复核状态（第 11 阶段细化） | 申请者/目标身份的不透明 ID、状态、证据引用、复核人、时间；不在该表存 token/恢复码/原始证件 |
 | `admin_audit` | 管理操作审计 | 操作人、动作、目标、前后值摘要、原因、时间；`before/after` 禁止写 token/恢复码或其哈希，删除时脱敏呼号/展示名；双人审批记录必须可追溯 |
+| `settlement_outbox` | D1 事务内待归档记录 | `run_id` 主键、`ticket_id` 与 `event_id` 唯一、密文摘要、加密终态、创建及确认时间。结构耗尽和放弃无 run 时亦可写入。字段与回执见后端 §6.3 |
+| 结算日志与补偿 | D1 恢复边界外 | 按事件 ID 只追加、摘要冲突冻结。原票唯一的补偿审批与核销关联另存，恢复后不可二次使用 |
 | 外部发放账本 | **不在 D1** | 独立只追加存储；记录已发 `packHash`、`issueAttemptId`/`ticketId`、玩家不透明关联、UTC 日/账户 cohort，从而可重建 quota/预算/已发/已用 attempt 投影；不存明文呼号/token/恢复码（阶段 6、13） |
 | 外部安全与生命周期日志 | **不在 D1** | 独立只追加事件流；记录凭据版本高水位、注销/撤销、墓碑、隐藏/封禁等状态变更，用于 D1 恢复时阻止旧凭据/已删账号复活；只存不透明 ID/版本/HMAC，不存明文 secret（阶段 1 R11、11、13） |
 | R2 明细对象 | 逐题提交证据 | 不是 D1 表；按 `runId + payloadHash` 定位的私有对象，内容、写入顺序、保留期由阶段 8、13 决定；没有公网读路径 |
 
-明确补足研究草稿但未逐字段列出的实现必需项：`players.public_id`、`players.hide_callsign`、`players` 的 token 生命周期状态、`tickets.issue_attempt_id`/`consent_version`/`reserved_at`/`quota_day`/`reservation_expires_at`/`ledger_confirmed_at`、`runs.started_at`/明细对象键/到期时间、`submission_rejections`、`player_quota_high_water`、`daily_budget_high_water`、`ledger_issued_packs`、`ledger_issued_attempts`、`daily_budget_counters`、`callsign_claims`，以及 §5 的外部安全生命周期日志。这些是补全，不改变业务规则；若与研究对象字段名冲突，在 G1/C12 的决策记录里对齐。
+迁移验收时逐项核对：`players.public_id`、`players.hide_callsign`、`players` 的 token 生命周期状态、`tickets.issue_attempt_id`/`consent_version`/`reserved_at`/`quota_day`/`reservation_expires_at`/`ledger_confirmed_at`、`runs.started_at`/明细对象键/到期时间、`submission_rejections`、`player_quota_high_water`、`daily_budget_high_water`、`ledger_issued_packs`、`ledger_issued_attempts`、`daily_budget_counters`、`callsign_claims`，以及 §5 的外部安全生命周期日志。这些是补全，不改变业务规则；若与研究对象字段名冲突，在 G1/C12 的决策记录里对齐。
 
 ### 3.2 约束与状态的执行原则
 
@@ -80,13 +82,13 @@
 - 路由统一在 `/api/lb/v1` 下，版本化；响应错误统一 `application/problem+json`，机器可读 `type`/`code` 由 G1 冻结，不回显堆栈、SQL、对象键或内部 ID。
 - 一个请求只采一次 `now`（服务端时钟）放入 RequestContext；鉴权耗时后不复用被污染的时间。测试可注入该时钟。
 - 交卷路由在**读正文前**完成鉴权与按路径 `runId` 的票归属查询（阶段 7 实现）；通用中间件不能提前解析/缓存完整 body，否则破坏 `401/403` 无副作用与 `413` 先计数语义。
-- 通用错误映射集中管理：`400/401/403/409/410/413/422/429/5xx` 的分类和副作用只在一处产生；禁止在业务函数里随手返回另一个码。
+- 通用错误映射集中管理：`202/400/401/403/409/410/413/422/429/5xx` 的分类和副作用只在一处产生；禁止在业务函数里随手返回另一个码。
 - 安全响应头：JSON `content-type` + charset；`cache-control: no-store` 默认，只有显式标注的公开榜读接口可短缓存；`x-content-type-options: nosniff`、`referrer-policy: no-referrer`。CORS 只对白名单 Web origin 精确开放；Cookie 模式才允许 credentials；桌面独立主机不向 Web 源开放可读 CORS。
 - Cookie（阶段 5 落地）：`__Host-` 前缀、`Path=/`、`Secure`、`SameSite=Strict`、无 Domain；写请求做 Origin 校验与 double-submit；token 不进 localStorage。Web 入口的 token 下发行为边界见阶段 5。
 
 ### 4.2 请求大小与输入
 
-- 通用写接口上限 256 KB；要求 `Content-Length` 存在且可解析，拒绝 `Transfer-Encoding: chunked` 与非 `identity` 的 `Content-Encoding`；超限在读取/解析正文前拒绝。
+- 通用写接口上限 256 KiB；要求 `Content-Length` 存在且可解析，拒绝 `Transfer-Encoding: chunked` 与非 `identity` 的 `Content-Encoding`；超限在读取/解析正文前拒绝。
 - 只接受已声明 `Content-Type` 的 JSON；拒绝未知字段、浮点、`null`（除 schema 明示可空）、超长字符串与深度异常对象。长度/字段上限由 G1 常量统一导出。
 - 公开榜单的维度参数、窗口、排序/分页参数走枚举/数值白名单，查询只用参数化语句；禁止字符串拼接 `ORDER BY`，禁止信任 `X-Forwarded-For`。客户端 IP 只取 `CF-Connecting-IP`，ASN 只取平台提供的同源字段。
 - 限流分两层：Cloudflare Rate Limiting/WAF 是第一层，端点和玩家/网络的业务计数是第二层；端点级超频返回 `429` 与 `Retry-After`。IP/ASN 研究阈值默认是软标记/风险信号，不能自动变成对共享出口的硬封。

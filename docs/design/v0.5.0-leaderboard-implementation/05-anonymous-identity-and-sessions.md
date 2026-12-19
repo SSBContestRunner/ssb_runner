@@ -36,14 +36,14 @@
 
 1. 先做端点限流与注册预算（原子计数、全局日预算、来源分区）检查；再做 PoW/Turnstile 与呼号结构验证。
 2. 呼号校验复用 G1 的单一规范化函数：`name_norm` 唯一和 90 天墓碑检查必须使用同一校验入口。此阶段尚无“改呼号/认领”路由，但注册必须已经读取墓碑，为后续三路一致打基础。
-3. 在一个原子写中创建 `players`：`playerId`、`publicId`、呼号与派生大洲、`display_name` 默认值、**`callsign_verified=0`**、token 摘要/到期/版本、恢复码摘要、状态、创建/最后活跃时间。冲突时整笔失败，不返回已创建的半成品。
+3. 在一个原子写中创建 `players`：`playerId`、`publicId`、呼号与派生大洲、`display_name` 默认值、**`callsign_verified=0`**、token 摘要/到期/版本、恢复码摘要、状态、创建/最后活跃时间。冲突时整笔失败，不返回已创建的半成品。没有账号的申诉者可显式选择阶段 11 的受限注册，仍走相同防滥用与凭据流程。
 4. 配额不在注册时发放；新号首日 1 次、次日起 3 次的规则由阶段 6 的发票路径按 UTC 日和账户创建日计算。
 
 ### 2.3 token 下发：按主机边界，而不是按 UA 猜
 
 这是 G5 的重点，也是 Web 安全链是否能闭合的关键。
 
-- **Web 同源入口**（`app.ssbrunner.com` / `nightly.ssbrunner.com` 的 `/api/lb/v1`）：`POST /players`、`POST /me/token/recover` 只通过 `Set-Cookie` 下发 token；响应 body **不得包含 token**。body 可以返回 `playerId` 与一次性的 `recoveryCode`，但不得写日志/URL/公共缓存。
+- **Web 同源入口**（`app.ssbrunner.com` / `nightly.ssbrunner.com` 的 `/api/lb/v1`）：`POST /players`、`POST /me/token/recover` 只通过 `Set-Cookie` 下发 token；响应 body **不得包含 token**。body 必须返回 `playerId` 与一次性的 `recoveryCode`，但不得写日志/URL/公共缓存。
 - **桌面无现有凭据入口**：为让桌面客户端从 body 读取 Bearer，注册与找回必须部署在**Web 页面源不可读取的独立主机**上。该主机：
   - 不对 Web 源开放可读 CORS；不使用 Cookie 鉴权；不根据 UA/自定义头/请求体字段切换到“桌面分支”；
   - 响应 body 可以包含 token；仍必须通过相应的 PoW（找回还要恢复码）校验与限流；
@@ -62,7 +62,7 @@
 | 能力 | 端点（按研究文档） | 约束与结果 |
 |---|---|---|
 | challenge | `POST /players/challenge` | 无鉴权、限流、短期 HMAC 无状态凭证；不写业务表 |
-| 注册 | `POST /players` | PoW/Turnstile + 预算 + 唯一/墓碑原子校验；Web 只 Set-Cookie，桌面独立主机可 body 返回 token；返回一次恢复码 |
+| 注册 | `POST /players` | PoW/Turnstile + 预算 + 唯一/墓碑原子校验；Web 只 Set-Cookie，桌面独立主机可 body 返回 token；一次性返回 `playerId` 与恢复码 |
 | 当前账号 | `GET /me` | Bearer 或 Web Cookie；返回展示资料、呼号/验证状态、`publicId`、`hideCallsign`、token 到期时间、同意状态；不返回 token、恢复码、内部 `playerId` 或敏感历史。阶段 6 会在此响应上扩展当日配额摘要与已确认的当前 open 票视图（阶段 1 R12），不在 G5 验收该后置字段 |
 | token 轮换 | `POST /me/token/rotate` | 需要当前有效会话；递增版本并生成新 token；旧 token 立即失效；响应形式由凭据类型决定；无恢复码要求 |
 | token 吊销 | `POST /me/token/revoke` | 需要当前有效会话；使当前及同版本会话失效，不返回新 token；客户端删除安全存储/Cookie |
@@ -91,6 +91,12 @@
 6. D1 调用超时/结果不明（既不能确认成功也不能确认失败）时，不得当作明确失败、不得生成第二组 secret 或重复扣状态；以 eventId/玩家读取当前凭据版本判定是否已提交，仍无法判定就留作 intent-only 的不确定状态，由恢复按保守失效处理，客户端之后以实际鉴权结果/管理端重置为准。不能因为超时又回退并激活旧摘要。
 
 这条协议与阶段 11 §5.4 的安全日志是同一事件流；G5 用本地/夜间测试适配器验证所有失败点，生产适配器必须在阶段 13 通过独立/只追加证明后才能启用，测试适配器不能作为生产 fallback。普通不可回滚的删除/隐藏/封禁（不携带一次性新凭据）仍可在 D1 成功后重试 committed 并确认 2xx，不得把未确认状态当作无变更。
+
+### 3.3 一次性凭据未送达
+
+显式 `purpose=claim` 注册仅创建 `claim_only=1` 的未绑定身份，权限按阶段 11 §3 限制，核验成功后与绑定同批解除限制。注册和每次换码都交付含 `playerId` 与新恢复码的恢复资料，提示离线保存。恢复码不能单独定位账号。覆盖注册已提交但响应丢失、找回 CAS 成功后断链、安全存储写入失败。客户端保留原身份引用，提示“凭据更新待确认”，通过同一受信主机的 `GET /me` 验证当前会话。
+
+仍有当前恢复码时走正常找回。全部凭据丢失时只接受阶段 12 的独立账号所有权复核。禁止重放一次性秘密、恢复旧摘要或凭呼号认领重置账号。无可靠证明时明确告知账号无法恢复，允许单独申请呼号认领。
 
 ## 4. 速率、预算与日志
 
@@ -138,7 +144,7 @@
 - [ ] Web 同源入口只 Set-Cookie，桌面独立主机只走不可被 Web 源读取的 Bearer 主机边界；伪造头/UA 不改变行为。
 - [ ] token/恢复码摘要与生命期、rotate/revoke/recover/恢复码轮换、并发 CAS 与所有旧凭据失效均通过测试。
 - [ ] Origin/CSRF、`__Host-` Cookie、no-store、日志脱敏与数据库无明文 secret 的检查通过。
-- [ ] `/me` 字段白名单与首次上传同意字段已准备好；没有开放改呼号/认领/删除端点。
+- [ ] `/me` 字段白名单与首次上传同意字段已准备好，响应丢失和安全存储失败已演练；没有开放改呼号/认领/删除端点。
 - [ ] 注册初始 `callsign_verified=0`；首次上传同意有受鉴权写入口与版本/时间落库；未同意不得领票的强制检查已交给阶段 6 验收。
 - [ ] 凭据变更使用外部安全日志 intent/committed；D1 提交后 committed 失败仍交付当次凭据而不丢 secret，恢复时 intent-only 不复活旧凭据。
 - [ ] 运行环境仍关闭新发票与提交；身份数据只用于本地/nightly 测试。
