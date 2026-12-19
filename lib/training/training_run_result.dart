@@ -19,13 +19,12 @@ class TrainingRunErrors {
   final int exchangeErrors;
 }
 
-/// The complete tally of a finished run: score line, errors and records.
+/// The complete tally of a finished run: score line, errors and duplicates.
 class TrainingRunTally {
   const new({
     required this.score,
     required this.errors,
     this.duplicateCount = 0,
-    this.markedCount = 0,
   });
 
   final TrainingRunScore score;
@@ -33,9 +32,6 @@ class TrainingRunTally {
 
   /// QSOs worked more than once; they are excluded from [score].
   final int duplicateCount;
-
-  /// Stored QSO rows the operator marked for later review.
-  final int markedCount;
 }
 
 /// When and how a run ended, including the time it spent paused.

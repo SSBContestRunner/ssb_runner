@@ -67,7 +67,26 @@ class TrainingRunReview {
        callsignErrors = tally.errors.callsignErrors,
        exchangeErrors = tally.errors.exchangeErrors,
        duplicateCount = tally.duplicateCount,
-       markedCount = tally.markedCount,
+       markedCount = 0,
+       endedAt = timing.endedAt,
+       endReason = timing.endReason,
+       pauseCount = timing.pauseCount,
+       pausedDuration = timing.pausedDuration;
+
+  /// Same review shape plus the count of stored rows marked for review.
+  new _withMarks({
+    required this.metadata,
+    required TrainingRunTally tally,
+    required TrainingRunTiming timing,
+    required ({int markedCount, RankedRunSummary? ranked}) marks,
+  }) : score = tally.score.score,
+       qsoCount = tally.score.qsoCount,
+       correctCount = tally.score.correctCount,
+       callsignErrors = tally.errors.callsignErrors,
+       exchangeErrors = tally.errors.exchangeErrors,
+       duplicateCount = tally.duplicateCount,
+       markedCount = marks.markedCount,
+       ranked = marks.ranked,
        endedAt = timing.endedAt,
        endReason = timing.endReason,
        pauseCount = timing.pauseCount,
@@ -92,7 +111,7 @@ class TrainingRunReview {
               qso.exchange == qso.exchangeCorrect,
         )
         .length;
-    return TrainingRunReview(
+    return TrainingRunReview._withMarks(
       metadata: metadata,
       tally: TrainingRunTally(
         score: TrainingRunScore(
@@ -109,9 +128,12 @@ class TrainingRunReview {
               .length,
         ),
         duplicateCount: originalCount - unique.length,
-        markedCount: qsos.where((qso) => qso.isMarked).length,
       ),
       timing: timing,
+      marks: (
+        markedCount: qsos.where((qso) => qso.isMarked).length,
+        ranked: null,
+      ),
     );
   }
 
@@ -120,38 +142,41 @@ class TrainingRunReview {
     final json = _jsonObject(jsonDecode(source));
     // Backward compatibility: pre-seed versions stored a single `seed`.
     final legacySeed = _jsonInt(json['seed']);
-    return TrainingRunReview(
+    return TrainingRunReview._withMarks(
       metadata: _metadataFromJson(json, legacySeed),
       tally: _tallyFromJson(json),
       timing: _timingFromJson(json),
-      ranked: _rankedFromJson(json['ranked']),
+      marks: (
+        markedCount: _jsonInt(json['markedCount']),
+        ranked: _rankedFromJson(json['ranked']),
+      ),
     );
   }
 
   /// Returns a copy carrying [ranked] as the server verdict summary.
-  TrainingRunReview withRanked(RankedRunSummary? ranked) => TrainingRunReview(
-    metadata: metadata,
-    tally: TrainingRunTally(
-      score: TrainingRunScore(
-        score: score,
-        qsoCount: qsoCount,
-        correctCount: correctCount,
-      ),
-      errors: TrainingRunErrors(
-        callsignErrors: callsignErrors,
-        exchangeErrors: exchangeErrors,
-      ),
-      duplicateCount: duplicateCount,
-      markedCount: markedCount,
-    ),
-    timing: TrainingRunTiming(
-      endedAt: endedAt,
-      endReason: endReason,
-      pauseCount: pauseCount,
-      pausedDuration: pausedDuration,
-    ),
-    ranked: ranked,
-  );
+  TrainingRunReview withRanked(RankedRunSummary? ranked) =>
+      TrainingRunReview._withMarks(
+        metadata: metadata,
+        tally: TrainingRunTally(
+          score: TrainingRunScore(
+            score: score,
+            qsoCount: qsoCount,
+            correctCount: correctCount,
+          ),
+          errors: TrainingRunErrors(
+            callsignErrors: callsignErrors,
+            exchangeErrors: exchangeErrors,
+          ),
+          duplicateCount: duplicateCount,
+        ),
+        timing: TrainingRunTiming(
+          endedAt: endedAt,
+          endReason: endReason,
+          pauseCount: pauseCount,
+          pausedDuration: pausedDuration,
+        ),
+        marks: (markedCount: markedCount, ranked: ranked),
+      );
 
   final TrainingRunMetadata metadata;
   final DateTime endedAt;
