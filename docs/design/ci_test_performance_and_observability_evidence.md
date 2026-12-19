@@ -2,7 +2,7 @@
 
 > 对应设计：[ci_test_performance_and_observability_design.md](ci_test_performance_and_observability_design.md)
 > 基线：`main@2d1c1fd`（`2d1c1fdb89c045ad53e4988eb9a4bcf4fbeb6765`）
-> 候选：`feat/ci-test-performance-observability`，代码提交 `1998093`（本记录随后提交）
+> 候选：`feat/ci-test-performance-observability`，最终代码提交 `9a889ba`（本记录随后提交）
 > 实测日期：2026-12-19–20
 
 ## 1. 已实施内容
@@ -81,6 +81,25 @@
 - **墙钟诚实结论**：Widget 批的成对墙钟差值中位数仅 0.03 s（详见下表），落在噪声内，
   不宣称有墙钟收益；保留改动只因为它消除冗余帧且不降低覆盖。未合并测试文件（未取得
   可证明的全量收益）。
+
+### P1 后续：状态复用与小文件合并（提交 `bc0e477`、`d2e0720`、`a442009`、`9a889ba`）
+
+- `session_panel_end_confirm_test.dart`：5 语言 × 2 缩放 × 4 状态的 40 次整页
+  `pumpWidget` 改为每个 locale/scale 只建一次 MainPage，再用 `setPhase` / `armReplay`
+  依次驱动 running → paused → resuming → armed；CI 文件 span 16.0 s → 9.7 s。
+- 按设计 §2.3 的“文件加载开销占主导”路线合并共享夹具小文件：122 个 `*_test.dart`
+  改名为 `*_test_case.dart`，用 16 个 `*_merged_test.dart` 入口（前缀 import 调用
+  各 `main()` 并放进 group）替代，`test_files` 220 → 150。`tests_passed` 保持 2145，
+  `anchor_libraries` 482 不变。
+- 试验后回退：logging 目录合并使版本串用例互相污染；audio 目录合并被 Flake check 捕获
+  4 个 payload-to-audio 缓存用例在部分随机序下失败；`test/ui` 顶层目录合并有用例失败。
+  三者均恢复原文件，仅保留通过两种子验证的 16 个合并组。
+- CI（`--concurrency 4`，seed 1996369762）：全量 **179.31 s**（余量 120.69 s），
+  `within_budget=true`、observability `complete`、2145 通过；`Flake check` 通过。
+  同批工作前两次为 323.63 s 与 348.90 s（均 duration-gate fail）。
+- 另修：`allSuites` / `debug` reporter 事件不再记为 unknown（`3d12c0f`）；CodeQL
+  compiled-web-assets 关闭 diff-informed 过滤（`bc0e477` 的 security.yml 部分）；
+  native warm-up / native-reuse 的 `app_info_test.dart` 路径随重命名更新（`a442009`）。
 
 ## 2. 成对测量
 
@@ -165,7 +184,9 @@
 ## 4. 结论与限制
 
 - 状态机批与音频批在交替成对测量中分别取得 23.73 s / 8.54 s 的差值中位数；
-  Widget 批只降低帧数（−24.2%），墙钟差值在噪声内。
+  Widget 批只降低帧数（−24.2%），该批单独墙钟差值在噪声内。
+- 后续状态复用与 16 组小文件合并把 CI 全量从 323.63 / 348.90 s 降到 **179.31 s**
+  （150 个套件，2145 用例，seed 1996369762），300 秒门禁通过、Flake check 通过。
 - P50 ≤ 210 s、P95 ≤ 270 s 是趋势目标，需要 20 个可比 CI 样本后由 `timing-trend`
   判定；本次不宣称达成，也不因单次绿色放低 300 秒门禁。
 - 300 秒预算、随机种子、每 CPU 执行器、覆盖率和所有检查名称保持不变。
