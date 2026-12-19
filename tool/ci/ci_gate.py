@@ -17,6 +17,30 @@ from pathlib import Path
 from typing import Any
 
 VALID_RESULTS = {"success", "failure", "cancelled", "skipped"}
+
+
+def normalize_result(value: Any) -> str:
+    """Map an untrusted status to a fixed literal before writing a report.
+
+    Result strings come from workflow contexts and JSON manifests. CI Gate only
+    ever needs the finite ruled vocabulary in summaries and blockers; keeping
+    the raw value out of rendered reports avoids treating arbitrary context
+    data as report content.
+    """
+    if isinstance(value, str):
+        if value == "success":
+            return "success"
+        if value == "failure":
+            return "failure"
+        if value == "cancelled":
+            return "cancelled"
+        if value == "skipped":
+            return "skipped"
+        if not value.strip():
+            return "missing"
+    return "invalid"
+
+
 ALLOWED_CLASSIFICATIONS = {"docs_only", "code", "full"}
 
 
@@ -226,7 +250,7 @@ def _group_results(
     plan_tasks: dict[str, Any],
     blockers: list[str],
 ) -> dict[str, str]:
-    invocation = _env_value(f"GROUP_RESULT_{group.upper()}")
+    invocation = normalize_result(_env_value(f"GROUP_RESULT_{group.upper()}"))
     manifest_raw = _env_value(f"GROUP_TASKS_{group.upper()}")
     actual: dict[str, str] = {}
     if not invocation:
@@ -294,7 +318,7 @@ def _group_results(
                 f"group {group!r} reported invalid result {value!r} for {task_id!r}"
             )
             continue
-        actual[task_id] = value
+        actual[task_id] = normalize_result(value)
     statuses = set(actual.values())
     if invocation == "success" and statuses & {"failure", "cancelled"}:
         blockers.append(
@@ -523,7 +547,7 @@ def run_gate_command(args: argparse.Namespace) -> int:
         policy=policy_dict,
         event=args.event,
         expected_sha=args.expected_sha,
-        detection_result=args.detection_result,
+        detection_result=normalize_result(args.detection_result),
     )
     if plan_error:
         evaluation["blockers"].append(plan_error)
@@ -535,7 +559,7 @@ def run_gate_command(args: argparse.Namespace) -> int:
         plan=plan_dict,
         event=args.event,
         expected_sha=args.expected_sha,
-        detection_result=args.detection_result,
+        detection_result=normalize_result(args.detection_result),
         evaluation=evaluation,
     )
     if args.summary_file:
