@@ -47,7 +47,11 @@ class ContestAnswers {
   ContestAnswerGenerator _generator() => ContestAnswerGenerator(
     contestType: deps.contestType,
     callsignLoader: deps.dataManager.callsignLoader,
-    profile: AnswerProfile(mode: spec.mode, difficulty: spec.difficulty),
+    profile: AnswerProfile(
+      mode: spec.mode,
+      difficulty: spec.difficulty,
+      skipPolicy: callbacks.skipPolicy,
+    ),
     random: random,
   );
 }

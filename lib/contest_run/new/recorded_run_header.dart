@@ -24,6 +24,7 @@ class RecordedRunHeader {
         audioSeed: json['audioSeed'] as int? ?? 0,
       ),
       accentId: json['accentId'] as String? ?? 'auto',
+      generation: _generationOrNull(json),
     ),
     appVersion: json['appVersion'] as String? ?? '',
     replayOfRunId: json['replayOfRunId'] as String?,
@@ -53,6 +54,7 @@ class RecordedRunHeader {
     'questionSeed': questionSeed,
     'audioSeed': audioSeed,
     'accentId': accentId,
+    if (environment.generation case final generation?) ...generation.toJson(),
     'appVersion': appVersion,
     'replayOfRunId': replayOfRunId,
   };
@@ -60,5 +62,17 @@ class RecordedRunHeader {
   static String _stringOrUnknown(Object? value) {
     if (value is String && value.isNotEmpty) return value;
     return unknownReplayField;
+  }
+
+  static TrainingGeneration? _generationOrNull(Map<String, Object?> json) {
+    final version = json['generatorVersion'];
+    final profile = json['profile'];
+    if (version is int &&
+        version > 0 &&
+        profile is String &&
+        profile.isNotEmpty) {
+      return TrainingGeneration(generatorVersion: version, profile: profile);
+    }
+    return null;
   }
 }

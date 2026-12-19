@@ -6,31 +6,14 @@ part of 'share_payload.dart';
 /// live outside the class body to keep the class inside the file limits
 /// (docs/design/quality_gates_strict.md §5).
 extension SharePayloadEncoding on SharePayload {
-  Map<String, Object> toJson() => {
-    'v': SharePayload.protocolVersion,
-    'c': contestId,
-    'm': modeId,
-    'd': difficultyId,
-    'a': accentId,
-    'qs': questionSeed,
-    'as': audioSeed,
-    'dm': durationMinutes,
-    'sc': score,
-    'q': qsoCount,
-    'ok': correctCount,
-    'ce': callsignErrors,
-    'ee': exchangeErrors,
-    if (duplicateCount > 0) 'du': duplicateCount,
-    'es': effectiveDurationSeconds,
-    if (pauseCount > 0) 'pc': pauseCount,
-    if (pausedSeconds > 0) 'ps': pausedSeconds,
-    'ts': endedAtUtc.millisecondsSinceEpoch ~/ 1000,
-    if (callsign != null && callsign!.isNotEmpty) 'cs': callsign!,
-    if (appVersion != null && appVersion!.isNotEmpty) 'av': appVersion!,
-    if (endReason != null) 'er': endReason!.code,
-    'l': ?languageId,
-    'th': ?themeId,
-    if (challengeTarget != null) 'vs': challengeTarget!.toJson(),
+  Map<String, Object> toJson() => <String, Object>{
+    ..._baseFields(),
+    ..._generationFields(),
+    ..._scoreFields(),
+    ..._timingFields(),
+    ..._originFields(),
+    ..._presentationFields(),
+    ..._challengeFields(),
   };
 
   /// Unpadded Base64URL token (`v1` value only, no prefix).
@@ -50,6 +33,58 @@ extension SharePayloadEncoding on SharePayload {
 
   /// Text token that the desktop client or the web trainer accepts.
   String get challengeToken => 'SSB-CHALLENGE-v1:$token';
+
+  Map<String, Object> _baseFields() => <String, Object>{
+    'v': SharePayload.protocolVersion,
+    'c': contestId,
+    'm': modeId,
+    'd': difficultyId,
+    'a': accentId,
+    'qs': questionSeed,
+    'as': audioSeed,
+    'dm': durationMinutes,
+  };
+
+  String? get _profileValue =>
+      profile == null || profile!.isEmpty ? null : profile;
+
+  Map<String, Object> _generationFields() => <String, Object>{
+    'gv': ?generatorVersion,
+    'pf': ?_profileValue,
+  };
+
+  Map<String, Object> _scoreFields() => <String, Object>{
+    'sc': score,
+    'q': qsoCount,
+    'ok': correctCount,
+    'ce': callsignErrors,
+    'ee': exchangeErrors,
+    if (duplicateCount > 0) 'du': duplicateCount,
+  };
+
+  Map<String, Object> _timingFields() => <String, Object>{
+    'es': effectiveDurationSeconds,
+    if (pauseCount > 0) 'pc': pauseCount,
+    if (pausedSeconds > 0) 'ps': pausedSeconds,
+    'ts': endedAtUtc.millisecondsSinceEpoch ~/ 1000,
+  };
+
+  bool _hasText(String? value) => value != null && value.isNotEmpty;
+
+  Map<String, Object> _originFields() => <String, Object>{
+    if (_hasText(callsign)) 'cs': callsign!,
+    if (_hasText(appVersion)) 'av': appVersion!,
+    if (endReason != null) 'er': endReason!.code,
+  };
+
+  Map<String, Object> _presentationFields() => <String, Object>{
+    'l': ?languageId,
+    'th': ?themeId,
+  };
+
+  Map<String, Object> _challengeFields() => <String, Object>{
+    if (challengeTarget != null) 'vs': challengeTarget!.toJson(),
+  };
 }
 
 String _baseUrl(String? override) {

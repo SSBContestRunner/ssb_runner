@@ -45,9 +45,11 @@ class ContestRunCallbacks {
     this.answerSource,
     this.onAnswerGenerated,
     this.onAnswersExhausted,
+    this.skipPolicy = SkipPolicy.requeue,
   });
 
   final AnswerSource? answerSource;
   final void Function(ContestAnswer answer)? onAnswerGenerated;
   final void Function(String reason)? onAnswersExhausted;
+  final SkipPolicy skipPolicy;
 }

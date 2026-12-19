@@ -96,6 +96,7 @@ class ContestRunSetup {
       seeds: plan.setup.seeds,
       accentId: accentPolicy.accent.id,
       configuredDurationMinutes: configuredDuration,
+      generation: plan.setup.generation,
     ),
     start: TrainingRunStart(
       runId: runId,
@@ -111,6 +112,7 @@ class ContestRunSetup {
     environment: TrainingRunEnvironment(
       seeds: plan.setup.seeds,
       accentId: accentPolicy.accent.id,
+      generation: plan.setup.generation,
     ),
     appVersion: AppInfo.version ?? '',
     replayOfRunId: plan.replayRunId,

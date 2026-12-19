@@ -717,6 +717,8 @@ PendingChallenge _challenge({String accentId = 'jp'}) =>
       'difficultyId': 'advanced',
       'accentId': accentId,
       'durationMinutes': 15,
+      'generatorVersion': 1,
+      'profile': 'practice',
       'questionSeed': 42,
       'audioSeed': 4242,
       'armedAtUtc': DateTime.utc(2026).toIso8601String(),

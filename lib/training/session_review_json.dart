@@ -48,6 +48,15 @@ Map<String, String> _jsonStringMap(Object? value) {
 ChallengeTarget? _challengeTargetOrNull(Object? value) =>
     value is Map<String, Object?> ? ChallengeTarget.fromJson(value) : null;
 
+RankedRunSummary? _rankedFromJson(Object? value) =>
+    value is Map<String, Object?> ? RankedRunSummary.fromJson(value) : null;
+
+TrainingGeneration? _generationFromJson(Map<String, Object?> json) =>
+    TrainingGeneration.fromJson({
+      'generatorVersion': json['generatorVersion'],
+      'profile': json['profile'],
+    });
+
 TrainingRunMetadata _metadataFromJson(
   Map<String, Object?> json,
   int legacySeed,
@@ -67,6 +76,7 @@ TrainingRunMetadata _metadataFromJson(
     configuredDurationMinutes: _jsonOptionalInt(
       json['configuredDurationMinutes'],
     ),
+    generation: _generationFromJson(json),
   ),
   start: TrainingRunStart(
     runId: _jsonRequiredText(json['runId']),

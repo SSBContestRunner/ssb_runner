@@ -72,6 +72,8 @@ class SharePayload {
        questionSeed = setup.seeds.questionSeed,
        audioSeed = setup.seeds.audioSeed,
        durationMinutes = setup.durationMinutes,
+       generatorVersion = setup.generation?.generatorVersion,
+       profile = setup.generation?.profile,
        score = result.tally.score.score,
        qsoCount = result.tally.score.qsoCount,
        correctCount = result.tally.score.correctCount,
@@ -120,6 +122,10 @@ class SharePayload {
   final int questionSeed;
   final int audioSeed;
   final int durationMinutes;
+
+  /// Generator identity; null on legacy links that predate version pinning.
+  final int? generatorVersion;
+  final String? profile;
   final int score;
   final int qsoCount;
   final int correctCount;

@@ -133,6 +133,7 @@ class ContestRunStarter {
       seeds: TrainingSeeds(questionSeed: questionSeed, audioSeed: audioSeed),
       durationMinutes: engine.settings.contestDuration,
       accentId: engine.settings.incomingAccent.id,
+      generation: TrainingGeneration.current,
     ),
   );
 
@@ -351,6 +352,7 @@ class ContestRunStarter {
       answerSource: replaySource,
       onAnswerGenerated: callbacks.onAnswerGenerated,
       onAnswersExhausted: callbacks.onAnswersExhausted,
+      skipPolicy: plan.isChallenge ? SkipPolicy.discard : SkipPolicy.requeue,
     ),
   );
 }
