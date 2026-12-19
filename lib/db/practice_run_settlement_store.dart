@@ -19,8 +19,31 @@ class PracticeRunSettlementStore {
     required TrainingRunReview review,
     required List<QsoTableData> qsos,
     required DateTime endedAt,
+  }) => _saveEntry(
+    run: run,
+    review: review,
+    endedAt: endedAt,
+    counts: practiceRunCountsWithReview(qsos, review),
+  );
+
+  /// Writes a summary-only catalogue row for a run without local QSO rows,
+  /// such as a server-settled ranked run.
+  Future<void> saveSummaryOnlyRun(TrainingRunReview review) async {
+    if (review.metadata.runId.trim().isEmpty) return;
+    await _saveEntry(
+      run: review.metadata,
+      review: review,
+      endedAt: review.endedAt,
+      counts: summaryOnlyPracticeRunCounts(review),
+    );
+  }
+
+  Future<void> _saveEntry({
+    required TrainingRunMetadata run,
+    required TrainingRunReview review,
+    required DateTime endedAt,
+    required PracticeRunCounts counts,
   }) async {
-    final counts = practiceRunCountsWithReview(qsos, review);
     final entry = PracticeRunEntry(
       summary: PracticeRunSummary(
         runId: run.runId,

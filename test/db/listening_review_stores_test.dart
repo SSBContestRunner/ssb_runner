@@ -6,9 +6,11 @@ import 'package:ssb_runner/db/listening_review_queries.dart';
 import 'package:ssb_runner/db/practice_run_detail_store.dart';
 import 'package:ssb_runner/db/practice_run_list_store.dart';
 import 'package:ssb_runner/db/practice_run_mark_store.dart';
+import 'package:ssb_runner/db/practice_run_settlement_store.dart';
 import 'package:ssb_runner/db/practice_run_write_store.dart';
 import 'package:ssb_runner/training/listening_review/practice_run_filter.dart';
 import 'package:ssb_runner/training/listening_review/practice_run_models.dart';
+import 'package:ssb_runner/training/ranked_run_summary.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_run_result.dart';
 import 'package:ssb_runner/training/training_session.dart';
@@ -82,7 +84,13 @@ Future<int> _insertQso(
       );
 }
 
-String _reviewJson(String runId) => TrainingRunReview(
+String _reviewJson(String runId) => _review(runId).encode();
+
+TrainingRunReview _review(
+  String runId, {
+  int qsoCount = 2,
+  int correctCount = 1,
+}) => TrainingRunReview(
   metadata: TrainingRunMetadata(
     session: const TrainingSession(
       contestId: 'CQ-WPX',
@@ -98,12 +106,32 @@ String _reviewJson(String runId) => TrainingRunReview(
       startedAt: DateTime.utc(2026, 11, 10, 10),
     ),
   ),
-  tally: const TrainingRunTally(
-    score: TrainingRunScore(score: 0, qsoCount: 2, correctCount: 1),
-    errors: TrainingRunErrors(callsignErrors: 1, exchangeErrors: 0),
+  tally: TrainingRunTally(
+    score: TrainingRunScore(
+      score: qsoCount * 3,
+      qsoCount: qsoCount,
+      correctCount: correctCount,
+    ),
+    errors: const TrainingRunErrors(callsignErrors: 1, exchangeErrors: 0),
   ),
   timing: TrainingRunTiming(endedAt: DateTime.utc(2026, 11, 10, 11)),
-).encode();
+);
+
+RankedRunSummary _rankedSummary({int verifiedQsoCount = 4}) => RankedRunSummary(
+  verdict: const RankedVerdict(initialStatus: 'verified', status: 'verified'),
+  score: RankedScore(
+    verifiedScore: verifiedQsoCount * 3,
+    verifiedQsoCount: verifiedQsoCount,
+    normalizedScore: verifiedQsoCount * 10.0,
+  ),
+  pack: const RankedPackIdentity(packHash: 'abc123', packLength: 10),
+  versions: const RankedVersions(
+    contentVersion: 'c1',
+    generatorVersion: 1,
+    rulesetVersion: 1,
+    seedPoolVersion: 1,
+  ),
+);
 
 void main() {
   late AppDatabase database;
@@ -526,6 +554,24 @@ void main() {
       expect(row.totalRecordCount, 1);
     });
 
+    test('refreshCounts keeps summary-only counts without QSO rows', () async {
+      await _insertRun(
+        database,
+        runId: 'run-1',
+        reviewJson: _review('run-1', qsoCount: 5, correctCount: 3).encode(),
+        source: 'review',
+      );
+
+      await PracticeRunWriteStore(database).refreshCounts('run-1');
+
+      final row = await database.select(database.practiceRunTable).getSingle();
+      expect(row.effectiveQsoCount, 5);
+      expect(row.correctQsoCount, 3);
+      expect(row.totalRecordCount, 0);
+      expect(row.errorRecordCount, 2);
+      expect(row.markedRecordCount, 0);
+    });
+
     test('refreshAllCounts and deleteAllCatalog cover every row', () async {
       await _insertRun(database, runId: 'run-1');
       await _insertRun(database, runId: 'run-2');
@@ -547,6 +593,91 @@ void main() {
       expect(decodeStoredReview('{'), isNull);
       expect(decodeStoredReview(_reviewJson('run-1')), isNotNull);
     });
+  });
+
+  group('PracticeRunSettlementStore', () {
+    test(
+      'saveSummaryOnlyRun writes a ranked summary-only catalogue row',
+      () async {
+        final store = PracticeRunSettlementStore(database);
+        final review = _review(
+          'ranked-1',
+          qsoCount: 4,
+          correctCount: 4,
+        ).withRanked(_rankedSummary());
+
+        await store.saveSummaryOnlyRun(review);
+
+        final page = await PracticeRunListStore(database)
+            .queryPage(PracticeRunFilter.all);
+        expect(page.items.map((item) => item.runId), ['ranked-1']);
+
+        final detailStore = PracticeRunDetailStore(database);
+        final entry = await detailStore.findEntry('ranked-1');
+        expect(entry, isNotNull);
+        final summary = entry!.summary;
+        expect(summary.schedule.startedAtUtc, DateTime.utc(2026, 11, 10, 10));
+        expect(summary.schedule.endedAtUtc, DateTime.utc(2026, 11, 10, 11));
+        expect(summary.setup.contest.contestId, 'CQ-WPX');
+        expect(summary.setup.contest.contestName, 'CQ WPX');
+        expect(summary.setup.modeId, 'run');
+        expect(summary.setup.difficultyId, 'standard');
+        expect(summary.setup.source, PracticeRunSource.review);
+        expect(summary.counts.effectiveQsoCount, 4);
+        expect(summary.counts.correctQsoCount, 4);
+        expect(summary.counts.totalRecordCount, 0);
+        expect(summary.counts.errorRecordCount, 0);
+        expect(summary.counts.markedRecordCount, 0);
+        expect(summary.counts.hasDetails, isFalse);
+
+        final decoded = decodePracticeReview(entry.reviewJson);
+        expect(decoded?.ranked?.verdict.status, 'verified');
+        expect(decoded?.ranked?.score.verifiedQsoCount, 4);
+        expect(decoded?.ranked?.pack.packHash, 'abc123');
+        expect(await detailStore.recentReviewable(), isNull);
+      },
+    );
+
+    test(
+      'saveSummaryOnlyRun derives error count and clamps negatives',
+      () async {
+        final store = PracticeRunSettlementStore(database);
+        await store.saveSummaryOnlyRun(
+          _review('run-errors', qsoCount: 5, correctCount: 2),
+        );
+        await store.saveSummaryOnlyRun(_review('run-clamped', correctCount: 5));
+
+        final detailStore = PracticeRunDetailStore(database);
+        final withErrors = await detailStore.findEntry('run-errors');
+        final clamped = await detailStore.findEntry('run-clamped');
+        expect(withErrors?.summary.counts.errorRecordCount, 3);
+        expect(clamped?.summary.counts.errorRecordCount, 0);
+      },
+    );
+
+    test('saveSummaryOnlyRun ignores blank run ids', () async {
+      await PracticeRunSettlementStore(database)
+          .saveSummaryOnlyRun(_review('   ', qsoCount: 3, correctCount: 3));
+
+      expect(await database.select(database.practiceRunTable).get(), isEmpty);
+    });
+
+    test(
+      'saveSummaryOnlyRun upserts idempotently for the same run id',
+      () async {
+        final store = PracticeRunSettlementStore(database);
+        await store.saveSummaryOnlyRun(_review('ranked-1', correctCount: 2));
+        await store.saveSummaryOnlyRun(
+          _review('ranked-1', qsoCount: 6, correctCount: 5),
+        );
+
+        final rows = await database.select(database.practiceRunTable).get();
+        expect(rows, hasLength(1));
+        expect(rows.single.effectiveQsoCount, 6);
+        expect(rows.single.correctQsoCount, 5);
+        expect(rows.single.errorRecordCount, 1);
+      },
+    );
   });
 
   group('PracticeRunMarkStore', () {

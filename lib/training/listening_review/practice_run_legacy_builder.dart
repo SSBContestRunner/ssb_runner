@@ -61,9 +61,7 @@ PracticeRunEntry _entryFromReview(
   TrainingRunReview review,
   List<QsoTableData> qsos,
 ) {
-  final counts = qsos.isEmpty
-      ? _summaryOnlyCounts(review)
-      : practiceRunCountsWithReview(qsos, review);
+  final counts = practiceRunCountsWithReview(qsos, review);
   final summary = PracticeRunSummary(
     runId: review.metadata.runId,
     schedule: PracticeRunSchedule(
@@ -82,17 +80,6 @@ PracticeRunEntry _entryFromReview(
     counts: counts,
   );
   return PracticeRunEntry(summary: summary, reviewJson: review.encode());
-}
-
-PracticeRunCounts _summaryOnlyCounts(TrainingRunReview review) {
-  final wrong = review.qsoCount - review.correctCount;
-  return PracticeRunCounts(
-    score: QsoScoreCounts(
-      effective: review.qsoCount,
-      correct: review.correctCount,
-    ),
-    records: QsoRecordCounts(errors: wrong < 0 ? 0 : wrong),
-  );
 }
 
 PracticeRunEntry _entryFromQsoRun(

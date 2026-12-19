@@ -7,6 +7,7 @@ import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_clock_ports.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_production_ports.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_runtime_ports.dart';
+import 'package:ssb_runner/state/listening_review/practice_run_store_providers.dart';
 import 'package:ssb_runner/training/session_review.dart';
 
 /// Wall clock seam for journal timestamps and window keys.
@@ -63,10 +64,15 @@ final leaderboardJournalProvider = Provider<RankedJournal>((ref) {
 /// Sink receiving the one-time ranked `TrainingRunReview`.
 typedef LeaderboardReviewSink = Future<void> Function(TrainingRunReview review);
 
-/// Default sink stores the server-verified review in session history.
+/// Default sink stores the server-verified review in session history and as a
+/// summary-only row in the listening-review catalogue.
 final leaderboardReviewSinkProvider = Provider<LeaderboardReviewSink>((ref) {
   return (review) async {
     await ref.read(appSettingsProvider).saveSessionReview(review);
+    await ref
+        .read(practiceRunSettlementStoreProvider)
+        .saveSummaryOnlyRun(review);
+    ref.read(listeningReviewRevisionProvider.notifier).bump();
   };
 });
 

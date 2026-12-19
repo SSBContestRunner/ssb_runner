@@ -33,12 +33,26 @@ PracticeRunCounts practiceRunCountsFor(
   );
 }
 
+/// Counts for a review snapshot that has no stored QSO detail rows.
+PracticeRunCounts summaryOnlyPracticeRunCounts(TrainingRunReview review) {
+  final wrong = review.qsoCount - review.correctCount;
+  return PracticeRunCounts(
+    score: QsoScoreCounts(
+      effective: review.qsoCount,
+      correct: review.correctCount,
+    ),
+    records: QsoRecordCounts(errors: wrong < 0 ? 0 : wrong),
+  );
+}
+
 /// Counts for a review snapshot linked to its detail rows.
 PracticeRunCounts practiceRunCountsWithReview(
   List<QsoTableData> qsos,
   TrainingRunReview review,
-) => practiceRunCountsFor(
-  qsos,
-  effectiveOverride: review.qsoCount,
-  correctOverride: review.correctCount,
-);
+) => qsos.isEmpty
+    ? summaryOnlyPracticeRunCounts(review)
+    : practiceRunCountsFor(
+        qsos,
+        effectiveOverride: review.qsoCount,
+        correctOverride: review.correctCount,
+      );
