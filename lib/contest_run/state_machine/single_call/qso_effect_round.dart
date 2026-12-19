@@ -23,7 +23,12 @@ class UpdateRetryTimer extends QsoEffect {
 /// never waits for any audio. A signed-off QSO can therefore never be lost,
 /// even when the operator stops the session while the sign-off clip plays.
 class CommitQso extends QsoEffect {
-  new({required this.correct, required this.submitted, this.accentDir});
+  new({
+    required this.correct,
+    required this.submitted,
+    this.accentDir,
+    this.marked = false,
+  });
 
   /// What the operator copied, i.e. the QSO as it should be logged.
   final QsoPair correct;
@@ -33,6 +38,9 @@ class CommitQso extends QsoEffect {
 
   /// Accent spoken by the caller, saved with the QSO for voice replay.
   final String? accentDir;
+
+  /// Star state captured when the sign-off action was generated.
+  final bool marked;
 
   String get correctCall => correct.call;
   String get correctExchange => correct.exchange;

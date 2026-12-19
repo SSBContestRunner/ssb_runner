@@ -181,6 +181,11 @@ final sessionReviewProvider =
       SessionReviewNotifier.new,
     );
 
+/// Settlement failures so the page can show a recoverable-save notice.
+final settlementFailureProvider = StreamProvider<String>((ref) {
+  return ref.watch(contestManagerProvider).settlementFailureStream;
+});
+
 class SessionReviewNotifier extends Notifier<TrainingRunReview?> {
   @override
   TrainingRunReview? build() {

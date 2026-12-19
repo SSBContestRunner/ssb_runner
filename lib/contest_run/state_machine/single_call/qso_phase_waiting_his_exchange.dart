@@ -50,7 +50,10 @@ class WaitingHisExchangeFlow {
       correctedCall: dirty ? submit.input.call : null,
       accentDir: state.accentDir,
     );
-    return definition.transitionTo(signOff, signOffEffects(signOff));
+    return definition.transitionTo(
+      signOff,
+      signOffEffects(signOff, marked: submit.input.marked),
+    );
   }
 
   QsoTransitionDefinition _reportDirtyCall(

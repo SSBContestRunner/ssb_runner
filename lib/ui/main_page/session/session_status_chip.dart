@@ -220,6 +220,7 @@ String _labelFor(BuildContext context, SessionStatus status) {
     ContestSessionPhase.running => l10n.sessionStatusRunning,
     ContestSessionPhase.paused => l10n.sessionStatusPaused,
     ContestSessionPhase.resuming => l10n.sessionStatusResuming,
+    ContestSessionPhase.settling => l10n.sessionStatusSettling,
     ContestSessionPhase.idle =>
       status.issues.isEmpty
           ? l10n.sessionStatusReady
@@ -233,6 +234,7 @@ String _semanticsLabelFor(BuildContext context, SessionStatus status) {
     ContestSessionPhase.running => l10n.sessionStatusRunning,
     ContestSessionPhase.paused => l10n.sessionStatusPaused,
     ContestSessionPhase.resuming => l10n.sessionStatusResuming,
+    ContestSessionPhase.settling => l10n.sessionStatusSettling,
     ContestSessionPhase.idle =>
       status.issues.isEmpty
           ? l10n.sessionStatusReady

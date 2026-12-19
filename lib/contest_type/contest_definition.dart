@@ -31,6 +31,10 @@ abstract class ContestDefinition {
     required DxccManager dxccManager,
   });
 
+  /// The exchange spoken over the air for this contest's rules, without
+  /// depending on the operator's current station configuration.
+  String formatReceivedExchangeForAudio(String exchange);
+
   ContestType create({
     required String stationCallsign,
     required DxccManager dxccManager,
@@ -89,6 +93,10 @@ abstract class NumericContestDefinition extends ContestDefinition {
 
   /// Characters the operator may type for the received exchange.
   RegExp get allowExchangeRegex => RegExp('[0-9]');
+
+  @override
+  String formatReceivedExchangeForAudio(String exchange) =>
+      formatExchangeForAudioDigits(exchange, exchangeAudioDigits);
 
   @override
   ContestType create({

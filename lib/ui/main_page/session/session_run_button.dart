@@ -68,18 +68,17 @@ class _SessionRunButtonState extends ConsumerState<SessionRunButton> {
   /// Pause, resume and the guarded resuming window are fully handled here.
   bool _handlePhaseAction() {
     final manager = ref.read(contestManagerProvider);
-    switch (widget.status.phase) {
-      case ContestSessionPhase.running:
-        manager.pauseContest();
-        return true;
-      case ContestSessionPhase.paused:
-        manager.beginResume();
-        return true;
-      case ContestSessionPhase.resuming:
-        return true;
-      case ContestSessionPhase.idle:
-        return false;
+    final phase = widget.status.phase;
+    if (phase == ContestSessionPhase.running) {
+      manager.pauseContest();
+      return true;
     }
+    if (phase == ContestSessionPhase.paused) {
+      manager.beginResume();
+      return true;
+    }
+    return phase == ContestSessionPhase.resuming ||
+        phase == ContestSessionPhase.settling;
   }
 
   /// Unlocks the browser key guard and makes sure the audio engine is up.
@@ -174,5 +173,6 @@ class _SessionRunButtonState extends ConsumerState<SessionRunButton> {
     ContestSessionPhase.running => l10n.pauseTraining,
     ContestSessionPhase.paused ||
     ContestSessionPhase.resuming => l10n.resumeTraining,
+    ContestSessionPhase.settling => l10n.sessionStatusSettling,
   };
 }

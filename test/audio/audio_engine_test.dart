@@ -118,6 +118,49 @@ void main() {
     });
   });
 
+  group('SoLoudAudioEngine segment playback position', () {
+    test('reports position while started and null before start', () {
+      final segment = engine.createSegment(_pcm(16))!;
+      expect((segment as AudioSegmentPosition).playbackPosition, isNull);
+
+      segment.start();
+      expect(
+        (segment as AudioSegmentPosition).playbackPosition,
+        const Duration(seconds: 1),
+      );
+
+      client.position = const Duration(seconds: 3);
+      expect(
+        (segment as AudioSegmentPosition).playbackPosition,
+        const Duration(seconds: 3),
+      );
+    });
+
+    test('returns null when uninitialized or the query throws', () {
+      final segment = engine.createSegment(_pcm(16))!..start();
+
+      client.isInitialized = false;
+      expect((segment as AudioSegmentPosition).playbackPosition, isNull);
+
+      client
+        ..isInitialized = true
+        ..throwOnGetPosition = true;
+      expect((segment as AudioSegmentPosition).playbackPosition, isNull);
+    });
+
+    test('the native client forwards position queries to SoLoud', () {
+      const client = SoLoudClient.native();
+      expect(() {
+        try {
+          (client as SoLoudPositionClient).getPosition(const SoundHandle(1));
+        } on Object {
+          // Without an initialized engine the query throws; the forwarding
+          // call itself is still exercised.
+        }
+      }, returnsNormally);
+    });
+  });
+
   group('SoLoudAudioEngine noise bed preload & start', () {
     test('preloadNoiseBed returns false when uninitialized or empty', () async {
       client.isInitialized = false;

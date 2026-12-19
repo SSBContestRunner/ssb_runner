@@ -26,12 +26,12 @@ import 'package:ssb_runner/platform/lifecycle/app_lifecycle_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/training/listening_review/qso_result.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/audio_monitor_providers.dart';
 import 'package:ssb_runner/ui/main_page/session_panel.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 import 'package:toastification/toastification.dart';
 
@@ -233,6 +233,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(harness.manager.startCalls, 1);
+    expect(tester.takeException(), isNull);
+
+    await harness.tearDown(tester);
+  });
+  testWidgets('a settling run shows the saving label and note', (tester) async {
+    final harness = await _Harness.create(phase: ContestSessionPhase.settling);
+    await harness.pump(tester);
+
+    expect(find.text('Saving'), findsWidgets);
+    expect(find.text('Saving this run…'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await harness.tearDown(tester);

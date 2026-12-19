@@ -14,7 +14,11 @@ export 'package:ssb_runner/contest_run/new/contest_plan_outcome.dart'
 export 'package:ssb_runner/contest_run/new/contest_run_launcher.dart'
     show createContestRunManager;
 export 'package:ssb_runner/contest_run/new/contest_run_spec.dart'
-    show ContestEngineDeps, ContestRunCallbacks, ContestRunSpec;
+    show
+        ContestEngineDeps,
+        ContestRunAnswerCallbacks,
+        ContestRunCallbacks,
+        ContestRunSpec;
 export 'package:ssb_runner/contest_run/new/run_plan.dart'
     show
         RecordedRunHeader,

@@ -73,6 +73,8 @@ void main() {
             exchangeCorrect: '001',
             accentDir: const Value('US'),
             phonicType: const Value('standard'),
+            isMarked: const Value(true),
+            exchangeReadText: const Value('zero zero one'),
           ),
         );
     await source
@@ -100,9 +102,12 @@ void main() {
     final parsed = parseHistoryBackup(exported.bytes);
     expect(parsed.qsoCount, 1);
     expect(parsed.eventCount, 1);
+    expect(parsed.practiceRunCount, 1);
     expect(parsed.sessionReviewCount, 1);
     expect(parsed.qsos.single.callsign, 'K1ABC');
     expect(parsed.qsos.single.accentDir, 'US');
+    expect(parsed.qsos.single.isMarked, isTrue);
+    expect(parsed.qsos.single.exchangeReadText, 'zero zero one');
     expect(parsed.events.single.runId, 'run-1');
 
     final target = AppDatabase(NativeDatabase.memory());
@@ -120,6 +125,8 @@ void main() {
     final qsos = await target.qsoTable.select().get();
     expect(qsos.single.id, 7);
     expect(qsos.single.callsign, 'K1ABC');
+    expect(qsos.single.isMarked, isTrue);
+    expect(qsos.single.exchangeReadText, 'zero zero one');
     final events = await target.eventLogTable.select().get();
     expect(events.single.id, 3);
     expect(events.single.eventType, 'answer');
@@ -377,6 +384,127 @@ void main() {
             (error) => error.message,
             'message',
             'qso contains duplicate ids',
+          ),
+        ),
+      );
+    });
+  });
+
+  group('v2 catalogue validation', () {
+    List<int> encodeV2({
+      List<Object?> qsos = const <Object?>[],
+      List<Object?> runs = const <Object?>[],
+      Map<String, int>? counts,
+    }) => utf8.encode(
+      jsonEncode(<String, Object?>{
+        ..._minimalBackup(schemaVersion: 8, counts: counts),
+        'formatVersion': 2,
+        'qso': qsos,
+        'practiceRuns': runs,
+        'sessionReviews': <Object?>[],
+      }),
+    );
+
+    Map<String, Object?> runJson({
+      String runId = 'run-1',
+      String source = 'qso',
+      String? reviewJson,
+      num effective = 0,
+    }) => <String, Object?>{
+      'runId': runId,
+      'summarySource': source,
+      'reviewJson': reviewJson,
+      'effectiveQsoCount': effective,
+      'correctQsoCount': 0,
+      'totalRecordCount': 0,
+      'errorRecordCount': 0,
+      'markedRecordCount': 0,
+    };
+
+    test('accepts a v2 catalogue with marks and exchange text', () {
+      final backup = parseHistoryBackup(
+        encodeV2(
+          qsos: <Object?>[
+            <String, Object?>{
+              ..._qsoJson(),
+              'isMarked': true,
+              'exchangeReadText': 'zero zero one',
+            },
+          ],
+          runs: <Object?>[runJson(effective: 1)],
+          counts: <String, int>{
+            'qso': 1,
+            'eventLog': 0,
+            'practiceRun': 1,
+            'sessionReview': 0,
+          },
+        ),
+      );
+
+      expect(backup.practiceRunCount, 1);
+      expect(backup.qsos.single.isMarked, isTrue);
+      expect(backup.qsos.single.exchangeReadText, 'zero zero one');
+      expect(backup.catalog.single.summarySource, 'qso');
+    });
+
+    test('rejects a QSO that references an unknown run', () {
+      expect(
+        () => parseHistoryBackup(
+          encodeV2(
+            qsos: <Object?>[_qsoJson()],
+            runs: <Object?>[runJson(runId: 'other')],
+          ),
+        ),
+        throwsA(
+          isA<HistoryBackupException>().having(
+            (error) => error.message,
+            'message',
+            contains('unknown run'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects an unknown catalogue source', () {
+      expect(
+        () => parseHistoryBackup(
+          encodeV2(runs: <Object?>[runJson(source: 'bogus')]),
+        ),
+        throwsA(
+          isA<HistoryBackupException>().having(
+            (error) => error.message,
+            'message',
+            contains('summarySource is unknown'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects an unreadable review snapshot', () {
+      expect(
+        () => parseHistoryBackup(
+          encodeV2(runs: <Object?>[runJson(reviewJson: 'not json')]),
+        ),
+        throwsA(
+          isA<HistoryBackupException>().having(
+            (error) => error.message,
+            'message',
+            contains('reviewJson is not a review'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects negative catalogue counts', () {
+      expect(
+        () => parseHistoryBackup(
+          encodeV2(runs: <Object?>[runJson(effective: -1)]),
+        ),
+        throwsA(
+          isA<HistoryBackupException>().having(
+            (error) => error.message,
+            'message',
+            contains('must not be negative'),
           ),
         ),
       );

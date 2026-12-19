@@ -5,6 +5,11 @@ import 'package:flutter_soloud/flutter_soloud.dart';
 
 /// Thin passthrough around [SoLoud.instance] for testability
 /// (docs/design/test_coverage_95_design.md §3, Seam #3).
+/// Optional position query; fakes need not implement it.
+abstract interface class SoLoudPositionClient {
+  Duration getPosition(SoundHandle handle);
+}
+
 abstract interface class SoLoudClient {
   const factory native() = _NativeSoLoudClient;
 
@@ -43,7 +48,7 @@ abstract interface class SoLoudClient {
   Future<void> disposeSource(AudioSource source);
 }
 
-class _NativeSoLoudClient implements SoLoudClient {
+class _NativeSoLoudClient implements SoLoudClient, SoLoudPositionClient {
   const new([this._soloud]);
 
   final SoLoud? _soloud;
@@ -97,6 +102,9 @@ class _NativeSoLoudClient implements SoLoudClient {
 
   @override
   Future<void> stop(SoundHandle handle) => _instance.stop(handle);
+
+  @override
+  Duration getPosition(SoundHandle handle) => _instance.getPosition(handle);
 
   @override
   Future<void> disposeSource(AudioSource source) =>

@@ -29,11 +29,11 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/state/qso_console_providers.dart';
+import 'package:ssb_runner/training/listening_review/qso_result.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/qso_console.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 
 import '../helpers/qso_result_fixture.dart';
 import '../helpers/qso_test_rig.dart';

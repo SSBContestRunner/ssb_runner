@@ -53,13 +53,17 @@ class StationExchangeBuilder {
       buildMyExchangeText(plan: plan, context: context, qsoNumber: qsoNumber);
 
   /// Received exchange -> spoken form. Letters pass through untouched.
-  String formatExchangeForAudio(String exchange) {
-    final trimmed = exchange.trim();
-    if (trimmed.isEmpty) return trimmed;
-    final isNumeric = trimmed.codeUnits.every(
-      (unit) => unit >= 0x30 && unit <= 0x39,
-    );
-    if (!isNumeric) return trimmed;
-    return formatExchangeNumber(trimmed, exchangeAudioDigits);
-  }
+  String formatExchangeForAudio(String exchange) =>
+      formatExchangeForAudioDigits(exchange, exchangeAudioDigits);
+}
+
+/// Received exchange -> spoken form using the contest's audio digit width.
+String formatExchangeForAudioDigits(String exchange, int audioDigits) {
+  final trimmed = exchange.trim();
+  if (trimmed.isEmpty) return trimmed;
+  final isNumeric = trimmed.codeUnits.every(
+    (unit) => unit >= 0x30 && unit <= 0x39,
+  );
+  if (!isNumeric) return trimmed;
+  return formatExchangeNumber(trimmed, audioDigits);
 }

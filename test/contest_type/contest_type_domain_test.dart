@@ -48,6 +48,8 @@ QsoTableData _qso(String call) => QsoTableData(
   callsignCorrect: call,
   exchange: '24',
   exchangeCorrect: '24',
+
+  isMarked: false,
 );
 
 void main() {

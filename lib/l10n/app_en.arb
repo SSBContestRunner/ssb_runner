@@ -1327,5 +1327,206 @@
         "type": "String"
       }
     }
-  }
+  },
+  "listeningReviewTitle": "Listening review",
+  "listeningReviewUnavailable": "Listening review is unavailable while a session is active.",
+  "backToMain": "Home",
+  "statMarked": "Marked",
+  "trainingReviewListeningCard": "Listening review",
+  "trainingReviewListeningCardBody": "Replay all {count} QSOs one by one, including the calls you copied correctly.",
+  "@trainingReviewListeningCardBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trainingReviewListeningNoDetails": "This run has no per-QSO details to replay.",
+  "logMarkedChip": "{count} marked",
+  "@logMarkedChip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "markRecord": "Mark for review",
+  "unmarkRecord": "Remove review mark",
+  "markSaveFailed": "Could not save the mark. Restored the previous state; please retry.",
+  "reviewRecentRun": "Review latest run",
+  "practiceRunCountAll": "{total} runs",
+  "@practiceRunCountAll": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "practiceRunCountMatching": "{count} matching runs",
+  "@practiceRunCountMatching": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "practiceRunOrderDesc": "Newest first",
+  "filterAllMonths": "All months",
+  "filterAllContests": "All contests",
+  "filterAllModes": "All modes",
+  "filterAllDifficulties": "All difficulties",
+  "filterMarkedOnly": "Marked runs only",
+  "filterReset": "Reset",
+  "historyColumnTime": "Practice time",
+  "historyColumnContest": "Contest",
+  "historyColumnMode": "Mode",
+  "historyColumnDifficulty": "Difficulty",
+  "historyColumnQso": "QSOs",
+  "historyColumnAccuracy": "Accuracy",
+  "historyColumnErrors": "Errors",
+  "historyColumnMarked": "Marked",
+  "historyEmptyTitle": "No practice runs yet",
+  "historyEmptyBody": "Finish a training run and its QSO details will be saved here.",
+  "historyNoMatchTitle": "No matching runs",
+  "historyNoMatchBody": "Change the filters or reset them and try again.",
+  "historyLoadFailed": "Could not load practice history",
+  "historyUnknownTime": "Time unknown",
+  "historyApproxTime": "approx. {time}",
+  "@historyApproxTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "historyUnknownContest": "Unknown contest",
+  "historyUnknownValue": "Unknown",
+  "historyLoadingMore": "Loading more…",
+  "historyMigrationProgress": "Organizing history {done}/{total}",
+  "@historyMigrationProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "backToPracticeHistory": "Practice history",
+  "previousRun": "Previous",
+  "nextRun": "Next",
+  "detailQsoWithDuplicates": "{effective} effective · {actual} records",
+  "@detailQsoWithDuplicates": {
+    "placeholders": {
+      "effective": {
+        "type": "int"
+      },
+      "actual": {
+        "type": "int"
+      }
+    }
+  },
+  "detailQsoCount": "{count} QSOs",
+  "@detailQsoCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCorrections": "{count} corrections",
+  "@detailCorrections": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailFilterAll": "All",
+  "detailFilterReview": "To review",
+  "detailFilterMarked": "Marked",
+  "detailFilterErrors": "Errors",
+  "detailFilterCorrect": "Correct",
+  "detailColumnMark": "Mark",
+  "detailColumnUtc": "UTC",
+  "detailColumnHeardCall": "Copied call",
+  "detailColumnCorrectCall": "Correct call",
+  "detailColumnExchange": "Exchange",
+  "detailColumnResult": "Result",
+  "detailColumnReplay": "Replay",
+  "detailResultCorrect": "Correct",
+  "detailResultCallError": "Call error",
+  "detailResultExchangeError": "Exchange error",
+  "replayContentLabel": "Replay content",
+  "replayContentBoth": "Call + exchange",
+  "replayContentCallOnly": "Call only",
+  "replayContentExchangeOnly": "Exchange only",
+  "replayReasonMissingMetadata": "Missing voice metadata",
+  "replayReasonMissingPhonicDirs": "Missing phonic clips",
+  "replayReasonPhonicMismatch": "Phonic clips do not match the text",
+  "replayReasonMissingExchangeText": "Missing spoken exchange text",
+  "replayReasonUnknownContest": "Original contest is unknown",
+  "replayNoAudioAvailable": "No audio available",
+  "playerReplaying": "Replaying",
+  "playerReplayAgain": "Play again",
+  "playerStop": "Stop",
+  "playerPlay": "Play",
+  "playerProgress": "{current} / {total}",
+  "@playerProgress": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "detailNoDetailsTitle": "No per-QSO details",
+  "detailNoDetailsBody": "Only the score summary was saved for this run, so per-QSO replay and blind review are unavailable.",
+  "detailLegacySummary": "Historical data is incomplete; date, score or duration may be unknown.",
+  "detailLoadFailed": "Could not load this run",
+  "blindReviewTitle": "Blind review",
+  "blindPlay": "Play",
+  "blindReplay": "Play again",
+  "blindInputLabel": "Temporary copy",
+  "blindInputHint": "Type the callsign you heard (not saved)",
+  "blindReveal": "Reveal answer",
+  "blindCorrectCallLabel": "Correct call",
+  "blindOriginalCopyLabel": "Original copy",
+  "blindOriginalResultLabel": "Original result",
+  "blindNext": "Next question",
+  "blindFinish": "Finish review",
+  "blindExit": "Exit blind review",
+  "blindProgress": "Question {current} / {total}",
+  "@blindProgress": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "blindNoReplayable": "No replayable records in this filter",
+  "blindCompleted": "Blind review complete",
+  "blindTemporaryNote": "Temporary input is not written to training records or scores.",
+  "blindHiddenSemantics": "Blind review question, answer hidden",
+  "blindRevealedSemantics": "Blind review answer revealed",
+  "blindCallError": "Call error",
+  "blindExchangeError": "Exchange error",
+  "blindResultCorrect": "Correct",
+  "replayInterruptedGeneric": "Interrupted previous clip",
+  "replayStoppedGeneric": "Replay stopped",
+  "replayFailedGeneric": "Replay failed",
+  "replayFailedAudioUnavailable": "Audio device unavailable",
+  "replayFailedMissingVoice": "Voice clip missing",
+  "replayFailedCompose": "Voice synthesis failed",
+  "replayFailedEmpty": "No audio was produced",
+  "replayFailedRowMissing": "Record no longer exists",
+  "sessionStatusSettling": "Saving",
+  "sessionSettlingNote": "Saving this run…",
+  "settlementFailed": "Saving the run failed. Recoverable data was kept."
 }

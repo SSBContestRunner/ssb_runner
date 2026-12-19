@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_metrics.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_dialog.dart';
 
 class QsoLogPanel extends ConsumerWidget {
@@ -16,6 +16,7 @@ class QsoLogPanel extends ConsumerWidget {
     final qsos = ref.watch(qsoRecordListProvider);
     final correctionRows = ref.watch(qsoCorrectionsProvider);
     final corrections = correctionRows.length;
+    final marked = qsos.where((qso) => qso.isMarked).length;
 
     return Container(
       decoration: BoxDecoration(
@@ -33,28 +34,7 @@ class QsoLogPanel extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Row(
                 children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.qsoRecordsTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 1),
-                        Text(
-                          l10n.logSubtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: _LogTitle(context, l10n)),
                   _LogChip(
                     chip: (
                       label: l10n.logCount(qsos.length),
@@ -75,6 +55,15 @@ class QsoLogPanel extends ConsumerWidget {
                           showQsoVoiceReplayDialog(context, correctionRows),
                     ),
                   ],
+                  const SizedBox(width: 6),
+                  _LogChip(
+                    chip: (
+                      label: l10n.logMarkedChip(marked),
+                      background: scheme.tertiaryContainer,
+                      foreground: scheme.onTertiaryContainer,
+                    ),
+                    icon: Icons.star_rounded,
+                  ),
                 ],
               ),
             ),
@@ -86,6 +75,35 @@ class QsoLogPanel extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _LogTitle extends StatelessWidget {
+  const new(this.context, this.l10n);
+
+  final BuildContext context;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext _) => Column(
+    mainAxisAlignment: MainAxisAlignment.center,
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        l10n.qsoRecordsTitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      const SizedBox(height: 1),
+      Text(
+        l10n.logSubtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ],
+  );
 }
 
 class _LogChip extends StatelessWidget {
@@ -177,6 +195,11 @@ class _LogHeader extends StatelessWidget {
                 width: qsoCorrectionsColumnWidth,
                 child: _headerCell(l10n.tableCorrections, style),
               ),
+              if (constraints.maxWidth >= qsoMarkColumnMinWidth)
+                SizedBox(
+                  width: qsoMarkColumnWidth,
+                  child: _headerCell('', style),
+                ),
               if (showReplay) const SizedBox(width: qsoReplayColumnWidth),
             ],
           );

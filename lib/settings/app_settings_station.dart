@@ -1,6 +1,12 @@
 part of 'app_settings.dart';
 
 extension AppSettingsStation on AppSettings {
+  bool get listeningReviewMigrationCompleted =>
+      _prefs.getBool(_settingListeningReviewMigration) ?? false;
+
+  set listeningReviewMigrationCompleted(bool value) =>
+      unawaited(_prefs.setBool(_settingListeningReviewMigration, value));
+
   String get contestId =>
       _prefs.getString(_settingContestId) ?? ContestRegistry.all.first.id;
 

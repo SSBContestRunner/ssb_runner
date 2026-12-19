@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssb_runner/db/app_database.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
+import 'package:ssb_runner/training/listening_review/qso_result_mapping.dart';
 
 QsoTableData _qso({
   required int id,
@@ -23,6 +23,8 @@ QsoTableData _qso({
     phonicType: accentDir == null ? null : 'standard',
     callPhonicDirs: accentDir == null ? null : 'ICAO,Number,ICAO,ICAO,ICAO',
     exchangePhonicDirs: accentDir == null ? null : 'Number,Number,Number',
+
+    isMarked: false,
   );
 }
 

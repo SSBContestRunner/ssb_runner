@@ -207,6 +207,7 @@ QsoTransitionDefinition _spSubmit(
       correct: state.copied,
       submitted: copied,
       accentDir: state.accentDir,
+      marked: input.marked,
     ),
     AdvanceAfterSignOff(workedCallsign: state.currentCallAnswer),
   ]);

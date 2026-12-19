@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings_ports.dart';
+import 'package:ssb_runner/training/listening_review/replay_content.dart';
 import 'package:ssb_runner/update/update_channel.dart';
 
 part 'app_settings_station.dart';
@@ -180,6 +181,9 @@ const _settingFunctionKeyPrefix = 'setting_function_key_';
 const _settingFunctionKeyRepairNotice = 'setting_function_key_repair_notice';
 const _spareValue = 'spare';
 const _settingSessionHistory = 'setting_session_history';
+const _settingListeningReviewMigration =
+    'setting_listening_review_migration_v1';
+const _settingReplayContent = 'setting_listening_review_replay_content';
 const _settingQuestionSeed = 'setting_question_seed';
 const _settingAudioSeed = 'setting_audio_seed';
 const _settingPendingQuestionSeed = 'setting_pending_question_seed';

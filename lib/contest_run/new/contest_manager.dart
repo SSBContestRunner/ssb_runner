@@ -16,7 +16,7 @@ part 'contest_manager_update.dart';
 
 /// Lifecycle of a timed run. [resuming] is the 3-2-1 window before a paused
 /// run continues; audio and the clock stay frozen until it completes.
-enum ContestSessionPhase { idle, running, paused, resuming }
+enum ContestSessionPhase { idle, running, paused, resuming, settling }
 
 /// Owns the session lifecycle and the public state the UI reads.
 ///
@@ -65,6 +65,27 @@ class ContestManager {
     reviews: _reviewStreamController,
   );
 
+  final ContestQuestionMarks _questionMarks = ContestQuestionMarks();
+  final _settlementFailureController = StreamController<String>.broadcast();
+  Future<bool>? _pendingCompletion;
+
+  /// Failures of the asynchronous settlement save; UI shows a notice.
+  Stream<String> get settlementFailureStream =>
+      _settlementFailureController.stream;
+
+  /// In-memory star state of the current question.
+  ContestQuestionMarks get questionMarks => _questionMarks;
+
+  bool get canToggleQuestionMark =>
+      _isContestRunning &&
+      _sessionPhase == ContestSessionPhase.running &&
+      (contestRunningManager?.acceptsDraftMark ?? false);
+
+  void toggleQuestionMark() {
+    if (!canToggleQuestionMark) return;
+    _questionMarks.toggle();
+  }
+
   late final ContestRunStarter _starter = ContestRunStarter(
     engine: ContestRunStartEngine(
       settings: appSettings,
@@ -73,8 +94,11 @@ class ContestManager {
     ),
     records: _records,
     callbacks: ContestRunCallbacks(
-      onAnswerGenerated: _recordAnswer,
-      onAnswersExhausted: (reason) => stopContest(reason: reason),
+      answers: ContestRunAnswerCallbacks(
+        onAnswerGenerated: _recordAnswer,
+        onAnswersExhausted: _stopOnAnswersExhausted,
+      ),
+      marks: _questionMarks,
     ),
     hooks: ContestRunStartHooks(
       reset: () {
@@ -135,92 +159,6 @@ class ContestManager {
   final List<TrainingRunEvent> _eventLog = [];
   String _answerSourceName = 'live';
 
-  void _setSessionPhase(ContestSessionPhase phase, {String reason = ''}) {
-    if (_sessionPhase == phase) {
-      return;
-    }
-    final previous = _sessionPhase;
-    _sessionPhase = phase;
-    log.info(
-      'session phase',
-      tag: 'contest',
-      fields: {
-        'from': previous.name,
-        'to': phase.name,
-        if (reason.isNotEmpty) 'reason': reason,
-      },
-    );
-    _sessionPhaseStreamController.sink.add(phase);
-  }
-
-  void _recordAnswer(ContestAnswer answer) {
-    log.info(
-      'Answer served',
-      tag: 'contest.answer',
-      fields: {
-        'runId': _activeRun?.runId,
-        'questionIndex': _eventLog.length + 1,
-        'answerSource': _answerSourceName,
-        'elapsedMs': contestTimer.elapseTime.inMilliseconds,
-        'call': answer.callSign,
-        'exchange': answer.exchange,
-        'pileupCallsigns': answer.pileupCallsigns,
-        if (answer.pileupExchanges.length > 1)
-          'pileupExchanges': answer.pileupExchanges,
-      },
-    );
-    _eventLog.add(
-      TrainingRunEvent(
-        elapsedMs: contestTimer.elapseTime.inMilliseconds,
-        type: 'answer',
-        answer: TrainingRecordedAnswer(
-          callsign: answer.callSign,
-          exchange: answer.exchange,
-          pileupCallsigns: answer.pileupCallsigns,
-          pileupExchanges: answer.pileupExchanges,
-        ),
-        modeId: answer.mode.id,
-      ),
-    );
-  }
-
-  /// Start hooks: the starter published the run it froze.
-  void _adoptRun(
-    TrainingRunMetadata run,
-    ContestType type, {
-    required bool isReplay,
-  }) {
-    _activeRun = run;
-    _activeContestType = type;
-    _answerSourceName = isReplay ? 'recorded-replay' : 'live';
-  }
-
-  /// Start hooks: the running manager exists, so the run may be announced.
-  void _bindRun(String runId, ContestRunningManager manager) {
-    _contestTypeStreamController.sink.add(manager.deps.contestType);
-    // Emit the run id only once the new running manager is in place: listeners
-    // (score area, QSO list) immediately bind to `contestRunningManager`, so an
-    // early emit would bind them to the previous run.
-    contestRunningManager = manager;
-    _contestRunIdStreamController.sink.add(runId);
-    _currentContestRunId = runId;
-    _isContestRunning = true;
-    _isContestRunningStreamController.sink.add(true);
-    _setSessionPhase(ContestSessionPhase.running);
-  }
-
-  /// Start hooks: the run-start header row is in the log.
-  void _onHeaderPersisted(String runId, int elapsedMs) {
-    if (_activeRun?.runId == runId) {
-      _audioPlayer.recordDbHeaderMs(elapsedMs);
-    }
-    log.info(
-      'run-start header persisted',
-      tag: 'audio.latency',
-      fields: <String, Object?>{'runId': runId, 'dbHeaderMs': elapsedMs},
-    );
-  }
-
   Future<RunStartResult> startContest() => _starter.start();
 
   /// Freezes the run. Pause and resume are button-only: no keyboard shortcut
@@ -274,58 +212,33 @@ class ContestManager {
     contestTimer.resume();
   }
 
+  void _stopOnAnswersExhausted(String reason) => stopContest(reason: reason);
+
   void stopContest({String reason = 'stopped'}) {
-    if (!_isContestRunning) {
+    if (!_isContestRunning || _pendingCompletion != null) {
       return;
     }
 
     final run = _activeRun;
     final contestType = _activeContestType;
+    final runningManager = contestRunningManager;
+    final endedAt = DateTime.now().toUtc();
     // Clear the live snapshot before any end-of-run event reaches listeners,
     // so every subscriber reads `activeRun == null` on the very same frame the
-    // session goes idle and falls back to ordinary settings.
+    // session leaves the running state and falls back to ordinary settings.
     _activeRun = null;
-    log.info(
-      'Training stopped',
-      tag: 'contest',
-      fields: {
-        'runId': run?.runId,
-        'elapsedMs': contestTimer.elapseTime.inMilliseconds,
-        'answerCount': _eventLog.length,
-        'reason': reason,
-      },
-    );
-
-    contestTimer.stop();
-    contestRunningManager?.stop();
-
-    _audioPlayer
-      ..setTrainingProfile(null)
-      ..stopPlay();
-
-    _isContestRunning = false;
-    _isContestRunningStreamController.sink.add(false);
-    _setSessionPhase(ContestSessionPhase.idle);
-
-    // Prepare the next run's floor while the app sits on standby.
-    prepareNoiseBedForNextRun(
-      settings: appSettings,
-      isAudioActive: _audioPlayer.isPlaying,
-    );
-
+    _logStopped(run, reason);
+    _leaveRunningState(runningManager);
     if (run == null || contestType == null) {
+      _finishSettlement();
       return;
     }
-    // Snapshot and clear now, then persist before announcing the review: the
-    // review stream is what callers and tests treat as "run fully saved".
-    final events = List<TrainingRunEvent>.of(_eventLog);
-    _eventLog.clear();
-    final pending = _completeRun(run, contestType, reason, events);
-    _pendingCompletion = pending;
-    unawaited(pending);
+    _startSettlement(run, contestType, reason, (
+      events: List<TrainingRunEvent>.of(_eventLog),
+      endedAt: endedAt,
+      runningManager: runningManager,
+    ));
   }
-
-  Future<bool>? _pendingCompletion;
 
   /// Stops a live run (normal stop path) and waits for every pending save.
   ///
@@ -355,6 +268,7 @@ class ContestManager {
   /// While a session runs it uses the contest type frozen at start (identical
   /// to what is actually transmitted); on standby it previews the next session
   /// from the current contest, callsign and station settings.
+
   String myExchangeFor(int qsoNumber) => _exchange.myExchangeFor(
     qsoNumber,
     live: _isContestRunning ? _activeContestType : null,
@@ -372,10 +286,12 @@ class ContestManager {
   /// periodic timers behind.
   void dispose() {
     contestTimer.stop();
+    _questionMarks.dispose();
     unawaited(_contestRunIdStreamController.close());
     unawaited(_isContestRunningStreamController.close());
     unawaited(_sessionPhaseStreamController.close());
     unawaited(_contestTypeStreamController.close());
     unawaited(_reviewStreamController.close());
+    unawaited(_settlementFailureController.close());
   }
 }

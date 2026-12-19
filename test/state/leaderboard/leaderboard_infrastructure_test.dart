@@ -15,6 +15,8 @@ import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/contest_run/ranked/ranked_journal.dart';
 import 'package:ssb_runner/db/app_database.dart';
+import 'package:ssb_runner/db/practice_run_detail_store.dart';
+import 'package:ssb_runner/db/practice_run_list_store.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/leaderboard/credential_store.dart';
@@ -26,6 +28,10 @@ import 'package:ssb_runner/state/leaderboard/leaderboard_credential_vault.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_endpoint.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_json_reader.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_types.dart';
+import 'package:ssb_runner/state/listening_review/practice_run_store_providers.dart';
+import 'package:ssb_runner/training/listening_review/practice_run_filter.dart';
+import 'package:ssb_runner/training/listening_review/practice_run_models.dart';
+import 'package:ssb_runner/training/ranked_run_summary.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_run_result.dart';
@@ -477,29 +483,70 @@ void main() {
     expect(await journal.load('missing'), isNull);
 
     final sink = container.read(leaderboardReviewSinkProvider);
-    final review = TrainingRunReview(
-      metadata: TrainingRunMetadata(
-        session: const TrainingSession(
-          contestId: kContestId,
-          contestName: kContestId,
-          modeId: kModeId,
-          difficultyId: kDifficultyId,
-        ),
-        environment: const TrainingRunEnvironment(
-          seeds: TrainingSeeds(questionSeed: 1, audioSeed: 2),
-        ),
-        start: TrainingRunStart(runId: 'run_1', startedAt: DateTime.utc(2026)),
-      ),
-      tally: const TrainingRunTally(
-        score: TrainingRunScore(score: 0, qsoCount: 0, correctCount: 0),
-        errors: TrainingRunErrors(callsignErrors: 0, exchangeErrors: 0),
-      ),
-      timing: TrainingRunTiming(endedAt: DateTime.utc(2026, 1, 1, 0, 30)),
-    );
+    expect(container.read(listeningReviewRevisionProvider), 0);
+    final review =
+        TrainingRunReview(
+          metadata: TrainingRunMetadata(
+            session: const TrainingSession(
+              contestId: kContestId,
+              contestName: kContestId,
+              modeId: kModeId,
+              difficultyId: kDifficultyId,
+            ),
+            environment: const TrainingRunEnvironment(
+              seeds: TrainingSeeds(questionSeed: 1, audioSeed: 2),
+            ),
+            start: TrainingRunStart(
+              runId: 'run_1',
+              startedAt: DateTime.utc(2026),
+            ),
+          ),
+          tally: const TrainingRunTally(
+            score: TrainingRunScore(score: 12, qsoCount: 4, correctCount: 4),
+            errors: TrainingRunErrors(callsignErrors: 0, exchangeErrors: 0),
+          ),
+          timing: TrainingRunTiming(endedAt: DateTime.utc(2026, 1, 1, 0, 30)),
+        ).withRanked(
+          const RankedRunSummary(
+            verdict: RankedVerdict(
+              initialStatus: 'verified',
+              status: 'verified',
+            ),
+            score: RankedScore(
+              verifiedScore: 12,
+              verifiedQsoCount: 4,
+              normalizedScore: 40,
+            ),
+            pack: RankedPackIdentity(packHash: 'pack-1', packLength: 10),
+            versions: RankedVersions(
+              contentVersion: 'c1',
+              generatorVersion: 1,
+              rulesetVersion: 1,
+              seedPoolVersion: 1,
+            ),
+          ),
+        );
     await sink(review);
     expect(settings.sessionHistory, hasLength(1));
     expect(settings.sessionHistory.single.metadata.runId, 'run_1');
     expect(jsonEncode(review.toJson()).contains('run_1'), isTrue);
+
+    final page = await PracticeRunListStore(database)
+        .queryPage(PracticeRunFilter.all);
+    expect(page.items.map((item) => item.runId), ['run_1']);
+    expect(page.items.single.setup.source, PracticeRunSource.review);
+    expect(page.items.single.counts.hasDetails, isFalse);
+
+    final entry = await PracticeRunDetailStore(database).findEntry('run_1');
+    expect(entry, isNotNull);
+    expect(entry!.summary.counts.effectiveQsoCount, 4);
+    expect(entry.summary.counts.correctQsoCount, 4);
+    expect(entry.summary.counts.totalRecordCount, 0);
+    expect(entry.summary.counts.errorRecordCount, 0);
+    final decoded = decodePracticeReview(entry.reviewJson);
+    expect(decoded?.ranked?.verdict.status, 'verified');
+    expect(decoded?.ranked?.pack.packHash, 'pack-1');
+    expect(container.read(listeningReviewRevisionProvider), 1);
   });
 }
 

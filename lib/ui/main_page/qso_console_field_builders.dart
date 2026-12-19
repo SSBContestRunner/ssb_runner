@@ -15,7 +15,11 @@ typedef QsoEditableCellBindings = ({
 });
 
 /// Builds the operator callsign input cell.
-Widget buildQsoCallField(AppLocalizations l10n, QsoEditableCellBindings cell) {
+Widget buildQsoCallField(
+  AppLocalizations l10n,
+  QsoEditableCellBindings cell, {
+  Widget? suffixIcon,
+}) {
   return QsoField(
     style: (
       height: cell.height,
@@ -27,7 +31,7 @@ Widget buildQsoCallField(AppLocalizations l10n, QsoEditableCellBindings cell) {
       fieldKey: const Key('call-field'),
       label: l10n.callLabel,
       suffix: l10n.autoUppercase,
-      suffixIcon: null,
+      suffixIcon: suffixIcon,
     ),
     editing: (
       controller: cell.controller,

@@ -31,6 +31,12 @@ abstract interface class AudioSegment {
   Future<void> dispose();
 }
 
+/// Optional capability of an engine segment to report its playback position.
+abstract interface class AudioSegmentPosition {
+  /// Current position, or null when the backend cannot report it.
+  Duration? get playbackPosition;
+}
+
 /// Creates and plays short PCM segments.
 ///
 /// The indirection keeps `AudioPlayer`'s queueing logic independent of the

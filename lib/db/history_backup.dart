@@ -4,13 +4,17 @@ import 'package:archive/archive.dart';
 import 'package:drift/drift.dart';
 import 'package:ssb_runner/contest_run/ranked/ranked_journal_events.dart';
 import 'package:ssb_runner/db/app_database.dart';
+import 'package:ssb_runner/db/listening_review_queries.dart';
+import 'package:ssb_runner/db/practice_run_write_store.dart';
+import 'package:ssb_runner/training/listening_review/practice_run_legacy_builder.dart';
+import 'package:ssb_runner/training/listening_review/practice_run_models.dart';
 import 'package:ssb_runner/training/session_review.dart';
 
 part 'history_backup_codec.dart';
 part 'history_backup_json.dart';
 
 const String _format = 'ssb-runner-history';
-const int _formatVersion = 1;
+const int _formatVersion = 2;
 const String _historyEntryName = 'history.json';
 
 /// Oldest schema a backup may come from. v2 is the first version with the
@@ -51,7 +55,7 @@ class HistoryBackup {
     required this.metadata,
     required this.qsos,
     required this.events,
-    required this.sessionReviews,
+    required this.catalog,
   });
 
   final ({
@@ -64,7 +68,7 @@ class HistoryBackup {
 
   final List<QsoTableData> qsos;
   final List<EventLogTableData> events;
-  final List<TrainingRunReview> sessionReviews;
+  final List<PracticeRunTableData> catalog;
 
   int get schemaVersion => metadata.schemaVersion;
   String get appVersion => metadata.appVersion;
@@ -73,7 +77,14 @@ class HistoryBackup {
 
   int get qsoCount => qsos.length;
   int get eventCount => events.length;
-  int get sessionReviewCount => sessionReviews.length;
+  int get practiceRunCount => catalog.length;
+  int get sessionReviewCount =>
+      catalog.where((row) => row.reviewJson != null).length;
+
+  /// Snapshot reviews restored from the catalogue, newest-data first.
+  List<TrainingRunReview> get sessionReviews => [
+    for (final row in catalog) ?decodeStoredReview(row.reviewJson),
+  ];
 }
 
 /// Replaces the database rows and the session list with [backup].
@@ -90,31 +101,23 @@ Future<void> restoreHistoryBackup(
     await database.delete(database.qsoTable).go();
     await database.delete(database.eventLogTable).go();
     await database.delete(database.prefixTable).go();
+    await database.delete(database.practiceRunTable).go();
 
     await database.batch((batch) {
       batch
+        ..insertAll(database.practiceRunTable, [
+          for (final row in backup.catalog)
+            listeningReviewCompanionFromData(row),
+        ])
         ..insertAll(database.qsoTable, [
-          for (final row in backup.qsos)
-            QsoTableCompanion.insert(
-              id: Value(row.id),
-              utcInSeconds: row.utcInSeconds,
-              runId: row.runId,
-              stationCallsign: row.stationCallsign,
-              callsign: row.callsign,
-              callsignCorrect: row.callsignCorrect,
-              exchange: row.exchange,
-              exchangeCorrect: row.exchangeCorrect,
-              accentDir: Value(row.accentDir),
-              phonicType: Value(row.phonicType),
-              callPhonicDirs: Value(row.callPhonicDirs),
-              exchangePhonicDirs: Value(row.exchangePhonicDirs),
-            ),
+          for (final row in backup.qsos) _qsoCompanion(row),
         ])
         ..insertAll(database.eventLogTable, eventRows);
     });
+    await PracticeRunWriteStore(database).refreshAllCounts();
   });
 
-  await replaceSessionHistory(backup.sessionReviews);
+  await replaceSessionHistory(backup.sessionReviews.take(30).toList());
 }
 
 /// Event rows a restore may write: local ranked drafts are process-local and
@@ -133,3 +136,20 @@ List<EventLogTableCompanion> _restorableEvents(
         createdAtUtc: row.createdAtUtc,
       ),
 ];
+
+QsoTableCompanion _qsoCompanion(QsoTableData row) => QsoTableCompanion.insert(
+  id: Value(row.id),
+  utcInSeconds: row.utcInSeconds,
+  runId: row.runId,
+  stationCallsign: row.stationCallsign,
+  callsign: row.callsign,
+  callsignCorrect: row.callsignCorrect,
+  exchange: row.exchange,
+  exchangeCorrect: row.exchangeCorrect,
+  accentDir: Value(row.accentDir),
+  phonicType: Value(row.phonicType),
+  callPhonicDirs: Value(row.callPhonicDirs),
+  exchangePhonicDirs: Value(row.exchangePhonicDirs),
+  isMarked: Value(row.isMarked),
+  exchangeReadText: Value(row.exchangeReadText),
+);

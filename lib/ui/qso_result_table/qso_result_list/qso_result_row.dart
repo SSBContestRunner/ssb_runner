@@ -1,25 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
+import 'package:ssb_runner/state/listening_review/practice_run_mark_controller.dart';
+import 'package:ssb_runner/training/listening_review/qso_result.dart';
+import 'package:ssb_runner/ui/listening_review/qso_mark_star_button.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_metrics.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_button.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
-
-/// Column metrics shared by the log header and every row so the labels stay
-/// aligned with the data.
-///
-/// A full HH:MM:SS timestamp at 13px needs 54px of Iosevka advance plus the
-/// 2 × [qsoCellPadding] cell padding; 84 leaves enough slack that it does not
-/// ellipsise.
-const double qsoUtcColumnWidth = 84;
-const double qsoCallColumnFlex = 105;
-const double qsoRstColumnWidth = 52;
-const double qsoExchangeColumnFlex = 100;
-const double qsoCorrectionsColumnWidth = 132;
-const double qsoReplayColumnWidth = 48;
-const double qsoCellPadding = 10;
-
-/// Below this width the replay action is dropped so the data columns keep
-/// their guaranteed widths instead of overflowing.
-const double qsoReplayColumnMinWidth = 420;
 
 /// Highlight state of a [QsoRecordRow].
 enum QsoRowEmphasis {
@@ -69,6 +54,7 @@ class QsoRecordRow extends StatelessWidget {
           showReplayColumn: showReplayColumn,
           showReplayButton:
               showReplayColumn && item.canReplay && onReplay != null,
+          showMarkColumn: constraints.maxWidth >= qsoMarkColumnMinWidth,
         );
       },
     );
@@ -78,6 +64,7 @@ class QsoRecordRow extends StatelessWidget {
     BuildContext context, {
     required bool showReplayColumn,
     required bool showReplayButton,
+    required bool showMarkColumn,
   }) {
     final scheme = Theme.of(context).colorScheme;
     return SizedBox(
@@ -109,6 +96,7 @@ class QsoRecordRow extends StatelessWidget {
                   context,
                   showReplayColumn: showReplayColumn,
                   showReplayButton: showReplayButton,
+                  showMarkColumn: showMarkColumn,
                 ),
               ),
               if (emphasis == QsoRowEmphasis.playing)
@@ -141,6 +129,7 @@ class QsoRecordRow extends StatelessWidget {
     BuildContext context, {
     required bool showReplayColumn,
     required bool showReplayButton,
+    required bool showMarkColumn,
   }) {
     final styles = _stylesOf(context);
     return [
@@ -161,6 +150,21 @@ class QsoRecordRow extends StatelessWidget {
           styles.corrections,
         ),
       ),
+      if (showMarkColumn)
+        SizedBox(
+          width: qsoMarkColumnWidth,
+          child: Center(
+            child: QsoMarkStarButton(
+              target: QsoMarkKey(runId: item.runId, qsoId: item.id),
+              appearance: (
+                marked: item.isMarked,
+                size: 18.0,
+                hitSize: 34.0,
+                semanticLabelSuffix: null,
+              ),
+            ),
+          ),
+        ),
       if (showReplayColumn)
         SizedBox(
           width: qsoReplayColumnWidth,
