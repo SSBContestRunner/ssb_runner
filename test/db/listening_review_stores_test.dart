@@ -333,6 +333,23 @@ void main() {
         PracticeRunMonth(november.year, november.month),
       ]);
     });
+
+    test(
+      'availableMonths orders months that fall in different years',
+      () async {
+        final older = DateTime.utc(2025, 12, 10, 12).millisecondsSinceEpoch;
+        final newer = DateTime.utc(2026, 1, 10, 12).millisecondsSinceEpoch;
+        await _insertRun(database, runId: 'run-old', startedAtUtc: older);
+        await _insertRun(database, runId: 'run-new', startedAtUtc: newer);
+
+        final months = await PracticeRunListStore(database).availableMonths();
+
+        expect(months.first.year, 2026);
+        expect(months.first.month, 1);
+        expect(months.last.year, 2025);
+        expect(months.last.month, 12);
+      },
+    );
   });
 
   group('PracticeRunDetailStore', () {

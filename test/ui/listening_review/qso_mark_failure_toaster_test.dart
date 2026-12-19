@@ -41,7 +41,7 @@ void main() {
 
       await pumpScopedApp(
         tester,
-        const Scaffold(body: LiveQuestionMarkButton()),
+        Scaffold(body: LiveQuestionMarkButton(key: UniqueKey())),
         overrides: [
           ...harness.overrides,
           canEditQuestionMarkProvider.overrideWithValue(false),
@@ -66,7 +66,7 @@ void main() {
 
       await pumpScopedApp(
         tester,
-        const Scaffold(body: LiveQuestionMarkButton()),
+        Scaffold(body: LiveQuestionMarkButton(key: UniqueKey())),
         overrides: [
           appDatabaseProvider.overrideWithValue(harness.database),
           appSettingsProvider.overrideWithValue(harness.settings),
@@ -95,7 +95,7 @@ void main() {
 
       await pumpScopedApp(
         tester,
-        const Scaffold(body: QsoMarkFailureToaster()),
+        Scaffold(body: QsoMarkFailureToaster(key: UniqueKey())),
         overrides: [
           ...harness.overrides,
           qsoMarkFailuresProvider.overrideWith((ref) => failures.stream),
@@ -130,7 +130,7 @@ void main() {
 
       await pumpScopedApp(
         tester,
-        const Scaffold(body: QsoMarkFailureToaster()),
+        Scaffold(body: QsoMarkFailureToaster(key: UniqueKey())),
         overrides: [
           ...harness.overrides,
           qsoMarkFailuresProvider.overrideWith(

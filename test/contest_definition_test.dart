@@ -298,6 +298,10 @@ void main() {
   test('received exchange audio padding follows the contest', () {
     expect(_type('CQ-WPX').formatExchangeForAudio('7'), '007');
     expect(_type('CQ-WW-SSB').formatExchangeForAudio('5'), '05');
+    expect(
+      ContestRegistry.byId('CQ-WW-SSB').formatReceivedExchangeForAudio('5'),
+      '05',
+    );
     expect(_type('IARU-HF').formatExchangeForAudio('5'), '05');
     expect(_type('JIDX-SSB').formatExchangeForAudio('5'), '05');
     expect(_type('ARRL-DX').formatExchangeForAudio('100'), '100');

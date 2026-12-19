@@ -44,6 +44,10 @@ QsoResult _row({
 );
 
 void main() {
+  test('the replay callsign mirrors the corrected call', () {
+    expect(_row(correctCall: 'K1ABC').replayCallsign, 'K1ABC');
+  });
+
   group('availability', () {
     test('a complete row is available for every content', () {
       final availability = qsoReplayAvailability(_row(exchangeReadText: '123'));

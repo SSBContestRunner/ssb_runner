@@ -27,7 +27,7 @@ void main() {
 
     await pumpScopedApp(
       tester,
-      const Scaffold(body: SettlementFailureToaster()),
+      Scaffold(body: SettlementFailureToaster(key: UniqueKey())),
       overrides: [
         ...harness.overrides,
         settlementFailureProvider.overrideWith((ref) => failures.stream),
@@ -59,7 +59,7 @@ void main() {
 
     await pumpScopedApp(
       tester,
-      const Scaffold(body: SettlementFailureToaster()),
+      Scaffold(body: SettlementFailureToaster(key: UniqueKey())),
       overrides: [
         ...harness.overrides,
         settlementFailureProvider.overrideWith(

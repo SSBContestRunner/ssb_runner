@@ -237,6 +237,16 @@ void main() {
 
     await harness.tearDown(tester);
   });
+  testWidgets('a settling run shows the saving label and note', (tester) async {
+    final harness = await _Harness.create(phase: ContestSessionPhase.settling);
+    await harness.pump(tester);
+
+    expect(find.text('Saving'), findsWidgets);
+    expect(find.text('Saving this run…'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await harness.tearDown(tester);
+  });
 }
 
 Future<void> _waitForStart(_PanelManager manager) async {

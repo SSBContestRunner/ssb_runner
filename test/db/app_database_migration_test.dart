@@ -84,6 +84,7 @@ void main() {
     final schema = PracticeRunSchema(NativeDatabase.memory());
     addTearDown(schema.close);
 
+    expect(schema.schemaVersion, 8);
     expect(
       schema.allTables.map((table) => table.actualTableName),
       contains('practice_run_table'),

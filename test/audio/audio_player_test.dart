@@ -260,6 +260,15 @@ void main() {
       await expectLater(player.waitUntilIdle(), completes);
     });
   });
+
+  test('playbackPosition reads the active engine segment position', () async {
+    expect(player.playbackPosition, isNull);
+    unawaited(player.startPlay());
+    player.addAudioData(_pcm());
+    engine.segments.single.playbackPosition = const Duration(seconds: 2);
+
+    expect(player.playbackPosition, const Duration(seconds: 2));
+  });
 }
 
 class FakeAudioEngine implements AudioEngine {
@@ -330,13 +339,16 @@ class FakeAudioEngine implements AudioEngine {
   }
 }
 
-class FakeAudioSegment implements AudioSegment {
+class FakeAudioSegment implements AudioSegment, AudioSegmentPosition {
   new({required this.hasVoice});
 
   final StreamController<void> _finished = StreamController<void>.broadcast();
 
   @override
   bool hasVoice;
+
+  @override
+  Duration? playbackPosition;
 
   bool started = false;
   bool stopped = false;

@@ -222,3 +222,12 @@ mixin _EffectRunner on ContestHandlerBase {
     return key != null;
   }
 }
+
+extension ContestHandlerWriteFlush on ContestHandlerBase {
+  /// Waits for every QSO write that has already started.
+  Future<void> flushPendingWrites() async {
+    while (_pendingWrites.isNotEmpty) {
+      await Future.wait(_pendingWrites.toList());
+    }
+  }
+}

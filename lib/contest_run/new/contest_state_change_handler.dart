@@ -7,7 +7,6 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 part 'contest_state_change_handler_effect.dart';
-part 'contest_state_change_handler_flush.dart';
 part 'contest_state_change_handler_prepared.dart';
 part 'contest_state_change_handler_round.dart';
 part 'contest_state_change_handler_transmit.dart';

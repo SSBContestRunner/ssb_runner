@@ -338,6 +338,24 @@ void main() {
     });
   });
 
+  test('catalogue state preserves omitted fields in copyWith', () {
+    const state = ListeningReviewCatalogState(
+      items: [],
+      counts: (total: 2, matching: 1),
+      pageInfo: (hasMore: true, loadingMore: false, cursor: null),
+    );
+
+    final unchanged = state.copyWith(items: const []);
+    expect(unchanged.counts, state.counts);
+    expect(unchanged.pageInfo, state.pageInfo);
+
+    final changed = state.copyWith(
+      pageInfo: (hasMore: false, loadingMore: true, cursor: null),
+    );
+    expect(changed.hasMore, isFalse);
+    expect(changed.loadingMore, isTrue);
+  });
+
   group('catalogue notifier', () {
     test('builds the first page with both counts', () async {
       final store = _FakeListStore(
@@ -441,6 +459,35 @@ void main() {
       failNext = true;
       await notifier.loadMore();
       expect(scoped.read(provider).requireValue.items, hasLength(2));
+    });
+
+    test('loadMore clears the spinner when a follow-up page fails', () async {
+      var failNext = false;
+      final store = _FakeListStore((filter, page) async {
+        if (failNext) throw StateError('boom');
+        return PracticeRunPage(
+          items: [_summary('run-1')],
+          hasMore: true,
+          cursor: const PracticeRunCursor(startedAtUtc: 1, runId: 'run-1'),
+        );
+      });
+      final scoped = createTestContainer(
+        overrides: [practiceRunListStoreProvider.overrideWithValue(store)],
+      );
+      addTearDown(scoped.dispose);
+      final provider = listeningReviewCatalogProvider(PracticeRunFilter.all);
+      final subscription = scoped.listen(provider, (_, _) {});
+      addTearDown(subscription.close);
+      await scoped.read(provider.future);
+      final notifier = scoped.read(provider.notifier);
+
+      failNext = true;
+      await notifier.loadMore();
+
+      final state = scoped.read(provider).requireValue;
+      expect(state.items, hasLength(1));
+      expect(state.hasMore, isTrue);
+      expect(state.loadingMore, isFalse);
     });
 
     test('loadMore does nothing without a value', () async {
