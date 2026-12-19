@@ -157,22 +157,22 @@ def _validate_plan(
     if fallback_reason is not None and not isinstance(fallback_reason, str):
         blockers.append("plan fallback_reason is not a string")
 
-    trusted_tasks = _policy_tasks(policy)
+    policy_tasks = _policy_tasks(policy)
     plan_tasks = _plan_tasks(plan)
-    if trusted_tasks is None or not trusted_tasks:
+    if policy_tasks is None or not policy_tasks:
         blockers.append("trusted policy has no task list")
         return blockers
     if plan_tasks is None:
         blockers.append("plan has no task list")
         return blockers
-    missing = sorted(set(trusted_tasks) - set(plan_tasks))
-    extra = sorted(set(plan_tasks) - set(trusted_tasks))
+    missing = sorted(set(policy_tasks) - set(plan_tasks))
+    extra = sorted(set(plan_tasks) - set(policy_tasks))
     if missing:
         blockers.append("plan is missing trusted tasks: " + ", ".join(missing))
     if extra:
         blockers.append("plan contains unregistered tasks: " + ", ".join(extra))
 
-    for task_id, policy_task in trusted_tasks.items():
+    for task_id, policy_task in policy_tasks.items():
         plan_task = plan_tasks.get(task_id)
         if not isinstance(policy_task, dict) or not isinstance(plan_task, dict):
             blockers.append(f"task {task_id!r} metadata is malformed")
@@ -346,13 +346,13 @@ def evaluate_gate(
     detection_result: str,
 ) -> dict[str, Any]:
     blockers = _validate_plan(plan, policy, event, expected_sha, detection_result)
-    trusted_tasks = _policy_tasks(policy)
+    policy_tasks = _policy_tasks(policy)
     plan_tasks = _plan_tasks(plan)
     actual_results: dict[str, str] = {}
     task_rows: list[dict[str, Any]] = []
     report_only_failures: list[str] = []
 
-    if trusted_tasks is None or plan_tasks is None:
+    if policy_tasks is None or plan_tasks is None:
         return {
             "result": "blocked",
             "blockers": blockers,
@@ -361,13 +361,13 @@ def evaluate_gate(
         }
 
     grouped: dict[str, list[str]] = {}
-    for task_id, policy_task in trusted_tasks.items():
+    for task_id, policy_task in policy_tasks.items():
         if isinstance(policy_task, dict) and policy_task.get("group"):
             grouped.setdefault(str(policy_task["group"]), []).append(task_id)
     for group, task_ids in grouped.items():
         actual_results.update(_group_results(group, task_ids, plan_tasks, blockers))
 
-    for task_id, policy_task in trusted_tasks.items():
+    for task_id, policy_task in policy_tasks.items():
         if not isinstance(policy_task, dict):
             continue
         if task_id in actual_results:
@@ -385,7 +385,7 @@ def evaluate_gate(
         else:
             actual_results[task_id] = value
 
-    for task_id, policy_task in trusted_tasks.items():
+    for task_id, policy_task in policy_tasks.items():
         if not isinstance(policy_task, dict):
             continue
         plan_task = plan_tasks.get(task_id)
