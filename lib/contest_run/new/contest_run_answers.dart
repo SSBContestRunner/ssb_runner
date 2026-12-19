@@ -37,10 +37,10 @@ class ContestAnswers {
 
   /// The generated (or replayed) answers, with every served answer recorded.
   late final AnswerSource source = RecordingAnswerSource(
-    callbacks.answerSource ?? _generator(),
+    callbacks.answers.answerSource ?? _generator(),
     (answer) {
       _questionIndex++;
-      callbacks.onAnswerGenerated?.call(answer);
+      callbacks.answers.onAnswerGenerated?.call(answer);
     },
   );
 

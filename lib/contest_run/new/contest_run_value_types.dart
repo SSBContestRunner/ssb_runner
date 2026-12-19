@@ -4,7 +4,7 @@ library;
 export 'package:ssb_runner/contest_run/new/contest_answer_generator.dart'
     show ContestAnswer, SkipPolicy;
 export 'package:ssb_runner/contest_run/new/contest_run_spec.dart'
-    show ContestRunCallbacks;
+    show ContestRunAnswerCallbacks, ContestRunCallbacks;
 export 'package:ssb_runner/training/replay_answer_source.dart'
     show ReplayAnswerSource;
 export 'package:ssb_runner/training/session_review.dart'

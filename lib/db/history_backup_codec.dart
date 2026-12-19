@@ -7,26 +7,11 @@ Future<HistoryBackupExport> createHistoryBackup(
   required String buildNumber,
   List<TrainingRunReview>? sessionReviews,
 }) async {
-  var qsos = <QsoTableData>[];
-  var events = <EventLogTableData>[];
-  var catalog = <PracticeRunTableData>[];
-  await database.transaction(() async {
-    qsos = await (database.select(
-      database.qsoTable,
-    )..orderBy([(row) => OrderingTerm.asc(row.id)])).get();
-    final rawEvents = await (database.select(
-      database.eventLogTable,
-    )..orderBy([(row) => OrderingTerm.asc(row.id)])).get();
-    events = [
-      for (final row in rawEvents)
-        if (!isRankedJournalEventType(row.eventType)) row,
-    ];
-    catalog = await (database.select(
-      database.practiceRunTable,
-    )..orderBy([(row) => OrderingTerm.asc(row.runId)])).get();
-  });
+  final tables = await _readTables(database);
+  final qsos = tables.qsos;
+  final events = tables.events;
   final mergedCatalog = _catalogWithLegacyReviews(
-    catalog,
+    tables.catalog,
     sessionReviews ?? const <TrainingRunReview>[],
     qsos,
     events,
@@ -61,6 +46,35 @@ Future<HistoryBackupExport> createHistoryBackup(
     qsoCount: qsos.length,
     eventCount: events.length,
   );
+}
+
+Future<
+  ({
+    List<QsoTableData> qsos,
+    List<EventLogTableData> events,
+    List<PracticeRunTableData> catalog,
+  })
+>
+_readTables(AppDatabase database) async {
+  var qsos = <QsoTableData>[];
+  var events = <EventLogTableData>[];
+  var catalog = <PracticeRunTableData>[];
+  await database.transaction(() async {
+    qsos = await (database.select(
+      database.qsoTable,
+    )..orderBy([(row) => OrderingTerm.asc(row.id)])).get();
+    final rawEvents = await (database.select(
+      database.eventLogTable,
+    )..orderBy([(row) => OrderingTerm.asc(row.id)])).get();
+    events = [
+      for (final row in rawEvents)
+        if (!isRankedJournalEventType(row.eventType)) row,
+    ];
+    catalog = await (database.select(
+      database.practiceRunTable,
+    )..orderBy([(row) => OrderingTerm.asc(row.runId)])).get();
+  });
+  return (qsos: qsos, events: events, catalog: catalog);
 }
 
 List<PracticeRunTableData> _catalogWithLegacyReviews(

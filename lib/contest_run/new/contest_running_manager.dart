@@ -107,7 +107,7 @@ class ContestRunningManager {
           dispatch: (command) => contestOperationEventHandler.dispatch(command),
         ),
         options: ContestHandlerOptions(
-          answersExhausted: callbacks.onAnswersExhausted,
+          answersExhausted: callbacks.answers.onAnswersExhausted,
           pileup: (audioSeed: spec.audioSeed, difficulty: spec.difficulty),
         ),
       );

@@ -94,8 +94,10 @@ class ContestManager {
     ),
     records: _records,
     callbacks: ContestRunCallbacks(
-      onAnswerGenerated: _recordAnswer,
-      onAnswersExhausted: (reason) => stopContest(reason: reason),
+      answers: ContestRunAnswerCallbacks(
+        onAnswerGenerated: _recordAnswer,
+        onAnswersExhausted: _stopOnAnswersExhausted,
+      ),
       marks: _questionMarks,
     ),
     hooks: ContestRunStartHooks(
@@ -209,6 +211,8 @@ class ContestManager {
     contestRunningManager?.resume();
     contestTimer.resume();
   }
+
+  void _stopOnAnswersExhausted(String reason) => stopContest(reason: reason);
 
   void stopContest({String reason = 'stopped'}) {
     if (!_isContestRunning || _pendingCompletion != null) {

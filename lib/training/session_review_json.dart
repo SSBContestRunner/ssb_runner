@@ -97,6 +97,7 @@ TrainingRunTally _tallyFromJson(Map<String, Object?> json) => TrainingRunTally(
     exchangeErrors: _jsonRequiredInt(json['exchangeErrors']),
   ),
   duplicateCount: _jsonInt(json['duplicateCount']),
+  markedCount: _jsonInt(json['markedCount']),
 );
 
 TrainingRunTiming _timingFromJson(Map<String, Object?> json) =>

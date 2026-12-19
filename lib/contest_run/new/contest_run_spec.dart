@@ -41,18 +41,27 @@ class ContestEngineDeps {
 }
 
 /// Hooks the coordinator provides to observe the generated answers.
-class ContestRunCallbacks {
+class ContestRunAnswerCallbacks {
   const new({
     this.answerSource,
     this.onAnswerGenerated,
     this.onAnswersExhausted,
-    this.skipPolicy = SkipPolicy.requeue,
-    this.marks,
   });
 
   final AnswerSource? answerSource;
   final void Function(ContestAnswer answer)? onAnswerGenerated;
   final void Function(String reason)? onAnswersExhausted;
+}
+
+/// Hooks the coordinator provides to observe generated answers and marks.
+class ContestRunCallbacks {
+  const new({
+    this.answers = const ContestRunAnswerCallbacks(),
+    this.skipPolicy = SkipPolicy.requeue,
+    this.marks,
+  });
+
+  final ContestRunAnswerCallbacks answers;
   final SkipPolicy skipPolicy;
   final ContestQuestionMarks? marks;
 }

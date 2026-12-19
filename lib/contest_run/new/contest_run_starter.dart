@@ -349,9 +349,11 @@ class ContestRunStarter {
       accentPolicy: setup.accentPolicy,
     ),
     ContestRunCallbacks(
-      answerSource: replaySource,
-      onAnswerGenerated: callbacks.onAnswerGenerated,
-      onAnswersExhausted: callbacks.onAnswersExhausted,
+      answers: ContestRunAnswerCallbacks(
+        answerSource: replaySource,
+        onAnswerGenerated: callbacks.answers.onAnswerGenerated,
+        onAnswersExhausted: callbacks.answers.onAnswersExhausted,
+      ),
       skipPolicy: plan.isChallenge ? SkipPolicy.discard : SkipPolicy.requeue,
     ),
   );
