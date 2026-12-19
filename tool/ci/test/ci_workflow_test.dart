@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:ssb_ci/src/static/ci_workflow.dart';
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 
 String _findRepoRoot() {
   var current = Directory.current.absolute;
@@ -74,6 +75,57 @@ void main() {
     );
     expect(result.counts['tasks'], 11);
     expect(result.counts['groups'], 3);
+  });
+
+  test('main-invariants checks stay visible and require CI Gate', () {
+    // Snapshot of the GitHub Actions contexts in ruleset 6116566. A matching
+    // name inside a reusable workflow gets prefixed and cannot satisfy it.
+    const required = {
+      'Static Analysis',
+      'Test & Coverage',
+      'Web build (static)',
+      'Compile (windows)',
+      'Compile (linux)',
+      'Compile (macos)',
+      'Packaging contract',
+      'Validate packaging (windows)',
+      'Validate packaging (linux)',
+      'Validate packaging (macos)',
+    };
+    final file = File(p.join(_findRepoRoot(), '.github/workflows/ci.yml'));
+    final workflow = loadYaml(file.readAsStringSync()) as YamlMap;
+    final jobs = workflow['jobs'] as YamlMap;
+    final checks = jobs.values.whereType<YamlMap>().where(
+      (job) => required.contains(job['name']),
+    );
+    expect(checks.map((job) => job['name']), unorderedEquals(required));
+    for (final job in checks) {
+      expect(job, isNot(contains('uses')));
+      expect(job['needs'], unorderedEquals(['change-detection', 'ci-gate']));
+      expect(
+        job['if'],
+        "always() && (github.base_ref == 'main' || github.event.merge_group != null) && "
+        "(needs.ci-gate.result != 'success' || needs.change-detection.outputs.docs_only != 'true')",
+      );
+      final step = (job['steps'] as YamlList).single as YamlMap;
+      expect(
+        (step['env'] as YamlMap)['GATE_RESULT'],
+        r'${{ needs.ci-gate.result }}',
+      );
+      if (Platform.isWindows) continue;
+      for (final result in ['success', 'failure', 'skipped', 'cancelled', '']) {
+        final run = Process.runSync(
+          'bash',
+          ['-c', step['run'] as String],
+          environment: {'GATE_RESULT': result},
+        );
+        expect(
+          run.exitCode,
+          result == 'success' ? 0 : 1,
+          reason: '${job['name']} with CI Gate result "$result"',
+        );
+      }
+    }
   });
 
   test('a managed task missing from CI Gate needs is reported', () async {
