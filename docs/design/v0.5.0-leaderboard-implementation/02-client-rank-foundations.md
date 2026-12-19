@@ -127,3 +127,14 @@
 - [ ] `static_checks.dart --base-ref origin/release/v0.5.0`、`packages/leaderboard_core` 独立静态检查与单测、新增 `lib/` 文件 100% 行覆盖、分支 ≥ 90% 与 `flake-check` 20 轮随机序均通过。
 
 完成后，阶段 3 才能以这里冻结的生成器、包模型与哈希编码生产题包；阶段 10 才能基于这里的 review/事件模型做客户端流程。
+
+## 完成证据入口（G2）
+
+- 核心包：`packages/leaderboard_core`（`dart test` 110 项，`bin/verify_vectors.dart` 8/8 类别通过）。
+- 应用集成：`lib/training/`、`lib/contest_run/ranked/`、`lib/contest_run/new/contest_answer_generator.dart`、
+  `lib/training/share_payload*.dart`、`lib/training/pending_challenge.dart`、`lib/contest_run/new/run_plan_resolver.dart`。
+- 测试：`test/training/ranked_run_summary_test.dart`、`test/training/ranking_generation_payload_test.dart`、
+  `test/contest_run/ranked_ticket_test.dart`、`test/contest_run/ranked_precheck_test.dart`、
+  `test/contest_run/ranked_journal_test.dart`、`test/contest_run/qso_duplicates_test.dart`、
+  `test/share_payload_test.dart`、`test/run_plan_resolver_test.dart`、`test/contest_challenge_flow_test.dart`；
+  新增 `lib/` 文件行覆盖率 100%。

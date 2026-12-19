@@ -45,6 +45,12 @@ analyzer:
     # Independent pure-Dart package for release manifest signing; analyzed and
     # tested in its own directory by the static-analysis action.
     - tool/update/**
+    # Pure-Dart leaderboard core package shared by the client and the offline
+    # pack production tool; analyzed and tested in its own directory.
+    - packages/leaderboard_core/**
+    # Independent pure-Dart package for leaderboard pack production, manifests
+    # and seed-pool metadata; analyzed and tested in its own directory.
+    - tool/leaderboard_packs/**
     # Local scratch/debug directory (gitignored).
     - debug/**
 

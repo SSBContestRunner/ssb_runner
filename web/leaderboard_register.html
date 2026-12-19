@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="lb-turnstile-site-key" content="__LB_TURNSTILE_SITE_KEY__">
+  <title>SSB Runner — Ranked registration</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0b2a4a;
+      color: #e4ecf9;
+      font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+    }
+    main {
+      width: min(520px, calc(100vw - 32px));
+      padding: 28px;
+      border-radius: 20px;
+      background: #123a63;
+      box-sizing: border-box;
+    }
+    h1 { margin: 0 0 12px; font-size: 22px; }
+    p { line-height: 1.55; color: #c8d8ec; }
+    label { display: block; margin: 18px 0 6px; font-weight: 600; }
+    input[type=text] {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #3d6c9c;
+      background: #0d2f52;
+      color: inherit;
+      font-size: 16px;
+    }
+    button {
+      margin-top: 18px;
+      width: 100%;
+      padding: 11px 14px;
+      border: 0;
+      border-radius: 10px;
+      background: #5fb4ff;
+      color: #062037;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button[disabled] { opacity: .55; cursor: not-allowed; }
+    #status { margin-top: 14px; min-height: 1.5em; }
+    #recovery {
+      display: none;
+      margin-top: 18px;
+      padding: 16px;
+      border-radius: 12px;
+      background: #0a2440;
+      border: 1px solid #4b83b8;
+    }
+    code { font-size: 18px; letter-spacing: .06em; user-select: all; }
+    a { color: #8ccaff; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Ranked leaderboard registration</h1>
+    <p>
+      This page is the isolated Web registration entry. It uses a dedicated
+      Content-Security-Policy so Cloudflare Turnstile can load here without
+      relaxing the main trainer CSP. The session token is set as an HttpOnly
+      cookie; it is never stored in local storage and never returned in the
+      response body.
+    </p>
+    <p>
+      Your callsign is shown on the public leaderboard unless you enable
+      "Hide my callsign" later. Ranked scores are non-official, non-contest
+      submissions; verified only means the run matched the issued pack and
+      timeline rules, not that a person operated the station in real time.
+    </p>
+    <form id="register-form" autocomplete="off">
+      <label for="callsign">Station callsign</label>
+      <input id="callsign" name="callsign" type="text" maxlength="16" required
+             spellcheck="false" autocapitalize="characters">
+      <div id="turnstile-slot"></div>
+      <button id="submit" type="submit" disabled>Register</button>
+    </form>
+    <div id="status" role="status" aria-live="polite"></div>
+    <section id="recovery" aria-live="polite">
+      <p><strong>Save these recovery details offline now.</strong> They are shown once.</p>
+      <p>Player ID: <code id="player-id"></code></p>
+      <p>Recovery code: <code id="recovery-code"></code></p>
+      <p><a href="/">Return to SSB Runner</a></p>
+    </section>
+  </main>
+  <script src="leaderboard_register.js"></script>
+</body>
+</html>

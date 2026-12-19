@@ -58,4 +58,29 @@ void main() {
       expect(disturbed.nextAudioUnit(), baseline.nextAudioUnit());
     }
   });
+
+  test('draws stay in range and are seed-reproducible', () {
+    final first = SessionRandom(0);
+    final second = SessionRandom(0);
+
+    for (var index = 0; index < 200; index++) {
+      final value = first.nextCallsignIndex(37);
+      expect(value, inInclusiveRange(0, 36));
+      expect(second.nextCallsignIndex(37), value);
+      expect(first.nextExchange(9), inInclusiveRange(1, 9));
+    }
+    for (var index = 0; index < 50; index++) {
+      final unit = first.nextAudioUnit();
+      expect(unit, greaterThanOrEqualTo(0));
+      expect(unit, lessThan(1));
+    }
+    expect(SessionRandom(9).nextPhonicType(1), 0);
+  });
+
+  test('non-positive bounds are rejected', () {
+    final random = SessionRandom(3);
+
+    expect(() => random.nextPhonicType(0), throwsArgumentError);
+    expect(() => random.nextPhonicType(-4), throwsArgumentError);
+  });
 }

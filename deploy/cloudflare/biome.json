@@ -5,7 +5,9 @@
       "crash-proxy/src/**/*.ts",
       "scripts/**/*.mjs",
       "test/**/*.ts",
-      "crash-proxy/test/**/*.ts"
+      "crash-proxy/test/**/*.ts",
+      "leaderboard/src/**/*.ts",
+      "leaderboard/test/**/*.ts"
     ]
   },
   "formatter": {
@@ -28,7 +30,11 @@
   },
   "overrides": [
     {
-      "includes": ["test/**/*.ts", "crash-proxy/test/**/*.ts"],
+      "includes": [
+        "test/**/*.ts",
+        "crash-proxy/test/**/*.ts",
+        "leaderboard/test/**/*.ts"
+      ],
       "linter": {
         "rules": {
           "suspicious": {

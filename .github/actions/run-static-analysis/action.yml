@@ -52,14 +52,15 @@ runs:
       shell: bash
       # page_width: 80 is pinned in analysis_options.yaml, so CI and the IDE
       # cannot disagree about line breaks. Every independent package under
-      # tool/ is checked in the same pass.
+      # tool/ is checked in the same pass, and packages/leaderboard_core is
+      # listed explicitly because it lives outside lib/, test/ and tool/.
       run: |
         set -euo pipefail
         # shellcheck source=tool/ci/gate_stage.sh
         source tool/ci/gate_stage.sh
         log="$STATIC_GATE_DIR/format.log"
         set +e
-        dart format --output=none --set-exit-if-changed lib test tool >"$log" 2>&1
+        dart format --output=none --set-exit-if-changed lib test tool packages/leaderboard_core >"$log" 2>&1
         code=$?
         set -e
         cat "$log"
@@ -102,7 +103,7 @@ runs:
       shell: bash
       env:
         # Registry checked by tool/ci/lib/src/static/independent_packages.dart.
-        INDEPENDENT_PACKAGES: tool/packaging/dry_run tool/web/builder tool/web/worker tool/ci tool/update
+        INDEPENDENT_PACKAGES: tool/packaging/dry_run tool/web/builder tool/web/worker tool/ci tool/update tool/leaderboard_packs packages/leaderboard_core
       run: |
         set -euo pipefail
         # shellcheck source=tool/ci/gate_stage.sh
@@ -184,7 +185,7 @@ runs:
       shell: bash
       env:
         # Registry checked by tool/ci/lib/src/static/independent_packages.dart.
-        TOOL_TEST_PACKAGES: tool/ci tool/update
+        TOOL_TEST_PACKAGES: tool/ci tool/update tool/leaderboard_packs packages/leaderboard_core
       # The gate engine ships its own unit tests (tool/ci/test) so a policy
       # change cannot silently break the measurement it enforces.
       run: |

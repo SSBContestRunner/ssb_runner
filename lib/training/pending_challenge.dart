@@ -30,12 +30,18 @@ class PendingChallenge {
        accentId = setup.accentId,
        durationMinutes = setup.durationMinutes,
        questionSeed = setup.seeds.questionSeed,
-       audioSeed = setup.seeds.audioSeed;
+       audioSeed = setup.seeds.audioSeed,
+       generation = setup.generation ?? TrainingGeneration.current;
 
   factory fromPayload(SharePayload payload, {DateTime? armedAtUtc}) {
     final canonical =
         ContestRegistry.canonicalId(payload.contestId) ?? payload.contestId;
     final definition = ContestRegistry.byIdOrNull(canonical);
+    final version = payload.generatorVersion;
+    final profile = payload.profile;
+    final generation = version != null && profile != null && version > 0
+        ? TrainingGeneration(generatorVersion: version, profile: profile)
+        : TrainingGeneration.legacy;
     return PendingChallenge(
       session: TrainingSession(
         contestId: canonical,
@@ -50,6 +56,7 @@ class PendingChallenge {
         ),
         accentId: payload.accentId,
         durationMinutes: payload.durationMinutes,
+        generation: generation,
       ),
       target: payload.toChallengeTarget(),
       armedAtUtc: armedAtUtc ?? DateTime.now().toUtc(),
@@ -73,6 +80,7 @@ class PendingChallenge {
         json['durationMinutes'],
         1,
       ).clamp(SharePayload.minDurationMinutes, SharePayload.maxDurationMinutes),
+      generation: _generationFromJson(json),
     ),
     target: _targetOrEmpty(json['target']),
     armedAtUtc: _parseDate(json['armedAtUtc']),
@@ -90,6 +98,10 @@ class PendingChallenge {
   /// Opponent snapshot advertised by the challenge link.
   final ChallengeTarget target;
   final DateTime armedAtUtc;
+
+  /// Generator identity advertised by the link; legacy links carry the
+  /// incompatible sentinel so they are rejected before a run starts.
+  final TrainingGeneration generation;
 
   bool get hasKnownContest => ContestRegistry.canonicalId(contestId) != null;
 
@@ -112,6 +124,7 @@ class PendingChallenge {
     'difficultyId': difficultyId,
     'accentId': accentId,
     'durationMinutes': durationMinutes,
+    if (!generation.isLegacy) ...generation.toJson(),
     'questionSeed': questionSeed,
     'audioSeed': audioSeed,
     'target': target.toJson(),
@@ -138,5 +151,17 @@ class PendingChallenge {
       if (parsed != null) return parsed.toUtc();
     }
     return DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+  }
+
+  static TrainingGeneration _generationFromJson(Map<String, Object?> json) {
+    final version = json['generatorVersion'];
+    final profile = json['profile'];
+    if (version is int &&
+        version > 0 &&
+        profile is String &&
+        profile.isNotEmpty) {
+      return TrainingGeneration(generatorVersion: version, profile: profile);
+    }
+    return TrainingGeneration.legacy;
   }
 }

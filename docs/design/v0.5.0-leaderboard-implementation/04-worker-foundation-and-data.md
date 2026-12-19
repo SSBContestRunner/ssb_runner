@@ -136,3 +136,15 @@
 - [ ] `deploy/cloudflare/leaderboard/` 已通过 `biome ci .`、`tsc --noEmit`、`wrangler-config.test.ts`、`npm test` 与 `osv-scanner`（`deploy/cloudflare/package-lock.json`）门禁。
 
 G4 完成后，阶段 5 可以在真实身份数据模型上实现注册/会话；阶段 6 可以使用测试池实现发票；但生产数据仍应保持关闭，直到外部账本、清单信任和上线门槛全部通过。
+
+## 完成证据入口（G4）
+
+- 部署与配置：`deploy/cloudflare/leaderboard/wrangler.jsonc`、`wrangler.ingest.jsonc`、
+  `wrangler.desktop.jsonc`、`src/config.ts`；`deploy/cloudflare/test/wrangler-config.test.ts`
+  守卫兼容日期、observability/traces、stable/nightly 独立 D1/R2 绑定、路由、失败关闭变量与
+  无密钥。
+- 迁移与测试台：`migrations/0001_init.sql`、`migrations/0002_ops_indexes.sql`、
+  `test/harness/{sqlite-d1,memory-r2,harness}.ts`、`test/migrations.test.ts`（空库→最新、
+  幂等重放、索引/约束/枚举）。
+- HTTP/PII/外部日志：`src/http/**`、`src/external/**`、`src/domain/{flags,outbox,securityLog}.ts`、
+  `test/http.test.ts`。

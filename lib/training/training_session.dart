@@ -29,6 +29,50 @@ class TrainingSeeds {
   final int audioSeed;
 }
 
+/// Identity of the question generator that produced a session's sequence.
+///
+/// Challenge links compare it before running so two builds never compare
+/// sequences from different generators; legacy links without it are rejected
+/// as incompatible instead of being silently re-generated.
+class TrainingGeneration {
+  const new({required this.generatorVersion, required this.profile});
+
+  final int generatorVersion;
+
+  /// `practice` for uniform practice/challenge sequences.
+  final String profile;
+
+  static const TrainingGeneration current = TrainingGeneration(
+    generatorVersion: 1,
+    profile: 'practice',
+  );
+
+  /// Sentinel for legacy share links that carried no generator identity.
+  static const TrainingGeneration legacy = TrainingGeneration(
+    generatorVersion: 0,
+    profile: '',
+  );
+
+  bool get isCurrent =>
+      generatorVersion == current.generatorVersion &&
+      profile == current.profile;
+
+  bool get isLegacy => generatorVersion == 0;
+
+  Map<String, Object> toJson() => {
+    'generatorVersion': generatorVersion,
+    'profile': profile,
+  };
+
+  static TrainingGeneration? fromJson(Map<String, Object?> json) {
+    final version = json['generatorVersion'];
+    final profile = json['profile'];
+    if (version is! int || version <= 0) return null;
+    if (profile is! String || profile.isEmpty) return null;
+    return TrainingGeneration(generatorVersion: version, profile: profile);
+  }
+}
+
 /// The environment a whole session runs in: seeds, accent and duration.
 ///
 /// Used by the share payload and by an armed challenge, which both know the
@@ -38,6 +82,7 @@ class TrainingSetup {
     required this.seeds,
     required this.durationMinutes,
     this.accentId = 'auto',
+    this.generation,
   });
 
   final TrainingSeeds seeds;
@@ -45,6 +90,9 @@ class TrainingSetup {
 
   /// Incoming accent the session uses (`auto` follows the DXCC).
   final String accentId;
+
+  /// Generator identity; null only for legacy share links and recordings.
+  final TrainingGeneration? generation;
 }
 
 /// The environment a started run recorded: seeds, accent and locked duration.
@@ -56,6 +104,7 @@ class TrainingRunEnvironment {
     required this.seeds,
     this.accentId = 'auto',
     this.configuredDurationMinutes,
+    this.generation,
   });
 
   final TrainingSeeds seeds;
@@ -63,6 +112,9 @@ class TrainingRunEnvironment {
 
   /// The duration locked when the run started, or null for legacy recordings.
   final int? configuredDurationMinutes;
+
+  /// Generator identity recorded at run start, or null for legacy recordings.
+  final TrainingGeneration? generation;
 }
 
 /// How a run was started: its id, wall-clock start and app version.

@@ -264,6 +264,7 @@ class RunPlanResolver {
           ),
           durationMinutes: challenge.durationMinutes,
           accentId: challenge.accentId,
+          generation: challenge.generation,
         ),
         origin: RunPlanOrigin(
           source: RunPlanSource.challenge,
@@ -294,7 +295,11 @@ class RunPlanResolver {
     final knownSession =
         _isKnownMode(challenge.modeId) &&
         _isKnownDifficulty(challenge.difficultyId);
-    return knownSession && challenge.hasKnownAccent && knownDuration;
+    final compatible = challenge.generation.isCurrent;
+    return knownSession &&
+        challenge.hasKnownAccent &&
+        knownDuration &&
+        compatible;
   }
 
   static bool _isKnownMode(String id) =>

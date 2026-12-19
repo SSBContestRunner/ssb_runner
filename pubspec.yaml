@@ -51,6 +51,9 @@ dependencies:
   # package is only linked into desktop/mobile bundles.
   glint_audio_pure: ^0.7.0
   intl: ^0.20.3
+  # Pure-Dart Protocol v1 core shared with the offline pack tool and the Worker.
+  leaderboard_core:
+    path: packages/leaderboard_core
   logger: ^2.8.0
   # Material widgets now live outside the Flutter SDK (Flutter 3.50 deprecates
   # package:flutter/material.dart); dart fix --code=migrate_design_widgets
@@ -144,6 +147,9 @@ flutter:
   # runs from its root; no TTS generation script is kept in either repository.
   assets:
     - assets/callsign/
+    # Offline content latency table for ranked pack precheck; loaded lazily
+    # only when a ranked ticket arrives, never on the first-frame path.
+    - fixtures/leaderboard/content/content_latency_v1.json
     # Bundle only the runtime monochrome mark; LOGO.svg and logo.png in
     # assets/logo/ are master sources for platform/web icon generation.
     - assets/logo/logo_mark.png

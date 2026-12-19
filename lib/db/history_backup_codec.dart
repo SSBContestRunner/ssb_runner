@@ -10,9 +10,13 @@ Future<HistoryBackupExport> createHistoryBackup(
   final qsos = await (database.select(
     database.qsoTable,
   )..orderBy([(row) => OrderingTerm.asc(row.id)])).get();
-  final events = await (database.select(
+  final rawEvents = await (database.select(
     database.eventLogTable,
   )..orderBy([(row) => OrderingTerm.asc(row.id)])).get();
+  final events = [
+    for (final row in rawEvents)
+      if (!isRankedJournalEventType(row.eventType)) row,
+  ];
 
   final payload = <String, Object?>{
     'format': _format,

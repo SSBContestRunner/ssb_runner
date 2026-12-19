@@ -1,0 +1,12 @@
+{
+  "minManifestVersion": 1,
+  "versions": {
+    "1": {
+      "keyId": "test-lb-2026-01",
+      "alg": "Ed25519",
+      "publicKey": "Db6z_jSBE7lqwomBLnfxZ97iqzlUtfEdVLNFK9iaIFA",
+      "acceptExisting": true,
+      "issueNew": true
+    }
+  }
+}

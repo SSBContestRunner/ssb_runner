@@ -137,3 +137,10 @@
 - [ ] 原子写入保证票消费与 run 同时成功/回滚；并发交卷只有一条结果；重放/冲突/服务端失败语义符合 G1，超时、归档回执及过期查证通过。
 - [ ] canonical 榜单重算的接入点和 flag 已固定；在其就绪前提交端点关闭，没有“只写 run 不上榜”的公开路径。
 - [ ] 没有开放公开榜单读取，也没有修改 `player_board_scores` 的读侧实现（stage 9）。
+
+## 完成证据入口（G8）
+
+- 实现：`src/settlement/{risk,details,settle,results,summary}.ts`、`src/packs/packs.ts`。
+- 测试：`test/settlement.test.ts`（API 计分对齐共享向量、去重与错呼号/错交换、0 QSO 不入榜、风险
+  隔离、R2 明细先写失败不消费、D1 回滚/提交后结果、10 并发同票、outbox pending/重试/摘要冲突
+  冻结、明细归属与隐藏/拒绝不可读、结果状态机）。

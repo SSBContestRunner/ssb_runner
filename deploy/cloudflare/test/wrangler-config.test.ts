@@ -60,6 +60,9 @@ test('wrangler compatibility_date is valid and never ahead of UTC today', () => 
     'web/wrangler.jsonc',
     'crash-proxy/wrangler.jsonc',
     'share/wrangler.jsonc',
+    'leaderboard/wrangler.jsonc',
+    'leaderboard/wrangler.ingest.jsonc',
+    'leaderboard/wrangler.desktop.jsonc',
   ]) {
     const config = loadConfig(file);
     assertValidCompatibilityDate(config.compatibility_date, file);
@@ -100,6 +103,256 @@ test('share config serves static assets on single canonical s.ssbrunner.com', ()
     undefined,
     'share must not define channel-specific env overrides',
   );
+});
+
+test('leaderboard worker config defines isolated stable/nightly bindings and fail-closed vars', () => {
+  const config = loadConfig('leaderboard/wrangler.jsonc');
+  assert.equal(config.name, 'ssb-runner-leaderboard');
+  assert.equal(config.main, 'src/index.ts');
+  assert.equal(config.workers_dev, false);
+  assert.equal(config.preview_urls, false);
+
+  const d1BindingNames = ['LEADERBOARD_DB'];
+  const r2BindingNames = [
+    'LEADERBOARD_PACKS',
+    'LEADERBOARD_DETAILS',
+    'LEADERBOARD_LEDGER',
+    'LEADERBOARD_SECURITY_LOG',
+    'LEADERBOARD_SETTLEMENT_LOG',
+    'LEADERBOARD_ARCHIVE',
+  ];
+  const requiredVars = [
+    'HOST_MODE',
+    'ALLOWED_ORIGINS',
+    'MANIFEST_TRUST',
+    'ISSUE_NEW_MANIFEST_VERSIONS',
+    'MIN_MANIFEST_VERSION',
+    'START_GRACE_MS',
+    'SUBMIT_GRACE_MS',
+    'CLOCK_TOLERANCE_MS',
+    'RESERVATION_TTL_MS',
+    'TOKEN_TTL_DAYS',
+    'TOKEN_IDLE_DAYS',
+    'DETAILS_RETENTION_DAYS',
+    'AUDIT_WINDOW_DAYS',
+    'CONSENT_VERSION',
+    'ENABLE_REGISTRATION',
+    'ENABLE_ISSUE',
+    'ENABLE_SUBMIT',
+    'ENABLE_PUBLIC_LEADERBOARD',
+    'READONLY_MODE',
+    'ADMIN_ACCESS_PUBLIC_KEY',
+    'ADMIN_ACCESS_ISS',
+    'ADMIN_ACCESS_AUD',
+  ];
+
+  const channels: Array<{
+    name: string;
+    env: WranglerEnvConfig;
+    expectedRoute: string;
+    expectedOrigin: string;
+  }> = [
+    {
+      name: 'stable',
+      env: config,
+      expectedRoute: 'app.ssbrunner.com/api/lb/*',
+      expectedOrigin: 'https://app.ssbrunner.com',
+    },
+    {
+      name: 'nightly',
+      env: config.env?.nightly ?? {},
+      expectedRoute: 'nightly.ssbrunner.com/api/lb/*',
+      expectedOrigin: 'https://nightly.ssbrunner.com',
+    },
+  ];
+
+  const dbIdsByChannel: Record<string, string> = {};
+  const bucketNamesByChannel: Record<string, string> = {};
+
+  for (const channel of channels) {
+    assert.equal(
+      channel.env.workers_dev,
+      false,
+      `leaderboard (${channel.name}) workers_dev`,
+    );
+    assert.equal(
+      channel.env.preview_urls,
+      false,
+      `leaderboard (${channel.name}) preview_urls`,
+    );
+    assert.deepEqual(
+      channel.env.routes,
+      [{ pattern: channel.expectedRoute, zone_name: 'ssbrunner.com' }],
+      `leaderboard (${channel.name}) route`,
+    );
+    assertObservabilityEnabled(
+      channel.env.observability,
+      `leaderboard (${channel.name})`,
+    );
+    const traceRate =
+      channel.env.observability?.traces?.head_sampling_rate ?? 1;
+    assert.ok(
+      traceRate > 0 && traceRate <= 0.25,
+      `leaderboard (${channel.name}) trace sampling must stay <= 0.25`,
+    );
+    const d1Bindings = channel.env.d1_databases ?? [];
+    for (const bindingName of d1BindingNames) {
+      const binding = d1Bindings.find((entry) => entry.binding === bindingName);
+      assert.ok(
+        binding,
+        `leaderboard (${channel.name}) missing D1 ${bindingName}`,
+      );
+      assert.match(
+        binding.database_id ?? '',
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+        `leaderboard (${channel.name}) ${bindingName} database_id must be UUID-shaped`,
+      );
+      assert.ok(
+        !/production|live/i.test(binding.database_id ?? ''),
+        'database ids must remain placeholder-safe',
+      );
+      dbIdsByChannel[`${channel.name}:${bindingName}`] =
+        binding.database_id ?? '';
+    }
+    const r2Bindings = channel.env.r2_buckets ?? [];
+    for (const bindingName of r2BindingNames) {
+      const binding = r2Bindings.find((entry) => entry.binding === bindingName);
+      assert.ok(
+        binding,
+        `leaderboard (${channel.name}) missing R2 ${bindingName}`,
+      );
+      assert.ok(
+        (binding.bucket_name ?? '').length > 0,
+        `leaderboard (${channel.name}) ${bindingName} bucket_name required`,
+      );
+      bucketNamesByChannel[`${channel.name}:${bindingName}`] =
+        binding.bucket_name ?? '';
+    }
+    const vars = channel.env.vars ?? {};
+    for (const key of requiredVars) {
+      assert.ok(
+        typeof vars[key] === 'string' && vars[key].length > 0,
+        `leaderboard (${channel.name}) missing var ${key}`,
+      );
+    }
+    assert.equal(
+      vars.ALLOWED_ORIGINS,
+      channel.expectedOrigin,
+      `leaderboard (${channel.name}) ALLOWED_ORIGINS must match exact host`,
+    );
+    assert.equal(vars.HOST_MODE, 'web');
+    for (const flag of [
+      'ENABLE_REGISTRATION',
+      'ENABLE_ISSUE',
+      'ENABLE_SUBMIT',
+      'ENABLE_PUBLIC_LEADERBOARD',
+    ]) {
+      assert.equal(
+        vars[flag],
+        'false',
+        `leaderboard (${channel.name}) ${flag} must default OFF`,
+      );
+    }
+    assert.equal(
+      vars.READONLY_MODE,
+      'true',
+      `leaderboard (${channel.name}) must default read-only`,
+    );
+    for (const [key, value] of Object.entries(vars)) {
+      assert.ok(
+        !/SECRET|PASSWORD|PRIVATE_KEY|SIGNING|SEED_HEX/i.test(key),
+        `leaderboard (${channel.name}) var ${key} looks like a secret`,
+      );
+      assert.ok(
+        !/BEGIN PRIVATE KEY|seedHex|SECRET=/i.test(value),
+        `leaderboard (${channel.name}) var ${key} contains secret-looking material`,
+      );
+      assert.ok(
+        !value.includes('"secret"'),
+        `leaderboard (${channel.name}) var ${key} contains secret material`,
+      );
+    }
+    const trust = JSON.parse(vars.MANIFEST_TRUST) as {
+      minManifestVersion: number;
+      versions: Record<
+        string,
+        { keyId: string; alg: string; publicKey: string }
+      >;
+    };
+    assert.equal(
+      trust.minManifestVersion,
+      Number(vars.MIN_MANIFEST_VERSION),
+      'trust minManifestVersion must match MIN_MANIFEST_VERSION',
+    );
+    const issueNew = JSON.parse(vars.ISSUE_NEW_MANIFEST_VERSIONS) as number[];
+    assert.ok(Array.isArray(issueNew) && issueNew.length > 0);
+    for (const version of issueNew) {
+      assert.ok(
+        trust.versions[String(version)],
+        'issue_new version must exist in trust',
+      );
+    }
+    for (const entry of Object.values(trust.versions)) {
+      assert.equal(entry.alg, 'Ed25519');
+      assert.ok(entry.keyId.length > 0);
+      assert.ok(entry.publicKey.length > 0);
+    }
+    assert.doesNotMatch(
+      JSON.stringify(trust),
+      /test-lb-2026-01|Db6z_jSBE7lqwomBLnfxZ97iqzlUtfEdVLNFK9iaIFA/,
+      'fixture test key must never be configured in deployment vars',
+    );
+  }
+
+  // Stable and nightly must never share D1 database ids or R2 buckets.
+  for (const bindingName of d1BindingNames) {
+    assert.notEqual(
+      dbIdsByChannel[`stable:${bindingName}`],
+      dbIdsByChannel[`nightly:${bindingName}`],
+      `leaderboard D1 ${bindingName} must be distinct between stable and nightly`,
+    );
+  }
+  for (const bindingName of r2BindingNames) {
+    assert.notEqual(
+      bucketNamesByChannel[`stable:${bindingName}`],
+      bucketNamesByChannel[`nightly:${bindingName}`],
+      `leaderboard R2 ${bindingName} must be distinct between stable and nightly`,
+    );
+  }
+  assert.notEqual(
+    config.vars?.ADMIN_ACCESS_AUD,
+    config.env?.nightly?.vars?.ADMIN_ACCESS_AUD,
+    'leaderboard admin aud must be distinct per channel',
+  );
+  assert.notEqual(
+    config.vars?.MANIFEST_TRUST,
+    config.env?.nightly?.vars?.MANIFEST_TRUST,
+    'leaderboard trust config must be distinct per channel',
+  );
+
+  // Narrow ingest worker has its own host route and never exposes public vars/secrets.
+  const ingest = loadConfig('leaderboard/wrangler.ingest.jsonc');
+  assert.equal(ingest.name, 'ssb-runner-leaderboard-ingest');
+  assert.equal(ingest.main, 'src/ingest.ts');
+  assert.equal(ingest.workers_dev, false);
+  assert.equal(ingest.preview_urls, false);
+  assert.deepEqual(ingest.routes, [
+    {
+      pattern: 'app.ssbrunner.com/api/lb/ingest/*',
+      zone_name: 'ssbrunner.com',
+    },
+  ]);
+  assert.ok(
+    typeof ingest.vars?.MANIFEST_TRUST === 'string',
+    'ingest worker must carry read-only manifest trust config',
+  );
+  for (const [key, value] of Object.entries(ingest.vars ?? {})) {
+    assert.ok(
+      !/SECRET|PASSWORD|PRIVATE_KEY|TOKEN|SIGNING|SEED_HEX/i.test(key),
+      `ingest var ${key} must not hold credentials`,
+    );
+    assert.ok(!value.includes('secret'), `ingest var ${key} contains secret`);
+  }
 });
 
 test('web and crash-proxy configs stay aligned across stable and nightly channels', () => {

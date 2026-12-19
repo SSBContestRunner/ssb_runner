@@ -1,4 +1,4 @@
-import 'dart:math';
+import 'dart:math' show Random;
 
 /// Parameters for deriving reproducible pile-up inter-station gaps.
 class PileupGapRequest {
@@ -15,6 +15,41 @@ class PileupGapRequest {
   final List<String> callsigns;
 }
 
+/// A frozen 32-bit PRNG that produces identical draws on the VM and the web.
+///
+/// `dart:math` `Random` is not a reproducibility contract across SDKs and
+/// platforms. Xorshift32 uses only 32-bit word operations, so every runtime
+/// sees the same sequence for the same seed.
+class _DeterministicRandom {
+  new(int seed) : _state = seed & 0xffffffff;
+
+  int _state;
+
+  int nextUint32() {
+    var x = _state;
+    x ^= (x << 13) & 0xffffffff;
+    x ^= x >>> 17;
+    x ^= (x << 5) & 0xffffffff;
+    return _state = x & 0xffffffff;
+  }
+
+  /// Uniform integer in `[0, max)`. Only power-of-two scaling is used so the
+  /// result is exact on the web's IEEE-754 doubles.
+  int nextInt(int max) {
+    if (max <= 0) {
+      throw ArgumentError.value(max, 'max', 'must be positive');
+    }
+    if (max == 1) {
+      return 0;
+    }
+    final high = nextUint32() >>> 16;
+    return (high * max) ~/ 65536;
+  }
+
+  /// Uniform double in `[0, 1)` with an exact binary scale.
+  double nextDouble() => (nextUint32() >>> 6) / 67108864.0;
+}
+
 /// The single random source for a training session.
 ///
 /// The seed is split into independent sub-streams per domain, so drawing one
@@ -23,15 +58,15 @@ class PileupGapRequest {
 /// `audioSeed` independently reproducible (design §5.2).
 class SessionRandom {
   new(this.seed)
-    : _callsign = Random(_derive(seed, 'callsign')),
-      _exchange = Random(_derive(seed, 'exchange')),
-      _phonic = Random(_derive(seed, 'phonic')),
-      _audio = Random(_derive(seed, 'audio'));
+    : _callsign = _DeterministicRandom(_derive(seed, 'callsign')),
+      _exchange = _DeterministicRandom(_derive(seed, 'exchange')),
+      _phonic = _DeterministicRandom(_derive(seed, 'phonic')),
+      _audio = _DeterministicRandom(_derive(seed, 'audio'));
 
-  final Random _callsign;
-  final Random _exchange;
-  final Random _phonic;
-  final Random _audio;
+  final _DeterministicRandom _callsign;
+  final _DeterministicRandom _exchange;
+  final _DeterministicRandom _phonic;
+  final _DeterministicRandom _audio;
 
   /// The seed this instance was derived from.
   final int seed;

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ssb_runner/contest_run/qso_duplicates.dart';
 import 'package:ssb_runner/db/app_database.dart';
+import 'package:ssb_runner/training/ranked_run_summary.dart';
 import 'package:ssb_runner/training/training_run_result.dart';
 import 'package:ssb_runner/training/training_session.dart';
 
@@ -83,7 +84,8 @@ class TrainingRunMetadata {
        startedAt = start.startedAt,
        appVersion = start.appVersion,
        accentId = environment.accentId,
-       configuredDurationMinutes = environment.configuredDurationMinutes;
+       configuredDurationMinutes = environment.configuredDurationMinutes,
+       generation = environment.generation;
 
   final String runId;
   final String contestId;
@@ -105,6 +107,12 @@ class TrainingRunMetadata {
   /// The duration locked when the run started, or null for legacy recordings.
   final int? configuredDurationMinutes;
 
+  /// Generator identity recorded with the run, or null for legacy recordings.
+  final TrainingGeneration? generation;
+
   /// Opponent snapshot when this run answered a same-seed challenge.
   final ChallengeTarget? challengeTarget;
+
+  int? get generatorVersion => generation?.generatorVersion;
+  String? get generationProfile => generation?.profile;
 }

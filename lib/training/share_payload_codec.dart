@@ -27,6 +27,7 @@ TrainingSetup _shareSetup(TrainingRunReview review) {
     ),
     accentId: metadata.accentId,
     durationMinutes: durationMinutes,
+    generation: metadata.generation,
   );
 }
 
@@ -181,7 +182,21 @@ TrainingSetup _setupFromJson(Map<String, Object?> json) => TrainingSetup(
     min: SharePayload.minDurationMinutes,
     max: SharePayload.maxDurationMinutes,
   ),
+  generation: _setupGenerationFromJson(json),
 );
+
+TrainingGeneration? _setupGenerationFromJson(Map<String, Object?> json) {
+  final version = json['gv'];
+  final profile = json['pf'];
+  if (version == null && profile == null) return null;
+  if (version is! int || version <= 0) {
+    throw const SharePayloadException('invalid "gv"');
+  }
+  if (profile is! String || profile.isEmpty) {
+    throw const SharePayloadException('invalid "pf"');
+  }
+  return TrainingGeneration(generatorVersion: version, profile: profile);
+}
 
 ShareResult _resultFromJson(
   Map<String, Object?> json, {

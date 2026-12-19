@@ -61,6 +61,7 @@ void main() {
       environment: TrainingRunEnvironment(
         seeds: TrainingSeeds(questionSeed: 11, audioSeed: 12),
         accentId: 'UK',
+        generation: TrainingGeneration.current,
       ),
       appVersion: '0.4.0',
       replayOfRunId: 'previous-run',
@@ -79,6 +80,22 @@ void main() {
     expect(decoded.appVersion, '0.4.0');
     expect(decoded.replayOfRunId, 'previous-run');
     expect(json['replayOfRunId'], 'previous-run');
+    expect(decoded.environment.generation?.generatorVersion, 1);
+    expect(decoded.environment.generation?.profile, 'practice');
+  });
+
+  test('a legacy header without generator identity decodes without it', () {
+    final decoded = RecordedRunHeader.fromJson(<String, dynamic>{
+      'contestId': 'CQ-WPX',
+      'contestName': 'CQ WPX',
+      'modeId': 'run',
+      'difficultyId': 'standard',
+      'generatorVersion': 0,
+      'profile': '',
+    });
+
+    expect(decoded.environment.generation, isNull);
+    expect(decoded.toJson().containsKey('generatorVersion'), isFalse);
   });
 
   test('a header with missing fields is marked unknown, never guessed', () {

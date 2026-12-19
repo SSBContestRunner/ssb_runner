@@ -1,0 +1,26 @@
+{
+  "alg": "Ed25519",
+  "manifestVersion": 1,
+  "issuedAt": 1767225600000,
+  "expiresAt": 1782777600000,
+  "minManifestVersion": 1,
+  "entries": [
+    {
+      "packHash": "0d024ec3398b5de8604e50b332df057908a64f2fa0fb9245cd0b4d8b73f30d92",
+      "objectKey": "packs/sha256/6037237c7d471620f6d7c64e10c2a6efd2f4ef5ba966bc378e215b91b18ef3c5",
+      "length": 3,
+      "maxScore": 14,
+      "stationContinent": "AS",
+      "variantNonce": "00112233445566778899aabbccddeeff"
+    },
+    {
+      "packHash": "d5e358ecc5e1fe72f388399e7b37894212bc941e321caf7c04bb55115c3035c3",
+      "objectKey": "packs/sha256/e617348f9bd24766099e1d4b3abeab4385629752ec17218c6c3e321602cb62c8",
+      "length": 6,
+      "maxScore": 84,
+      "stationContinent": "AS",
+      "variantNonce": "5f2c9a7d41b8e6039c4d7a1e8b2f6c05"
+    }
+  ],
+  "signature": "TM_6QaINgi0D2Wy0ubXJNceZphoSCL2KJKxs2hC0UFgzeL2t_PV2WjMYJfVqbBfaGFWeEbWtZYdJLJUjwuXPCQ"
+}

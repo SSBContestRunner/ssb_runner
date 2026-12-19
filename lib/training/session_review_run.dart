@@ -60,6 +60,7 @@ class TrainingRunReview {
     required this.metadata,
     required TrainingRunTally tally,
     required TrainingRunTiming timing,
+    this.ranked,
   }) : score = tally.score.score,
        qsoCount = tally.score.qsoCount,
        correctCount = tally.score.correctCount,
@@ -121,8 +122,33 @@ class TrainingRunReview {
       metadata: _metadataFromJson(json, legacySeed),
       tally: _tallyFromJson(json),
       timing: _timingFromJson(json),
+      ranked: _rankedFromJson(json['ranked']),
     );
   }
+
+  /// Returns a copy carrying [ranked] as the server verdict summary.
+  TrainingRunReview withRanked(RankedRunSummary? ranked) => TrainingRunReview(
+    metadata: metadata,
+    tally: TrainingRunTally(
+      score: TrainingRunScore(
+        score: score,
+        qsoCount: qsoCount,
+        correctCount: correctCount,
+      ),
+      errors: TrainingRunErrors(
+        callsignErrors: callsignErrors,
+        exchangeErrors: exchangeErrors,
+      ),
+      duplicateCount: duplicateCount,
+    ),
+    timing: TrainingRunTiming(
+      endedAt: endedAt,
+      endReason: endReason,
+      pauseCount: pauseCount,
+      pausedDuration: pausedDuration,
+    ),
+    ranked: ranked,
+  );
 
   final TrainingRunMetadata metadata;
   final DateTime endedAt;
@@ -138,6 +164,18 @@ class TrainingRunReview {
   final int pauseCount;
 
   final Duration pausedDuration;
+
+  /// Server verdict summary; null for practice and legacy reviews.
+  final RankedRunSummary? ranked;
+
+  bool get isRanked => ranked != null;
+  String? get initialStatus => ranked?.initialStatus;
+  String? get status => ranked?.status;
+  String? get reviewReason => ranked?.reviewReason;
+  String? get rejectReason => ranked?.rejectReason;
+  int? get verifiedScore => ranked?.verifiedScore;
+  int? get verifiedQsoCount => ranked?.verifiedQsoCount;
+  double? get normalizedScore => ranked?.normalizedScore;
 
   double get accuracy => qsoCount == 0 ? 0 : correctCount / qsoCount;
 
@@ -164,6 +202,7 @@ class TrainingRunReview {
     'accentId': metadata.accentId,
     if (metadata.configuredDurationMinutes != null)
       'configuredDurationMinutes': metadata.configuredDurationMinutes!,
+    if (metadata.generation case final generation?) ...generation.toJson(),
     if (metadata.challengeTarget != null)
       'challengeTarget': metadata.challengeTarget!.toJson(),
     'startedAt': metadata.startedAt.toIso8601String(),
@@ -177,6 +216,7 @@ class TrainingRunReview {
     'endReason': endReason,
     'pauseCount': pauseCount,
     'pausedDurationMs': pausedDuration.inMilliseconds,
+    if (ranked != null) 'ranked': ranked!.toJson(),
   };
 
   String encode() => jsonEncode(toJson());

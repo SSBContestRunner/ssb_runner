@@ -16,3 +16,19 @@ bool isDuplicateQso(List<QsoTableData> qsos, QsoTableData qso) => qsos.any(
   (previous) =>
       previous.id < qso.id && _duplicateKey(previous) == _duplicateKey(qso),
 );
+
+/// Dedupe key of the verified/ranked definition: the truth callsign, not the
+/// typed one.
+///
+/// The existing [uniqueQsos] and [isDuplicateQso] keep their typed-callsign
+/// behaviour for practice feedback; ranked scoring uses the truth callsign so
+/// typing the same wrong call across two questions is still penalised twice.
+String truthDuplicateKey(QsoTableData qso) =>
+    '${qso.runId}\u0000${normalizeCallsign(qso.callsignCorrect)}';
+
+/// Keeps the first QSO of each truth callsign, ordered by row id.
+List<QsoTableData> uniqueQsosByTruthCallsign(List<QsoTableData> qsos) {
+  final ordered = [...qsos]..sort((a, b) => a.id.compareTo(b.id));
+  final seen = <String>{};
+  return ordered.where((qso) => seen.add(truthDuplicateKey(qso))).toList();
+}

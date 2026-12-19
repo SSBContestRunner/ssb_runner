@@ -172,3 +172,13 @@
 - [ ] 结果/榜单/我的名次只显示服务端裁决，待复核/未定级/隐藏呼号/未验证/诚实说明齐全；结果异常提示正确。
 - [ ] 所有测试在真实 Web/桌面目标与本地 Worker 上可重复；生产 flag 仍默认关闭。
 - [ ] 架构分层（零 `allow`）、复杂度/文件度量、新增文件 100% 覆盖、分支 ≥ 90%、20 轮 `flake-check`、冷启动（+10%）与包体积（+3%）门禁全部通过。
+
+## 完成证据入口（G10）
+
+- 平台传输与凭据：`lib/platform/leaderboard/**`（Web 同源 Cookie + CSRF、桌面 HTTPS Bearer、Keychain/DPAPI/libsecret 失败关闭）与 `test/platform/leaderboard/**`（52 项）；Web 注册隔离壳 `web/leaderboard_register.html`、`web/leaderboard_register.js`、`web/_headers` 独立 CSP 规则，`tool/web/builder/bin/build_web.dart` 注入 `--turnstile-site-key`。
+- 状态层：`lib/state/leaderboard/**`、`lib/contest_run/ranked/ranked_time_anchor.dart`、`lib/contest_run/ranked/ranked_pow.dart` 与 `test/state/leaderboard/**`（166 项），覆盖 `GET /me` 配额与当前票、同意版本、注册/找回/恢复码轮换、领票→预检→`start`→单调锚点→运行→提交/待确认/未知/拒绝/过期/作废状态机、公开榜与我的名次；新增 `lib/state/leaderboard/**` 文件行覆盖率 100%。
+- 生产装配：`leaderboard_asset_latency_loader.dart`（按需读取打包时延清单）、`leaderboard_preferences_pending_store.dart`（持久化 attempt/run 标记）、`leaderboard_audio_{adapter,builder,voice}.dart`（复用既有语音合成/播放器与 30 分钟配置），默认 provider 与装配测试见 `leaderboard_composition_ports_test.dart`。
+- 界面与入口：`lib/ui/leaderboard/**`（16 个文件，Messages/Dialogs/RecoveryDialog/SignedOut/Lobby/Progress/Active/Settled/Result/Board/Sections/Account/RankedTab/Page/Entry/CloseButton）与 `lib/ui/main_page/app_topbar.dart` 入口；`test/ui/leaderboard/**`（77 项）覆盖注册与找回、一次性恢复资料强制确认、同意与配额、开放票/已开始票中断提示、预检失败不 `start` 且携带原因 `abandon`、`startRetry` 手动重试、运行 HUD（无暂停/更正/重放，Enter 提交、跳过丢弃、显式放弃、返回拦截与失败保持）、提交中/待确认轮询/未知同载荷重试/422 本地化拒绝/过期/作废/结算（verified、待复核、服务端重算提示、隐藏与恢复可见性、分享诚实说明）、公开榜窗口与分页/匿名/未验证标记、我的名次、账户隐私/恢复码轮换/改呼号/认领/注销与取消注销/退出、5 语言与 372dp/1.3x 布局；`lib/ui/leaderboard/**` 新增文件行覆盖率 100%。
+- 多语言与字体：`lib/l10n/app_{en,zh,zh_Hans,zh_Hant,ja}.arb` 新增全部 `leaderboard*` 文案，`flutter gen-l10n` 无未翻译项；运行 `tool/build_fonts.py` 重新生成 `fonts/` 子集并通过 `test/ui/font_coverage_test.dart`。
+- 公开验证入口：`flutter test test/platform/leaderboard test/state/leaderboard test/ui/leaderboard`、`flutter analyze --fatal-infos --fatal-warnings lib test`、`dart run tool/ci/bin/static_checks.dart --repo . --base-ref origin/main`。
+- 上线前部署门禁（不阻塞本地闭环）：独立桌面无凭据注册/找回主机仍为 `wrangler.desktop.jsonc` 占位；主 Flutter 应用严格 CSP 与 Service Worker 内联脚本 hash 对齐按阶段 14 与 `docs/ops/leaderboard/rollout.md` 执行，不把 Turnstile 依赖放宽进主应用 CSP。

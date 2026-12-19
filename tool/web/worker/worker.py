@@ -176,13 +176,15 @@ def app(tmp, command):
         ".flutter-plugins-dependencies",
         ".dart_tool/package_graph.json",
         "lib",
+        "packages",
         "web",
         "fonts",
         "assets",
+        "fixtures/leaderboard/content",
     ]:
         src = ROOT / name
         dst = tmp / name
-        dst.parent.mkdir(exist_ok=True)
+        dst.parent.mkdir(parents=True, exist_ok=True)
         if src.is_dir():
             shutil.copytree(src, dst)
         elif src.exists():

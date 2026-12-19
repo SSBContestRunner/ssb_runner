@@ -39,12 +39,23 @@ class AnswerSourceExhausted implements Exception {
   String toString() => 'AnswerSourceExhausted: $reason';
 }
 
+/// What happens to an abandoned question.
+///
+/// Practice returns the station to the pool; ranked and challenge runs
+/// discard it so the sequence stays a pure function of the pack.
+enum SkipPolicy { requeue, discard }
+
 /// The training mode and difficulty an answer sequence is generated for.
 class AnswerProfile {
-  const new({required this.mode, required this.difficulty});
+  const new({
+    required this.mode,
+    required this.difficulty,
+    this.skipPolicy = SkipPolicy.requeue,
+  });
 
   final TrainingMode mode;
   final TrainingDifficulty difficulty;
+  final SkipPolicy skipPolicy;
 }
 
 class ContestAnswerGenerator implements AnswerSource {
@@ -63,6 +74,8 @@ class ContestAnswerGenerator implements AnswerSource {
   TrainingMode get _mode => profile.mode;
 
   TrainingDifficulty get _difficulty => profile.difficulty;
+
+  bool get _discardOnSkip => profile.skipPolicy == SkipPolicy.discard;
 
   late final List<String> _remainingCallsigns = callsignLoader.callSigns
       .map(normalizeCallsign)
@@ -94,12 +107,15 @@ class ContestAnswerGenerator implements AnswerSource {
         replacePileup: replacePileup,
       );
     }
+    return _generateSingleAnswer(requeued);
+  }
 
+  ContestAnswer _generateSingleAnswer(String requeued) {
     // Pool exhausted but the operator just abandoned a station: keep training
     // going with it as the main audio rather than ending the sequence. It is
     // consumed this round, so it does not go back into the pool.
     if (_remainingCallsigns.isEmpty) {
-      if (requeued.isEmpty) {
+      if (requeued.isEmpty || _discardOnSkip) {
         throw const AnswerSourceExhausted('callsign_pool_exhausted');
       }
       return _singleAnswer(requeued);
@@ -111,13 +127,13 @@ class ContestAnswerGenerator implements AnswerSource {
     final callSign = _drawFromPool();
 
     // Return the abandoned station to the pool so later rounds can draw it
-    // again.
-    if (requeued.isNotEmpty &&
+    // again, unless ranked/challenge skip semantics discard it.
+    if (!_discardOnSkip &&
+        requeued.isNotEmpty &&
         requeued != callSign &&
         !_remainingCallsigns.contains(requeued)) {
       _remainingCallsigns.add(requeued);
     }
-
     return _singleAnswer(callSign);
   }
 
@@ -141,7 +157,9 @@ class ContestAnswerGenerator implements AnswerSource {
     required bool replacePileup,
   }) {
     final desiredCount = max(2, _difficulty.pileupCallers + 1);
-    if (replacePileup) {
+    if (_discardOnSkip && (replacePileup || requeued.isNotEmpty)) {
+      _discardBatch(desiredCount);
+    } else if (replacePileup) {
       _replaceBatch(desiredCount);
     } else if (requeued.isNotEmpty) {
       _requeueAbandoned(requeued, desiredCount);
@@ -161,6 +179,16 @@ class ContestAnswerGenerator implements AnswerSource {
       ),
       mode: _mode,
     );
+  }
+
+  /// Ranked/challenge skip: drop the whole active batch without returning it
+  /// to the pool, then draw a fresh one.
+  void _discardBatch(int desiredCount) {
+    _activePileup.clear();
+    _refillPileup(desiredCount);
+    if (_activePileup.isEmpty) {
+      throw const AnswerSourceExhausted('callsign_pool_exhausted');
+    }
   }
 
   /// F1 / F8 in `WaitingCallCopy`: drop the whole batch and draw a fresh one.

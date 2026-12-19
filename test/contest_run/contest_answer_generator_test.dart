@@ -107,17 +107,91 @@ void main() {
       hasLength(next.pileupCallsigns.length),
     );
   });
+
+  test('discard skip consumes the abandoned callsign without requeue', () {
+    final generator = _generator(
+      calls: const ['K1ABC', 'K2ABC'],
+      mode: TrainingMode.run,
+      skipPolicy: SkipPolicy.discard,
+    );
+    final first = generator.generateAnswer();
+
+    final second = generator.generateAnswer(requeueCallsign: first.callSign);
+
+    expect(second.callSign, isNot(first.callSign));
+    expect(generator.generateAnswer, throwsA(isA<AnswerSourceExhausted>()));
+  });
+
+  test('discard skip in a single-call pool ends instead of reusing', () {
+    final generator = _generator(
+      calls: const ['K1ABC'],
+      mode: TrainingMode.run,
+      skipPolicy: SkipPolicy.discard,
+    )..generateAnswer();
+
+    expect(
+      () => generator.generateAnswer(requeueCallsign: 'K1ABC'),
+      throwsA(isA<AnswerSourceExhausted>()),
+    );
+  });
+
+  test('discard skip in pile-up drops the whole active batch', () {
+    final generator = _generator(
+      calls: const ['K1ABC', 'K2ABC', 'K3ABC', 'K4ABC'],
+      mode: TrainingMode.pileup,
+      skipPolicy: SkipPolicy.discard,
+    );
+    final first = generator.generateAnswer();
+
+    final next = generator.generateAnswer(
+      requeueCallsign: first.pileupCallsigns.first,
+    );
+
+    for (final call in first.pileupCallsigns) {
+      expect(next.pileupCallsigns, isNot(contains(call)));
+    }
+    expect(
+      next.pileupCallsigns.toSet(),
+      hasLength(next.pileupCallsigns.length),
+    );
+    expect(
+      () =>
+          generator.generateAnswer(requeueCallsign: next.pileupCallsigns.first),
+      throwsA(isA<AnswerSourceExhausted>()),
+    );
+  });
+
+  test('discard skip with replacePileup never returns old callers', () {
+    final generator = _generator(
+      calls: const ['K1ABC', 'K2ABC', 'K3ABC', 'K4ABC'],
+      mode: TrainingMode.pileup,
+      skipPolicy: SkipPolicy.discard,
+    );
+    final first = generator.generateAnswer();
+
+    final next = generator.generateAnswer(replacePileup: true);
+
+    expect(first.pileupCallsigns, hasLength(2));
+    for (final call in first.pileupCallsigns) {
+      expect(next.pileupCallsigns, isNot(contains(call)));
+    }
+  });
 }
 
 ContestAnswerGenerator _generator({
   required List<String> calls,
   required TrainingMode mode,
+  SkipPolicy skipPolicy = SkipPolicy.requeue,
 }) {
   final loader = CallsignLoader()..callSigns.addAll(calls);
   return ContestAnswerGenerator(
     callsignLoader: loader,
     contestType: _FixedContestType(),
-    profile: AnswerProfile(mode: mode, difficulty: TrainingDifficulty.beginner),
+    profile: AnswerProfile(
+      mode: mode,
+      difficulty: TrainingDifficulty.beginner,
+      skipPolicy: skipPolicy,
+    ),
     random: SessionRandom(7),
   );
 }

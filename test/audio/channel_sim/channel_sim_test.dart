@@ -287,7 +287,8 @@ void main() {
 
       final level = measurePcmLevel(out);
       expect(level.isSilent, isFalse);
-      expect(level.endSample, lessThan(out.length ~/ 2));
+      final burst = measurePcmLevel(Uint8List.sublistView(out, 0, 12000 * 2));
+      expect(burst.rms, closeTo(referenceSpeechRms, 0.02));
       expect(level.rms, greaterThan(0.05));
     });
 

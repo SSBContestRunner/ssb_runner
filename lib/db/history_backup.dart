@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:archive/archive.dart';
 import 'package:drift/drift.dart';
+import 'package:ssb_runner/contest_run/ranked/ranked_journal_events.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/training/session_review.dart';
 
@@ -84,6 +85,7 @@ Future<void> restoreHistoryBackup(
   HistoryBackup backup, {
   required Future<void> Function(List<TrainingRunReview>) replaceSessionHistory,
 }) async {
+  final eventRows = _restorableEvents(backup.events);
   await database.transaction(() async {
     await database.delete(database.qsoTable).go();
     await database.delete(database.eventLogTable).go();
@@ -108,19 +110,26 @@ Future<void> restoreHistoryBackup(
               exchangePhonicDirs: Value(row.exchangePhonicDirs),
             ),
         ])
-        ..insertAll(database.eventLogTable, [
-          for (final row in backup.events)
-            EventLogTableCompanion.insert(
-              id: Value(row.id),
-              runId: row.runId,
-              elapsedMs: row.elapsedMs,
-              eventType: row.eventType,
-              payload: row.payload,
-              createdAtUtc: row.createdAtUtc,
-            ),
-        ]);
+        ..insertAll(database.eventLogTable, eventRows);
     });
   });
 
   await replaceSessionHistory(backup.sessionReviews);
 }
+
+/// Event rows a restore may write: local ranked drafts are process-local and
+/// must never be restored from a backup.
+List<EventLogTableCompanion> _restorableEvents(
+  List<EventLogTableData> events,
+) => [
+  for (final row in events)
+    if (!isRankedJournalEventType(row.eventType))
+      EventLogTableCompanion.insert(
+        id: Value(row.id),
+        runId: row.runId,
+        elapsedMs: row.elapsedMs,
+        eventType: row.eventType,
+        payload: row.payload,
+        createdAtUtc: row.createdAtUtc,
+      ),
+];

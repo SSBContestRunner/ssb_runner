@@ -185,6 +185,19 @@ void main() {
         _challenge(accentId: 'mars'),
         _challenge(durationMinutes: 0),
         _challenge(durationMinutes: 181),
+        _challenge(generation: TrainingGeneration.legacy),
+        _challenge(
+          generation: const TrainingGeneration(
+            generatorVersion: 2,
+            profile: 'practice',
+          ),
+        ),
+        _challenge(
+          generation: const TrainingGeneration(
+            generatorVersion: 1,
+            profile: 'ranked',
+          ),
+        ),
       ]) {
         final plan = RunPlanResolver.resolve(
           settingsPlan: RunPlan(
@@ -279,6 +292,7 @@ PendingChallenge _challenge({
   String difficultyId = 'standard',
   String accentId = 'jp',
   int durationMinutes = 15,
+  TrainingGeneration? generation,
 }) => PendingChallenge(
   session: TrainingSession(
     contestId: contestId,
@@ -290,6 +304,7 @@ PendingChallenge _challenge({
     seeds: const TrainingSeeds(questionSeed: 111222, audioSeed: 333444),
     durationMinutes: durationMinutes,
     accentId: accentId,
+    generation: generation,
   ),
   target: const ChallengeTarget(
     result: TrainingRunScore(score: 9870, qsoCount: 33, correctCount: 32),

@@ -163,3 +163,11 @@
 - [ ] 缓存键覆盖全部维度和窗口，变更在同一事务递增 epoch，隐藏/封禁/删号后下一次请求不返回旧结果。
 - [ ] 生命周期变更的每个触发点都已列为重算测试；没有仅改状态/可见性不重算的路径。
 - [ ] 对账/重建工具与告警在本地可验证且不是日常读路径。
+
+## 完成证据入口（G9）
+
+- 实现：`src/leaderboard/{recompute,query}.ts`。
+- 测试：`test/leaderboard.test.ts`（1–4 局/top3 同局 best_*、tie 排序、资格过滤、按 endedAt
+  的三窗归属、公开字段/匿名/分页/非法查询、`/mine`、缓存 epoch 失效、从 runs 重算等价 oracle、
+  reconcile、维度隔离）。
+- 运维：`docs/ops/leaderboard/d1-restore.md`、`docs/ops/leaderboard/acceptance-matrix.md`。

@@ -150,3 +150,10 @@
 - [ ] 运行环境仍关闭新发票与提交；身份数据只用于本地/nightly 测试。
 
 G5 通过后，阶段 6 才可以用真实玩家记录开发票；阶段 11 会在此模型上增加改呼号、认领、隐藏与注销。
+
+## 完成证据入口（G5）
+
+- 实现：`src/identity/{pow,service}.ts`、`src/http/auth.ts`、`src/admin/auth.ts`。
+- 测试：`test/identity.test.ts`（Web Cookie-only / 桌面 Bearer 主机模式、PoW、Turnstile 注入、
+  注册日预算、token/恢复码轮换与并发 CAS、安全日志 intent/aborted/committed 语义、同意版本、
+  claim-only 账号）。
