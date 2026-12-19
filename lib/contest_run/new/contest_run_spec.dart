@@ -1,6 +1,7 @@
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/contest_run/new/contest_answer_generator.dart';
 import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
+import 'package:ssb_runner/contest_run/new/contest_question_marks.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/training/training_profile.dart';
@@ -46,10 +47,12 @@ class ContestRunCallbacks {
     this.onAnswerGenerated,
     this.onAnswersExhausted,
     this.skipPolicy = SkipPolicy.requeue,
+    this.marks,
   });
 
   final AnswerSource? answerSource;
   final void Function(ContestAnswer answer)? onAnswerGenerated;
   final void Function(String reason)? onAnswersExhausted;
   final SkipPolicy skipPolicy;
+  final ContestQuestionMarks? marks;
 }

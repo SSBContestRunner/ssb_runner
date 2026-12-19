@@ -194,6 +194,15 @@ class AudioPlayer {
 
   bool get isPaused => _paused;
 
+  /// Current playback position when the backend reports it; null otherwise.
+  Duration? get playbackPosition {
+    final segment = _active?.audioSegment;
+    if (segment case final AudioSegmentPosition positioned) {
+      return positioned.playbackPosition;
+    }
+    return null;
+  }
+
   /// Installs (or clears) the per-session training profile.
   ///
   /// Only incoming stations are processed; the operator's own audio is queued

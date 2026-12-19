@@ -42,6 +42,8 @@ Map<String, Object?> _qsoToJson(QsoTableData row) => <String, Object?>{
   'phonicType': row.phonicType,
   'callPhonicDirs': row.callPhonicDirs,
   'exchangePhonicDirs': row.exchangePhonicDirs,
+  'isMarked': row.isMarked,
+  'exchangeReadText': row.exchangeReadText,
 };
 
 Map<String, Object?> _eventToJson(EventLogTableData row) => <String, Object?>{
@@ -52,6 +54,25 @@ Map<String, Object?> _eventToJson(EventLogTableData row) => <String, Object?>{
   'payload': row.payload,
   'createdAtUtc': row.createdAtUtc,
 };
+
+Map<String, Object?> _practiceRunToJson(PracticeRunTableData row) =>
+    <String, Object?>{
+      'runId': row.runId,
+      'startedAtUtc': row.startedAtUtc,
+      'startedAtEstimated': row.startedAtEstimated,
+      'endedAtUtc': row.endedAtUtc,
+      'contestId': row.contestId,
+      'contestName': row.contestName,
+      'modeId': row.modeId,
+      'difficultyId': row.difficultyId,
+      'reviewJson': row.reviewJson,
+      'summarySource': row.summarySource,
+      'effectiveQsoCount': row.effectiveQsoCount,
+      'correctQsoCount': row.correctQsoCount,
+      'totalRecordCount': row.totalRecordCount,
+      'errorRecordCount': row.errorRecordCount,
+      'markedRecordCount': row.markedRecordCount,
+    };
 
 QsoTableData _qsoFromJson(Object? value, int index) {
   final json = _requireMap(value, 'qso[$index]');
@@ -77,6 +98,8 @@ QsoTableData _qsoFromJson(Object? value, int index) {
     phonicType: _optionalString(json['phonicType']),
     callPhonicDirs: _optionalString(json['callPhonicDirs']),
     exchangePhonicDirs: _optionalString(json['exchangePhonicDirs']),
+    isMarked: _optionalBool(json['isMarked']) ?? false,
+    exchangeReadText: _optionalString(json['exchangeReadText']),
   );
 }
 
@@ -93,6 +116,57 @@ EventLogTableData _eventFromJson(Object? value, int index) {
       'eventLog[$index].createdAtUtc',
     ),
   );
+}
+
+PracticeRunTableData _practiceRunFromJson(Object? value, int index) {
+  final json = _requireMap(value, 'practiceRuns[$index]');
+  final path = 'practiceRuns[$index]';
+  final reviewJson = _optionalString(json['reviewJson']);
+  if (reviewJson != null) _validateReview(reviewJson, path);
+  final source = _requireString(json['summarySource'], '$path.summarySource');
+  if (PracticeRunSource.fromId(source).id != source) {
+    throw HistoryBackupException('$path.summarySource is unknown');
+  }
+  return PracticeRunTableData(
+    runId: _requireString(json['runId'], '$path.runId'),
+    startedAtUtc: _optionalInt(json['startedAtUtc'], '$path.startedAtUtc'),
+    startedAtEstimated: _optionalBool(json['startedAtEstimated']) ?? false,
+    endedAtUtc: _optionalInt(json['endedAtUtc'], '$path.endedAtUtc'),
+    contestId: _optionalString(json['contestId']),
+    contestName: _optionalString(json['contestName']),
+    modeId: _optionalString(json['modeId']),
+    difficultyId: _optionalString(json['difficultyId']),
+    reviewJson: reviewJson,
+    summarySource: source,
+    effectiveQsoCount: _nonNegativeInt(
+      json['effectiveQsoCount'],
+      '$path.effectiveQsoCount',
+    ),
+    correctQsoCount: _nonNegativeInt(
+      json['correctQsoCount'],
+      '$path.correctQsoCount',
+    ),
+    totalRecordCount: _nonNegativeInt(
+      json['totalRecordCount'],
+      '$path.totalRecordCount',
+    ),
+    errorRecordCount: _nonNegativeInt(
+      json['errorRecordCount'],
+      '$path.errorRecordCount',
+    ),
+    markedRecordCount: _nonNegativeInt(
+      json['markedRecordCount'],
+      '$path.markedRecordCount',
+    ),
+  );
+}
+
+void _validateReview(String reviewJson, String path) {
+  try {
+    TrainingRunReview.decode(reviewJson);
+  } on Object {
+    throw HistoryBackupException('$path.reviewJson is not a review');
+  }
 }
 
 TrainingRunReview _reviewFromJson(Object? value) {
@@ -112,7 +186,7 @@ Map<String, Object?> _requireMap(Object? value, String path) {
 }
 
 List<Object?> _requireList(Object? value, String path) {
-  if (value is List) {
+  if (value is List<Object?>) {
     return value;
   }
   throw HistoryBackupException('$path is not a list');
@@ -136,6 +210,17 @@ int _requirePositiveInt(Object? value, String path) {
   return parsed;
 }
 
+int _nonNegativeInt(Object? value, String path) {
+  final parsed = _requireInt(value, path);
+  if (parsed < 0) {
+    throw HistoryBackupException('$path must not be negative');
+  }
+  return parsed;
+}
+
+int? _optionalInt(Object? value, String path) =>
+    value == null ? null : _requireInt(value, path);
+
 String _requireString(Object? value, String path) {
   if (value is String) {
     return value;
@@ -153,6 +238,12 @@ String? _optionalString(Object? value) {
   throw const HistoryBackupException('optional string has the wrong type');
 }
 
+bool? _optionalBool(Object? value) {
+  if (value == null) return null;
+  if (value is bool) return value;
+  throw const HistoryBackupException('optional boolean has the wrong type');
+}
+
 DateTime _requireDate(Object? value, String path) {
   final text = _requireString(value, path);
   final parsed = DateTime.tryParse(text);
@@ -168,8 +259,8 @@ void _validateCount(Object? value, int actual, String name) {
   }
 }
 
-void _validateUniqueIds(Iterable<int> ids, String name) {
-  final seen = <int>{};
+void _validateUniqueIds(Iterable<Object> ids, String name) {
+  final seen = <Object>{};
   for (final id in ids) {
     if (!seen.add(id)) {
       throw HistoryBackupException('$name contains duplicate ids');

@@ -6,6 +6,7 @@ import 'package:ssb_runner/platform/single_instance/single_instance.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/state/listening_review/listening_review_migration_providers.dart';
 import 'package:ssb_runner/ui/main_page/main_page_first_launch.dart';
 import 'package:ssb_runner/ui/main_page/main_page_layout.dart';
 import 'package:ssb_runner/ui/main_page/main_page_single_instance.dart';
@@ -14,15 +15,13 @@ import 'package:ssb_runner/ui/main_page/main_page_update_reactions.dart';
 class MainPage extends ConsumerStatefulWidget {
   const new({
     super.key,
-    this.enableFirstLaunchPrompt = false,
+    this.startup = const (firstLaunchPrompt: false, reviewMigration: false),
     this.onHandover,
     this.installSingleInstance = installSingleInstanceHandlers,
   });
 
-  /// Opens the first-launch setup dialog when the saved configuration is
-  /// incomplete. Defaults to off so layout tests and embedded uses stay
-  /// untouched; the main app opts in explicitly.
-  final bool enableFirstLaunchPrompt;
+  /// Startup work that embedded layouts and tests leave off by default.
+  final ({bool firstLaunchPrompt, bool reviewMigration}) startup;
 
   /// Stops the page so a waiting tab can take over the single instance.
   ///
@@ -69,6 +68,9 @@ class _MainPageState extends ConsumerState<MainPage> {
       _announceFunctionKeyRepair();
       _maybePromptFirstLaunch();
       _maybeStartUpdates();
+      if (widget.startup.reviewMigration) {
+        ref.read(listeningReviewMigrationProvider.notifier).start();
+      }
     });
   }
 
@@ -95,7 +97,7 @@ class _MainPageState extends ConsumerState<MainPage> {
   }
 
   void _maybePromptFirstLaunch() {
-    if (!widget.enableFirstLaunchPrompt || _firstLaunchPrompted) {
+    if (!widget.startup.firstLaunchPrompt || _firstLaunchPrompted) {
       return;
     }
     _firstLaunchPrompted = openFirstLaunchSetupIfIncomplete(context, ref);

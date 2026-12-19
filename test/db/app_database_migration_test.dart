@@ -80,11 +80,21 @@ Future<List<QueryRow>> _qsoTableInfo(AppDatabase db) =>
     db.customSelect('PRAGMA table_info("qso_table")').get();
 
 void main() {
-  test('fresh install uses schema 7 with nullable replay columns', () async {
+  test('practice-run schema declares the listening-review table', () async {
+    final schema = PracticeRunSchema(NativeDatabase.memory());
+    addTearDown(schema.close);
+
+    expect(
+      schema.allTables.map((table) => table.actualTableName),
+      contains('practice_run_table'),
+    );
+  });
+
+  test('fresh install uses schema 8 with nullable replay columns', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 7);
+    expect(db.schemaVersion, 8);
     expect(await db.qsoTable.select().get(), isEmpty);
 
     final info = await _qsoTableInfo(db);

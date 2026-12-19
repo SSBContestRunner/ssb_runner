@@ -7,6 +7,7 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 part 'contest_state_change_handler_effect.dart';
+part 'contest_state_change_handler_flush.dart';
 part 'contest_state_change_handler_prepared.dart';
 part 'contest_state_change_handler_round.dart';
 part 'contest_state_change_handler_transmit.dart';
@@ -153,6 +154,7 @@ abstract class ContestHandlerBase {
   Timer? _retryTimer;
   bool _retryArmed = false;
   bool _isPaused = false;
+  final Set<Future<void>> _pendingWrites = <Future<void>>{};
 
   /// The single pending no-match replay. Only one request may exist at a time;
   /// [_delayedReplayRequest] makes an older timer or an in-flight audio load

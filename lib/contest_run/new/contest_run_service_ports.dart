@@ -13,7 +13,7 @@ export 'package:ssb_runner/contest_run/new/contest_data_manager.dart'
 export 'package:ssb_runner/contest_run/new/contest_noise_bed.dart'
     show prepareNoiseBedForNextRun, resolveAudioSeed;
 export 'package:ssb_runner/contest_run/new/contest_running_manager.dart'
-    show ContestRunningManager;
+    show ContestRunningManager, ContestRunningManagerStateQueries;
 export 'package:ssb_runner/contest_run/new/contest_timer.dart'
     show ContestTimer;
 export 'package:ssb_runner/contest_type/contest_type.dart' show ContestType;

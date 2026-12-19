@@ -1,4 +1,4 @@
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
+import 'package:ssb_runner/training/listening_review/qso_result.dart';
 
 /// Builds a [QsoResult] in tests without spelling out the nested value objects
 /// on every call site.
@@ -20,6 +20,9 @@ QsoResult qsoResultFixture({
   bool isPureDupe = false,
   bool isLegacy = false,
   bool canReplay = false,
+  bool isMarked = false,
+  String? exchangeReadText,
+  String runId = '',
 }) {
   return QsoResult(
     id: id,
@@ -44,6 +47,11 @@ QsoResult qsoResultFixture({
         isLegacy: isLegacy,
         canReplay: canReplay,
       ),
+    ),
+    review: QsoReviewMeta(
+      isMarked: isMarked,
+      exchangeReadText: exchangeReadText,
+      runId: runId,
     ),
   );
 }

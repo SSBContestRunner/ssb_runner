@@ -18,9 +18,9 @@ import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/platform/audio/audio_bootstrap.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/training/listening_review/qso_result.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 
 /// Shared by every widget test in this suite so the process only ever holds
 /// one database instance (drift warns about a second one).
@@ -338,6 +338,8 @@ QsoTableData replayableRecord({
     phonicType: phonicType,
     callPhonicDirs: accentDir == null ? null : 'ICAO,Number,ICAO,ICAO,ICAO',
     exchangePhonicDirs: accentDir == null ? null : 'Number,Number,Number',
+
+    isMarked: false,
   );
 }
 

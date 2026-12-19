@@ -60,6 +60,7 @@ class TrainingRunReview {
     required this.metadata,
     required TrainingRunTally tally,
     required TrainingRunTiming timing,
+    this.markedCount = 0,
     this.ranked,
   }) : score = tally.score.score,
        qsoCount = tally.score.qsoCount,
@@ -110,6 +111,7 @@ class TrainingRunReview {
         duplicateCount: originalCount - unique.length,
       ),
       timing: timing,
+      markedCount: qsos.where((qso) => qso.isMarked).length,
     );
   }
 
@@ -122,6 +124,7 @@ class TrainingRunReview {
       metadata: _metadataFromJson(json, legacySeed),
       tally: _tallyFromJson(json),
       timing: _timingFromJson(json),
+      markedCount: _jsonInt(json['markedCount']),
       ranked: _rankedFromJson(json['ranked']),
     );
   }
@@ -147,6 +150,7 @@ class TrainingRunReview {
       pauseCount: pauseCount,
       pausedDuration: pausedDuration,
     ),
+    markedCount: markedCount,
     ranked: ranked,
   );
 
@@ -158,6 +162,7 @@ class TrainingRunReview {
   final int exchangeErrors;
   final int score;
   final int duplicateCount;
+  final int markedCount;
   final String endReason;
 
   /// How many times the run was paused, and how long it stayed paused.
@@ -213,6 +218,7 @@ class TrainingRunReview {
     'exchangeErrors': exchangeErrors,
     'score': score,
     'duplicateCount': duplicateCount,
+    'markedCount': markedCount,
     'endReason': endReason,
     'pauseCount': pauseCount,
     'pausedDurationMs': pausedDuration.inMilliseconds,

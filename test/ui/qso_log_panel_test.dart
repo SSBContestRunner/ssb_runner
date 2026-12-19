@@ -3,9 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/training/listening_review/qso_result.dart';
+import 'package:ssb_runner/training/listening_review/qso_result_mapping.dart';
 import 'package:ssb_runner/ui/main_page/qso_log_panel.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_dialog.dart';
 
 import '../helpers/riverpod_test_harness.dart';

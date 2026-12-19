@@ -8,6 +8,7 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/platform/input/text_input_focus.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/state/qso_console_providers.dart';
+import 'package:ssb_runner/ui/listening_review/qso_mark_failure_toaster.dart';
 import 'package:ssb_runner/ui/main_page/qso_console_field_builders.dart';
 import 'package:ssb_runner/ui/main_page/qso_dom_focus.dart';
 import 'package:ssb_runner/ui/main_page/sent_exchange_field.dart';
@@ -318,6 +319,7 @@ class _QsoConsoleFieldRowState extends ConsumerState<QsoConsoleFieldRow>
       focusNode: _callSignFocusNode,
       onChanged: _onCallChanged,
     ),
+    suffixIcon: const TextFieldTapRegion(child: LiveQuestionMarkButton()),
   );
 
   Widget _buildRstField(AppLocalizations l10n, ColorScheme scheme) =>

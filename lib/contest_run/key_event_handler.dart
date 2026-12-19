@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/platform/input/input_isolation.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 
 typedef _KeySpec = ({
@@ -92,6 +93,9 @@ class KeyEventHandler {
   /// `NSTextView`, where an unhandled bare `F5` maps to `complete:` and enters
   /// a modal AppKit tracking loop whenever `NSSpellChecker` finds completions.
   bool onKeyEvent(KeyEvent event) {
+    if (reviewInputIsolated) {
+      return false;
+    }
     if (event is KeyDownEvent) {
       return _handleKeyPressed(event);
     }

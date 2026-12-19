@@ -80,6 +80,8 @@ void main() {
       callsignCorrect: 'JA1ABC',
       exchange: '2500',
       exchangeCorrect: '2500',
+
+      isMarked: false,
     );
     final duplicate = first.copyWith(
       id: 2,
@@ -117,6 +119,8 @@ void main() {
         callsignCorrect: 'JA1ABC',
         exchange: '24',
         exchangeCorrect: '24',
+
+        isMarked: false,
       );
       final bustedCall = base.copyWith(callsign: 'JA1ABX');
       final bustedBoth = base.copyWith(callsign: 'JA1ABX', exchange: '25');
@@ -163,6 +167,8 @@ void main() {
       callsignCorrect: 'JA1ABC',
       exchange: '24',
       exchangeCorrect: '24',
+
+      isMarked: false,
     );
 
     final wpx = _type('CQ-WPX').scoreCalculator;

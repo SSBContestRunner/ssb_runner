@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/platform/input/input_isolation.dart';
 import 'package:ssb_runner/platform/input/text_input_focus.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 
@@ -83,6 +84,7 @@ mixin QsoDomFocus<T extends StatefulWidget> on State<T> {
       mounted && request == _focusRequest && slot == activeField;
 
   void scheduleDomFocusRepair(String reason) {
+    if (reviewInputIsolated) return;
     final request = _focusRequest;
     final target = activeField;
     afterFrame(() {
@@ -102,7 +104,7 @@ mixin QsoDomFocus<T extends StatefulWidget> on State<T> {
   /// Only drift is repaired: when another widget owns the Flutter focus (a
   /// dialog, a button) the console must not steal it back.
   void _repairDomFocus(String reason) {
-    if (!mounted || inputLocked) {
+    if (!mounted || inputLocked || reviewInputIsolated) {
       return;
     }
 
@@ -158,7 +160,8 @@ mixin QsoDomFocus<T extends StatefulWidget> on State<T> {
     ({FocusNode node, QsoFieldSlot slot, int request, String reason}) target,
   ) {
     afterFrame(() {
-      if (!isFocusRequestCurrent(target.request, target.slot) ||
+      if (reviewInputIsolated ||
+          !isFocusRequestCurrent(target.request, target.slot) ||
           nodeFor(target.slot) != target.node) {
         return;
       }
@@ -176,6 +179,7 @@ mixin QsoDomFocus<T extends StatefulWidget> on State<T> {
   }
 
   void _forceReattach(FocusNode node, String reason) {
+    if (reviewInputIsolated) return;
     final slot = node == nodeFor(QsoFieldSlot.callSign)
         ? QsoFieldSlot.callSign
         : QsoFieldSlot.exchange;
@@ -188,20 +192,27 @@ mixin QsoDomFocus<T extends StatefulWidget> on State<T> {
         return;
       }
       node.requestFocus();
-      afterFrame(() {
-        if (_reattachRequest == request) {
-          _reattachRequest = null;
-        }
-        if (!isFocusRequestCurrent(request, slot) || nodeFor(slot) != node) {
-          return;
-        }
-        log.debug(
-          'text input reattach result',
-          tag: 'input',
-          fields: {'attached': textInputAttached, 'reason': reason},
-        );
-      });
+      afterFrame(() => _logReattachResult(node, slot, request, reason));
     });
+  }
+
+  void _logReattachResult(
+    FocusNode node,
+    QsoFieldSlot slot,
+    int request,
+    String reason,
+  ) {
+    if (_reattachRequest == request) {
+      _reattachRequest = null;
+    }
+    if (!isFocusRequestCurrent(request, slot) || nodeFor(slot) != node) {
+      return;
+    }
+    log.debug(
+      'text input reattach result',
+      tag: 'input',
+      fields: {'attached': textInputAttached, 'reason': reason},
+    );
   }
 
   bool _canCompleteReattach(FocusNode node, QsoFieldSlot slot, int request) {

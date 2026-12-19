@@ -15,6 +15,7 @@ class InputSnapshot {
     required this.call,
     required this.exchange,
     this.editRevision = 0,
+    this.marked = false,
   });
 
   final String call;
@@ -22,6 +23,9 @@ class InputSnapshot {
 
   /// Revision of the two input fields at the instant this snapshot was taken.
   final int editRevision;
+
+  /// Star state of the current question captured when the key was accepted.
+  final bool marked;
 
   bool get hasCall => call.isNotEmpty;
   bool get hasExchange => exchange.isNotEmpty;

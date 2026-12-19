@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:ssb_runner/ui/listening_review/qso_mark_failure_toaster.dart';
 import 'package:ssb_runner/ui/main_page/app_topbar.dart';
 import 'package:ssb_runner/ui/main_page/audio_monitor_widgets.dart';
 import 'package:ssb_runner/ui/main_page/main_page_pause_guard.dart';
@@ -31,6 +32,8 @@ class MainPageLayout extends StatelessWidget {
           ),
           const TrainingReviewOverlay(),
           const VoiceWarmUpChip(),
+          const QsoMarkFailureToaster(),
+          const SettlementFailureToaster(),
           buildAudioAlertToaster(),
         ],
       ),

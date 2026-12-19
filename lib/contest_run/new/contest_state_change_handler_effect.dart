@@ -18,24 +18,48 @@ mixin _EffectRunner on ContestHandlerBase {
     if (_prepareUnmatchedReplay(effects)) {
       return;
     }
+    final commitGuard = _startCommitGuard(effects);
+    try {
+      await _applyEffects(effects);
+    } finally {
+      _finishCommitGuard(commitGuard);
+    }
+  }
+
+  Completer<void>? _startCommitGuard(List<QsoEffect> effects) {
+    if (!effects.any((effect) => effect is CommitQso)) return null;
+    final guard = Completer<void>();
+    final future = guard.future;
+    _pendingWrites.add(future);
+    unawaited(future.whenComplete(() => _pendingWrites.remove(future)));
+    return guard;
+  }
+
+  void _finishCommitGuard(Completer<void>? guard) {
+    if (guard != null && !guard.isCompleted) {
+      guard.complete();
+    }
+  }
+
+  Future<void> _applyEffects(List<QsoEffect> effects) async {
     int? batchGen;
     for (final effect in effects) {
-      if (_endsRun(effect)) {
-        return;
+      // Disposed runs still execute mandatory effects (the sign-off commit)
+      // and skip everything that only mattered to the dead presentation.
+      if (_disposed && !_isMandatoryEffect(effect)) {
+        continue;
       }
       if (_supersededBatch(effect, batchGen)) {
         continue;
       }
-      // Our own transmission defines the batch token for the rest of the list,
-      // so it is applied here instead of inside [_runEffect].
+      // Our own transmission defines the batch token for the rest of the
+      // list, so it is applied here instead of inside [_runEffect].
       batchGen = effect is PlayMyAudio
           ? await _playMyAudio(effect)
           : await _runEffect(effect, batchGen: batchGen);
     }
   }
 
-  /// Coalesces a single unmatched readback or cancels any pending replay before
-  /// a new non-replay batch runs.
   bool _prepareUnmatchedReplay(List<QsoEffect> effects) {
     // The unmatched Enter readback is its own single-effect batch. Compare its
     // value key with the active request before touching any timer, so a repeat
@@ -107,7 +131,7 @@ mixin _EffectRunner on ContestHandlerBase {
       switch (effect) {
         MoveFocus(:final target) => _moveFocus(target),
         ClearInput() => _clearInput(),
-        CommitQso() => _commitQso(effect),
+        CommitQso() => _trackWrite(_commitQso(effect)),
         AdvanceAfterSignOff() => _advanceAfterSignOff(effect),
         AbandonAndFetchNext() => _abandonAndFetchNext(
           effect,
@@ -117,6 +141,12 @@ mixin _EffectRunner on ContestHandlerBase {
       };
 
   /// Stops all audio and invalidates every pending transmission completion.
+  Future<void> _trackWrite(Future<void> write) {
+    _pendingWrites.add(write);
+    unawaited(write.whenComplete(() => _pendingWrites.remove(write)));
+    return write;
+  }
+
   Future<void> _stopAudio() async {
     _txGeneration++;
     _audioPlayer.resetStream();
