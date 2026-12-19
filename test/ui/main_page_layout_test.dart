@@ -144,7 +144,8 @@ void main() {
       expect(tester.widget<TextField>(callField).controller!.text, 'BH4XYZ');
 
       tester.view.physicalSize = const Size(900, 800);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(QsoConsole), findsOneWidget);
       expect(find.byType(QsoLogPanel), findsOneWidget);
@@ -156,7 +157,8 @@ void main() {
       expect(tester.takeException(), isNull);
 
       tester.view.physicalSize = const Size(1280, 800);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(
         tester.widget<TextField>(callField).controller!.text,
@@ -193,7 +195,8 @@ void main() {
     expect(find.text('Ready'), findsOneWidget);
 
     await tester.tap(find.text('Start training'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(
       find.text('System output is muted; call audio will not be heard'),
@@ -203,7 +206,8 @@ void main() {
 
     // Dismissing the dialog must not start the session.
     await tester.tapAt(const Offset(4, 4));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Start anyway'), findsNothing);
     expect(find.text('Pause training'), findsNothing);
 
@@ -513,7 +517,8 @@ void main() {
 
       await tester.tap(cancel);
       await tester.pump();
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
 
       expect(settings.pendingReplay, isNull);
       expect(panel, findsNothing);
@@ -524,7 +529,8 @@ void main() {
       expect(find.text(replayCase.undo), findsOneWidget);
       await tester.tap(find.text(replayCase.undo));
       await tester.pump();
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
 
       expect(settings.pendingReplay, isNotNull);
       expect(capsule, findsOneWidget);
@@ -849,11 +855,13 @@ void main() {
         ..incomingAccent = IncomingAccent.auto
         ..contestDuration = 10
         ..armChallenge(_armedChallenge());
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.byKey(const Key('challengeStatusCapsule')), findsOneWidget);
 
       manager.start();
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byKey(const Key('challengeStatusCapsule')), findsOneWidget);
       expect(
@@ -872,19 +880,23 @@ void main() {
 
       // Pause keeps all the same frozen context.
       manager.pause();
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.byKey(const Key('challengeStatusCapsule')), findsOneWidget);
       expect(find.byKey(const Key('challengeLiveTargetRow')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('challengeStatusCapsule')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Challenge active'), findsOneWidget);
       expect(find.byKey(const Key('challengePanelCancel')), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       manager.stop();
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.byKey(const Key('challengeStatusCapsule')), findsNothing);
       expect(find.byKey(const Key('challengeLiveTargetRow')), findsNothing);
       expect(
@@ -915,7 +927,8 @@ void main() {
         );
         addTearDown(manager.dispose);
         manager.start();
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
 
         expect(
           _sessionBodyScroll(tester).maxScrollExtent,

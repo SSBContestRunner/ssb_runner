@@ -40,8 +40,6 @@ import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
 
-const _reportPause = Duration(milliseconds: 650);
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -158,7 +156,7 @@ void main() {
       final rig = await _rig(initialState: _waitingHisExchange());
 
       await rig.submit('B100IARU', '59 001');
-      await _settle();
+      await rig.settle(reason: 'sign-off effects to advance to the next round');
 
       final next = rig.machine.currentState;
       expect(next, isA<WaitingCallCopy>());
@@ -179,7 +177,7 @@ void main() {
       final rig = await _rig(initialState: _waitingHisExchange());
 
       await rig.submit('B10', '59 001');
-      await _settle();
+      await rig.settle(reason: 'corrected sign-off effects to finish');
 
       final qsos = await rig.database.select(rig.database.qsoTable).get();
       expect(qsos.single.callsign, 'B10');
@@ -197,11 +195,11 @@ void main() {
       final handling = rig.submit('B100IARU', '59 001');
       // Let the command reach the transition (and the gated audio load) before
       // the operator wipes the fields.
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await _bounded(loader.started, 'sign-off audio load to start');
       rig.input.clear();
       loader.release();
       await handling;
-      await _settle();
+      await rig.settle(reason: 'sign-off effects after the gated load');
 
       final qsos = await rig.database.select(rig.database.qsoTable).get();
       expect(qsos, hasLength(1));
@@ -215,7 +213,7 @@ void main() {
       rig.input.onExchangeEdit('59 001');
 
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await _settle();
+      await rig.settle(reason: 'reply playback for the empty call');
 
       expect(rig.machine.currentState, isA<WaitingHisExchange>());
       expect(await rig.database.select(rig.database.qsoTable).get(), isEmpty);
@@ -235,7 +233,7 @@ void main() {
         OperationEvent.submit,
       );
       await Future.wait([first, second]);
-      await _settle();
+      await rig.settle(reason: 'the accepted submit effects to finish');
 
       final qsos = await rig.database.select(rig.database.qsoTable).get();
       expect(qsos, hasLength(1));
@@ -252,8 +250,12 @@ void main() {
       final sub = rig.input.inputControlStream.listen(controls.add);
       addTearDown(sub.cancel);
 
+      final waitingForExchange = rig.nextState<WaitingHisExchange>(
+        reason: 'report completion to wait for his exchange',
+      );
       rig.input.onCallEdit('SB100806SSA');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await rig.waitForPostReportTimer();
 
       final reporting = rig.machine.currentState;
       expect(reporting, isA<SendingMyReport>());
@@ -264,8 +266,15 @@ void main() {
         reason: 'exactly one transmission is started',
       );
 
-      await Future<void>.delayed(_reportPause);
-      await pumpEventQueue();
+      await rig.advancePostReport(const Duration(milliseconds: 499));
+      expect(
+        rig.machine.currentState,
+        isA<SendingMyReport>(),
+        reason: 'the report pause must not finish before 500 ms',
+      );
+      await rig.advancePostReport(const Duration(milliseconds: 1));
+      await waitingForExchange;
+      await rig.settle(reason: 'report completion focus and reply effects');
 
       final waiting = rig.machine.currentState;
       expect(waiting, isA<WaitingHisExchange>());
@@ -286,10 +295,13 @@ void main() {
       final sub = rig.input.inputControlStream.listen(controls.add);
       addTearDown(sub.cancel);
 
+      final waitingForExchange = rig.nextState<WaitingHisExchange>(
+        reason: 'semicolon report completion to wait for his exchange',
+      );
       rig.input.onCallEdit('JE1YEM/P');
       loader.calls = 0;
       await rig.submitWithSemicolon();
-      await pumpEventQueue();
+      await rig.waitForPostReportTimer();
       final reporting = rig.machine.currentState;
       expect(reporting, isA<SendingMyReport>());
       expect(
@@ -305,8 +317,11 @@ void main() {
         reason: 'one atomic clip: call + 59 + my exchange, no second playback',
       );
 
-      await Future<void>.delayed(_reportPause);
-      await pumpEventQueue();
+      await rig.advancePostReport(const Duration(milliseconds: 499));
+      expect(rig.machine.currentState, isA<SendingMyReport>());
+      await rig.advancePostReport(const Duration(milliseconds: 1));
+      await waitingForExchange;
+      await rig.settle(reason: 'semicolon report completion effects');
       expect(
         (rig.machine.currentState as WaitingHisExchange).lastSentCall,
         'JE1YEM/P',
@@ -327,10 +342,18 @@ void main() {
       final sub = rig.input.inputControlStream.listen(controls.add);
       addTearDown(sub.cancel);
 
+      final waitingForExchange = rig.nextState<WaitingHisExchange>(
+        reason: 'F2 report completion to wait for his exchange',
+      );
       rig.input.onCallEdit('B100IARU');
       await rig.operationHandler.handleOperationEvent(OperationEvent.exch);
-      await Future<void>.delayed(_reportPause);
-      await pumpEventQueue();
+      await rig.waitForPostReportTimer();
+      expect(rig.machine.currentState, isA<SendingMyReport>());
+      await rig.advancePostReport(const Duration(milliseconds: 499));
+      expect(rig.machine.currentState, isA<SendingMyReport>());
+      await rig.advancePostReport(const Duration(milliseconds: 1));
+      await waitingForExchange;
+      await rig.settle(reason: 'F2 report completion reply effects');
 
       expect(rig.machine.currentState, isA<WaitingHisExchange>());
       expect(
@@ -362,18 +385,34 @@ void main() {
       await pumpEventQueue();
       expect(rig.machine.currentState, isA<SendingMyReport>());
 
+      // Let our report clip finish so the 500 ms pause is actually armed.
+      engine.segments.single.finish();
+      await rig.waitForPostReportTimer();
+
+      final cancelled = rig.nextState<WaitingHisExchange>(
+        reason: 'Esc to return to waiting for his exchange',
+      );
       await rig.operationHandler.handleOperationEvent(OperationEvent.cancel);
+      await cancelled;
       await pumpEventQueue();
       final returned = rig.machine.currentState;
       expect(returned, isA<WaitingHisExchange>());
       expect((returned as WaitingHisExchange).lastSentCall, 'B100IARU');
+      final transitionCount = rig.transitions.length;
 
       // The cancelled transmission must never deliver its 500 ms completion.
-      await Future<void>.delayed(const Duration(milliseconds: 800));
-      await pumpEventQueue();
+      await rig.advancePostReport(const Duration(milliseconds: 499));
+      expect(rig.machine.currentState, isA<WaitingHisExchange>());
+      await rig.advancePostReport(const Duration(milliseconds: 1));
+      await rig.advancePostReport(const Duration(milliseconds: 300));
 
       final settled = rig.machine.currentState as WaitingHisExchange;
       expect(settled.lastSentCall, 'B100IARU');
+      expect(
+        rig.transitions.length,
+        transitionCount,
+        reason: 'Esc must not restart or complete the report',
+      );
       expect(
         rig.transitions.where((t) => t.to is SendingMyReport),
         hasLength(1),
@@ -493,6 +532,9 @@ void main() {
     test('非主音后缀进入报表、保留口音并最终按该台落库', () async {
       final rig = await _rig(initialState: _waitingCallCopy());
 
+      final waitingForExchange = rig.nextState<WaitingHisExchange>(
+        reason: 'pile-up report completion to wait for his exchange',
+      );
       rig.input.onCallEdit('ZB');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
       final report = rig.machine.currentState as SendingMyReport;
@@ -500,16 +542,24 @@ void main() {
       expect(report.currentExchangeAnswer, '519');
       expect(report.accentDir, 'UK');
 
-      await Future<void>.delayed(_reportPause);
-      await pumpEventQueue();
+      await rig.waitForPostReportTimer();
+      await rig.advancePostReport(const Duration(milliseconds: 499));
+      expect(rig.machine.currentState, isA<SendingMyReport>());
+      await rig.advancePostReport(const Duration(milliseconds: 1));
+      await waitingForExchange;
+      await rig.settle(reason: 'pile-up report completion effects');
       final waiting = rig.machine.currentState as WaitingHisExchange;
       expect(waiting.accentDir, 'UK');
 
+      final nextRound = rig.nextState<WaitingCallCopy>(
+        reason: 'working the switched caller to advance to the next round',
+      );
       rig.input
         ..onCallEdit('2M0NZB')
         ..onExchangeEdit('519');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await _settle();
+      await nextRound;
+      await rig.settle(reason: 'pile-up sign-off effects to finish');
 
       final qsos = await rig.database.select(rig.database.qsoTable).get();
       expect(qsos.single.callsign, '2M0NZB');
@@ -724,7 +774,7 @@ void main() {
       });
 
       await rig.submit('B100IARU', '59 001');
-      await _settle();
+      await rig.settle(reason: 'sign-off and prepared next round to finish');
 
       expect(rig.machine.currentState, isA<WaitingCallCopy>());
       // Each caller was loaded once for the pre-synthesis. A live re-compose
@@ -745,7 +795,9 @@ void main() {
         ..onCallEdit('A1AAA')
         ..onExchangeEdit('007');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await _settle();
+      await rig.settle(
+        reason: 'S&P sign-off effects to advance to the next CQ',
+      );
 
       expect(rig.machine.currentState, isA<SpListeningCq>());
       final qsos = await rig.database.select(rig.database.qsoTable).get();
@@ -769,11 +821,11 @@ void main() {
       final handling = rig.operationHandler.handleOperationEvent(
         OperationEvent.submit,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await _bounded(loader.started, 'S&P sign-off audio load to start');
       rig.input.clear();
       loader.release();
       await handling;
-      await _settle();
+      await rig.settle(reason: 'S&P sign-off effects after the gated load');
 
       final qsos = await rig.database.select(rig.database.qsoTable).get();
       expect(qsos, hasLength(1));
@@ -838,7 +890,7 @@ void main() {
 
       rig.input.onExchangeEdit('007');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await _settle();
+      await rig.settle(reason: 'S&P sign-off effects with the locked accent');
 
       final qsos = await rig.database.select(rig.database.qsoTable).get();
       expect(qsos.single.accentDir, 'JP');
@@ -863,8 +915,12 @@ void main() {
         await rig.dispose();
       });
 
+      final nextDrawn = rig.waitForAnswerCalls(
+        1,
+        reason: 'the next question to be drawn before TU finishes',
+      );
       await rig.submit('B100IARU', '59 001');
-      await _settle();
+      await nextDrawn;
 
       // The TU clip is still playing: nothing has finished it yet.
       expect(rig.machine.currentState, isA<SigningOff>());
@@ -880,8 +936,12 @@ void main() {
       expect(rig.answers.calls, 1, reason: 'the next question is drawn');
 
       // Only the round replacement waits for the clip to end.
+      final nextRound = rig.nextState<WaitingCallCopy>(
+        reason: 'TU completion to replace the round',
+      );
       engine.segments.single.finish();
-      await pumpEventQueue();
+      await nextRound;
+      await rig.settle(reason: 'round replacement effects after TU finishes');
       expect(rig.machine.currentState, isA<WaitingCallCopy>());
     });
 
@@ -902,11 +962,15 @@ void main() {
       await pumpEventQueue();
       final before = engine.segments.length;
 
+      final nextDrawn = rig.waitForAnswerCalls(
+        1,
+        reason: 'the next S&P question to be drawn before audio finishes',
+      );
       rig.input
         ..onCallEdit('A1AAA')
         ..onExchangeEdit('007');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await _settle();
+      await nextDrawn;
 
       expect(rig.machine.currentState, isA<SpSigningOff>());
       expect(player.isPlaying(), isTrue);
@@ -927,8 +991,12 @@ void main() {
       expect(rig.machine.currentState, isA<SpSigningOff>());
       expect(engine.segments.length, before + 2);
 
+      final nextRound = rig.nextState<SpListeningCq>(
+        reason: 'his TU completion to replace the S&P round',
+      );
       engine.segments[before + 1].finish();
-      await pumpEventQueue();
+      await nextRound;
+      await rig.settle(reason: 'S&P round replacement effects to finish');
       expect(rig.machine.currentState, isA<SpListeningCq>());
     });
 
@@ -946,12 +1014,20 @@ void main() {
         await rig.dispose();
       });
 
+      final nextDrawn = rig.waitForAnswerCalls(
+        1,
+        reason: 'the next question to be drawn before Esc',
+      );
       await rig.submit('B100IARU', '59 001');
-      await _settle();
+      await nextDrawn;
       expect(rig.machine.currentState, isA<SigningOff>());
 
+      final nextRound = rig.nextState<WaitingCallCopy>(
+        reason: 'Esc during sign-off to replace the round',
+      );
       await rig.operationHandler.handleOperationEvent(OperationEvent.cancel);
-      await pumpEventQueue();
+      await nextRound;
+      await rig.settle(reason: 'Esc sign-off round replacement effects');
 
       expect(rig.machine.currentState, isA<WaitingCallCopy>());
       final qsos = await rig.database.select(rig.database.qsoTable).get();
@@ -972,8 +1048,12 @@ void main() {
         await rig.dispose();
       });
 
+      final nextDrawn = rig.waitForAnswerCalls(
+        1,
+        reason: 'the next question to be drawn before dispose',
+      );
       await rig.submit('B100IARU', '59 001');
-      await _settle();
+      await nextDrawn;
 
       rig.handler.dispose();
       await pumpEventQueue();
@@ -1195,7 +1275,7 @@ void main() {
       addTearDown(rig.dispose);
 
       await rig.submit('B100IARU', '59 001');
-      await _settle();
+      await rig.settle(reason: 'failed prefetch sign-off effects to finish');
 
       final qsos = await rig.database.select(rig.database.qsoTable).get();
       expect(qsos, hasLength(1));
@@ -1225,15 +1305,26 @@ void main() {
 
   group('重试定时器与放弃换题', () {
     test('the idle timeout re-plays the round once it expires', () async {
+      final retryScheduler = _ManualTimerScheduler();
       final rig = await _rig(
         initialState: _waitingCallCopySingle(),
         retryTimeout: const Duration(milliseconds: 20),
+        retryTimerFactory: retryScheduler.create,
       );
       addTearDown(rig.dispose);
 
       await rig.handler.runEffects(initialEffectsFor(rig.machine.currentState));
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(retryScheduler.activeTimers, 1);
+      final timedOut = rig.nextEvent<EvtIdleTimeout>(
+        reason: 'the idle timeout transition',
+      );
+      retryScheduler.advance(const Duration(milliseconds: 19));
       await pumpEventQueue();
+      expect(retryScheduler.activeTimers, 1);
+      expect(rig.transitions.any((t) => t.event is EvtIdleTimeout), isFalse);
+      retryScheduler.advance(const Duration(milliseconds: 1));
+      await timedOut;
+      await rig.settle(reason: 'idle timeout replay effects');
 
       expect(rig.transitions.any((t) => t.event is EvtIdleTimeout), isTrue);
     });
@@ -1243,7 +1334,7 @@ void main() {
       addTearDown(rig.dispose);
 
       await rig.operationHandler.handleOperationEvent(OperationEvent.nil);
-      await _settle();
+      await rig.settle(reason: 'NO COPY effects to replace the round');
 
       expect(rig.answers.lastRequeueCallsign, 'B100IARU');
       expect(rig.machine.currentState, isA<WaitingCallCopy>());
@@ -1256,11 +1347,25 @@ void main() {
       rig.input.onCallEdit('ZB');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
       expect(rig.machine.currentState, isA<SendingMyReport>());
+      await rig.waitForPostReportTimer();
 
+      final replaced = rig.nextState<WaitingCallCopy>(
+        reason: 'NO COPY to replace the reported round',
+      );
       await rig.operationHandler.handleOperationEvent(OperationEvent.nil);
-      await _settle();
+      await replaced;
+      await rig.settle(reason: 'NO COPY effects to finish');
 
       expect(rig.answers.lastRequeueCallsign, '2M0NZB');
+
+      // The abandoned report must not deliver its late completion.
+      final transitionCount = rig.transitions.length;
+      await rig.advancePostReport(const Duration(milliseconds: 499));
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
+      await rig.advancePostReport(const Duration(milliseconds: 1));
+      await rig.advancePostReport(const Duration(milliseconds: 300));
+      expect(rig.transitions.length, transitionCount);
+      expect(rig.machine.currentState, isA<WaitingCallCopy>());
     });
 
     test(
@@ -1275,7 +1380,7 @@ void main() {
             reason: AbandonReason.noCopy,
           ),
         ]);
-        await _settle();
+        await rig.settle(reason: 'standalone abandon effects to finish');
 
         expect(rig.answers.calls, 1);
       },
@@ -1288,21 +1393,33 @@ void main() {
       final rig = await _rig(initialState: _questionFive());
       addTearDown(rig.dispose);
 
+      final waitingForExchange = rig.nextState<WaitingHisExchange>(
+        reason: 'single-letter report completion to wait for his exchange',
+      );
       rig.input.onCallEdit('N');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
       await pumpEventQueue();
       expect(rig.machine.currentState, isA<SendingMyReport>());
       expect((rig.machine.currentState as SendingMyReport).submitCall, 'N');
 
-      await _settle();
+      await rig.waitForPostReportTimer();
+      await rig.advancePostReport(const Duration(milliseconds: 499));
+      expect(rig.machine.currentState, isA<SendingMyReport>());
+      await rig.advancePostReport(const Duration(milliseconds: 1));
+      await waitingForExchange;
+      await rig.settle(reason: 'single-letter report completion effects');
       final waiting = rig.machine.currentState;
       expect(waiting, isA<WaitingHisExchange>());
       expect((waiting as WaitingHisExchange).currentCallAnswer, 'JA1DVN');
       expect(waiting.currentExchangeAnswer, '1350');
 
+      final nextRound = rig.nextState<WaitingCallCopy>(
+        reason: 'working the selected caller to advance to the next round',
+      );
       rig.input.onExchangeEdit('1350');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await _settle();
+      await nextRound;
+      await rig.settle(reason: 'single-letter sign-off effects to finish');
 
       final qsos = await rig.database.select(rig.database.qsoTable).get();
       expect(qsos, hasLength(1));
@@ -2006,6 +2123,9 @@ void main() {
       expect(repeat.currentExchangeAnswer, '1782');
       expect(repeat.accentDir, 'DE');
 
+      final waitingForExchange = rig.nextState<WaitingHisExchange>(
+        reason: 'B08 report completion to wait for his exchange',
+      );
       rig.input.onCallEdit('K8LS');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
       await pumpEventQueue();
@@ -2016,15 +2136,25 @@ void main() {
       expect(rig.transitions.last.effects.whereType<MoveFocus>(), isEmpty);
 
       engine.segments.last.finish();
-      await _settle();
+      await rig.waitForPostReportTimer();
+      await rig.advancePostReport(const Duration(milliseconds: 499));
+      expect(rig.machine.currentState, isA<SendingMyReport>());
+      await rig.advancePostReport(const Duration(milliseconds: 1));
+      await waitingForExchange;
+      await rig.settle(reason: 'B08 report completion effects');
       expect(rig.machine.currentState, isA<WaitingHisExchange>());
       expect(
         rig.transitions.last.effects.whereType<MoveFocus>().single.target,
         QsoFocusTarget.exchange,
       );
 
+      final nextDrawn = rig.waitForAnswerCalls(
+        1,
+        reason: 'the next question to be drawn before signing off',
+      );
       rig.input.onExchangeEdit('1782');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await nextDrawn;
       await pumpEventQueue();
       expect(rig.machine.currentState, isA<SigningOff>());
       final qsos = await rig.database.select(rig.database.qsoTable).get();
@@ -2305,14 +2435,36 @@ void main() {
         );
         final rig = setup.rig;
         await rig.handler.runEffects([UpdateRetryTimer(RetryTimerPolicy.arm)]);
+        expect(setup.retryScheduler.activeTimers, 1);
         rig.input.onCallEdit('W9QQ');
         await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-        await pumpEventQueue();
+        await _waitForCondition(
+          () => setup.retryScheduler.activeTimers == 0,
+          reason: 'the unmatched submit to suspend the listening timer',
+        );
         expect(setup.scheduler.activeTimers, 0);
 
         await rig.handler.runEffects([MoveFocus(QsoFocusTarget.callSign)]);
-        await Future<void>.delayed(const Duration(milliseconds: 180));
+        expect(
+          setup.retryScheduler.activeTimers,
+          1,
+          reason: 'the replacement batch restores the listening timer',
+        );
+        final timedOut = rig.nextEvent<EvtIdleTimeout>(
+          reason: 'the restored listening timer to expire',
+        );
+        setup.retryScheduler.advance(const Duration(milliseconds: 99));
         await pumpEventQueue();
+        expect(setup.retryScheduler.activeTimers, 1);
+        expect(
+          rig.transitions.any(
+            (transition) => transition.event is EvtIdleTimeout,
+          ),
+          isFalse,
+        );
+        setup.retryScheduler.advance(const Duration(milliseconds: 1));
+        await timedOut;
+        await rig.settle(reason: 'restored idle timeout replay effects');
 
         expect(
           rig.transitions.any(
@@ -2331,9 +2483,13 @@ void main() {
       );
       final rig = setup.rig;
       await rig.handler.runEffects([UpdateRetryTimer(RetryTimerPolicy.arm)]);
+      expect(setup.retryScheduler.activeTimers, 1);
       rig.input.onCallEdit('W9QQ');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await pumpEventQueue();
+      await _waitForCondition(
+        () => setup.retryScheduler.activeTimers == 0,
+        reason: 'the unmatched submit to suspend the listening timer',
+      );
 
       await rig.handler.runEffects([
         DelayedRemoteAudio(
@@ -2344,8 +2500,24 @@ void main() {
       ]);
       await pumpEventQueue();
       expect(setup.scheduler.activeTimers, 1);
-      await Future<void>.delayed(const Duration(milliseconds: 180));
+      expect(
+        setup.retryScheduler.activeTimers,
+        1,
+        reason: 'the delayed replay effect restores the listening timer',
+      );
+      final timedOut = rig.nextEvent<EvtIdleTimeout>(
+        reason: 'the restored listening timer to expire',
+      );
+      setup.retryScheduler.advance(const Duration(milliseconds: 99));
       await pumpEventQueue();
+      expect(setup.retryScheduler.activeTimers, 1);
+      expect(
+        rig.transitions.any((transition) => transition.event is EvtIdleTimeout),
+        isFalse,
+      );
+      setup.retryScheduler.advance(const Duration(milliseconds: 1));
+      await timedOut;
+      await rig.settle(reason: 'restored idle timeout replay effects');
 
       expect(
         rig.transitions.any((transition) => transition.event is EvtIdleTimeout),
@@ -2355,18 +2527,38 @@ void main() {
 
     test('B11 failure restores the 10 s idle timer', () async {
       final loader = _PileupPieceLoader()..failOwnCall = true;
+      final retryScheduler = _ManualTimerScheduler();
       final rig = await _rig(
         initialState: _waitingCallCopy(),
         audioLoader: loader,
         retryTimeout: const Duration(milliseconds: 40),
+        retryTimerFactory: retryScheduler.create,
       );
       addTearDown(rig.dispose);
       await rig.handler.runEffects([UpdateRetryTimer(RetryTimerPolicy.arm)]);
+      expect(retryScheduler.activeTimers, 1);
       rig.input.onCallEdit('W9QQ');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
+      await _waitForCondition(
+        () =>
+            retryScheduler.createdCount >= 2 &&
+            retryScheduler.activeTimers == 1,
+        reason: 'the failed readback to restore the listening timer',
+      );
+      final timedOut = rig.nextEvent<EvtIdleTimeout>(
+        reason: 'the restored listening timer to expire',
+      );
+      retryScheduler.advance(const Duration(milliseconds: 39));
       await pumpEventQueue();
-      await Future<void>.delayed(const Duration(milliseconds: 90));
-      await pumpEventQueue();
+      expect(retryScheduler.activeTimers, 1);
+      expect(
+        rig.transitions.any((transition) => transition.event is EvtIdleTimeout),
+        isFalse,
+      );
+      retryScheduler.advance(const Duration(milliseconds: 1));
+      await timedOut;
+      await rig.settle(reason: 'idle timeout replay effects');
+
       expect(
         rig.transitions.any((transition) => transition.event is EvtIdleTimeout),
         isTrue,
@@ -2418,7 +2610,7 @@ void main() {
         ..onCallEdit('A1AAA')
         ..onExchangeEdit('007');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await _settle();
+      await rig.settle(reason: 'S&P prefetch and round replacement to finish');
 
       expect(rig.machine.currentState, isA<SpListeningCq>());
       expect(
@@ -2446,7 +2638,9 @@ void main() {
       addTearDown(rig.dispose);
 
       await rig.submit('B100IARU', '59 001');
-      await _settle();
+      await rig.settle(
+        reason: 'pile-up prefetch and round replacement to finish',
+      );
 
       final next = rig.machine.currentState;
       expect(next, isA<WaitingCallCopy>());
@@ -2468,7 +2662,9 @@ void main() {
       addTearDown(rig.dispose);
 
       await rig.submit('DL1ABC', '001');
-      await _settle();
+      await rig.settle(
+        reason: 'prepared single caller round replacement to finish',
+      );
 
       final next = rig.machine.currentState;
       expect(next, isA<WaitingCallCopy>());
@@ -2489,7 +2685,7 @@ void main() {
       addTearDown(rig.dispose);
 
       await rig.operationHandler.handleOperationEvent(OperationEvent.nil);
-      await _settle();
+      await rig.settle(reason: 'S&P NO COPY to requeue the caller');
 
       expect(rig.machine.currentState, isA<SpListeningCq>());
       expect(rig.transitions.any((t) => t.event is EvtRoundReplaced), isTrue);
@@ -2504,7 +2700,7 @@ void main() {
       addTearDown(rig.dispose);
 
       await rig.operationHandler.handleOperationEvent(OperationEvent.nil);
-      await _settle();
+      await rig.settle(reason: 'S&P NO COPY to requeue the caller');
 
       expect(rig.machine.currentState, isA<SpListeningCq>());
       expect(rig.transitions.any((t) => t.event is EvtRoundReplaced), isTrue);
@@ -2512,6 +2708,7 @@ void main() {
 
     test('a delayed replay that cannot load keeps the round listening', () async {
       final scheduler = _ManualTimerScheduler();
+      final retryScheduler = _ManualTimerScheduler();
       final loader = _ToggleFailingAudioLoader();
       final engine = _ControllableAudioEngine();
       final player = AudioPlayer(engine: engine);
@@ -2522,6 +2719,7 @@ void main() {
         audioPlayer: player,
         delayedReplayTimerFactory: scheduler.create,
         retryTimeout: const Duration(milliseconds: 20),
+        retryTimerFactory: retryScheduler.create,
       );
       addTearDown(() async {
         player.stopPlay();
@@ -2529,9 +2727,13 @@ void main() {
       });
 
       await rig.handler.runEffects([UpdateRetryTimer(RetryTimerPolicy.arm)]);
+      expect(retryScheduler.activeTimers, 1);
       rig.input.onCallEdit('W9QQ');
       await rig.operationHandler.handleOperationEvent(OperationEvent.submit);
-      await pumpEventQueue();
+      await _waitForCondition(
+        () => retryScheduler.activeTimers == 0,
+        reason: 'the unmatched submit to suspend the listening timer',
+      );
       expect(engine.segments, hasLength(1));
       engine.segments.single.finish();
       await pumpEventQueue();
@@ -2545,8 +2747,25 @@ void main() {
       // A failed replay is swallowed: the phase is unchanged and the listening
       // timeout is re-armed, so the group still repeats.
       expect(rig.machine.currentState, isA<WaitingCallCopy>());
-      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await _waitForCondition(
+        () =>
+            retryScheduler.createdCount >= 2 &&
+            retryScheduler.activeTimers == 1,
+        reason: 'the failed replay to restore the listening timer',
+      );
+      final timedOut = rig.nextEvent<EvtIdleTimeout>(
+        reason: 'the restored listening timer to expire',
+      );
+      retryScheduler.advance(const Duration(milliseconds: 19));
       await pumpEventQueue();
+      expect(retryScheduler.activeTimers, 1);
+      expect(
+        rig.transitions.any((transition) => transition.event is EvtIdleTimeout),
+        isFalse,
+      );
+      retryScheduler.advance(const Duration(milliseconds: 1));
+      await timedOut;
+      await rig.settle(reason: 'failed replay timeout replay effects');
       expect(rig.transitions.any((t) => t.event is EvtIdleTimeout), isTrue);
     });
   });
@@ -3139,17 +3358,15 @@ void main() {
         await rig.dispose();
       });
 
-      unawaited(
-        rig.handler.runEffects(initialEffectsFor(rig.machine.currentState)),
+      final initialEffects = rig.handler.runEffects(
+        initialEffectsFor(rig.machine.currentState),
       );
-      await _waitForCondition(
-        () => loader.pieces == 3,
-        reason: 'initial group load gated',
-      );
+      await _bounded(loader.groupLoadStarted, 'initial group load to start');
       await rig.operationHandler.handleOperationEvent(OperationEvent.cancel);
-      loader.releaseGroupLoad();
       await pumpEventQueue();
-      await Future<void>.delayed(const Duration(milliseconds: 10));
+      loader.releaseGroupLoad();
+      await initialEffects;
+      await pumpEventQueue();
 
       expect(_pileupAdded(player), isEmpty);
       expect(engine.segments, isEmpty);
@@ -3177,18 +3394,15 @@ void main() {
       });
 
       await rig.submit('B100IARU', '59 001');
-      await _waitForCondition(
-        () => loader.pieces == 3,
-        reason: 'prefetch gated before dispose',
+      await _bounded(
+        loader.groupLoadStarted,
+        'prefetch to start before dispose',
       );
       rig.handler.dispose();
       loader.releaseGroupLoad();
-      await _waitForCondition(
-        () => loader.pieces == 3,
-        reason: 'gated load resolved',
+      await rig.settle(
+        reason: 'cancelled prefetch to finish without queueing audio',
       );
-      await pumpEventQueue();
-      await Future<void>.delayed(const Duration(milliseconds: 10));
 
       expect(_pileupPrepared(player), isEmpty);
       expect(_pileupAdded(player), isEmpty);
@@ -3224,6 +3438,7 @@ class _LoaderSetup {
     required this.player,
     required this.loader,
     required this.scheduler,
+    required this.retryScheduler,
   });
 
   final _Rig rig;
@@ -3231,6 +3446,7 @@ class _LoaderSetup {
   final AudioPlayer player;
   final _PileupPieceLoader loader;
   final _ManualTimerScheduler scheduler;
+  final _ManualTimerScheduler retryScheduler;
 }
 
 Future<_UnmatchedFixture> _startUnmatched({
@@ -3287,12 +3503,14 @@ Future<_LoaderSetup> _rigWithLoader(
   final player = AudioPlayer(engine: engine);
   await player.startPlay();
   final scheduler = _ManualTimerScheduler();
+  final retryScheduler = _ManualTimerScheduler();
   final rig = await _rig(
     initialState: initial ?? _waitingCallCopy(),
     audioLoader: loader,
     audioPlayer: player,
     retryTimeout: retryTimeout,
     delayedReplayTimerFactory: scheduler.create,
+    retryTimerFactory: retryScheduler.create,
   );
   addTearDown(() async {
     player.stopPlay();
@@ -3304,6 +3522,7 @@ Future<_LoaderSetup> _rigWithLoader(
     player: player,
     loader: loader,
     scheduler: scheduler,
+    retryScheduler: retryScheduler,
   );
 }
 
@@ -3327,6 +3546,8 @@ class _Rig {
     required this.operationHandler,
     required this.transitions,
     required this.audioPlayer,
+    required this.tracker,
+    required this.postReportTimers,
   });
 
   final AppDatabase database;
@@ -3338,6 +3559,8 @@ class _Rig {
   final ContestOperationEventHandler operationHandler;
   final List<_RecordedTransition> transitions;
   final AudioPlayer audioPlayer;
+  final _RigTracker tracker;
+  final _ManualTimerScheduler postReportTimers;
 
   Future<void> submit(String call, String exchange) {
     input
@@ -3352,7 +3575,57 @@ class _Rig {
     );
   }
 
+  /// Waits until every effect chain scheduled by a transition has finished.
+  ///
+  /// Tests that intentionally leave an effect blocked on playback or a manual
+  /// timer must await their explicit completion signal instead.
+  Future<void> settle({String reason = 'handler effects to finish'}) {
+    return tracker.settle(reason: reason);
+  }
+
+  /// Registers a bounded wait for the next transition into [T].
+  ///
+  /// Call before triggering the action so a synchronous transition can never
+  /// slip past the waiter.
+  Future<void> nextState<T extends SingleCallRunState>({String? reason}) {
+    return tracker.nextTransition(
+      (transition) => transition.to is T,
+      reason: reason ?? 'transition to $T',
+    );
+  }
+
+  /// Registers a bounded wait for the next transition caused by event [T].
+  Future<void> nextEvent<T extends QsoCommand>({String? reason}) {
+    return tracker.nextTransition(
+      (transition) => transition.event is T,
+      reason: reason ?? 'transition for $T',
+    );
+  }
+
+  /// Waits for the next question draw to reach [count] calls.
+  Future<void> waitForAnswerCalls(int count, {String? reason}) {
+    return _bounded(
+      answers.waitForCalls(count),
+      reason ?? 'answer source to be called $count time(s)',
+    );
+  }
+
+  /// Waits until the 500 ms post-report pause has been armed.
+  Future<void> waitForPostReportTimer() {
+    return _waitForCondition(
+      () => postReportTimers.activeTimers == 1,
+      reason: 'post-report pause to be armed',
+    );
+  }
+
+  /// Advances the manual post-report pause and drains its microtasks.
+  Future<void> advancePostReport(Duration duration) async {
+    postReportTimers.advance(duration);
+    await pumpEventQueue();
+  }
+
   Future<void> dispose() async {
+    postReportTimers.cancelAll();
     handler.dispose();
     operationHandler.dispose();
     try {
@@ -3363,6 +3636,61 @@ class _Rig {
   }
 }
 
+class _RigTracker {
+  final Set<Future<void>> _pendingEffects = <Future<void>>{};
+  final List<_TransitionWaiter> _waiters = <_TransitionWaiter>[];
+
+  void track(Future<void> effect) {
+    _pendingEffects.add(effect);
+    unawaited(
+      effect.then<void>(
+        (_) {
+          _pendingEffects.remove(effect);
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          _pendingEffects.remove(effect);
+        },
+      ),
+    );
+  }
+
+  Future<void> settle({required String reason}) async {
+    while (_pendingEffects.isNotEmpty) {
+      final pending = List<Future<void>>.of(_pendingEffects);
+      await _bounded(Future.wait(pending), reason);
+    }
+    await pumpEventQueue();
+  }
+
+  Future<void> nextTransition(
+    bool Function(_RecordedTransition transition) matches, {
+    required String reason,
+  }) {
+    final completer = Completer<void>();
+    _waiters.add(_TransitionWaiter(matches, completer));
+    return _bounded(completer.future, reason);
+  }
+
+  void record(_RecordedTransition transition) {
+    for (final waiter in List<_TransitionWaiter>.of(_waiters)) {
+      if (!waiter.matches(transition)) {
+        continue;
+      }
+      _waiters.remove(waiter);
+      if (!waiter.completer.isCompleted) {
+        waiter.completer.complete();
+      }
+    }
+  }
+}
+
+class _TransitionWaiter {
+  new(this.matches, this.completer);
+
+  final bool Function(_RecordedTransition transition) matches;
+  final Completer<void> completer;
+}
+
 class _RecordedTransition {
   new(this.event, this.to, this.effects);
 
@@ -3371,11 +3699,11 @@ class _RecordedTransition {
   final List<QsoEffect> effects;
 }
 
-/// Waits until the asynchronous effect chain (audio composition, 500 ms report
-/// pause, database insert) has drained.
-Future<void> _settle() async {
-  await Future<void>.delayed(const Duration(milliseconds: 750));
-  await pumpEventQueue();
+Future<T> _bounded<T>(Future<T> future, String reason) {
+  return future.timeout(
+    const Duration(seconds: 2),
+    onTimeout: () => fail('timed out waiting for $reason'),
+  );
 }
 
 Future<_Rig> _rig({
@@ -3391,6 +3719,7 @@ Future<_Rig> _rig({
   void Function(String reason)? onAnswersExhausted,
   Timer Function(Duration delay, void Function() callback)?
   delayedReplayTimerFactory,
+  Timer Function(Duration delay, void Function() callback)? retryTimerFactory,
   int audioSeed = 42,
   TrainingDifficulty difficulty = TrainingDifficulty.standard,
 }) async {
@@ -3403,16 +3732,23 @@ Future<_Rig> _rig({
   )..stationCallsign = 'A1AAA';
 
   final transitions = <_RecordedTransition>[];
+  final tracker = _RigTracker();
+  final postReportTimers = _ManualTimerScheduler();
   late ContestStateChangeHandler handler;
   late ContestOperationEventHandler operationHandler;
   late QsoStateMachine machine;
 
   void listener(Transition<SingleCallRunState, QsoCommand, List<QsoEffect>> t) {
     if (t is TransitionValid<SingleCallRunState, QsoCommand, List<QsoEffect>>) {
-      transitions.add(
-        _RecordedTransition(t.event, t.to, t.sideEffect ?? const []),
+      final recorded = _RecordedTransition(
+        t.event,
+        t.to,
+        t.sideEffect ?? const [],
       );
-      unawaited(handler.runEffects(t.sideEffect ?? const <QsoEffect>[]));
+      transitions.add(recorded);
+      tracker
+        ..record(recorded)
+        ..track(handler.runEffects(recorded.effects));
     }
   }
 
@@ -3481,7 +3817,11 @@ Future<_Rig> _rig({
     options: ContestHandlerOptions(
       answersExhausted: onAnswersExhausted,
       retryDelay: retryTimeout ?? const Duration(seconds: 10),
-      replayTimerFactory: delayedReplayTimerFactory,
+      timing: (
+        replayTimerFactory: delayedReplayTimerFactory,
+        retryTimerFactory: retryTimerFactory,
+        postReportDelay: postReportTimers.wait,
+      ),
       pileup: (audioSeed: audioSeed, difficulty: difficulty),
     ),
   );
@@ -3516,6 +3856,8 @@ Future<_Rig> _rig({
     operationHandler: operationHandler,
     transitions: transitions,
     audioPlayer: player,
+    tracker: tracker,
+    postReportTimers: postReportTimers,
   );
 }
 
@@ -3676,6 +4018,17 @@ class _FixedAnswerSource implements AnswerSource {
   String? lastRequeueCallsign;
   String? lastWorkedCallsign;
   bool lastReplacePileup = false;
+  final List<({int count, Completer<void> completer})> _callWaiters = [];
+
+  /// Completes when [generateAnswer] has been called at least [count] times.
+  Future<void> waitForCalls(int count) {
+    if (calls >= count) {
+      return Future<void>.value();
+    }
+    final completer = Completer<void>();
+    _callWaiters.add((count: count, completer: completer));
+    return completer.future;
+  }
 
   @override
   ContestAnswer generateAnswer({
@@ -3687,6 +4040,14 @@ class _FixedAnswerSource implements AnswerSource {
     lastWorkedCallsign = workedCallsign;
     lastReplacePileup = replacePileup;
     calls++;
+    for (final waiter in List.of(_callWaiters)) {
+      if (calls >= waiter.count) {
+        _callWaiters.remove(waiter);
+        if (!waiter.completer.isCompleted) {
+          waiter.completer.complete();
+        }
+      }
+    }
     return _answers[calls];
   }
 }
@@ -3715,13 +4076,33 @@ class _CountingAudioLoader extends _SilentAudioLoader {
 /// and does not depend on wall-clock scheduling.
 class _ManualTimerScheduler {
   final List<_ManualTimer> _timers = <_ManualTimer>[];
+  int _created = 0;
 
   int get activeTimers => _timers.where((timer) => timer.isActive).length;
+  int get createdCount => _created;
 
   Timer create(Duration delay, void Function() callback) {
     final timer = _ManualTimer(delay, callback);
     _timers.add(timer);
+    _created++;
     return timer;
+  }
+
+  /// Completes when the next timer created by this scheduler reaches its delay.
+  Future<void> wait(Duration delay) {
+    final completer = Completer<void>();
+    create(delay, () {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    });
+    return completer.future;
+  }
+
+  void cancelAll() {
+    for (final timer in _timers) {
+      timer.cancel();
+    }
   }
 
   void advance(Duration duration) {
@@ -3777,6 +4158,9 @@ class _PileupPieceLoader extends _SilentAudioLoader {
     this.piecesForCallsign,
     this.loadedAudio,
   });
+
+  final Completer<void> _groupLoadStarted = Completer<void>();
+  Future<void> get groupLoadStarted => _groupLoadStarted.future;
 
   final Completer<void>? gateOwnCall;
   final Completer<void>? gateGroupLoad;
@@ -3838,6 +4222,9 @@ class _PileupPieceLoader extends _SilentAudioLoader {
     pieces++;
     pieceCalls.add(callsignPayload.callsign);
     pieceAccents.add(accentDir);
+    if (gateGroupLoad != null && !_groupLoadStarted.isCompleted) {
+      _groupLoadStarted.complete();
+    }
     if (gateGroupLoad != null && !gateGroupLoad!.isCompleted) {
       await gateGroupLoad!.future;
     }
@@ -3914,6 +4301,9 @@ class _FixedPcmAudioLoader extends AudioLoader {
 /// the window between entering the sign-off and reading its snapshot.
 class _GatedAudioLoader extends _SilentAudioLoader {
   final Completer<void> _gate = Completer<void>();
+  final Completer<void> _started = Completer<void>();
+
+  Future<void> get started => _started.future;
 
   void release() {
     if (!_gate.isCompleted) {
@@ -3926,6 +4316,9 @@ class _GatedAudioLoader extends _SilentAudioLoader {
     String accentDir,
     AudioPayload audioPayload,
   ) async {
+    if (!_started.isCompleted) {
+      _started.complete();
+    }
     if (!_gate.isCompleted) {
       await _gate.future;
     }
@@ -4338,6 +4731,9 @@ Future<void> _waitForCondition(
       return;
     }
     await pumpEventQueue();
+    if (condition()) {
+      return;
+    }
     await Future<void>.delayed(const Duration(milliseconds: 1));
   }
   fail('timed out waiting for $reason');

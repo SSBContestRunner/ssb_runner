@@ -13,6 +13,9 @@ import 'package:ssb_ci/src/lcov.dart';
 import 'package:ssb_ci/src/metrics.dart';
 import 'package:ssb_ci/src/native_prebuild.dart';
 import 'package:ssb_ci/src/report.dart';
+import 'package:ssb_ci/src/timing.dart';
+import 'package:ssb_ci/src/timing_environment.dart';
+import 'package:ssb_ci/src/timing_trend.dart';
 import 'package:yaml/yaml.dart';
 
 /// Exit code for an invalid or missing coverage report.
@@ -52,6 +55,10 @@ Future<void> main(List<String> arguments) async {
       _runNativeVerify(rest);
     case 'native-reuse':
       await _runNativeReuse(rest);
+    case 'timing-record-analysis':
+      _runTimingRecordAnalysis(rest);
+    case 'timing-trend':
+      _runTimingTrend(rest);
     default:
       stderr.writeln('Unknown command "${arguments.first}".');
       _printUsage();
@@ -315,6 +322,16 @@ Future<void> _runFullSuite(List<String> arguments) async {
       help: 'Where the timing and hook observation JSON is written.',
     )
     ..addOption(
+      'timing-summary',
+      defaultsTo: 'coverage/test-timing-summary.json',
+      help: 'Where the versioned test timing summary JSON is written.',
+    )
+    ..addOption(
+      'timing-markdown',
+      defaultsTo: 'coverage/test-timing-summary.md',
+      help: 'Where the test timing job-summary markdown is written.',
+    )
+    ..addOption(
       'concurrency',
       help: 'Number of test runners (one per core in CI).',
     )
@@ -332,19 +349,47 @@ Future<void> _runFullSuite(List<String> arguments) async {
   final args = parser.parse(arguments);
   final repoRoot = _repoRoot(args);
   final resultPath = _resolve(repoRoot, args['result'] as String);
+  final timingSummaryPath = _resolve(
+    repoRoot,
+    args['timing-summary'] as String,
+  );
+  final timingMarkdownPath = _resolve(
+    repoRoot,
+    args['timing-markdown'] as String,
+  );
   final budgetSeconds = int.tryParse(args['budget-seconds'] as String) ?? 300;
   final concurrency = args['concurrency'] as String?;
-  final argumentsList = <String>[
-    'test',
+  const coverageArguments = <String>[
     '--no-pub',
     '--coverage',
     '--branch-coverage',
+  ];
+
+  Directory? reporterDir;
+  String? eventsPath;
+  final reporterReasons = <String>[];
+  try {
+    reporterDir = Directory.systemTemp.createTempSync('ssb_test_timing_');
+    File(p.join(reporterDir.path, '.write-probe'))
+      ..writeAsStringSync('ok')
+      ..deleteSync();
+    eventsPath = p.join(reporterDir.path, 'test-events.json');
+  } on Object {
+    reporterReasons.add('reporter_temp_dir_not_writable');
+    _deleteDirectoryIfExists(reporterDir);
+    reporterDir = null;
+    eventsPath = null;
+  }
+  final argumentsList = <String>[
+    'test',
+    ...coverageArguments,
     '--test-randomize-ordering-seed',
     args['seed'] as String,
     if (concurrency != null && concurrency.isNotEmpty) ...<String>[
       '--concurrency',
       concurrency,
     ],
+    if (eventsPath != null) '--file-reporter=json:$eventsPath',
   ];
   final before = snapshotHookState(repoRoot);
   final stopwatch = Stopwatch()..start();
@@ -357,19 +402,42 @@ Future<void> _runFullSuite(List<String> arguments) async {
     );
   } on Object catch (error) {
     stopwatch.stop();
+    final durationMs = stopwatch.elapsedMilliseconds;
+    final changedRecords = changedHookRecords(
+      before,
+      snapshotHookState(repoRoot),
+    );
+    final staleInputs = staleHookInputs(repoRoot);
     final payload = <String, Object?>{
       'command': <String>['flutter', ...argumentsList],
       'exit_code': 1,
-      'duration_ms': stopwatch.elapsedMilliseconds,
+      'duration_ms': durationMs,
       'budget_seconds': budgetSeconds,
       'within_budget': false,
       'random_seed': null,
       'native_rebuild_detected': false,
       'changed_native_records': const <String>[],
-      'stale_inputs': staleHookInputs(repoRoot),
+      'stale_inputs': staleInputs,
       'error': '$error',
     };
     _writeJson(resultPath, payload);
+    _writeTimingSummaryFiles(
+      repoRoot: repoRoot,
+      summaryPath: timingSummaryPath,
+      markdownPath: timingMarkdownPath,
+      environment: Platform.environment,
+      concurrency: int.tryParse(concurrency ?? ''),
+      budgetSeconds: budgetSeconds,
+      durationMs: durationMs,
+      exitCode: 1,
+      randomSeed: null,
+      changedRecords: changedRecords,
+      staleInputs: staleInputs,
+      reporter: ReporterTiming.unavailable('flutter_process_not_started'),
+      extraReasons: <String>['flutter_process_not_started', ...reporterReasons],
+      coverageParameters: coverageArguments,
+    );
+    _deleteDirectoryIfExists(reporterDir);
     stderr.writeln('Failed to start full test suite: $error');
     exit(1);
   }
@@ -396,6 +464,34 @@ Future<void> _runFullSuite(List<String> arguments) async {
     'stale_inputs': stale,
   };
   _writeJson(resultPath, payload);
+  ReporterTiming reporter;
+  try {
+    if (eventsPath == null) {
+      reporter = ReporterTiming.unavailable('file_reporter_unavailable');
+    } else {
+      reporter = await parseReporterEventsFile(eventsPath, repoRoot: repoRoot);
+    }
+  } on Object catch (error) {
+    reporter = ReporterTiming.unavailable('events_file_parse_failed');
+    stderr.writeln('::warning::Test timing event parsing failed: $error');
+  }
+  _deleteDirectoryIfExists(reporterDir);
+  _writeTimingSummaryFiles(
+    repoRoot: repoRoot,
+    summaryPath: timingSummaryPath,
+    markdownPath: timingMarkdownPath,
+    environment: Platform.environment,
+    concurrency: int.tryParse(concurrency ?? ''),
+    budgetSeconds: budgetSeconds,
+    durationMs: durationMs,
+    exitCode: result.exitCode,
+    randomSeed: seed,
+    changedRecords: changedRecords,
+    staleInputs: stale,
+    reporter: reporter,
+    extraReasons: reporterReasons,
+    coverageParameters: coverageArguments,
+  );
   stdout
     ..writeln(
       'Full suite duration: ${(durationMs / 1000).toStringAsFixed(2)}s '
@@ -405,7 +501,8 @@ Future<void> _runFullSuite(List<String> arguments) async {
     ..writeln(
       'Native hook records changed during timed run: '
       '${changedRecords.length}',
-    );
+    )
+    ..writeln('Test timing observability: ${reporter.status}');
   exit(result.exitCode);
 }
 
@@ -676,7 +773,7 @@ Future<void> _runNativeReuse(List<String> arguments) async {
     ..addOption('flutter', defaultsTo: 'flutter', help: 'Flutter executable.')
     ..addOption(
       'test-file',
-      defaultsTo: 'test/common/app_info_test.dart',
+      defaultsTo: 'test/common/app_info_test_case.dart',
       help: 'Lightweight suite used to verify hook reuse.',
     )
     ..addOption(
@@ -778,6 +875,171 @@ Future<ProcessResultLike> _runStreamingProcess(
   return ProcessResultLike(exitCode: exitCode, output: output.toString());
 }
 
+void _runTimingRecordAnalysis(List<String> arguments) {
+  final parser = ArgParser()
+    ..addOption('repo', defaultsTo: '.', help: 'Repository root.')
+    ..addOption(
+      'summary',
+      defaultsTo: 'coverage/test-timing-summary.json',
+      help: 'Timing summary JSON written by run-full-suite.',
+    )
+    ..addOption(
+      'markdown',
+      defaultsTo: 'coverage/test-timing-summary.md',
+      help: 'Timing summary markdown to re-render.',
+    )
+    ..addOption('duration-ms', help: 'Report analysis time in milliseconds.');
+  final args = parser.parse(arguments);
+  final repoRoot = _repoRoot(args);
+  final durationMs = int.tryParse(args['duration-ms'] as String? ?? '');
+  if (durationMs == null || durationMs < 0) {
+    stderr.writeln(
+      'timing-record-analysis requires a non-negative --duration-ms.',
+    );
+    exit(64);
+  }
+  final summaryPath = _resolve(repoRoot, args['summary'] as String);
+  final markdownPath = _resolve(repoRoot, args['markdown'] as String);
+  final file = File(summaryPath);
+  if (!file.existsSync()) {
+    stderr.writeln(
+      '::warning::Test timing summary not found; report analysis duration '
+      'was not recorded.',
+    );
+    return;
+  }
+  try {
+    final decoded = jsonDecode(file.readAsStringSync());
+    if (decoded is! Map<String, Object?>) {
+      throw const FormatException('timing summary is not a JSON object');
+    }
+    final updated = withReportAnalysisMs(decoded, durationMs);
+    _writeJson(summaryPath, updated);
+    final markdownFile = File(markdownPath);
+    markdownFile.parent.createSync(recursive: true);
+    markdownFile.writeAsStringSync(renderTimingSummaryMarkdown(updated));
+    stdout.writeln('Recorded report analysis duration: $durationMs ms');
+  } on Object catch (error) {
+    stderr.writeln('::warning::Could not update test timing summary: $error');
+  }
+}
+
+void _runTimingTrend(List<String> arguments) {
+  final parser = ArgParser()
+    ..addOption('repo', defaultsTo: '.', help: 'Repository root.')
+    ..addMultiOption(
+      'input',
+      help: 'Timing summary JSON file or directory; repeatable.',
+    )
+    ..addOption(
+      'json-output',
+      help: 'Write the machine-readable trend report to this path.',
+    )
+    ..addFlag(
+      'json',
+      negatable: false,
+      help: 'Print the JSON report to stdout instead of markdown.',
+    );
+  final args = parser.parse(arguments);
+  final repoRoot = _repoRoot(args);
+  final rawInputs = args['input'] as List<String>;
+  final inputs = rawInputs.isEmpty
+      ? <String>[_resolve(repoRoot, 'coverage/timing-summaries')]
+      : rawInputs
+            .map((value) => _resolve(repoRoot, value))
+            .toList(growable: false);
+  final existing = inputs
+      .where(
+        (value) =>
+            FileSystemEntity.typeSync(value) != FileSystemEntityType.notFound,
+      )
+      .toList(growable: false);
+  if (existing.isEmpty) {
+    stderr.writeln('No timing summary files or directories found.');
+    exit(2);
+  }
+  final loaded = loadTimingTrendInput(existing);
+  final report = buildTimingTrendReport(
+    loaded.summaries,
+    inputIssues: loaded.issueCounts,
+  );
+  final jsonOutput = args['json-output'] as String?;
+  if (jsonOutput != null && jsonOutput.isNotEmpty) {
+    _writeJson(_resolve(repoRoot, jsonOutput), report);
+  }
+  if (args['json'] as bool) {
+    stdout.writeln(const JsonEncoder.withIndent('  ').convert(report));
+  } else {
+    stdout.write(renderTimingTrendMarkdown(report));
+  }
+}
+
+void _writeTimingSummaryFiles({
+  required String repoRoot,
+  required String summaryPath,
+  required String markdownPath,
+  required Map<String, String> environment,
+  required int? concurrency,
+  required int budgetSeconds,
+  required int durationMs,
+  required int exitCode,
+  required String? randomSeed,
+  required List<String> changedRecords,
+  required List<String> staleInputs,
+  required ReporterTiming reporter,
+  required List<String> extraReasons,
+  required List<String> coverageParameters,
+}) {
+  try {
+    final snapshot = collectTimingEnvironment(
+      repoRoot: repoRoot,
+      environment: environment,
+      concurrency: concurrency,
+    );
+    final caches = buildTimingCaches(
+      repoRoot: repoRoot,
+      environment: environment,
+      nativeRebuildDetected: changedRecords.isNotEmpty,
+      changedNativeRecords: changedRecords,
+      staleInputs: staleInputs,
+    );
+    final summary = buildTestTimingSummary(
+      generatedAt: DateTime.now().toUtc().toIso8601String(),
+      identity: snapshot.identity,
+      resources: snapshot.resources,
+      caches: caches,
+      durationMs: durationMs,
+      budgetSeconds: budgetSeconds,
+      exitCode: exitCode,
+      randomSeed: randomSeed,
+      reporter: reporter,
+      extraReasons: extraReasons,
+      anchorLibraries: countAnchorLibraries(repoRoot),
+      reportAnalysisMs: null,
+      coverageParameters: coverageParameters,
+    );
+    _writeJson(summaryPath, summary);
+    final markdownFile = File(markdownPath);
+    markdownFile.parent.createSync(recursive: true);
+    markdownFile.writeAsStringSync(renderTimingSummaryMarkdown(summary));
+  } on Object catch (error) {
+    stderr.writeln('::warning::Could not write test timing summary: $error');
+  }
+}
+
+void _deleteDirectoryIfExists(Directory? directory) {
+  if (directory == null) {
+    return;
+  }
+  try {
+    if (directory.existsSync()) {
+      directory.deleteSync(recursive: true);
+    }
+  } on Object {
+    // Best-effort cleanup of the per-run raw event directory.
+  }
+}
+
 void _writeJson(String path, Map<String, Object?> payload) {
   final file = File(path);
   file.parent.createSync(recursive: true);
@@ -835,5 +1097,8 @@ Commands:
   changed-tests       Select and rerun changed test files for flake detection.
   native-verify       Validate the pinned Xiph prebuild installation.
   native-reuse        Verify the native hook cache is reused without recompilation.
+  timing-record-analysis
+                      Record outside-window report analysis time in the timing summary.
+  timing-trend        Read timing summaries and render the trend report.
 ''');
 }

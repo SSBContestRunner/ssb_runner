@@ -144,7 +144,7 @@ mixin _Transmitter on ContestHandlerBase {
       return;
     }
     if (postDelay > Duration.zero) {
-      await Future<void>.delayed(postDelay);
+      await _postReportDelay(postDelay);
       await _waitUntilResumed();
       if (_disposed || generation != _txGeneration) {
         return;
