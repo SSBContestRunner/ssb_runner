@@ -1,0 +1,232 @@
+name: Fast-Forward Merge
+
+# ChatOps fast-forward merge for pull requests targeting the default branch.
+# Never checks out PR code; relies on the split GitHub Rulesets
+# (`main-invariants` + `main-pr-gate`) so signatures, linear history,
+# no-force-push and required status checks remain enforced server-side.
+on:
+  issue_comment:
+    types: [created]
+
+# Serialize fast-forward attempts per repository to avoid ref update races.
+concurrency:
+  group: fast-forward-${{ github.repository }}
+  cancel-in-progress: false
+
+# Deny-by-default top-level permissions; each job declares the minimum it needs.
+permissions: {}
+
+jobs:
+  validate:
+    name: Validate fast-forward request
+    # Only start a runner for PR comments from wafer-li (immutable user ID 12459199).
+    if: >-
+      github.event.issue.pull_request != null &&
+      github.event.comment.user.id == 12459199 &&
+      startsWith(github.event.comment.body, '/fast-forward')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    outputs:
+      proceed: ${{ steps.gatekeeper.outputs.proceed }}
+      base_ref: ${{ steps.gatekeeper.outputs.base_ref }}
+      head_sha: ${{ steps.gatekeeper.outputs.head_sha }}
+    steps:
+      - name: Validate command, actor, PR gates and ancestry
+        id: gatekeeper
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const ALLOWED_USER_ID = 12459199;
+            const ALLOWED_LOGIN = 'wafer-li';
+
+            const { owner, repo } = context.repo;
+            const prNumber = context.payload.issue.number;
+            const commentId = context.payload.comment.id;
+            const body = context.payload.comment.body.trim();
+            const user = context.payload.comment.user;
+
+            const fail = async (reason) => {
+              await github.rest.reactions.createForIssueComment({
+                owner, repo, comment_id: commentId, content: 'confused',
+              });
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: prNumber,
+                body: `Cannot fast-forward: ${reason}`,
+              });
+              core.setOutput('proceed', 'false');
+              core.setFailed(reason);
+            };
+
+            // 1. Accept exact `/fast-forward` or `/fast-forward <7..40-hex-sha>`.
+            const match = /^\/fast-forward(?:\s+([0-9a-f]{7,40}))?$/.exec(body);
+            if (!match) {
+              core.info('Comment is not a valid /fast-forward command. Skipping.');
+              core.setOutput('proceed', 'false');
+              return;
+            }
+            const expectedSha = match[1] || null;
+
+            // 2. Defense-in-depth identity and live admin permission check.
+            if (
+              user.type !== 'User' ||
+              user.id !== ALLOWED_USER_ID ||
+              user.login !== ALLOWED_LOGIN
+            ) {
+              return fail(`Actor \`@${user.login}\` is not authorized to run /fast-forward.`);
+            }
+
+            await github.rest.reactions.createForIssueComment({
+              owner, repo, comment_id: commentId, content: 'eyes',
+            });
+
+            const { data: perm } = await github.rest.repos.getCollaboratorPermissionLevel({
+              owner, repo, username: user.login,
+            });
+            if (perm.permission !== 'admin') {
+              return fail(
+                `User \`@${user.login}\` no longer holds admin permission (current: \`${perm.permission}\`).`
+              );
+            }
+
+            // 3. Fetch PR state, polling briefly while GitHub computes mergeability.
+            let pr;
+            for (let i = 0; i < 4; i++) {
+              ({ data: pr } = await github.rest.pulls.get({
+                owner, repo, pull_number: prNumber,
+              }));
+              if (pr.mergeable !== null && pr.mergeable_state !== 'unknown') break;
+              await new Promise((r) => setTimeout(r, 2500));
+            }
+
+            if (pr.state !== 'open') return fail('Pull request is not open.');
+            if (pr.draft) return fail('Cannot fast-forward a draft pull request.');
+
+            const defaultBranch = context.payload.repository.default_branch;
+            if (pr.base.ref !== defaultBranch) {
+              return fail(
+                `Only PRs targeting \`${defaultBranch}\` can be fast-forwarded (target: \`${pr.base.ref}\`).`
+              );
+            }
+
+            if (expectedSha && !pr.head.sha.startsWith(expectedSha)) {
+              return fail(
+                `PR head is now \`${pr.head.sha}\`, which does not match requested \`${expectedSha}\`.`
+              );
+            }
+
+            // 4. Rely on GitHub's ruleset evaluation (required checks, review threads, up-to-date).
+            if (pr.mergeable_state !== 'clean') {
+              return fail(
+                `PR mergeable state is \`${pr.mergeable_state}\` (expected \`clean\`). ` +
+                `Ensure all required checks passed, review threads are resolved, and the branch is rebased onto \`${pr.base.ref}\`.`
+              );
+            }
+
+            // 5. Verify strict fast-forward ancestry against the live tip of base_ref.
+            const { data: liveBaseRef } = await github.rest.git.getRef({
+              owner, repo, ref: `heads/${pr.base.ref}`,
+            });
+            const liveBaseSha = liveBaseRef.object.sha;
+
+            const headSpec = pr.head.repo
+              ? `${pr.head.repo.owner.login}:${pr.head.sha}`
+              : pr.head.sha;
+            const { data: cmp } = await github.rest.repos.compareCommitsWithBasehead({
+              owner, repo, basehead: `${liveBaseSha}...${headSpec}`,
+            });
+
+            if (cmp.status !== 'ahead' || cmp.behind_by !== 0 || cmp.ahead_by === 0) {
+              return fail(
+                `Branch is not strictly ahead of \`${pr.base.ref}\` ` +
+                `(status: \`${cmp.status}\`, ahead: ${cmp.ahead_by}, behind: ${cmp.behind_by}). ` +
+                `Rebase with signed commits and try again.`
+              );
+            }
+
+            core.setOutput('proceed', 'true');
+            core.setOutput('base_ref', pr.base.ref);
+            core.setOutput('head_sha', pr.head.sha);
+
+  fast-forward:
+    name: Fast-forward target branch
+    needs: [validate]
+    if: needs.validate.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+      issues: write
+    steps:
+      - name: Mint short-lived GitHub App token via OIDC
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.FF_APP_CLIENT_ID }}
+          permission-contents: write
+
+      - name: Atomically fast-forward target branch
+        id: ff
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BASE_REF: ${{ needs.validate.outputs.base_ref }}
+          HEAD_SHA: ${{ needs.validate.outputs.head_sha }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            try {
+              await github.rest.git.updateRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: `heads/${process.env.BASE_REF}`,
+                sha: process.env.HEAD_SHA,
+                force: false,
+              });
+            } catch (err) {
+              core.setOutput('error', err.message);
+              core.setFailed(err.message);
+            }
+
+      - name: Report result to pull request
+        if: always()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BASE_REF: ${{ needs.validate.outputs.base_ref }}
+          HEAD_SHA: ${{ needs.validate.outputs.head_sha }}
+          APP_TOKEN_OUTCOME: ${{ steps.app-token.outcome }}
+          FF_OUTCOME: ${{ steps.ff.outcome }}
+          FF_ERROR: ${{ steps.ff.outputs.error }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const prNumber = context.payload.issue.number;
+            const commentId = context.payload.comment.id;
+
+            if (process.env.FF_OUTCOME === 'success') {
+              await github.rest.reactions.createForIssueComment({
+                owner, repo, comment_id: commentId, content: 'rocket',
+              });
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: prNumber,
+                body:
+                  `Fast-forwarded \`${process.env.BASE_REF}\` to \`${process.env.HEAD_SHA}\` ` +
+                  `(original commit SHAs and signatures preserved).`,
+              });
+            } else {
+              const detail =
+                process.env.APP_TOKEN_OUTCOME !== 'success'
+                  ? 'Failed to mint GitHub App OIDC token (verify Workload Federation policy and FF_APP_CLIENT_ID).'
+                  : (process.env.FF_ERROR || 'Unknown error');
+              await github.rest.reactions.createForIssueComment({
+                owner, repo, comment_id: commentId, content: 'confused',
+              });
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: prNumber,
+                body:
+                  `Fast-forward rejected by GitHub rules or concurrent update:\n` +
+                  `\`\`\`\n${detail}\n\`\`\``,
+              });
+            }
