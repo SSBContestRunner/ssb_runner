@@ -1,6 +1,6 @@
 # Merge Queue 与 PR 的统一 CI 调度设计
 
-> **状态**　提案，尚未实施。本文只记录设计，现有工作流与 GitHub 规则保持不变。
+> **状态**　[PR #204](https://github.com/SSBContestRunner/ssb_runner/pull/204) 已合入统一调度工作流。2026-12-19 进入第 5 节的双重保护阶段，`main` 同时要求 `CI Gate` 和 10 项原检查。可复用工作流已提前启用，10 个同名兼容任务转发 Gate 结论。下文的现状描述以设计基线为准。
 >
 > **基线**　2026-12-19，`origin/main` 的 [3b51d1b](https://github.com/SSBContestRunner/ssb_runner/commit/3b51d1b65625fb2dc3a186cc1c2b0aaa751b1aeb)。
 >
