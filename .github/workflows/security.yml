@@ -138,7 +138,13 @@ jobs:
       - name: Download and verify OSV-Scanner
         run: |
           set -euo pipefail
-          curl -fsSL -o osv-scanner_linux_amd64 \
+          curl -fsSL \
+            --retry 5 \
+            --retry-delay 2 \
+            --retry-all-errors \
+            --connect-timeout 15 \
+            --max-time 60 \
+            -o osv-scanner_linux_amd64 \
             "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
           echo "${OSV_SCANNER_SHA256}  osv-scanner_linux_amd64" | sha256sum -c -
           mv osv-scanner_linux_amd64 osv-scanner
