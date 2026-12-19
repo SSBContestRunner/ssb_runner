@@ -1,0 +1,143 @@
+# Shared change detector and execution planner for CI and Security.
+#
+# The classifier, policy and Python planner are extracted from the trusted
+# target/base commit with `git archive`, then executed with plain Python 3.
+# Candidate code is never executed as a detection script, and no Flutter SDK,
+# container image or asset submodule is initialized here.
+name: Detect changes
+description: Classify changed paths from the trusted policy and emit per-task plan flags.
+
+inputs:
+  plan_dir:
+    description: Directory where plan.json, policy.json and summary.md are written.
+    required: false
+    default: ci-plan
+
+outputs:
+  plan_valid:
+    description: Whether a syntactically valid plan was produced.
+    value: ${{ steps.detect.outputs.plan_valid }}
+  docs_only:
+    description: Whether the change set is strictly documentation-only.
+    value: ${{ steps.detect.outputs.docs_only }}
+  code:
+    description: Whether applicable code/scanner work should run.
+    value: ${{ steps.detect.outputs.code }}
+  classification:
+    description: docs_only, code or full.
+    value: ${{ steps.detect.outputs.classification }}
+  fallback:
+    description: Whether a conservative fallback plan was used.
+    value: ${{ steps.detect.outputs.fallback }}
+  trusted_sha:
+    description: Commit whose policy and classifier were trusted.
+    value: ${{ steps.detect.outputs.trusted_sha }}
+  quality_needed:
+    description: Whether at least one quality task is planned to run.
+    value: ${{ steps.detect.outputs.quality_needed }}
+  compile_needed:
+    description: Whether at least one compile task is planned to run.
+    value: ${{ steps.detect.outputs.compile_needed }}
+  packaging_needed:
+    description: Whether at least one packaging task is planned to run.
+    value: ${{ steps.detect.outputs.packaging_needed }}
+  run_static_analysis:
+    value: ${{ steps.detect.outputs.run_static_analysis }}
+  run_test_and_coverage:
+    value: ${{ steps.detect.outputs.run_test_and_coverage }}
+  run_code_quality:
+    value: ${{ steps.detect.outputs.run_code_quality }}
+  run_web_build:
+    value: ${{ steps.detect.outputs.run_web_build }}
+  run_compile_windows:
+    value: ${{ steps.detect.outputs.run_compile_windows }}
+  run_compile_linux:
+    value: ${{ steps.detect.outputs.run_compile_linux }}
+  run_compile_macos:
+    value: ${{ steps.detect.outputs.run_compile_macos }}
+  run_packaging_contract:
+    value: ${{ steps.detect.outputs.run_packaging_contract }}
+  run_validate_packaging_windows:
+    value: ${{ steps.detect.outputs.run_validate_packaging_windows }}
+  run_validate_packaging_linux:
+    value: ${{ steps.detect.outputs.run_validate_packaging_linux }}
+  run_validate_packaging_macos:
+    value: ${{ steps.detect.outputs.run_validate_packaging_macos }}
+
+runs:
+  using: composite
+  steps:
+    - name: Plan changes from trusted policy
+      id: detect
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        EVENT_PATH: ${{ github.event_path }}
+        EVENT_SHA: ${{ github.sha }}
+        EVENT_REF: ${{ github.ref }}
+        PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        PUSH_BEFORE: ${{ github.event.before }}
+        PLAN_DIR: ${{ inputs.plan_dir }}
+        GITHUB_WORKSPACE: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        trusted="${EVENT_SHA}"
+        case "$EVENT_NAME" in
+          pull_request)
+            trusted="${PR_BASE_SHA:-$EVENT_SHA}"
+            ;;
+          merge_group)
+            trusted="${MERGE_GROUP_BASE_SHA:-$EVENT_SHA}"
+            ;;
+          push)
+            trusted="${PUSH_BEFORE:-$EVENT_SHA}"
+            ;;
+        esac
+        if [ -z "$trusted" ] || [[ "$trusted" =~ ^0+$ ]]; then
+          trusted="$EVENT_SHA"
+        fi
+
+        if ! git cat-file -e "${trusted}^{commit}" 2>/dev/null; then
+          git fetch --no-tags --depth=1 origin "$trusted"
+        fi
+
+        trusted_dir="$RUNNER_TEMP/ci-trusted"
+        rm -rf "$trusted_dir"
+        mkdir -p "$trusted_dir"
+        if git cat-file -e "$trusted:.github/ci/change-filters.yml" 2>/dev/null &&
+          git cat-file -e "$trusted:tool/ci/change_plan.py" 2>/dev/null; then
+          git archive "$trusted" tool/ci .github/ci | tar -x -C "$trusted_dir"
+          trusted_args=(--trusted-sha "$trusted")
+        else
+          # Rollout bootstrap: the trusted base predates this policy. Never
+          # trust a candidate's skip decision; mint a full conservative plan
+          # so every applicable check runs until the policy is on the base.
+          echo "::warning::Trusted revision $trusted has no CI policy yet; forcing a full bootstrap plan."
+          git archive "$EVENT_SHA" tool/ci .github/ci | tar -x -C "$trusted_dir"
+          trusted_args=(--trusted-sha "$EVENT_SHA" --force-full)
+        fi
+
+        script="$trusted_dir/tool/ci/change_plan.py"
+        policy="$trusted_dir/.github/ci/change-filters.yml"
+        if [ ! -f "$script" ] || [ ! -f "$policy" ]; then
+          echo "::error::Trusted revision $trusted does not contain the CI planner or policy."
+          exit 1
+        fi
+
+        python3 "$script" plan \
+          --repo "$GITHUB_WORKSPACE" \
+          --policy "$policy" \
+          --event "$EVENT_NAME" \
+          --event-path "$EVENT_PATH" \
+          --event-sha "$EVENT_SHA" \
+          --checked-out-sha "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" \
+          --ref "$EVENT_REF" \
+          --plan-dir "$PLAN_DIR" \
+          --github-output "$GITHUB_OUTPUT" \
+          --allow-fetch \
+          "${trusted_args[@]}"
+
+        if [ -f "$PLAN_DIR/summary.md" ]; then
+          cat "$PLAN_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        fi

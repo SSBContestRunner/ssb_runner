@@ -70,6 +70,7 @@ const String _macAppInfoPath = 'macos/Runner/Configs/AppInfo.xcconfig';
 const String _macInfoPlistPath = 'macos/Runner/Info.plist';
 const String _xcodeProjectPath = 'macos/Runner.xcodeproj/project.pbxproj';
 const String _ciPath = '.github/workflows/ci.yml';
+const String _compileWorkflowPath = '.github/workflows/compile.yml';
 const String _dryRunScriptPath =
     'tool/packaging/dry_run/bin/dry_run_packaging.dart';
 const String _updateManifestToolPath = 'tool/update/lib/src/manifest.dart';
@@ -313,10 +314,17 @@ List<ContractIssue> validatePackagingContract(
   final windowsScript = _readFile(repo, _packageWindowsScriptPath, issues);
   final packaging = _readFile(repo, _packagingWorkflowPath, issues);
   final preflight = _readFile(repo, _preflightPath, issues);
+  final ci = _readFile(repo, _ciPath, issues);
+  final compile = _readFile(repo, _compileWorkflowPath, issues);
 
   final commands = _parsePackageCommands(release, windowsScript, issues);
   _checkTargetCoverage(repo, commands, issues);
-  _checkPackagingOrchestration(packaging, issues);
+  _checkPackagingOrchestration(
+    packaging: packaging,
+    ci: ci,
+    release: release,
+    issues: issues,
+  );
   _checkReleaseOrchestration(
     release: release,
     preflight: preflight,
@@ -335,7 +343,7 @@ List<ContractIssue> validatePackagingContract(
 
   final dmgConfig = _readYaml(repo, _dmgConfigPath, issues);
   if (dmgConfig != null) {
-    _checkMacos(repo, dmgConfig, issues);
+    _checkMacos(repo, dmgConfig, compile, issues);
   }
 
   if (exeConfig != null && debConfig != null && appImageConfig != null) {
@@ -536,11 +544,13 @@ void _checkTargetCoverage(
   }
 }
 
-/// Checks packaging.yml: the PR-side packaging dry runs.
-void _checkPackagingOrchestration(
-  String? packaging,
-  List<ContractIssue> issues,
-) {
+/// Checks packaging.yml: the reusable packaging verification called by ci.yml.
+void _checkPackagingOrchestration({
+  required String? packaging,
+  required String? ci,
+  required String? release,
+  required List<ContractIssue> issues,
+}) {
   if (packaging == null) return; // _readFile already reported the missing file.
 
   void requireJob(String job, String why) {
@@ -553,7 +563,8 @@ void _checkPackagingOrchestration(
 
   requireJob(
     'packaging-contract',
-    'L0 must run on every PR so a template error fails in seconds, not after a full build',
+    'L0 must run for every code/unknown PR and queue candidate so a template '
+        'error fails in seconds, not after a full build',
   );
   for (final platform in _platforms) {
     requireJob(
@@ -561,61 +572,144 @@ void _checkPackagingOrchestration(
       'L1-L3 must compile the packaging config with the real tool before merge',
     );
   }
+  requireJob(
+    'report',
+    'the reusable workflow must return a task-id -> result manifest to CI Gate',
+  );
 
-  // Validate packaging (*) and Package (*) must not share an event: a manual
-  // dispatch already packages a platform for real in release.yml, so a dry run
-  // next to it would repeat the same maker chain. Keeping dispatch out of this
-  // workflow makes the two sets mutually exclusive by event type.
+  // Validation and real packaging must not share an event. Once called from
+  // ci.yml, packaging.yml must only be reachable through workflow_call; direct
+  // PR/merge_group/push/dispatch triggers would duplicate or race the release
+  // pipeline and bypass the unified execution plan.
   final triggers = _topLevelBlock(packaging, 'on');
   if (triggers == null) {
     issues.add(const ContractIssue(_packagingWorkflowPath, 'no on: block'));
   } else {
-    if (triggers.contains('workflow_dispatch')) {
+    if (!RegExp(r'^[ \t]*workflow_call:', multiLine: true).hasMatch(triggers)) {
       issues.add(
-        ContractIssue(
+        const ContractIssue(
           _packagingWorkflowPath,
-          'workflow_dispatch is registered here; packaging for real belongs to '
-          'release.yml, and validation must not share an event with it',
-          line: _lineOf(
-            packaging,
-            packaging.indexOf(triggers) + triggers.indexOf('workflow_dispatch'),
+          'workflow_call is not a trigger; packaging.yml must be a reusable '
+          'workflow called by ci.yml',
+        ),
+      );
+    }
+    for (final event in <String>[
+      'pull_request',
+      'merge_group',
+      'workflow_dispatch',
+      'push',
+      'schedule',
+    ]) {
+      final pattern = RegExp('^[ \\t]*$event:', multiLine: true);
+      if (pattern.hasMatch(triggers)) {
+        final offset =
+            packaging.indexOf(triggers) + pattern.firstMatch(triggers)!.start;
+        issues.add(
+          ContractIssue(
+            _packagingWorkflowPath,
+            '$event is registered as a direct trigger; packaging validation '
+            'must only run through workflow_call so it cannot share an event '
+            'with real packaging in release.yml',
+            line: _lineOf(packaging, offset),
           ),
-        ),
-      );
-    }
-    if (!RegExp(r'^\s*pull_request:', multiLine: true).hasMatch(triggers)) {
-      issues.add(
-        const ContractIssue(
-          _packagingWorkflowPath,
-          'pull_request is not a trigger',
-        ),
-      );
-    }
-    if (!RegExp(r'^\s*merge_group:', multiLine: true).hasMatch(triggers)) {
-      issues.add(
-        const ContractIssue(
-          _packagingWorkflowPath,
-          'merge_group is not registered; a required check would stay pending '
-          'once the merge queue is enabled',
-        ),
-      );
+        );
+      }
     }
   }
 
+  if (ci != null && !ci.contains('uses: ./.github/workflows/packaging.yml')) {
+    issues.add(
+      const ContractIssue(
+        _ciPath,
+        'ci.yml does not call packaging.yml; packaging verification would not '
+        'be part of the unified CI plan and CI Gate',
+      ),
+    );
+  }
+  if (release != null &&
+      release.contains('uses: ./.github/workflows/packaging.yml')) {
+    issues.add(
+      const ContractIssue(
+        _releasePath,
+        'release.yml must not call packaging.yml; validation and real '
+        'packaging must stay mutually exclusive',
+      ),
+    );
+  }
+
   for (final platform in _platforms) {
-    final block = _jobBlock(packaging, 'validate-packaging-$platform');
-    if (block != null && block.contains('workflow_dispatch')) {
+    final job = 'validate-packaging-$platform';
+    final block = _jobBlock(packaging, job);
+    if (block == null) continue;
+    if (block.contains('workflow_dispatch')) {
       final offset =
           packaging.indexOf(block) + block.indexOf('workflow_dispatch');
       issues.add(
         ContractIssue(
           _packagingWorkflowPath,
-          'validate-packaging-$platform runs on workflow_dispatch; '
-          'validation and packaging must not share an event',
+          '$job runs on workflow_dispatch; validation and packaging must not '
+          'share an event',
           line: _lineOf(packaging, offset),
         ),
       );
     }
+    if (block.contains("github.event_name == 'merge_group'") &&
+        !block.contains('inputs.run_')) {
+      issues.add(
+        ContractIssue(
+          _packagingWorkflowPath,
+          '$job forces itself to run on merge_group instead of reading the '
+          'plan input',
+          line: _lineOf(packaging, packaging.indexOf(block)),
+        ),
+      );
+    }
+  }
+
+  final report = _jobBlock(packaging, 'report');
+  if (report != null) {
+    if (!RegExp(r'if:\s*always\(\)', multiLine: true).hasMatch(report)) {
+      issues.add(
+        const ContractIssue(
+          _packagingWorkflowPath,
+          'report must run with if: always() so failed or skipped tasks are '
+          'still reported to CI Gate',
+        ),
+      );
+    }
+    if (!report.contains('outputs:') ||
+        !report.contains(r'results: ${{ steps.collect.outputs.results }}')) {
+      issues.add(
+        const ContractIssue(
+          _packagingWorkflowPath,
+          'report must expose a results output from steps.collect.outputs.results',
+        ),
+      );
+    }
+    for (final taskJob in <String>[
+      'packaging-contract',
+      ..._platforms.map((platform) => 'validate-packaging-$platform'),
+    ]) {
+      if (!report.contains(taskJob)) {
+        issues.add(
+          ContractIssue(
+            _packagingWorkflowPath,
+            'report does not cover task job "$taskJob" in its manifest',
+          ),
+        );
+      }
+    }
+  }
+
+  if (packaging.contains('dorny/paths-filter')) {
+    issues.add(
+      const ContractIssue(
+        _packagingWorkflowPath,
+        'packaging.yml contains a local path filter; use the shared '
+        '.github/ci/change-filters.yml plan instead',
+      ),
+    );
   }
 
   // The compiler layout and the appimagetool pin exist once, not per job.
@@ -1256,11 +1350,12 @@ void _checkInnoMinVersion(
 void _checkMacos(
   RepoView repo,
   Map<String, dynamic> config,
+  String? compile,
   List<ContractIssue> issues,
 ) {
   _checkMacosArchitecture(repo, issues);
   _checkMacosArtifactNaming(repo, issues);
-  _checkMacosVerifyScript(repo, issues);
+  _checkMacosVerifyScript(repo, compile, issues);
 
   final title = _stringAt(config, 'title');
   if (title == null || title.trim().isEmpty) {
@@ -1507,14 +1602,22 @@ void _checkMacosArtifactNaming(RepoView repo, List<ContractIssue> issues) {
 
 /// Both CI workflows must run the arm64-only verifier, and the legacy universal
 /// verifier must be gone.
-void _checkMacosVerifyScript(RepoView repo, List<ContractIssue> issues) {
-  for (final path in <String>[_releasePath, _ciPath]) {
-    final content = _readFile(repo, path, issues);
+void _checkMacosVerifyScript(
+  RepoView repo,
+  String? compile,
+  List<ContractIssue> issues,
+) {
+  final contents = <String, String?>{
+    _releasePath: _readFile(repo, _releasePath, issues),
+    _compileWorkflowPath: compile,
+  };
+  for (final entry in contents.entries) {
+    final content = entry.value;
     if (content == null) continue;
     if (!content.contains(_macosVerifyScriptPath)) {
       issues.add(
         ContractIssue(
-          path,
+          entry.key,
           'does not run $_macosVerifyScriptPath; the arm64-only slices would '
           'not be verified in CI',
         ),

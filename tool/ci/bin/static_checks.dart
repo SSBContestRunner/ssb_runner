@@ -4,6 +4,7 @@ import 'package:args/args.dart';
 import 'package:path/path.dart' as p;
 import 'package:ssb_ci/src/static/aggregates.dart';
 import 'package:ssb_ci/src/static/architecture.dart';
+import 'package:ssb_ci/src/static/ci_workflow.dart';
 import 'package:ssb_ci/src/static/complexity.dart';
 import 'package:ssb_ci/src/static/cycles.dart';
 import 'package:ssb_ci/src/static/dead_files.dart';
@@ -178,6 +179,7 @@ void main(List<String> arguments) {
       ),
     ),
     checkIndependentPackages(repoRoot: repoRoot),
+    checkCiWorkflow(repoRoot: repoRoot),
   ];
 
   if (baseRef != null && baseRef.isNotEmpty) {

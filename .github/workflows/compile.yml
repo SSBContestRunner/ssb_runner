@@ -1,0 +1,227 @@
+name: Compile
+
+# Reusable native compile checks called by the unified ci.yml scheduler
+# (docs/design/ci_merge_queue_design.md). Each platform runs only when its plan
+# input is true, preserving independent check results and per-platform logs.
+on:
+  workflow_call:
+    inputs:
+      run_compile_windows:
+        description: Compile the Windows runner.
+        required: true
+        type: boolean
+      run_compile_linux:
+        description: Compile the Linux runner.
+        required: true
+        type: boolean
+      run_compile_macos:
+        description: Compile the macOS runner.
+        required: true
+        type: boolean
+      write_baselines:
+        description: Write binary-size baselines instead of comparing (dispatch only).
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      results:
+        description: JSON manifest mapping compile task IDs to job results.
+        value: ${{ jobs.report.outputs.results }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Native runner code otherwise has no gate until a tag is pushed: `Test &
+  # Coverage` (ubuntu) only builds the Linux Dart test host -- it never compiles
+  # windows/runner, the Linux runner's own C++ or macos/Runner. That is how run
+  # 43677974432 hit C3668 in audio_output_probe.h only at release time. Compile
+  # each runner on every PR and branch push; macOS is additionally gated by the
+  # static-analysis path filter because the macOS pool is scarce
+  # (docs/design/ci_macos_queue_reduction_design.md).
+  #
+  # One job per platform rather than a matrix, for the same reason as the
+  # package jobs: a matrix reports a single aggregate conclusion, so one
+  # platform's compile error would not say which platform broke and could not be
+  # rerun alone.
+  compile-windows:
+    name: Compile (windows)
+    runs-on: windows-latest
+    if: inputs.run_compile_windows
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter
+        uses: ./.github/actions/setup-flutter
+
+      - name: Build Windows runner
+        # Same toolchain and build hooks as the packaged build (including the /W4 /WX
+        # warnings-as-errors setting in windows/CMakeLists.txt); only packaging is skipped.
+        run: flutter build windows --release
+
+      - name: Check bundled binaries stay within the Windows 10 1607 floor
+        # Mirrors the gate in package-windows so dependency upgrades that add new
+        # static Win32 imports fail on PRs instead of waiting for a tag or manual
+        # package run.
+        run: dart run tool/check_windows_imports.dart build/windows/x64/runner/Release
+
+      - name: Compare the Windows bundle against the size baseline
+        # Artifacts may grow by at most 3% between builds
+        # (docs/design/quality_gates_strict.md §10). Git Bash provides the
+        # `$GITHUB_STEP_SUMMARY` expansion the report appends to; `python` is the
+        # interpreter the windows-latest image puts on PATH.
+        #
+        # `write_baselines` (dispatch only) seeds the key instead of comparing
+        # it; the updated JSON is uploaded below.
+        shell: bash
+        env:
+          INPUT_WRITE_BASELINES: ${{ inputs.write_baselines }}
+        run: |
+          flags=''
+          if [[ "$INPUT_WRITE_BASELINES" == 'true' ]]; then flags='--write-baseline'; fi
+          # shellcheck disable=SC2086 # $flags is empty or exactly one word.
+          python tool/ci/check_binary_size.py \
+            --artifact windows=build/windows/x64/runner/Release \
+            --baseline tool/ci/binary_size_baseline.json \
+            --summary "$GITHUB_STEP_SUMMARY" $flags
+
+      - name: Upload the updated size baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-size-baseline-windows
+          path: tool/ci/binary_size_baseline.json
+          if-no-files-found: error
+
+  compile-linux:
+    name: Compile (linux)
+    # Same image as package-linux: the runner links against the container's
+    # glibc/libstdc++ (Ubuntu 22.04 / glibc 2.35 / GLIBCXX_3.4.30), so the
+    # documented floor cannot drift with the host runner image (issue #23).
+    # The image also ships the full Linux C++/GTK3/Ninja toolchain, so no
+    # apt-get runs here.
+    runs-on: ubuntu-22.04
+    if: inputs.run_compile_linux
+    container:
+      image: ghcr.io/ssbcontestrunner/ci-linux:22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter
+        uses: ./.github/actions/setup-flutter
+        with:
+          trust-container: 'true'
+
+      - name: Build Linux runner
+        # Same CMake configuration and build hooks as the packaged build (including the
+        # -Wall -Werror setting in linux/CMakeLists.txt); only packaging is skipped.
+        # The artifact size gate runs in release.yml's smoke-test-debian: this job's
+        # image carries no Python interpreter (docs/design/quality_gates_strict.md §10).
+        run: flutter build linux --release
+
+  compile-macos:
+    name: Compile (macos)
+    # Change Detection applies the existing macOS path policy on PRs, always
+    # includes macOS compile for code/unknown merge-group candidates, drives it
+    # from the include_macos dispatch input, and keeps it out of branch pushes.
+    if: inputs.run_compile_macos
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter
+        uses: ./.github/actions/setup-flutter
+
+      - name: Build macOS runner
+        # Compiles macos/Runner (Swift + Xcode project settings) that `flutter test` never
+        # touches; the arm64-only slice check runs here and again in package-macos, and
+        # signing assertions stay with package-macos.
+        run: flutter build macos --release
+
+      - name: Verify arm64-only slices
+        # macOS desktop builds are Apple Silicon-only: the Xcode project pins
+        # ARCHS=arm64 and EXCLUDED_ARCHS=x86_64, and this catches a dependency or
+        # configuration regression at PR time instead of at tag time.
+        run: bash .github/scripts/verify-macos-arm64.sh
+
+      - name: Compare the macOS bundle against the size baseline
+        # Same 3% budget as the other platforms; the Linux bundle is measured in
+        # smoke-test-debian because its toolchain container ships no Python
+        # (docs/design/quality_gates_strict.md §10). `write_baselines` (dispatch
+        # only) seeds the key instead of comparing it.
+        env:
+          INPUT_WRITE_BASELINES: ${{ inputs.write_baselines }}
+        run: |
+          flags=''
+          if [[ "$INPUT_WRITE_BASELINES" == 'true' ]]; then flags='--write-baseline'; fi
+          # shellcheck disable=SC2086 # $flags is empty or exactly one word.
+          python3 tool/ci/check_binary_size.py \
+            --artifact macos="build/macos/Build/Products/Release/SSB Runner.app" \
+            --baseline tool/ci/binary_size_baseline.json \
+            --summary "$GITHUB_STEP_SUMMARY" $flags
+
+      - name: Upload the updated size baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-size-baseline-macos
+          path: tool/ci/binary_size_baseline.json
+          if-no-files-found: error
+
+  report:
+    name: Compile results report
+    needs:
+      - compile-windows
+      - compile-linux
+      - compile-macos
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      TASK_IDS: compile_windows compile_linux compile_macos
+      TASK_COMPILE_WINDOWS: ${{ needs.compile-windows.result }}
+      TASK_COMPILE_LINUX: ${{ needs.compile-linux.result }}
+      TASK_COMPILE_MACOS: ${{ needs.compile-macos.result }}
+    outputs:
+      results: ${{ steps.collect.outputs.results }}
+    steps:
+      - name: Collect task results
+        id: collect
+        shell: bash
+        run: |
+          set -euo pipefail
+          results=$(python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          ids = os.environ["TASK_IDS"].split()
+          results = {}
+          missing = []
+          for task_id in ids:
+              value = os.environ.get("TASK_" + task_id.upper(), "").strip()
+              if not value:
+                  missing.append(task_id)
+              results[task_id] = value
+          if missing:
+              print("missing task results: " + ", ".join(missing), file=sys.stderr)
+              raise SystemExit(1)
+          print(json.dumps(results, separators=(",", ":")))
+          PY
+          )
+          echo "results=$results" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Task results"
+            echo ""
+            echo "| Task | Result |"
+            echo "| :--- | :--- |"
+            RESULTS="$results" python3 - <<'PY'
+          import json
+          import os
+
+          for task_id, result in json.loads(os.environ["RESULTS"]).items():
+              print(f"| `{task_id}` | {result} |")
+          PY
+          } >> "$GITHUB_STEP_SUMMARY"

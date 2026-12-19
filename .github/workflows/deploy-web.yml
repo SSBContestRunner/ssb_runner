@@ -31,7 +31,8 @@ on:
     # ignore `paths-ignore` by GitHub semantics, so a release tag on a docs-only
     # commit still deploys the stable web target
     # (docs/design/ci_docs_path_filtering_design.md §3.3). Keep this list
-    # identical to ci.yml, packaging.yml and security.yml.
+    # identical to `.github/ci/change-filters.yml` docs.paths; the CI workflow
+    # contract check rejects drift.
     paths-ignore:
       - 'docs/**'
       - '**/*.md'

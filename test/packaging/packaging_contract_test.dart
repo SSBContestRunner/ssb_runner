@@ -194,21 +194,15 @@ void main() {
     );
   });
 
-  test('running validation on workflow_dispatch is rejected', () {
+  test('a direct workflow_dispatch trigger on packaging.yml is rejected', () {
     const packagingPath = '.github/workflows/packaging.yml';
     final packaging = base.read(packagingPath);
-    // Reintroduce the overlap: the validate job would dry-run every platform on
-    // the same dispatch that packages one of them for real in release.yml.
+    // Packaging validation must only be reachable through workflow_call from
+    // ci.yml so it cannot race or share an event with real packaging in
+    // release.yml.
     final mutated = packaging.replaceFirst(
-      '    if: >-\n'
-          "      (github.event_name == 'pull_request' && needs.packaging-contract.outputs.code == 'true') ||\n"
-          "      github.event_name == 'merge_group'\n"
-          '    runs-on: windows-latest',
-      '    if: >-\n'
-          "      (github.event_name == 'pull_request' && needs.packaging-contract.outputs.code == 'true') ||\n"
-          "      github.event_name == 'merge_group' ||\n"
-          "      github.event_name == 'workflow_dispatch'\n"
-          '    runs-on: windows-latest',
+      'on:\n  workflow_call:\n',
+      'on:\n  workflow_dispatch:\n  workflow_call:\n',
     );
     expect(
       mutated,
@@ -223,24 +217,41 @@ void main() {
     final reported = issues
         .where(
           (issue) =>
-              issue.message.contains('validate-packaging-windows') &&
+              issue.file == packagingPath &&
               issue.message.contains('workflow_dispatch'),
         )
         .toList();
     expect(reported, hasLength(1));
-    expect(reported.single.file, packagingPath);
-    // Derive the expected line instead of hard-coding it: take the validate
-    // block up to its own `runs-on`, then find the injected line inside it.
-    final start = mutated.indexOf('  validate-packaging-windows:');
-    final end = mutated.indexOf('    runs-on: windows-latest', start);
-    final expectedLine =
-        mutated
-            .substring(start, end)
-            .split('\n')
-            .lastIndexWhere((line) => line.contains('workflow_dispatch')) +
-        1 +
-        '\n'.allMatches(mutated.substring(0, start)).length;
+    final expectedLine = mutated
+        .substring(0, mutated.indexOf('  workflow_dispatch:'))
+        .split('\n')
+        .length;
     expect(reported.single.line, expectedLine);
+  });
+
+  test('ci.yml not calling the reusable packaging workflow is reported', () {
+    const ciPath = '.github/workflows/ci.yml';
+    final ci = base.read(ciPath);
+    final mutated = ci.replaceFirst(
+      '    uses: ./.github/workflows/packaging.yml\n',
+      '',
+    );
+    expect(
+      mutated,
+      isNot(ci),
+      reason: 'fixture did not apply; update the ci.yml excerpt',
+    );
+    final issues = validatePackagingContract(
+      _OverlayRepo(base, <String, String>{ciPath: mutated}),
+      fastforge: _fastforge,
+    );
+    expect(
+      issues.where(
+        (issue) =>
+            issue.file == ciPath && issue.message.contains('packaging.yml'),
+      ),
+      hasLength(1),
+    );
   });
 
   test('a target dropped from the release command leaves an orphan config', () {
@@ -376,27 +387,27 @@ void main() {
     );
   });
 
-  test('a CI workflow that skips the arm64 verifier is reported', () {
-    const ciPath = '.github/workflows/ci.yml';
-    final ci = base.read(ciPath);
-    final mutated = ci.replaceAll(
+  test('a compile workflow that skips the arm64 verifier is reported', () {
+    const compilePath = '.github/workflows/compile.yml';
+    final compile = base.read(compilePath);
+    final mutated = compile.replaceAll(
       'bash .github/scripts/verify-macos-arm64.sh',
       'true',
     );
     expect(
       mutated,
-      isNot(ci),
-      reason: 'fixture did not apply; update the ci.yml excerpt',
+      isNot(compile),
+      reason: 'fixture did not apply; update the compile.yml excerpt',
     );
 
     final issues = validatePackagingContract(
-      _OverlayRepo(base, <String, String>{ciPath: mutated}),
+      _OverlayRepo(base, <String, String>{compilePath: mutated}),
       fastforge: _fastforge,
     );
     expect(
       issues.where(
         (issue) =>
-            issue.file == ciPath &&
+            issue.file == compilePath &&
             issue.message.contains('verify-macos-arm64.sh'),
       ),
       hasLength(1),

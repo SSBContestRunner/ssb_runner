@@ -1,0 +1,327 @@
+# Single source of truth for pull-request, merge-queue and branch-push CI
+# scheduling (docs/design/ci_merge_queue_design.md).
+#
+# Both PRs and merge-group candidates are classified against this policy. A
+# pull request cannot widen its own exemption: Change Detection extracts the
+# classifier and this file from the trusted base commit before planning.
+#
+# Defaults are conservative: a path outside `docs.paths`, a build input, a
+# submodule pointer, an empty diff or any failed/missing comparison runs every
+# applicable blocking task.
+
+version: 1
+
+docs:
+  # Only a non-empty, fully parsed diff whose every path matches this allowlist
+  # may skip code checks. `**/*.md` also covers README files at the repository
+  # root. Keep the workflow `paths-ignore` lists byte-identical to this list;
+  # the static CI contract check rejects drift.
+  paths:
+    - "docs/**"
+    - "**/*.md"
+    - "img/**"
+    - "LICENSE"
+  # Documentation paths that a build or test starts consuming belong here.
+  # Build inputs override the documentation allowlist unconditionally.
+  build_inputs: []
+
+path_sets:
+  # The existing macOS compile path policy, extended with the files that
+  # define this scheduler/policy so changes to the gate itself cannot evade
+  # the expensive platform build.
+  macos_compile:
+    - "macos/**"
+    - "lib/**"
+    - "pubspec.yaml"
+    - "pubspec.lock"
+    - "l10n.yaml"
+    - ".fvmrc"
+    - ".gitmodules"
+    - "assets"
+    - "fonts/**"
+    - ".github/workflows/ci.yml"
+    - ".github/actions/setup-flutter/**"
+    - ".github/ci/**"
+    - ".github/actions/detect-changes/**"
+  # The existing macOS packaging path policy, extended with the new policy and
+  # reusable-workflow files.
+  macos_packaging:
+    - "macos/packaging/**"
+    - "macos/Runner/Configs/AppInfo.xcconfig"
+    - "macos/Runner/Info.plist"
+    - "pubspec.yaml"
+    - "tool/packaging/dry_run/**"
+    - ".github/workflows/packaging.yml"
+    - ".github/actions/setup-fastforge/**"
+    - ".github/actions/run-packaging-contract/**"
+    - ".github/ci/**"
+    - ".github/actions/detect-changes/**"
+
+# Task IDs are stable: Change Detection emits `run_<task_id>` outputs, job
+# `if:` expressions read them, and CI Gate checks every task against the
+# trusted task list. `workflow`/`job` identify where the result comes from;
+# tasks whose workflow is not ci.yml are grouped behind one reusable-workflow
+# caller job named by `group`.
+tasks:
+  static_analysis:
+    name: Static Analysis
+    workflow: quality.yml
+    group: quality
+    job: static-analysis
+    blocking: true
+    events:
+      - pull_request
+      - merge_group
+      - push
+      - workflow_dispatch
+    branches:
+      pull_request:
+        - main
+        - dev
+        - "release/**"
+      merge_group:
+        - main
+      push:
+        - main
+        - dev
+      workflow_dispatch:
+        - main
+    skip_on_docs: true
+    depends_on: []
+
+  test_and_coverage:
+    name: Test & Coverage
+    workflow: quality.yml
+    group: quality
+    job: test-and-coverage
+    blocking: true
+    events:
+      - pull_request
+      - merge_group
+      - push
+      - workflow_dispatch
+    branches:
+      pull_request:
+        - main
+        - dev
+        - "release/**"
+      merge_group:
+        - main
+      push:
+        - main
+        - dev
+      workflow_dispatch:
+        - main
+    skip_on_docs: true
+    depends_on: []
+
+  code_quality:
+    name: Code Quality (SonarQube Cloud)
+    workflow: quality.yml
+    group: quality
+    job: code-quality
+    blocking: false
+    events:
+      - pull_request
+      - push
+      - workflow_dispatch
+    branches:
+      push:
+        - main
+      workflow_dispatch:
+        - main
+    same_repo_pr: true
+    skip_on_docs: true
+    depends_on:
+      - static_analysis
+      - test_and_coverage
+
+  web_build:
+    name: Web build (static)
+    workflow: quality.yml
+    group: quality
+    job: web-build
+    blocking: true
+    events:
+      - pull_request
+      - merge_group
+      - push
+      - workflow_dispatch
+    branches:
+      pull_request:
+        - main
+        - dev
+        - "release/**"
+      merge_group:
+        - main
+      push:
+        - main
+        - dev
+      workflow_dispatch:
+        - main
+    skip_on_docs: true
+    depends_on:
+      - static_analysis
+      - test_and_coverage
+
+  compile_windows:
+    name: Compile (windows)
+    workflow: compile.yml
+    group: compile
+    job: compile-windows
+    blocking: true
+    events:
+      - pull_request
+      - merge_group
+      - push
+      - workflow_dispatch
+    branches:
+      pull_request:
+        - main
+        - dev
+        - "release/**"
+      merge_group:
+        - main
+      push:
+        - main
+        - dev
+      workflow_dispatch:
+        - main
+    skip_on_docs: true
+    depends_on:
+      - static_analysis
+      - test_and_coverage
+
+  compile_linux:
+    name: Compile (linux)
+    workflow: compile.yml
+    group: compile
+    job: compile-linux
+    blocking: true
+    events:
+      - pull_request
+      - merge_group
+      - push
+      - workflow_dispatch
+    branches:
+      pull_request:
+        - main
+        - dev
+        - "release/**"
+      merge_group:
+        - main
+      push:
+        - main
+        - dev
+      workflow_dispatch:
+        - main
+    skip_on_docs: true
+    depends_on:
+      - static_analysis
+      - test_and_coverage
+
+  compile_macos:
+    name: Compile (macos)
+    workflow: compile.yml
+    group: compile
+    job: compile-macos
+    blocking: true
+    events:
+      - pull_request
+      - merge_group
+      - workflow_dispatch
+    branches:
+      pull_request:
+        - main
+        - dev
+        - "release/**"
+      merge_group:
+        - main
+      workflow_dispatch:
+        - main
+    path_set: macos_compile
+    path_set_events:
+      - pull_request
+    requires_input: include_macos
+    skip_on_docs: true
+    depends_on:
+      - static_analysis
+      - test_and_coverage
+
+  packaging_contract:
+    name: Packaging contract
+    workflow: packaging.yml
+    group: packaging
+    job: packaging-contract
+    blocking: true
+    events:
+      - pull_request
+      - merge_group
+    branches:
+      pull_request:
+        - main
+        - dev
+      merge_group:
+        - main
+    skip_on_docs: true
+    depends_on: []
+
+  validate_packaging_windows:
+    name: Validate packaging (windows)
+    workflow: packaging.yml
+    group: packaging
+    job: validate-packaging-windows
+    blocking: true
+    events:
+      - pull_request
+      - merge_group
+    branches:
+      pull_request:
+        - main
+        - dev
+      merge_group:
+        - main
+    skip_on_docs: true
+    depends_on:
+      - packaging_contract
+
+  validate_packaging_linux:
+    name: Validate packaging (linux)
+    workflow: packaging.yml
+    group: packaging
+    job: validate-packaging-linux
+    blocking: true
+    events:
+      - pull_request
+      - merge_group
+    branches:
+      pull_request:
+        - main
+        - dev
+      merge_group:
+        - main
+    skip_on_docs: true
+    depends_on:
+      - packaging_contract
+
+  validate_packaging_macos:
+    name: Validate packaging (macos)
+    workflow: packaging.yml
+    group: packaging
+    job: validate-packaging-macos
+    blocking: true
+    events:
+      - pull_request
+      - merge_group
+    branches:
+      pull_request:
+        - main
+        - dev
+      merge_group:
+        - main
+    path_set: macos_packaging
+    path_set_events:
+      - pull_request
+    skip_on_docs: true
+    depends_on:
+      - packaging_contract
