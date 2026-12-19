@@ -8,7 +8,7 @@ description: Repository workflow guardrails for ssb_contest_runner.
 
 - The `main` branch is protected by repository policy and can only be updated via Pull Requests.
 - **Never make code or file edits directly on `main`**, and never commit or push directly to `main`.
-- **Keep the primary checkout on `main`. Never switch branches or detach HEAD there.** If you find it on another branch, report the mismatch and leave it untouched.
+- **The primary checkout may be on `main` or any branch matching `release/*`. Never switch branches or detach HEAD there.** If you find it on any other branch, report the mismatch and leave it untouched.
 - **Use a dedicated linked worktree for each task.** Run `git worktree list` to identify the primary checkout (first entry) and existing worktrees. Never take over another agent's worktree or force a branch to be checked out twice.
   - For a new branch, run `git fetch origin main` followed by `git worktree add --no-track -b <branch> <path> origin/main`. Choose a descriptive branch name and a unique path outside the primary checkout.
   - To switch to an existing branch, move to its worktree for this task or run `git worktree add <path> <branch>` if it is free.
