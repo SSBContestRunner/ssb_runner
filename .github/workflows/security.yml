@@ -6,7 +6,8 @@ on:
     # Docs-only pushes are skipped by path, never by a `[skip ci]` commit message
     # keyword: a stale keyword in a squash-merge body once suppressed a real code
     # merge (docs/design/ci_docs_path_filtering_design.md §1). Keep this list
-    # identical to ci.yml, packaging.yml and deploy-web.yml.
+    # identical to `.github/ci/change-filters.yml` docs.paths; the CI workflow
+    # contract check rejects drift.
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
@@ -28,10 +29,10 @@ concurrency:
 
 jobs:
   # ~5s gate in front of five runners (three CodeQL shards, the compiled Web
-  # bundle, OSV-Scanner). A docs-only PR cannot change any scanned artifact, so
-  # the scanners stay skipped instead of burning a runner each
-  # (docs/design/ci_docs_path_filtering_design.md §4.3). Scheduled and manual
-  # runs fail open and keep the full matrix.
+  # bundle, OSV-Scanner). PR and push runs reuse the shared trusted change plan
+  # (.github/ci/change-filters.yml) so pure documentation skips every scanner;
+  # scheduled and manual runs keep the fail-open full matrix
+  # (docs/design/ci_merge_queue_design.md §2.1).
   changes:
     name: Changes
     runs-on: ubuntu-latest
@@ -39,29 +40,19 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      code: ${{ steps.filter.outputs.code || steps.fail_open.outputs.code }}
+      code: ${{ steps.detect.outputs.code || steps.fail_open.outputs.code }}
     steps:
-      # `some-with-excludes` is mandatory: the default `some` evaluates every
-      # entry as an independent OR, so `!docs/**` would match on its own and the
-      # exclusions would never apply (design §3.2).
-      - name: Filter changed paths
-        id: filter
-        if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      - name: Detect changes
+        id: detect
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        uses: ./.github/actions/detect-changes
         with:
-          predicate-quantifier: 'some-with-excludes'
-          filters: |
-            code:
-              - '**'
-              - '!docs/**'
-              - '!**/*.md'
-              - '!img/**'
-              - '!LICENSE'
+          plan_dir: security-plan
 
-      # push, schedule and workflow_dispatch have no PR file list, so always scan.
+      # schedule and workflow_dispatch have no PR/push baseline: always scan.
       - name: Treat other events as a full run
         id: fail_open
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.event_name != 'push'
         run: echo "code=true" >> "$GITHUB_OUTPUT"
 
   codeql:

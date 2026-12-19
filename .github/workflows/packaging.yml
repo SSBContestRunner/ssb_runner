@@ -1,24 +1,38 @@
 name: Packaging Verification
 
-# L0-L3 of the packaging verification layer: static contracts over the three
-# platforms' packaging configuration, then a real dry run that hands the
-# make_config.yaml and templates to the same flutter_app_packager API fastforge
-# calls, with a stub bundle instead of `flutter build`. ISCC / dpkg-deb / appdmg
-# / appimagetool still run for real, which is what L0 cannot check (Liquid
-# rendering, Pascal syntax, control fields, dmg layout). Artifacts go to a
-# temporary directory, are measured against the binary-size baseline (3% budget)
-# and are then discarded.
+# Reusable L0-L3 packaging verification called by the unified ci.yml scheduler
+# for pull requests and merge-queue candidates
+# (docs/design/ci_merge_queue_design.md).
 #
-# Split out of ci.yml so the release pipeline no longer shares one 21-node DAG
-# with the PR gates (docs/design/ci_workflow_split_design.md). The check names
-# are unchanged, so the branch protection rules stay valid.
-#
-# Deliberately no workflow_dispatch: a manual dispatch packages a platform for
-# real in release.yml, so a dry run next to it would repeat the same maker
-# chain. Deliberately no workflow-level `paths:` either -- a skipped workflow
-# would leave these required checks pending forever (decision D1 in
-# docs/research/ci-run-43702798064-failure-analysis.md).
-#
+# This workflow has no standalone triggers. Change Detection decides which
+# packaging tasks run and passes their switches as typed inputs, so a pure
+# documentation run never starts this workflow or its report runner. The
+# summary job returns a task-id -> result manifest that CI Gate validates
+# against the execution plan and the reusable-workflow invocation conclusion.
+on:
+  workflow_call:
+    inputs:
+      run_packaging_contract:
+        description: Run the packaging contract task.
+        required: true
+        type: boolean
+      run_validate_packaging_windows:
+        description: Run the Windows packaging dry run.
+        required: true
+        type: boolean
+      run_validate_packaging_linux:
+        description: Run the Linux packaging dry runs.
+        required: true
+        type: boolean
+      run_validate_packaging_macos:
+        description: Run the macOS packaging dry run.
+        required: true
+        type: boolean
+    outputs:
+      results:
+        description: JSON manifest mapping packaging task IDs to job results.
+        value: ${{ jobs.report.outputs.results }}
+
 # Seeding the dry-run size keys (windows-dry-run / linux-deb-dry-run /
 # linux-appimage-dry-run / macos-dry-run): a normal run only compares, and the
 # job deletes build/packaging-dry-run after a success, so seed from a local dry
@@ -33,94 +47,32 @@ name: Packaging Verification
 #   # tool/ci/binary_size_baseline.json (sorted keys, trailing newline).
 # release.yml has a `write_baselines` dispatch input that does the same for the
 # compile and shipped-package keys.
-on:
-  pull_request:
-    branches: [main, dev]
-  merge_group:
 
 permissions:
   contents: read
 
-concurrency:
-  group: packaging-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  # Seconds-level gate, so it runs on every event: a template error then fails
-  # in ~30s instead of after a full rebuild.
+  # Seconds-level gate, so it runs on every code PR/queue candidate: a template
+  # error then fails in ~30s instead of after a full rebuild.
   packaging-contract:
     name: Packaging contract
+    if: inputs.run_packaging_contract
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
-    outputs:
-      # A skipped step contributes an empty string, so the merge_group fallback
-      # is the operand that answers on that event.
-      macos_packaging: ${{ steps.filter.outputs.macos_packaging || steps.merge_group.outputs.macos_packaging }}
-      # Answers "does this PR touch anything but pure documentation?" for the
-      # platform dry runs that must stay green without running.
-      code: ${{ steps.filter.outputs.code || steps.merge_group.outputs.code }}
     steps:
-      # Step 1 on purpose: this gate used to be its own job, which spent a
-      # runner cold start just to emit one boolean. dorny/paths-filter reads the
-      # PR file list from the API, so it needs no checkout.
-      #
-      # `some-with-excludes` is mandatory for the `code` group: the default
-      # `some` evaluates every entry as an independent OR, so `!docs/**` would
-      # match on its own and the exclusions would never apply
-      # (docs/design/ci_docs_path_filtering_design.md §3.2). The positive-only
-      # `macos_packaging` group evaluates identically under both quantifiers.
-      - name: Filter changed paths
-        id: filter
-        if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          predicate-quantifier: 'some-with-excludes'
-          filters: |
-            code:
-              - '**'
-              - '!docs/**'
-              - '!**/*.md'
-              - '!img/**'
-              - '!LICENSE'
-            macos_packaging:
-              - 'macos/packaging/**'
-              - 'macos/Runner/Configs/AppInfo.xcconfig'
-              - 'macos/Runner/Info.plist'
-              - 'pubspec.yaml'
-              - 'tool/packaging/dry_run/**'
-              - '.github/workflows/packaging.yml'
-              - '.github/actions/setup-fastforge/**'
-
-      # A merge_group run has no PR file list, so fail open: the merge queue must
-      # always execute the full macOS gate (no shallow-clone/diff edge cases).
-      - name: Treat merge_group as a full run
-        id: merge_group
-        if: github.event_name == 'merge_group'
-        run: |
-          {
-            echo "code=true"
-            echo "macos_packaging=true"
-          } >> "$GITHUB_OUTPUT"
-
       - name: Checkout
-        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validate the packaging contract
-        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         uses: ./.github/actions/run-packaging-contract
 
   validate-packaging-windows:
     name: Validate packaging (windows)
     needs: packaging-contract
-    # Pure documentation cannot change a maker template, so a docs-only PR keeps
-    # this check green without running it (docs/design/
-    # ci_docs_path_filtering_design.md §4.2-3).
-    if: >-
-      (github.event_name == 'pull_request' && needs.packaging-contract.outputs.code == 'true') ||
-      github.event_name == 'merge_group'
+    # The scheduler already decided whether this platform is needed; a docs-only
+    # or packaging-exempt run skips the job before a Windows runner is allocated.
+    if: inputs.run_validate_packaging_windows
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -180,9 +132,9 @@ jobs:
   validate-packaging-linux:
     name: Validate packaging (linux)
     needs: packaging-contract
-    if: >-
-      (github.event_name == 'pull_request' && needs.packaging-contract.outputs.code == 'true') ||
-      github.event_name == 'merge_group'
+    # The scheduler already decided whether this platform is needed; a docs-only
+    # or packaging-exempt run skips the job before an Ubuntu runner is allocated.
+    if: inputs.run_validate_packaging_linux
     # Pinned to the release baseline: appimagetool and dpkg-deb run for real, so
     # the image must match the one package-linux builds in (glibc 2.35).
     runs-on: ubuntu-22.04
@@ -247,12 +199,10 @@ jobs:
   validate-packaging-macos:
     name: Validate packaging (macos)
     needs: packaging-contract
-    # Only PRs that touch the dmg configuration, the app metadata, the version in
-    # pubspec.yaml or the dry-run tool request a macOS runner; merge_group always
-    # runs it (decision D1).
-    if: >-
-      (github.event_name == 'pull_request' && needs.packaging-contract.outputs.macos_packaging == 'true') ||
-      github.event_name == 'merge_group'
+    # Only runs when the scheduler's macOS packaging path policy matched or the
+    # candidate is a code/unknown merge group; skipped runs allocate no macOS
+    # runner.
+    if: inputs.run_validate_packaging_macos
     runs-on: macos-latest
     steps:
       - name: Checkout
@@ -301,3 +251,67 @@ jobs:
           name: packaging-dry-run-macos
           path: build/packaging-dry-run/**
           if-no-files-found: ignore
+
+  # Always runs when the caller enters this reusable workflow, even after a
+  # child failure, and returns a manifest covering every packaging task ID.
+  # CI Gate validates this manifest against the trusted task list, the plan and
+  # the caller's invocation conclusion.
+  report:
+    name: Packaging verification report
+    needs:
+      - packaging-contract
+      - validate-packaging-windows
+      - validate-packaging-linux
+      - validate-packaging-macos
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      TASK_IDS: packaging_contract validate_packaging_windows validate_packaging_linux validate_packaging_macos
+      TASK_PACKAGING_CONTRACT: ${{ needs.packaging-contract.result }}
+      TASK_VALIDATE_PACKAGING_WINDOWS: ${{ needs.validate-packaging-windows.result }}
+      TASK_VALIDATE_PACKAGING_LINUX: ${{ needs.validate-packaging-linux.result }}
+      TASK_VALIDATE_PACKAGING_MACOS: ${{ needs.validate-packaging-macos.result }}
+    outputs:
+      results: ${{ steps.collect.outputs.results }}
+    steps:
+      - name: Collect packaging task results
+        id: collect
+        shell: bash
+        run: |
+          set -euo pipefail
+          results=$(python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          ids = os.environ["TASK_IDS"].split()
+          results = {}
+          missing = []
+          for task_id in ids:
+              value = os.environ.get("TASK_" + task_id.upper(), "").strip()
+              if not value:
+                  missing.append(task_id)
+              results[task_id] = value
+          if missing:
+              print(
+                  "missing packaging task results: " + ", ".join(missing),
+                  file=sys.stderr,
+              )
+              raise SystemExit(1)
+          print(json.dumps(results, separators=(",", ":")))
+          PY
+          )
+          echo "results=$results" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Packaging verification results"
+            echo ""
+            echo "| Task | Result |"
+            echo "| :--- | :--- |"
+            RESULTS="$results" python3 - <<'PY'
+          import json
+          import os
+
+          for task_id, result in json.loads(os.environ["RESULTS"]).items():
+              print(f"| `{task_id}` | {result} |")
+          PY
+          } >> "$GITHUB_STEP_SUMMARY"
