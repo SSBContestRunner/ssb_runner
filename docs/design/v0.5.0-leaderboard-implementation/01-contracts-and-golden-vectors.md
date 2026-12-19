@@ -172,3 +172,11 @@ G1 的向量必须存放在版本化夹具中，客户端与 Worker 都用同一
 - [ ] 明细持久化、`publicId` 与 `playerId` 解耦、隐藏呼号入口、周/月窗口这些“端点表之外的实现接缝”都已有最终归属。
 
 **G1 不通过时，不进入数据库 schema、生产端点、题包签名或客户端排位 UI。**
+
+## 完成证据入口（G1）
+
+- 冻结规范与裁决：[protocol-v1.md](./protocol-v1.md)、[decisions-v1.md](./decisions-v1.md)。
+- 共享夹具：`fixtures/leaderboard/v1/`（`vectors.json`、二进制包、测试清单、测试信任配置、NFKC 映射表）。
+- 双运行时验证：`packages/leaderboard_core/test/vectors_test.dart`（110 项测试）与
+  `deploy/cloudflare/leaderboard/test/vectors.test.ts`（Node），两侧读取同一夹具。
+- 错误矩阵：`vectors.json.errors` 与 `deploy/cloudflare/leaderboard/test/submission.test.ts` 表驱动用例。

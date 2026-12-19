@@ -1,7 +1,10 @@
 # v0.5.0 在线排行榜：渐进实施文档索引
 
-> 状态为实施设计。可以启动 G1 的规范、夹具与验证原型。生产协议未冻结，尚未实现。
-> 本轮按 `origin/main` @ `958965f` 复核。修订依据见业务 §11.7 和后端 §6.3、§7。
+> 状态：G1–G14 已按本方案实施（`feat/v0.5.0-leaderboard`）。协议与裁决已冻结于
+> [protocol-v1.md](./protocol-v1.md) 与 [decisions-v1.md](./decisions-v1.md)，各阶段证据索引见
+> [acceptance-evidence.md](./acceptance-evidence.md)；生产开关默认关闭，上线前置见
+> `docs/ops/leaderboard/rollout.md`。
+> 原设计复核依据：`origin/main` @ `958965f`；修订依据见业务 §11.7 和后端 §6.3、§7。
 > 基线：`release/v0.5.0` @ `b6930e3`（已含 #161 Riverpod 3、#166 零债严格质量门禁与模块拆分、#168 门禁差距审计；目标 worktree：`v0.5.0-leaderboard-research`）。
 > 规范依据：[v0.5.0 排行榜业务逻辑](../../research/v0.5.0-leaderboard-business-logic.md)、[v0.5.0 排行榜后端选型](../../research/v0.5.0-leaderboard-backend.md)。
 > 用途：把两份研究文档收敛成 14 个有前置、有产物、有验收门槛的实施阶段。每个阶段都可以单独形成一个或多个 PR；**前一个门槛未通过，不开始依赖它的生产实现**。

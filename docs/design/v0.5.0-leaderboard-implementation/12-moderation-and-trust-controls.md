@@ -116,3 +116,11 @@ Worker 的只读信任配置按 `manifestVersion` 唯一绑定一个 `keyId` + �
 - [ ] 包撤销只从新发票可选集移除，已发票票的提交完全不受 `seed_pool.status` 影响。
 - [ ] 清单版本→唯一密钥绑定、`accept_existing`/`issue_new`、每次请求政策评估与缓存分层已验证；正常轮换与泄露撤销演练通过。
 - [ ] 所有发布/密钥/补池流程不携带私钥或生产 D1 写凭据到 CI/运行时的不可信位置。
+
+## 完成证据入口（G12）
+
+- 实现：`src/admin/{auth,actions,service,queue}.ts`、`src/trust/{trust,manifest}.ts`。
+- 测试：`test/moderation.test.ts`（Access JWT 验证 iss/aud/exp/签名、双人审批同操作者拒绝、复核
+  改判/重算/epoch/审计/日志、并发双批唯一生效、封禁/解封、管理隐藏、重置恢复码、吊销题包/
+  清单轮换 rebind 正反例、认领审批物理隔离与永久资格排除、队列 SLA/30 天关闭、供给与抽样报告）。
+- 运维：`docs/ops/leaderboard/key-rotation.md`、`docs/ops/leaderboard/moderation.md`。

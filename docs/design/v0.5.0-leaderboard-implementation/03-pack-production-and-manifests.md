@@ -160,3 +160,13 @@
 - [ ] 没有生产私钥、没有真实生产入库、没有开放任何排位端点。
 
 G3 之后，阶段 6 才能用测试/夜间池实现发票；阶段 7 才能用真实格式的题包做验证；生产签名与真实池仍须通过阶段 12、13 的门槛。
+
+## 完成证据入口（G3）
+
+- 独立包：`tool/leaderboard_packs/`（`README.md`、`dart analyze --fatal-infos --fatal-warnings` 无问题、`dart test` 52 项）。
+- 内容时延清单：`fixtures/leaderboard/content/content_latency_v1.json`（37 个片段、658 个音频源文件摘要，离线生成）。
+- 命令入口：`bin/build_content_latency_manifest.dart`、`bin/generate_batch.dart`、`bin/sign_manifest.dart`、
+  `bin/verify_manifest.dart`、`bin/rotate_manifest.dart`、`bin/verify_vectors.dart`。
+- CI 接线：根 `analysis_options.yaml`、`.github/actions/run-static-analysis/action.yml`、
+  `.github/workflows/security.yml` 已注册两个独立包与锁文件；`tool/ci` 的
+  `independent_packages_test.dart` 通过。

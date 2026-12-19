@@ -87,3 +87,15 @@
 ## 7. 首版之后
 
 P1 项（第二个赛制/其他时长、周/月榜 UI 扩展、更多风险特征、事件明细保留、认领/申诉体验、多设备 token、清单轮换自动化、社区功能）从同一协议/物化模型演进：任何改变计分/包/榜单口径的变更都要新 `rulesetVersion`/`generatorVersion`/新清单或新 `boardKey`，不能覆写旧成绩。首版上线不是 G1 契约可以松动的理由；本套文档的各阶段门槛在后续版本继续作为回归基线。
+
+## 完成证据入口（G14）
+
+- 总证据索引：[acceptance-evidence.md](./acceptance-evidence.md)。
+- 放量、开关默认值、生产前置与回滚流程：[rollout.md](../../ops/leaderboard/rollout.md)。
+- 后端验收矩阵与部署边界：[acceptance-matrix.md](../../ops/leaderboard/acceptance-matrix.md)。
+- 运行手册：[README.md](../../ops/leaderboard/README.md)、
+  `supply-pooling.md`、`d1-restore.md`、`key-rotation.md`、`moderation.md`、
+  `purge-retention.md`。
+- 生产前置未满足项（主应用严格 CSP 构建期 hash 与 Service Worker 对齐、桌面主机
+  `--dart-define` 注入、离线签名密钥与独立桌面主机）在 `rollout.md` 与
+  `acceptance-evidence.md` 中逐项列出，功能开关默认关闭，满足前保持只读/夜间。

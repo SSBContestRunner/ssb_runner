@@ -177,3 +177,11 @@ D1 快照恢复是安全事件：先进入只读/禁止新发票写入，按外�
 - [ ] 账本追加失败/响应丢失/D1 快照恢复三种故障都可复现，并证明账本先于响应、已发 `packHash` 不会复活、已用 attempt 不可重发、玩家配额与全局/分区预算高水位不被回滚。
 - [ ] `/me` 的配额摘要与已确认当前票视图和发票 gate 同源；未同意当前版本无法领票；没有未确认票/他人票泄漏。
 - [ ] 未写任何评分/榜单代码，提交路由仍关闭；没有将测试账本或测试签名配置带入生产。
+
+## 完成证据入口（G6）
+
+- 实现：`src/tickets/{service,quota,supply}.ts`、`src/domain/continent.ts`。
+- 测试：`test/tickets.test.ts`（单条条件插入 gate 与 10 并发、pack 唯一、配额/预算/池/冻结分类不
+  误烧、发放账本失败与 TTL/确认窗口、start ±1ms 幂等重放、abandon 与 outbox、`/me` 配额与
+  currentTicket、供给阈值只收紧新发票、高水位投影）。
+- 运维：`docs/ops/leaderboard/supply-pooling.md`。

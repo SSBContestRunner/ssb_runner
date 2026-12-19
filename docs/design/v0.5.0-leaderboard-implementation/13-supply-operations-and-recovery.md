@@ -137,3 +137,13 @@
 - [ ] 保留策略、密钥销毁和清理任务可重复执行，隐私说明与实现一致。
 - [ ] 观察性指标、告警、只读/停写开关、人工或服务端可验证信号的熔断均演练；客户端上报 `precheck_fail` 不会自动熔断，阈值不会将在途公正提交自动作废。
 - [ ] Worker 迁移/回滚、清单版本滚动、stable/nightly 隔离在同一演练环境验证；证据可追溯到操作/复核人。
+
+## 完成证据入口（G13）
+
+- 实现：`src/ops/{reconcile,scheduled}.ts`、`src/ingest.ts`、`wrangler.ingest.jsonc`。
+- 测试：`test/ops.test.ts`（只读要求、快照恢复后账本/attempt/配额/预算阻断与已恢复结算、
+  open 票冻结、安全日志重放 intent-only 保守失效/loose 不生效、purge 续跑、账本不可用未决、
+  供给告警与 precheck_fail 仅告警、定时 outbox 重试与明细过期）、`test/ingest.test.ts`
+  （窄入库 6 变体批次/幂等/认证/路由/参数拒绝/pick_rank 与 packHash 冲突/签名与清单/
+  非 issue_new 拒绝）。
+- 运维：`docs/ops/leaderboard/d1-restore.md`、`docs/ops/leaderboard/purge-retention.md`。
