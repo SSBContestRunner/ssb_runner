@@ -37,6 +37,9 @@ void main() {
         final absA = p.join(repo.path, 'test', 'a_test.dart');
         final absAnchor = p.join(repo.path, coverageAnchorTestPath);
         final timing = await parseLines(<String>[
+          // Both event types are emitted by test_core's JSON reporter.
+          _event(<String, Object?>{'type': 'allSuites', 'count': 3, 'time': 4}),
+          _event(<String, Object?>{'type': 'debug', 'suiteID': 0}),
           _event(<String, Object?>{'type': 'start', 'time': 0}),
           _event(<String, Object?>{
             'type': 'suite',
@@ -165,6 +168,7 @@ void main() {
 
         expect(timing.status, timingObservabilityComplete);
         expect(timing.reasons, isEmpty);
+        expect(timing.unknownEvents, 0);
         expect(timing.testFiles, 2);
         expect(timing.passed, 2);
         expect(timing.failed, 0);

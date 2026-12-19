@@ -566,7 +566,10 @@ class _ReporterAccumulator {
     }
     final time = _intValue(event['time']);
     if (time == null) {
-      reasons.add('missing_fields');
+      // `debug` events are only emitted for debug runs and carry no time.
+      if (type != 'debug') {
+        reasons.add('missing_fields');
+      }
     } else {
       firstEventMs = firstEventMs == null
           ? time
@@ -585,6 +588,8 @@ class _ReporterAccumulator {
       case 'done':
         _addDone(event);
       case 'start':
+      case 'allSuites':
+      case 'debug':
       case 'group':
       case 'error':
       case 'print':
