@@ -298,6 +298,17 @@ class PlannerTest(unittest.TestCase):
         self.assertIn("docs/base.md", plan["changed_paths"])
         self.assertIn("lib/base.dart", plan["blocking_paths"])
 
+        self.fixture.push_main(base)
+        queued = self.plan(
+            "merge_group",
+            self.fixture.merge_group_event(base, head),
+            event_sha=head,
+        )
+        self.assertFalse(queued["fallback"])
+        self.assertEqual(queued["classification"], "code")
+        self.assertIn("lib/base.dart", queued["blocking_paths"])
+        self.assertEqual(self.blocking_executing(queued), BLOCKING_TASKS)
+
     def test_many_docs_then_one_code_file_is_code(self) -> None:
         base = self.fixture.initial
         files: dict[str, str] = {
