@@ -15,7 +15,10 @@ Future<LeaderboardUiHarness> _signedInAccount(
   final harness = await createUiHarness();
   signInNative(harness, me: me);
   await harness.state.account.refresh();
-  await harness.pump(tester, const Scaffold(body: LeaderboardAccountTab()));
+  await harness.pump(
+    tester,
+    Scaffold(body: LeaderboardAccountTab(key: UniqueKey())),
+  );
   return harness;
 }
 
