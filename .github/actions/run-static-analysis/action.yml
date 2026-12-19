@@ -124,11 +124,22 @@ runs:
         gate_record independent-packages fail "Failed package(s): ${failed[*]}"
         exit 1
 
+    - name: Restore the actionlint cache
+      id: restore-actionlint
+      if: always() && !cancelled()
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/actionlint
+        key: actionlint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-actionlint.sh') }}
+
     - name: Lint the workflows (actionlint)
       id: actionlint
       if: always() && !cancelled()
       continue-on-error: true
       shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
       # Validates expressions, input/output references, permissions and the
       # inline run: scripts (shellcheck ships with ubuntu-latest) across every
       # workflow file and every local composite action (docs/design/
@@ -138,11 +149,11 @@ runs:
         # shellcheck source=tool/ci/gate_stage.sh
         source tool/ci/gate_stage.sh
         set +e
-        bash <(curl --silent --show-error --fail --location \
-          https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash)
+        actionlint_bin=$(bash .github/scripts/install-actionlint.sh)
         download_code=$?
         if [ "$download_code" -eq 0 ]; then
-          ./actionlint -color
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+          "$actionlint_bin" -color
           code=$?
         else
           code=$download_code
@@ -154,6 +165,17 @@ runs:
         fi
         gate_record actionlint fail "actionlint exited with ${code}"
         exit "$code"
+
+    - name: Save the actionlint cache
+      if: >-
+        always() && !cancelled() &&
+        steps.restore-actionlint.outputs.cache-hit != 'true' &&
+        steps.actionlint.outputs.installed == 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/actionlint
+        key: actionlint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-actionlint.sh') }}
 
     - name: Test the quality tooling
       id: tool-tests

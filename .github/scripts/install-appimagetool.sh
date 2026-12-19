@@ -18,7 +18,8 @@ set -euo pipefail
 
 APPIMAGETOOL_SHA256=e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03
 
-curl -fsSL --retry 3 --retry-delay 2 -o appimagetool \
+curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+  --connect-timeout 15 --max-time 60 -o appimagetool \
   https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
 echo "$APPIMAGETOOL_SHA256  appimagetool" | sha256sum -c -
 chmod +x appimagetool
