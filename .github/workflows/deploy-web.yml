@@ -171,8 +171,18 @@ jobs:
             if grep -qiE '\[(skip web|skip nightly|web skip|nightly skip)\]' <<<"$HEAD_MESSAGE"; then
               reason="commit message requested skipping web nightly"
             else
-              if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
-                changed_files=$(git diff --name-only "$BEFORE_SHA" HEAD)
+              if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+                # Multi-commit fast-forward pushes place BEFORE_SHA beyond fetch-depth: 2.
+                # Fetch the base commit + tree on demand so the diff spans the entire push,
+                # and fail open to __all__ if BEFORE_SHA cannot be fetched.
+                if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+                  git fetch --no-tags --depth=1 origin "$BEFORE_SHA" 2>/dev/null || true
+                fi
+                if git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+                  changed_files=$(git diff --name-only "$BEFORE_SHA" HEAD)
+                else
+                  changed_files="__all__"
+                fi
               else
                 changed_files=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "__all__")
               fi
