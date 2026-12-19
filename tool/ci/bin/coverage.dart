@@ -773,7 +773,7 @@ Future<void> _runNativeReuse(List<String> arguments) async {
     ..addOption('flutter', defaultsTo: 'flutter', help: 'Flutter executable.')
     ..addOption(
       'test-file',
-      defaultsTo: 'test/common/app_info_test.dart',
+      defaultsTo: 'test/common/app_info_test_case.dart',
       help: 'Lightweight suite used to verify hook reuse.',
     )
     ..addOption(

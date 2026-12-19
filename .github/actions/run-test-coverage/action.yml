@@ -132,7 +132,7 @@ runs:
         source tool/ci/gate_stage.sh
         start=$(date +%s)
         set +e
-        flutter test --no-pub -j 1 test/common/app_info_test.dart
+        flutter test --no-pub -j 1 test/common/app_info_test_case.dart
         code=$?
         set -e
         end=$(date +%s)
