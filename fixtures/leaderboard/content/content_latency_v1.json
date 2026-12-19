@@ -1,0 +1,78 @@
+{
+  "format": "lb.content_latency.v1",
+  "contentVersion": "2026-12-15.v1",
+  "unit": "ms",
+  "allowedAccents": [
+    "CN",
+    "Global",
+    "IN",
+    "JP",
+    "RU",
+    "UK",
+    "US"
+  ],
+  "allowedSpeeds": [
+    1.0,
+    1.3
+  ],
+  "maxSpeed": 1.3,
+  "sourceAssets": {
+    "digest": "4864355d5fc3a4e42c8b9c15c9cd365fe8fd3fce3745686d6338c1f8064989bd",
+    "fileCount": 658,
+    "byAccent": {
+      "CN": "da3029d06097503cd33882a80a8869fcbea4caf96fe9e223723aba67311f1a4c",
+      "Global": "217700b882adc2b701ebb53f3e9b4499c7ec8c30985598ef1f563742a722fff3",
+      "IN": "0c8d85535d8ddbbc7e497f44599ed0c22ae892c99aa018e4ccb3e27d36bb6a08",
+      "JP": "8cf68343ba40d1ee88295e4418bbc24391c62ce907835eb50549f296a5d884aa",
+      "RU": "2559a94b94f318cd7c12f533a95dc8018a4b4938829d6338c25f4794777fcdb4",
+      "UK": "98116109469abab1f3529a23b0f8f075869375fb4403fe53fb7ed99cb90a4933",
+      "US": "8e75d83038b354b52235d744edf81c5410bd6541c413f6e5c1889cbd696f6f63"
+    }
+  },
+  "segments": {
+    "A": 360,
+    "B": 332,
+    "C": 332,
+    "D": 304,
+    "E": 304,
+    "F": 387,
+    "G": 249,
+    "H": 304,
+    "I": 304,
+    "J": 387,
+    "K": 276,
+    "L": 332,
+    "M": 221,
+    "N": 415,
+    "O": 332,
+    "P": 276,
+    "Q": 276,
+    "R": 360,
+    "S": 304,
+    "T": 332,
+    "U": 387,
+    "V": 332,
+    "W": 387,
+    "X": 360,
+    "Y": 360,
+    "Z": 276,
+    "0": 276,
+    "1": 249,
+    "2": 193,
+    "3": 249,
+    "4": 193,
+    "5": 276,
+    "6": 360,
+    "7": 304,
+    "8": 193,
+    "9": 249,
+    "/": 360
+  },
+  "formula": {
+    "answerFloorMs": 1600,
+    "serveFloorMs": 2000,
+    "exchangeAudioWidths": {
+      "CQ-WPX": 3
+    }
+  }
+}

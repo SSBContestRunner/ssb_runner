@@ -1,0 +1,7 @@
+{
+  "warning": "TEST ONLY. This Ed25519 seed signs local/CI fixtures and must never be trusted in stable or nightly environments.",
+  "keyId": "test-lb-2026-01",
+  "alg": "Ed25519",
+  "seedHex": "67ffb0f0a7ebe3ca17505cfaef61d15671e452063552164cd207cc201ba79894",
+  "publicKeyBase64Url": "Db6z_jSBE7lqwomBLnfxZ97iqzlUtfEdVLNFK9iaIFA"
+}

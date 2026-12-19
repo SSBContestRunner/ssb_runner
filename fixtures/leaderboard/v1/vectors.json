@@ -1,0 +1,2169 @@
+{
+  "format": "lb.vectors.v1",
+  "protocolVersion": 1,
+  "rulesetVersion": 1,
+  "generatorVersion": 1,
+  "contentVersion": "2026-12-15.v1",
+  "seedPoolVersion": 1,
+  "constants": {
+    "startGraceMs": 60000,
+    "submitGraceMs": 30000,
+    "clockToleranceMs": 5000,
+    "durationSeconds": 1800,
+    "durationMs": 1800000,
+    "expiresAfterIssueMs": 1890000,
+    "firstServedMaxMs": 65000,
+    "malformedAttemptLimit": 3,
+    "payloadMaxBytes": 262144,
+    "rawFieldMaxChars": 16,
+    "consentVersion": "2026-12-15"
+  },
+  "normalization": [
+    {
+      "kind": "callsign",
+      "input": "  ja1abc ",
+      "ok": true,
+      "normalized": "JA1ABC"
+    },
+    {
+      "kind": "callsign",
+      "input": "JA1ABC/P",
+      "ok": true,
+      "normalized": "JA1ABC/P"
+    },
+    {
+      "kind": "callsign",
+      "input": "ＪＡ１ＡＢＣ",
+      "ok": true,
+      "normalized": "JA1ABC"
+    },
+    {
+      "kind": "callsign",
+      "input": "JA1²AB",
+      "ok": true,
+      "normalized": "JA12AB"
+    },
+    {
+      "kind": "callsign",
+      "input": "JA1АBC",
+      "ok": false
+    },
+    {
+      "kind": "callsign",
+      "input": "JA1!",
+      "ok": false
+    },
+    {
+      "kind": "callsign",
+      "input": "AB",
+      "ok": false
+    },
+    {
+      "kind": "callsign",
+      "input": "​JA1ABC",
+      "ok": false
+    },
+    {
+      "kind": "callsign",
+      "input": "JA1ABC­",
+      "ok": false
+    },
+    {
+      "kind": "callsign",
+      "input": "ABCDEFGHIJKLM",
+      "ok": false
+    },
+    {
+      "kind": "callsign",
+      "input": "ＪＡ１ＡＢＣ　",
+      "ok": true,
+      "normalized": "JA1ABC"
+    },
+    {
+      "kind": "exchange",
+      "contestId": "CQ-WPX",
+      "input": "001",
+      "ok": true,
+      "normalized": "1"
+    },
+    {
+      "kind": "exchange",
+      "contestId": "CQ-WPX",
+      "input": "000",
+      "ok": true,
+      "normalized": "0"
+    },
+    {
+      "kind": "exchange",
+      "contestId": "CQ-WPX",
+      "input": " 0032 ",
+      "ok": true,
+      "normalized": "32"
+    },
+    {
+      "kind": "exchange",
+      "contestId": "CQ-WPX",
+      "input": "１２３",
+      "ok": true,
+      "normalized": "123"
+    },
+    {
+      "kind": "exchange",
+      "contestId": "CQ-WPX",
+      "input": "",
+      "ok": false
+    },
+    {
+      "kind": "exchange",
+      "contestId": "CQ-WPX",
+      "input": "12A",
+      "ok": false
+    },
+    {
+      "kind": "exchange",
+      "contestId": "CQ-WPX",
+      "input": "1234567",
+      "ok": false
+    },
+    {
+      "kind": "exchange",
+      "contestId": "CQ-WPX",
+      "input": "00 1",
+      "ok": false
+    }
+  ],
+  "packs": {
+    "small": {
+      "packFormat": "lb.pack.v1",
+      "contestId": "CQ-WPX",
+      "modeId": "run",
+      "difficultyId": "standard",
+      "durationSeconds": 1800,
+      "rulesetVersion": 1,
+      "contentVersion": "2026-12-15.v1",
+      "generatorVersion": 1,
+      "seedPoolVersion": 1,
+      "stationContinent": "AS",
+      "variantNonce": "5f2c9a7d41b8e6039c4d7a1e8b2f6c05",
+      "packLength": 6,
+      "maxScore": 84,
+      "items": [
+        {
+          "ordinal": 0,
+          "callsign": "JA1ABC",
+          "exchange": "1",
+          "prefix": "JA1",
+          "continent": "AS",
+          "minServeMs": 1200,
+          "minAnswerMs": 600
+        },
+        {
+          "ordinal": 1,
+          "callsign": "W1AW",
+          "exchange": "2",
+          "prefix": "W1",
+          "continent": "NA",
+          "minServeMs": 1500,
+          "minAnswerMs": 700
+        },
+        {
+          "ordinal": 2,
+          "callsign": "DL1ABC",
+          "exchange": "3",
+          "prefix": "DL1",
+          "continent": "EU",
+          "minServeMs": 1100,
+          "minAnswerMs": 500
+        },
+        {
+          "ordinal": 3,
+          "callsign": "JA2XYZ",
+          "exchange": "4",
+          "prefix": "JA2",
+          "continent": "AS",
+          "minServeMs": 1300,
+          "minAnswerMs": 650
+        },
+        {
+          "ordinal": 4,
+          "callsign": "VK2ABC",
+          "exchange": "5",
+          "prefix": "VK2",
+          "continent": "OC",
+          "minServeMs": 1400,
+          "minAnswerMs": 550
+        },
+        {
+          "ordinal": 5,
+          "callsign": "K1ABC",
+          "exchange": "6",
+          "prefix": "K1",
+          "continent": "NA",
+          "minServeMs": 1250,
+          "minAnswerMs": 620
+        }
+      ]
+    },
+    "legacy": {
+      "packFormat": "lb.pack.v1",
+      "contestId": "CQ-WPX",
+      "modeId": "run",
+      "difficultyId": "standard",
+      "durationSeconds": 1800,
+      "rulesetVersion": 1,
+      "contentVersion": "2026-12-15.v1",
+      "generatorVersion": 1,
+      "seedPoolVersion": 1,
+      "stationContinent": "AS",
+      "variantNonce": "00112233445566778899aabbccddeeff",
+      "packLength": 3,
+      "maxScore": 14,
+      "items": [
+        {
+          "ordinal": 0,
+          "callsign": "K1ABC",
+          "exchange": "1",
+          "prefix": "K1",
+          "continent": "NA",
+          "minServeMs": 1200,
+          "minAnswerMs": 600
+        },
+        {
+          "ordinal": 1,
+          "callsign": "K1ABC",
+          "exchange": "2",
+          "prefix": "K1",
+          "continent": "NA",
+          "minServeMs": 1200,
+          "minAnswerMs": 600
+        },
+        {
+          "ordinal": 2,
+          "callsign": "JA1ABC",
+          "exchange": "3",
+          "prefix": "JA1",
+          "continent": "AS",
+          "minServeMs": 1200,
+          "minAnswerMs": 600
+        }
+      ]
+    },
+    "hashes": {
+      "small": {
+        "packHash": "d5e358ecc5e1fe72f388399e7b37894212bc941e321caf7c04bb55115c3035c3",
+        "objectSha256": "e617348f9bd24766099e1d4b3abeab4385629752ec17218c6c3e321602cb62c8",
+        "objectKey": "packs/sha256/e617348f9bd24766099e1d4b3abeab4385629752ec17218c6c3e321602cb62c8",
+        "bytesLength": 1352
+      },
+      "legacy": {
+        "packHash": "0d024ec3398b5de8604e50b332df057908a64f2fa0fb9245cd0b4d8b73f30d92",
+        "objectSha256": "6037237c7d471620f6d7c64e10c2a6efd2f4ef5ba966bc378e215b91b18ef3c5",
+        "objectKey": "packs/sha256/6037237c7d471620f6d7c64e10c2a6efd2f4ef5ba966bc378e215b91b18ef3c5",
+        "bytesLength": 879
+      }
+    },
+    "hashSensitivity": [
+      {
+        "field": "variantNonce",
+        "value": "ffffffffffffffffffffffffffffffff",
+        "differsFromSmall": true
+      },
+      {
+        "field": "stationContinent",
+        "value": "EU",
+        "differsFromSmall": true
+      },
+      {
+        "field": "maxScore",
+        "value": 85,
+        "differsFromSmall": true
+      },
+      {
+        "field": "poolEpoch",
+        "value": 99,
+        "differsFromSmall": false,
+        "note": "poolEpoch is not part of packHash"
+      }
+    ]
+  },
+  "payloads": [
+    {
+      "name": "basic",
+      "payload": {
+        "schemaVersion": 1,
+        "ticketId": "tkt_0123456789abcdef0123456789abcdef",
+        "runId": "run_0123456789abcdef0123456789abcdef",
+        "packHash": "d5e358ecc5e1fe72f388399e7b37894212bc941e321caf7c04bb55115c3035c3",
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          },
+          {
+            "ordinal": 1,
+            "atMs": 3000
+          }
+        ],
+        "answers": [
+          {
+            "ordinal": 0,
+            "atMs": 1800,
+            "callsign": "ja1abc",
+            "exchange": "001"
+          }
+        ]
+      },
+      "sha256": "289b2ef4951a698c0cc666e2f77be56f4252c0faaad5bd385802ac372b0a001e"
+    },
+    {
+      "name": "empty-answers",
+      "payload": {
+        "schemaVersion": 1,
+        "ticketId": "tkt_0123456789abcdef0123456789abcdef",
+        "runId": "run_0123456789abcdef0123456789abcdef",
+        "packHash": "d5e358ecc5e1fe72f388399e7b37894212bc941e321caf7c04bb55115c3035c3",
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 65000
+          }
+        ],
+        "answers": []
+      },
+      "sha256": "f8d30a6d08b13caaeb72750b3f987fa2630db8056ceb76d0819531cf6be0098f"
+    }
+  ],
+  "scoring": [
+    {
+      "name": "all-correct",
+      "pack": "small",
+      "stationContinent": "AS",
+      "served": [
+        {
+          "ordinal": 0,
+          "atMs": 1200
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3000
+        },
+        {
+          "ordinal": 2,
+          "atMs": 5000
+        },
+        {
+          "ordinal": 3,
+          "atMs": 7000
+        },
+        {
+          "ordinal": 4,
+          "atMs": 9000
+        },
+        {
+          "ordinal": 5,
+          "atMs": 11000
+        }
+      ],
+      "answers": [
+        {
+          "ordinal": 0,
+          "atMs": 1800,
+          "callsign": "ja1abc",
+          "exchange": "001"
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3700,
+          "callsign": "W1AW",
+          "exchange": "2"
+        },
+        {
+          "ordinal": 2,
+          "atMs": 5500,
+          "callsign": "DL1ABC",
+          "exchange": "3"
+        },
+        {
+          "ordinal": 3,
+          "atMs": 7650,
+          "callsign": "JA2XYZ",
+          "exchange": "4"
+        },
+        {
+          "ordinal": 4,
+          "atMs": 9550,
+          "callsign": "VK2ABC",
+          "exchange": "5"
+        },
+        {
+          "ordinal": 5,
+          "atMs": 11620,
+          "callsign": "K1ABC",
+          "exchange": "6"
+        }
+      ],
+      "expected": {
+        "verifiedScore": 84,
+        "verifiedQsoCount": 6,
+        "normalizedScore": 1,
+        "correctBase": 14,
+        "correctMultipliers": 6,
+        "penalizedBase": 0,
+        "penalizedCount": 0,
+        "nilCount": 0,
+        "maxScoreForServed": 84,
+        "dedupedServedOrdinals": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "dedupedAnswerOrdinals": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "name": "wrong-callsign-penalty-not-multiplied",
+      "pack": "small",
+      "stationContinent": "AS",
+      "served": [
+        {
+          "ordinal": 0,
+          "atMs": 1200
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3000
+        },
+        {
+          "ordinal": 2,
+          "atMs": 5000
+        },
+        {
+          "ordinal": 3,
+          "atMs": 7000
+        },
+        {
+          "ordinal": 4,
+          "atMs": 9000
+        },
+        {
+          "ordinal": 5,
+          "atMs": 11000
+        }
+      ],
+      "answers": [
+        {
+          "ordinal": 0,
+          "atMs": 1800,
+          "callsign": "ja1abc",
+          "exchange": "001"
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3700,
+          "callsign": "W1AWX",
+          "exchange": "2"
+        },
+        {
+          "ordinal": 2,
+          "atMs": 5500,
+          "callsign": "DL1ABC",
+          "exchange": "3"
+        },
+        {
+          "ordinal": 3,
+          "atMs": 7650,
+          "callsign": "JA2XYZ",
+          "exchange": "4"
+        },
+        {
+          "ordinal": 4,
+          "atMs": 9550,
+          "callsign": "VK2ABC",
+          "exchange": "5"
+        },
+        {
+          "ordinal": 5,
+          "atMs": 11620,
+          "callsign": "K1ABC",
+          "exchange": "6"
+        }
+      ],
+      "expected": {
+        "verifiedScore": 49,
+        "verifiedQsoCount": 5,
+        "normalizedScore": 0.5833333333333334,
+        "correctBase": 11,
+        "correctMultipliers": 5,
+        "penalizedBase": 3,
+        "penalizedCount": 1,
+        "nilCount": 0,
+        "maxScoreForServed": 84,
+        "dedupedServedOrdinals": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "dedupedAnswerOrdinals": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "name": "wrong-exchange-is-nil",
+      "pack": "small",
+      "stationContinent": "AS",
+      "served": [
+        {
+          "ordinal": 0,
+          "atMs": 1200
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3000
+        },
+        {
+          "ordinal": 2,
+          "atMs": 5000
+        },
+        {
+          "ordinal": 3,
+          "atMs": 7000
+        },
+        {
+          "ordinal": 4,
+          "atMs": 9000
+        },
+        {
+          "ordinal": 5,
+          "atMs": 11000
+        }
+      ],
+      "answers": [
+        {
+          "ordinal": 0,
+          "atMs": 1800,
+          "callsign": "ja1abc",
+          "exchange": "001"
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3700,
+          "callsign": "W1AW",
+          "exchange": "999"
+        },
+        {
+          "ordinal": 2,
+          "atMs": 5500,
+          "callsign": "DL1ABC",
+          "exchange": "3"
+        },
+        {
+          "ordinal": 3,
+          "atMs": 7650,
+          "callsign": "JA2XYZ",
+          "exchange": "4"
+        },
+        {
+          "ordinal": 4,
+          "atMs": 9550,
+          "callsign": "VK2ABC",
+          "exchange": "5"
+        },
+        {
+          "ordinal": 5,
+          "atMs": 11620,
+          "callsign": "K1ABC",
+          "exchange": "6"
+        }
+      ],
+      "expected": {
+        "verifiedScore": 55,
+        "verifiedQsoCount": 5,
+        "normalizedScore": 0.6547619047619048,
+        "correctBase": 11,
+        "correctMultipliers": 5,
+        "penalizedBase": 0,
+        "penalizedCount": 0,
+        "nilCount": 1,
+        "maxScoreForServed": 84,
+        "dedupedServedOrdinals": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "dedupedAnswerOrdinals": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "name": "partial-answers-only-correct-reported",
+      "pack": "small",
+      "stationContinent": "AS",
+      "served": [
+        {
+          "ordinal": 0,
+          "atMs": 1200
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3000
+        },
+        {
+          "ordinal": 2,
+          "atMs": 5000
+        },
+        {
+          "ordinal": 3,
+          "atMs": 7000
+        },
+        {
+          "ordinal": 4,
+          "atMs": 9000
+        },
+        {
+          "ordinal": 5,
+          "atMs": 11000
+        }
+      ],
+      "answers": [
+        {
+          "ordinal": 0,
+          "atMs": 1800,
+          "callsign": "ja1abc",
+          "exchange": "001"
+        },
+        {
+          "ordinal": 2,
+          "atMs": 5500,
+          "callsign": "DL1ABC",
+          "exchange": "3"
+        },
+        {
+          "ordinal": 3,
+          "atMs": 7650,
+          "callsign": "JA2XYZ",
+          "exchange": "4"
+        }
+      ],
+      "expected": {
+        "verifiedScore": 15,
+        "verifiedQsoCount": 3,
+        "normalizedScore": 0.17857142857142858,
+        "correctBase": 5,
+        "correctMultipliers": 3,
+        "penalizedBase": 0,
+        "penalizedCount": 0,
+        "nilCount": 0,
+        "maxScoreForServed": 84,
+        "dedupedServedOrdinals": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "dedupedAnswerOrdinals": [
+          0,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "name": "empty-answers-zero-score",
+      "pack": "small",
+      "stationContinent": "AS",
+      "served": [
+        {
+          "ordinal": 0,
+          "atMs": 1200
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3000
+        },
+        {
+          "ordinal": 2,
+          "atMs": 5000
+        },
+        {
+          "ordinal": 3,
+          "atMs": 7000
+        },
+        {
+          "ordinal": 4,
+          "atMs": 9000
+        },
+        {
+          "ordinal": 5,
+          "atMs": 11000
+        }
+      ],
+      "answers": [],
+      "expected": {
+        "verifiedScore": 0,
+        "verifiedQsoCount": 0,
+        "normalizedScore": 0,
+        "correctBase": 0,
+        "correctMultipliers": 0,
+        "penalizedBase": 0,
+        "penalizedCount": 0,
+        "nilCount": 0,
+        "maxScoreForServed": 84,
+        "dedupedServedOrdinals": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "dedupedAnswerOrdinals": []
+      }
+    },
+    {
+      "name": "legacy-duplicate-truth-callsign-deduped",
+      "pack": "legacy",
+      "stationContinent": "AS",
+      "served": [
+        {
+          "ordinal": 0,
+          "atMs": 1200
+        },
+        {
+          "ordinal": 1,
+          "atMs": 2500
+        },
+        {
+          "ordinal": 2,
+          "atMs": 4000
+        }
+      ],
+      "answers": [
+        {
+          "ordinal": 0,
+          "atMs": 1800,
+          "callsign": "K1ABC",
+          "exchange": "1"
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3100,
+          "callsign": "K1ABC",
+          "exchange": "2"
+        },
+        {
+          "ordinal": 2,
+          "atMs": 4600,
+          "callsign": "JA1ABC",
+          "exchange": "3"
+        }
+      ],
+      "expected": {
+        "verifiedScore": 8,
+        "verifiedQsoCount": 2,
+        "normalizedScore": 0.5714285714285714,
+        "correctBase": 4,
+        "correctMultipliers": 2,
+        "penalizedBase": 0,
+        "penalizedCount": 0,
+        "nilCount": 0,
+        "maxScoreForServed": 8,
+        "dedupedServedOrdinals": [
+          0,
+          2
+        ],
+        "dedupedAnswerOrdinals": [
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "first-wrong-then-right-same-truth-not-revived",
+      "pack": "legacy",
+      "stationContinent": "AS",
+      "served": [
+        {
+          "ordinal": 0,
+          "atMs": 1200
+        },
+        {
+          "ordinal": 1,
+          "atMs": 2600
+        }
+      ],
+      "answers": [
+        {
+          "ordinal": 0,
+          "atMs": 1800,
+          "callsign": "K1ABX",
+          "exchange": "1"
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3200,
+          "callsign": "K1ABC",
+          "exchange": "2"
+        }
+      ],
+      "expected": {
+        "verifiedScore": 0,
+        "verifiedQsoCount": 0,
+        "normalizedScore": 0,
+        "correctBase": 0,
+        "correctMultipliers": 0,
+        "penalizedBase": 3,
+        "penalizedCount": 1,
+        "nilCount": 0,
+        "maxScoreForServed": 3,
+        "dedupedServedOrdinals": [
+          0
+        ],
+        "dedupedAnswerOrdinals": [
+          0
+        ]
+      }
+    },
+    {
+      "name": "same-typed-callsign-different-truth-is-not-dedup",
+      "pack": "small",
+      "stationContinent": "AS",
+      "served": [
+        {
+          "ordinal": 0,
+          "atMs": 1200
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3000
+        }
+      ],
+      "answers": [
+        {
+          "ordinal": 0,
+          "atMs": 1800,
+          "callsign": "W1AW",
+          "exchange": "1"
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3700,
+          "callsign": "W1AW",
+          "exchange": "2"
+        }
+      ],
+      "expected": {
+        "verifiedScore": 1,
+        "verifiedQsoCount": 1,
+        "normalizedScore": 0.011904761904761904,
+        "correctBase": 3,
+        "correctMultipliers": 1,
+        "penalizedBase": 1,
+        "penalizedCount": 1,
+        "nilCount": 0,
+        "maxScoreForServed": 8,
+        "dedupedServedOrdinals": [
+          0,
+          1
+        ],
+        "dedupedAnswerOrdinals": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "negative-score-clamped-to-zero",
+      "pack": "small",
+      "stationContinent": "AS",
+      "served": [
+        {
+          "ordinal": 0,
+          "atMs": 1200
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3000
+        }
+      ],
+      "answers": [
+        {
+          "ordinal": 0,
+          "atMs": 1800,
+          "callsign": "JA9ZZZ",
+          "exchange": "1"
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3700,
+          "callsign": "W9ZZZ",
+          "exchange": "2"
+        }
+      ],
+      "expected": {
+        "verifiedScore": 0,
+        "verifiedQsoCount": 0,
+        "normalizedScore": 0,
+        "correctBase": 0,
+        "correctMultipliers": 0,
+        "penalizedBase": 4,
+        "penalizedCount": 2,
+        "nilCount": 0,
+        "maxScoreForServed": 8,
+        "dedupedServedOrdinals": [
+          0,
+          1
+        ],
+        "dedupedAnswerOrdinals": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "cross-continent-base-points-station-eu",
+      "pack": "small",
+      "stationContinent": "EU",
+      "served": [
+        {
+          "ordinal": 0,
+          "atMs": 1200
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3000
+        },
+        {
+          "ordinal": 2,
+          "atMs": 5000
+        },
+        {
+          "ordinal": 3,
+          "atMs": 7000
+        },
+        {
+          "ordinal": 4,
+          "atMs": 9000
+        },
+        {
+          "ordinal": 5,
+          "atMs": 11000
+        }
+      ],
+      "answers": [
+        {
+          "ordinal": 0,
+          "atMs": 1800,
+          "callsign": "ja1abc",
+          "exchange": "001"
+        },
+        {
+          "ordinal": 1,
+          "atMs": 3700,
+          "callsign": "W1AW",
+          "exchange": "2"
+        },
+        {
+          "ordinal": 2,
+          "atMs": 5500,
+          "callsign": "DL1ABC",
+          "exchange": "3"
+        },
+        {
+          "ordinal": 3,
+          "atMs": 7650,
+          "callsign": "JA2XYZ",
+          "exchange": "4"
+        },
+        {
+          "ordinal": 4,
+          "atMs": 9550,
+          "callsign": "VK2ABC",
+          "exchange": "5"
+        },
+        {
+          "ordinal": 5,
+          "atMs": 11620,
+          "callsign": "K1ABC",
+          "exchange": "6"
+        }
+      ],
+      "expected": {
+        "verifiedScore": 96,
+        "verifiedQsoCount": 6,
+        "normalizedScore": 1.1428571428571428,
+        "correctBase": 16,
+        "correctMultipliers": 6,
+        "penalizedBase": 0,
+        "penalizedCount": 0,
+        "nilCount": 0,
+        "maxScoreForServed": 96,
+        "dedupedServedOrdinals": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "dedupedAnswerOrdinals": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    }
+  ],
+  "timeline": [
+    {
+      "name": "ok-full-duration",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "ok-wallclock-tolerance-exact",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227396000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "reject-wallclock-early-1ms-past-tolerance",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227395999,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "timeline_invalid"
+      }
+    },
+    {
+      "name": "reject-expired-1ms",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227490001,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "expired"
+      }
+    },
+    {
+      "name": "ok-at-expires",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227490000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "ok-first-served-65000",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 65000
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "reject-first-served-65001",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 65001
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "timeline_invalid"
+      }
+    },
+    {
+      "name": "ok-answer-exact-min-answer",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [
+          {
+            "ordinal": 0,
+            "atMs": 1800
+          }
+        ],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "reject-answer-1ms-before-min-answer",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [
+          {
+            "ordinal": 0,
+            "atMs": 1799
+          }
+        ],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "timeline_invalid"
+      }
+    },
+    {
+      "name": "ok-answer-1ms-before-next-served",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          },
+          {
+            "ordinal": 1,
+            "atMs": 3000
+          }
+        ],
+        "answers": [
+          {
+            "ordinal": 0,
+            "atMs": 2999
+          }
+        ],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "reject-answer-at-next-served",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          },
+          {
+            "ordinal": 1,
+            "atMs": 3000
+          }
+        ],
+        "answers": [
+          {
+            "ordinal": 0,
+            "atMs": 3000
+          }
+        ],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "timeline_invalid"
+      }
+    },
+    {
+      "name": "ok-answer-1ms-before-finished",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [
+          {
+            "ordinal": 0,
+            "atMs": 1799999
+          }
+        ],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "reject-answer-at-finished",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [
+          {
+            "ordinal": 0,
+            "atMs": 1800000
+          }
+        ],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "event_invalid"
+      }
+    },
+    {
+      "name": "reject-served-gap",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          },
+          {
+            "ordinal": 2,
+            "atMs": 5000
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "event_invalid"
+      }
+    },
+    {
+      "name": "reject-answer-negative-ordinal",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [
+          {
+            "ordinal": -1,
+            "atMs": 1800
+          }
+        ],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "event_invalid"
+      }
+    },
+    {
+      "name": "reject-answer-ref-unserved",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [
+          {
+            "ordinal": 1,
+            "atMs": 1800
+          }
+        ],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "event_invalid"
+      }
+    },
+    {
+      "name": "ok-served-gap-equals-min-serve",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          },
+          {
+            "ordinal": 1,
+            "atMs": 2400
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "reject-served-gap-below-min-serve",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          },
+          {
+            "ordinal": 1,
+            "atMs": 2399
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "timeline_invalid"
+      }
+    },
+    {
+      "name": "reject-finished-at-wrong-value",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1799999,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "timeline_invalid"
+      }
+    },
+    {
+      "name": "reject-not-started",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": null,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "not_started"
+      }
+    },
+    {
+      "name": "reject-started-before-issued",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225599999,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "server_integrity"
+      }
+    },
+    {
+      "name": "reject-started-after-start-grace",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225660001,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1200
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "server_integrity"
+      }
+    },
+    {
+      "name": "reject-event-at-finished",
+      "input": {
+        "issuedAt": 1767225600000,
+        "startedAt": 1767225601000,
+        "expiresAt": 1767227490000,
+        "now": 1767227401000,
+        "finishedAtMs": 1800000,
+        "served": [
+          {
+            "ordinal": 0,
+            "atMs": 1800000
+          }
+        ],
+        "answers": [],
+        "minServeMs": [
+          1200,
+          1500,
+          1100,
+          1300,
+          1400,
+          1250
+        ],
+        "minAnswerMs": [
+          600,
+          700,
+          500,
+          650,
+          550,
+          620
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "timeline_invalid"
+      }
+    }
+  ],
+  "board": {
+    "inputs": {
+      "contestId": "CQ-WPX",
+      "modeId": "run",
+      "difficultyId": "standard",
+      "durationBucket": "1800s",
+      "rulesetVersion": 1,
+      "contentVersion": "2026-12-15.v1",
+      "generatorVersion": 1,
+      "seedPoolVersion": 1
+    },
+    "boardKey": "lb1:e760d291160f20b86358fcda20464bb4692ce98facde1083a8c167b43049a1f3",
+    "windowCases": [
+      {
+        "endedAtMs": 1767225600000,
+        "week": "week:2026-W01",
+        "month": "month:2026-01",
+        "all": "all"
+      },
+      {
+        "endedAtMs": 1766966399999,
+        "week": "week:2025-W52",
+        "month": "month:2025-12",
+        "all": "all"
+      },
+      {
+        "endedAtMs": 1766966400000,
+        "week": "week:2026-W01",
+        "month": "month:2025-12",
+        "all": "all"
+      },
+      {
+        "endedAtMs": 1735516800000,
+        "week": "week:2025-W01",
+        "month": "month:2024-12",
+        "all": "all"
+      },
+      {
+        "endedAtMs": 1769904000000,
+        "week": "week:2026-W05",
+        "month": "month:2026-02",
+        "all": "all"
+      }
+    ]
+  },
+  "manifest": {
+    "testKeyId": "test-lb-2026-01",
+    "publicKeyBase64Url": "Db6z_jSBE7lqwomBLnfxZ97iqzlUtfEdVLNFK9iaIFA",
+    "unsigned": {
+      "alg": "Ed25519",
+      "manifestVersion": 1,
+      "issuedAt": 1767225600000,
+      "expiresAt": 1782777600000,
+      "minManifestVersion": 1,
+      "entries": [
+        {
+          "packHash": "0d024ec3398b5de8604e50b332df057908a64f2fa0fb9245cd0b4d8b73f30d92",
+          "objectKey": "packs/sha256/6037237c7d471620f6d7c64e10c2a6efd2f4ef5ba966bc378e215b91b18ef3c5",
+          "length": 3,
+          "maxScore": 14,
+          "stationContinent": "AS",
+          "variantNonce": "00112233445566778899aabbccddeeff"
+        },
+        {
+          "packHash": "d5e358ecc5e1fe72f388399e7b37894212bc941e321caf7c04bb55115c3035c3",
+          "objectKey": "packs/sha256/e617348f9bd24766099e1d4b3abeab4385629752ec17218c6c3e321602cb62c8",
+          "length": 6,
+          "maxScore": 84,
+          "stationContinent": "AS",
+          "variantNonce": "5f2c9a7d41b8e6039c4d7a1e8b2f6c05"
+        }
+      ]
+    },
+    "signatureBase64Url": "TM_6QaINgi0D2Wy0ubXJNceZphoSCL2KJKxs2hC0UFgzeL2t_PV2WjMYJfVqbBfaGFWeEbWtZYdJLJUjwuXPCQ",
+    "canonicalBytesSha256": "34ea7497d901c9f14d43b2347706ba26abd4ac6cec8aac4dec15a882c2e667d7"
+  },
+  "errors": [
+    {
+      "case": "unauthorized",
+      "status": 401,
+      "code": "unauthorized",
+      "ticket": "unchanged",
+      "malformedDelta": 0,
+      "runWritten": false,
+      "bodyRead": false
+    },
+    {
+      "case": "not-owned",
+      "status": 404,
+      "code": "not_found",
+      "ticket": "unchanged",
+      "malformedDelta": 0,
+      "runWritten": false,
+      "bodyRead": false
+    },
+    {
+      "case": "malformed-first",
+      "status": 400,
+      "code": "malformed_payload",
+      "ticket": "open",
+      "malformedDelta": 1,
+      "runWritten": false,
+      "bodyRead": true
+    },
+    {
+      "case": "malformed-second",
+      "status": 400,
+      "code": "malformed_payload",
+      "ticket": "open",
+      "malformedDelta": 1,
+      "runWritten": false,
+      "bodyRead": true
+    },
+    {
+      "case": "malformed-third",
+      "status": 422,
+      "code": "malformed_attempts_exceeded",
+      "ticket": "consumed_rejected",
+      "malformedDelta": 1,
+      "runWritten": false,
+      "rejectionRow": true
+    },
+    {
+      "case": "too-large",
+      "status": 413,
+      "code": "payload_too_large",
+      "ticket": "open",
+      "malformedDelta": 1,
+      "runWritten": false,
+      "bodyRead": false
+    },
+    {
+      "case": "payload-conflict",
+      "status": 409,
+      "code": "run_payload_conflict",
+      "ticket": "unchanged",
+      "malformedDelta": 0,
+      "runWritten": false
+    },
+    {
+      "case": "abandoned",
+      "status": 409,
+      "code": "abandoned",
+      "ticket": "unchanged",
+      "malformedDelta": 0,
+      "runWritten": false
+    },
+    {
+      "case": "expired",
+      "status": 410,
+      "code": "ticket_expired",
+      "ticket": "unchanged",
+      "malformedDelta": 0,
+      "runWritten": false
+    },
+    {
+      "case": "voided",
+      "status": 410,
+      "code": "ticket_voided",
+      "ticket": "unchanged",
+      "malformedDelta": 0,
+      "runWritten": false
+    },
+    {
+      "case": "semantic-reject",
+      "status": 422,
+      "code": "semantic_rejection",
+      "ticket": "consumed_rejected",
+      "malformedDelta": 0,
+      "runWritten": true,
+      "runStatus": "rejected"
+    },
+    {
+      "case": "manifest-untrusted",
+      "status": 503,
+      "code": "manifest_untrusted",
+      "ticket": "open",
+      "malformedDelta": 0,
+      "runWritten": false
+    },
+    {
+      "case": "pack-integrity-failed",
+      "status": 503,
+      "code": "pack_integrity_failed",
+      "ticket": "open",
+      "malformedDelta": 0,
+      "runWritten": false
+    },
+    {
+      "case": "not-committed",
+      "status": 503,
+      "code": "not_committed",
+      "ticket": "open",
+      "malformedDelta": 0,
+      "runWritten": false
+    },
+    {
+      "case": "outcome-unknown",
+      "status": 503,
+      "code": "outcome_unknown",
+      "ticket": "unchanged",
+      "malformedDelta": 0,
+      "runWritten": false
+    },
+    {
+      "case": "pending",
+      "status": 202,
+      "code": "pending",
+      "ticket": "unchanged",
+      "malformedDelta": 0,
+      "runWritten": true
+    }
+  ]
+}
