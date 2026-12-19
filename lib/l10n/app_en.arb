@@ -967,7 +967,16 @@
   "updateRevealDmg": "Show DMG",
   "updateRevealZip": "Show ZIP",
   "updateVersionInfo": "{version} · {size} MB",
-  "@updateVersionInfo": {"placeholders": {"version": {"type": "String"}, "size": {"type": "String"}}},
+  "@updateVersionInfo": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "updateChannelSectionTitle": "Update channel",
   "updateChannelStable": "Stable",
   "updateChannelPreview": "Preview",
@@ -982,13 +991,31 @@
   "updateCheckFailed": "Could not check for updates.",
   "updateVerificationUnavailable": "Updates could not be verified. Open the release page to download manually.",
   "updateSkippedVersion": "Version {tag} skipped",
-  "@updateSkippedVersion": {"placeholders": {"tag": {"type": "String"}}},
+  "@updateSkippedVersion": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
   "updateSkipVersion": "Skip this version",
   "updateOpenReleasePage": "Open release page",
   "updateLastChecked": "Last checked: {time}",
-  "@updateLastChecked": {"placeholders": {"time": {"type": "String"}}},
+  "@updateLastChecked": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "updateInstallConfirmTitle": "Install SSB Runner {version}?",
-  "@updateInstallConfirmTitle": {"placeholders": {"version": {"type": "String"}}},
+  "@updateInstallConfirmTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "updateInstallConfirmBody": "The app will close and restart after the update. Settings and training records are kept.",
   "updateInstallConfirmTrainingTitle": "End the current session?",
   "updateInstallConfirmTrainingBody": "Continuing will interrupt this session. Installation starts only after training records are saved.",
@@ -999,8 +1026,306 @@
   "updateRevealDmgHint": "The DMG is selected in Finder. Install it manually to finish.",
   "updateRevealZipHint": "The ZIP is selected. Back up your data, then extract it to a new folder.",
   "updateInstalledSuccess": "Updated to {version}",
-  "@updateInstalledSuccess": {"placeholders": {"version": {"type": "String"}}},
+  "@updateInstalledSuccess": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "updateInstalledFailed": "Update did not complete. Check the install log.",
   "updateInstallFailed": "Could not start the installer.",
-  "updateSaveFailed": "Training records could not be saved; the update was cancelled."
+  "updateSaveFailed": "Training records could not be saved; the update was cancelled.",
+  "leaderboardEntryTooltip": "Ranked leaderboard",
+  "leaderboardTitle": "Online ranked",
+  "leaderboardTabRanked": "Ranked",
+  "leaderboardTabBoard": "Leaderboard",
+  "leaderboardTabAccount": "Account",
+  "leaderboardHonestyNotice": "Verified only means this run matches the issued question pack and timing rules. It does not prove who operated the station or that each answer was copied live. Leaderboard scores are unofficial and are not contest submissions.",
+  "leaderboardLobbyIntro": "A 30-minute CQ-WPX run. No pause, corrections, or replay. After 3 eligible runs in the window your best 3 average enters the leaderboard.",
+  "leaderboardRegisterTitle": "Create ranked identity",
+  "leaderboardCallsignLabel": "Station callsign",
+  "leaderboardCallsignInvalid": "Enter a valid callsign (3–12 characters: A–Z, 0–9, /).",
+  "leaderboardRegisterAction": "Register",
+  "leaderboardRegisterTurnstileHint": "Web registration uses an isolated verification page. Open it in a new tab, then return and refresh.",
+  "leaderboardOpenWebRegister": "Open Web registration page",
+  "leaderboardRecoverTitle": "Restore an account",
+  "leaderboardPlayerIdLabel": "Player ID",
+  "leaderboardRecoveryCodeLabel": "Recovery code",
+  "leaderboardRecoverAction": "Recover session",
+  "leaderboardRecoveryDialogTitle": "Save these recovery details",
+  "leaderboardRecoveryDialogBody": "These details are shown once. Save them offline now; the recovery code cannot be retrieved later.",
+  "leaderboardRecoveryPlayerId": "Player ID: {playerId}",
+  "@leaderboardRecoveryPlayerId": {
+    "placeholders": {
+      "playerId": {
+        "type": "String"
+      }
+    }
+  },
+  "leaderboardRecoveryPublicId": "Public ID: {publicId}",
+  "@leaderboardRecoveryPublicId": {
+    "placeholders": {
+      "publicId": {
+        "type": "String"
+      }
+    }
+  },
+  "leaderboardRecoveryCodeValue": "Recovery code: {code}",
+  "@leaderboardRecoveryCodeValue": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "leaderboardRecoveryConfirm": "I saved these details",
+  "leaderboardConsentTitle": "Upload consent",
+  "leaderboardConsentBody": "I agree to upload ranked run data (answers, timing, and callsign) for scoring and leaderboard display. I understand verified results do not prove live operation and the leaderboard is unofficial.",
+  "leaderboardConsentRequired": "Accept the upload consent before requesting a ranked ticket.",
+  "leaderboardConsentAction": "Accept consent",
+  "leaderboardConsentAccepted": "Consent accepted (version {version}).",
+  "@leaderboardConsentAccepted": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "leaderboardAccountTitle": "Account",
+  "leaderboardQuotaLine": "{remaining} of {limit} tickets left today",
+  "@leaderboardQuotaLine": {
+    "placeholders": {
+      "remaining": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "leaderboardQuotaResets": "Resets at {time}",
+  "@leaderboardQuotaResets": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "leaderboardStartAction": "Start ranked run",
+  "leaderboardResumeTicketAction": "Continue open ticket",
+  "leaderboardInterruptedWarning": "A previous run was started but cannot be resumed or submitted after a restart. Abandon this ticket explicitly or wait for expiry.",
+  "leaderboardAbandonTicketAction": "Abandon ticket",
+  "leaderboardPreparing": "Preparing…",
+  "leaderboardPrechecking": "Generating and checking the question pack…",
+  "leaderboardStarting": "Starting the official timer…",
+  "leaderboardStartRetry": "Start response is unclear. Retry the same start request.",
+  "leaderboardRetryStartAction": "Retry start",
+  "leaderboardPrecheckFailed": "Pre-check failed: {reason}. The ticket was abandoned without starting.",
+  "@leaderboardPrecheckFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "leaderboardPrecheckUnsupportedConfiguration": "unsupported configuration",
+  "leaderboardPrecheckLatencyVersionMismatch": "latency table version mismatch",
+  "leaderboardPrecheckInvalidTicket": "invalid ticket",
+  "leaderboardPrecheckGenerationFailed": "pack generation failed",
+  "leaderboardPrecheckMaxScoreMismatch": "max score mismatch",
+  "leaderboardPrecheckPackHashMismatch": "pack hash mismatch",
+  "leaderboardRunTitle": "Ranked run",
+  "leaderboardRunTimeLeft": "Time left {time}",
+  "@leaderboardRunTimeLeft": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "leaderboardRunQuestion": "Question {number}",
+  "@leaderboardRunQuestion": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "leaderboardRunCounts": "{served} served · {answered} answers",
+  "@leaderboardRunCounts": {
+    "placeholders": {
+      "served": {
+        "type": "int"
+      },
+      "answered": {
+        "type": "int"
+      }
+    }
+  },
+  "leaderboardRunListening": "Listening…",
+  "leaderboardRunRules": "No pause, corrections, or replay. Closing this page ends the run without a score.",
+  "leaderboardRunCallsignLabel": "Callsign",
+  "leaderboardRunExchangeLabel": "Serial",
+  "leaderboardRunSubmit": "Log QSO",
+  "leaderboardRunSkip": "Skip",
+  "leaderboardRunTooEarly": "Too soon to answer; wait for the audio to finish.",
+  "leaderboardRunFinished": "Time is up.",
+  "leaderboardRunNotRunning": "The run is not accepting input.",
+  "leaderboardRunAbandon": "Abandon run",
+  "leaderboardAbandonDialogTitle": "Abandon ranked run?",
+  "leaderboardAbandonDialogBody": "Leaving consumes today's ticket quota and produces no score.",
+  "leaderboardAbandonConfirm": "Abandon",
+  "leaderboardStayAction": "Stay",
+  "leaderboardSubmitting": "Submitting result…",
+  "leaderboardPending": "Result is being archived. Checking again in {seconds}s.",
+  "@leaderboardPending": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "leaderboardUnknown": "Submission outcome is unknown. Query the run status before doing anything else.",
+  "leaderboardQueryResultAction": "Query result",
+  "leaderboardRetrySubmitAction": "Retry same submission",
+  "leaderboardRetryUnavailable": "The retry window has closed.",
+  "leaderboardResultTitle": "Ranked result",
+  "leaderboardResultVerified": "Verified",
+  "leaderboardResultQuarantined": "Pending review — not on the leaderboard yet",
+  "leaderboardResultRejected": "Rejected: {reason}",
+  "@leaderboardResultRejected": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "leaderboardResultExpired": "Ticket expired",
+  "leaderboardResultAbandoned": "Run abandoned",
+  "leaderboardResultInterrupted": "Run interrupted",
+  "leaderboardResultVoided": "Run voided",
+  "leaderboardResultScore": "Verified score",
+  "leaderboardResultQso": "Correct QSOs",
+  "leaderboardResultNormalized": "Normalized score",
+  "leaderboardResultRecomputed": "The server score differs from the local preview; ranked rules were applied.",
+  "leaderboardResultClose": "Close",
+  "leaderboardResultShare": "About sharing",
+  "leaderboardRejectNotStarted": "the run was never started",
+  "leaderboardRejectPackHashMismatch": "the pack hash did not match",
+  "leaderboardRejectTimelineInvalid": "timeline rules were violated",
+  "leaderboardRejectEventInvalid": "event ordering was invalid",
+  "leaderboardRejectMalformed": "too many malformed attempts",
+  "leaderboardRejectUnknown": "unknown reason",
+  "leaderboardHideRun": "Hide from leaderboard",
+  "leaderboardUnhideRun": "Show on leaderboard",
+  "leaderboardHideRunHint": "Enter your recovery code to change visibility.",
+  "leaderboardVisibilityUpdated": "Run visibility updated.",
+  "leaderboardPendingDeletion": "Account deletion is pending. Only status and cancel deletion are available.",
+  "leaderboardCancelDeletionAction": "Cancel deletion",
+  "leaderboardPrivacyHideCallsign": "Hide my callsign",
+  "leaderboardPrivacyAction": "Update privacy",
+  "leaderboardRotateTokenAction": "Rotate session token",
+  "leaderboardRotateRecoveryAction": "Rotate recovery code",
+  "leaderboardChangeCallsignAction": "Change callsign",
+  "leaderboardNewCallsignLabel": "New callsign",
+  "leaderboardSubmitClaimAction": "Submit callsign claim",
+  "leaderboardEvidenceRefLabel": "Evidence reference",
+  "leaderboardClaimSubmitted": "Claim submitted for review.",
+  "leaderboardDeleteAction": "Request deletion",
+  "leaderboardDeleteDialogTitle": "Request account deletion?",
+  "leaderboardDeleteDialogBody": "Scores are hidden immediately and purged after 7 days. Keep your recovery code.",
+  "leaderboardSignOutAction": "Sign out",
+  "leaderboardSignedOut": "Signed out.",
+  "leaderboardRunsTitle": "Public leaderboard",
+  "leaderboardMineTitle": "My rank",
+  "leaderboardWindowAll": "All time",
+  "leaderboardWindowWeek": "This week",
+  "leaderboardWindowMonth": "This month",
+  "leaderboardAnonymous": "Anonymous",
+  "leaderboardVerifiedBadge": "Verified callsign",
+  "leaderboardUnverifiedBadge": "Unverified callsign",
+  "leaderboardEmpty": "No ranked players yet.",
+  "leaderboardLoadMore": "Load more",
+  "leaderboardRefresh": "Refresh",
+  "leaderboardMineRanked": "Rank {rank} of {total} · {runs} runs",
+  "@leaderboardMineRanked": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "runs": {
+        "type": "int"
+      }
+    }
+  },
+  "leaderboardMineUnranked": "Unranked — complete 3 eligible runs in this window.",
+  "leaderboardMineSignIn": "Sign in to see your rank.",
+  "leaderboardFooterHonesty": "Best 3 eligible runs in the selected window. Verified does not prove live operation; this is an unofficial leaderboard, not a contest submission.",
+  "leaderboardErrorLoad": "Could not load the leaderboard.",
+  "leaderboardFailureQuota": "Daily ticket quota is exhausted.",
+  "leaderboardFailureRateLimited": "Rate limited. Try again in {seconds}s.",
+  "@leaderboardFailureRateLimited": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "leaderboardFailureOffline": "Network unavailable.",
+  "leaderboardFailureTimeout": "Request timed out.",
+  "leaderboardFailureUnauthorized": "Session expired. Recover your account with the recovery code.",
+  "leaderboardFailureConsent": "Consent is required.",
+  "leaderboardFailureDeletion": "Account deletion is pending; cancel it first.",
+  "leaderboardFailurePrecheck": "Pre-check failed.",
+  "leaderboardFailureTimeAnchor": "The start timing could not be trusted; this run was not started.",
+  "leaderboardFailureGeneric": "Something went wrong.",
+  "leaderboardFailurePool": "No question packs are available right now.",
+  "leaderboardFailureStorage": "Secure storage is unavailable; refusing to save credentials.",
+  "leaderboardFailurePoolBudget": "Pool or budget is exhausted; try again tomorrow.",
+  "leaderboardNeedRecoveryCode": "Enter your recovery code.",
+  "leaderboardDialogConfirm": "Confirm",
+  "leaderboardCancel": "Cancel",
+  "leaderboardBoardRank": "Rank {rank}",
+  "@leaderboardBoardRank": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      }
+    }
+  },
+  "leaderboardBoardEntryStats": "Score {score} · Best QSO {qso} · Best rate {rate} · Best run {time} · {runs} runs",
+  "@leaderboardBoardEntryStats": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      },
+      "qso": {
+        "type": "String"
+      },
+      "rate": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      },
+      "runs": {
+        "type": "int"
+      }
+    }
+  },
+  "leaderboardAccountStation": "Station {callsign} ({continent})",
+  "@leaderboardAccountStation": {
+    "placeholders": {
+      "callsign": {
+        "type": "String"
+      },
+      "continent": {
+        "type": "String"
+      }
+    }
+  }
 }

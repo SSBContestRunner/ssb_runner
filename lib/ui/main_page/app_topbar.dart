@@ -5,10 +5,9 @@ import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/ui/main_app/app_preferences_providers.dart';
+import 'package:ssb_runner/ui/main_page/app_topbar_actions.dart';
 import 'package:ssb_runner/ui/main_page/app_topbar_leading.dart';
 import 'package:ssb_runner/ui/main_page/audio_monitor_widgets.dart';
-import 'package:ssb_runner/ui/main_page/challenge_accept_dialog.dart';
-import 'package:ssb_runner/ui/main_page/key_reference_launcher.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 import 'package:ssb_runner/ui/main_page/update_topbar.dart';
 
@@ -35,6 +34,7 @@ class AppTopbar extends ConsumerWidget {
             const Expanded(child: AppTopbarTitle()),
             const SizedBox(width: 8),
             const UpdateTopbarSlot(),
+            const LeaderboardEntryButton(),
             IconButton(
               tooltip: l10n.challengeEntryTooltip,
               onPressed: () => showChallengeAcceptDialog(context),

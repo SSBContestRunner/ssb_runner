@@ -98,6 +98,7 @@ Future<void> main(List<String> args) async {
     driftName: drift,
     noiseWorkerName: noiseWorker.name,
   );
+  _applyTurnstileSiteKey(out, options.turnstileSiteKey);
   _checkLoaderLogo(repoRoot, p.join(out.path, 'index.html'));
   await _workerTool(repoRoot, ['verify', out.path]);
   _printSummary(out);
@@ -778,6 +779,17 @@ List<String> _shellUrls(
   urls.removeWhere((url) => url.startsWith('assets/fonts/noto/'));
 
   return urls.toSet().toList()..sort();
+}
+
+/// Injects the deployment Turnstile site key into the isolated registration
+/// shell. The page stays fail-closed (disabled) when no key is configured.
+void _applyTurnstileSiteKey(Directory out, String siteKey) {
+  final file = File(p.join(out.path, 'leaderboard_register.html'));
+  if (!file.existsSync() || siteKey.isEmpty) {
+    return;
+  }
+  final html = file.readAsStringSync();
+  file.writeAsStringSync(html.replaceAll('__LB_TURNSTILE_SITE_KEY__', siteKey));
 }
 
 void _validate(
