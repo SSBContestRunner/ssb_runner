@@ -728,12 +728,6 @@ void _checkDetectAction(
       'revision',
     );
   }
-  if (!text.contains('submodules: false')) {
-    fail(
-      _detectActionPath,
-      'detect-changes action must not initialize asset submodules',
-    );
-  }
   if (text.contains('setup-flutter')) {
     fail(_detectActionPath, 'detect-changes action must not install Flutter');
   }

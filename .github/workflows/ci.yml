@@ -85,6 +85,13 @@ jobs:
       run_validate_packaging_linux: ${{ steps.detect.outputs.run_validate_packaging_linux }}
       run_validate_packaging_macos: ${{ steps.detect.outputs.run_validate_packaging_macos }}
     steps:
+      - name: Checkout candidate revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          submodules: false
+          persist-credentials: true
+
       - name: Detect changes and build execution plan
         id: detect
         uses: ./.github/actions/detect-changes
