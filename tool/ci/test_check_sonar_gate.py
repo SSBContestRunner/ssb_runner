@@ -36,6 +36,7 @@ EXPECTED_METRIC_KEYS = [
     "duplicated_lines_density",
     "new_duplicated_lines_density",
     "sqale_debt_ratio",
+    "new_lines",
 ]
 
 
@@ -88,6 +89,7 @@ def _measures_payload(
     duplication: float = 0.0,
     new_duplication: float | None = 0.0,
     debt: float = 0.0,
+    new_lines: int | str | None = 10,
 ) -> dict[str, Any]:
     measures: list[dict[str, Any]] = [
         {"metric": csg.METRIC_VIOLATIONS, "value": str(violations)},
@@ -96,34 +98,21 @@ def _measures_payload(
         {"metric": csg.METRIC_DUPLICATED_LINES, "value": str(duplication)},
         {"metric": csg.METRIC_DEBT_RATIO, "value": str(debt)},
     ]
-    if new_hotspots is not None:
-        measures.append(
-            {
-                "metric": csg.METRIC_NEW_SECURITY_HOTSPOTS,
-                "periods": [{"index": 1, "value": str(new_hotspots)}],
-            }
-        )
-    if new_duplication is not None:
-        measures.append(
-            {
-                "metric": csg.METRIC_NEW_DUPLICATED_LINES,
-                "periods": [{"index": 1, "value": str(new_duplication)}],
-            }
-        )
-    if new_violations is not None:
-        measures.append(
-            {
-                "metric": csg.METRIC_NEW_VIOLATIONS,
-                "periods": [{"index": 1, "value": str(new_violations)}],
-            }
-        )
-    if new_security is not None:
-        measures.append(
-            {
-                "metric": csg.METRIC_NEW_SECURITY_ISSUES,
-                "periods": [{"index": 1, "value": str(new_security)}],
-            }
-        )
+    new_code_values: tuple[tuple[str, int | float | str | None], ...] = (
+        (csg.METRIC_NEW_SECURITY_HOTSPOTS, new_hotspots),
+        (csg.METRIC_NEW_DUPLICATED_LINES, new_duplication),
+        (csg.METRIC_NEW_VIOLATIONS, new_violations),
+        (csg.METRIC_NEW_SECURITY_ISSUES, new_security),
+        (csg.METRIC_NEW_LINES, new_lines),
+    )
+    for key, val in new_code_values:
+        if val is not None:
+            measures.append(
+                {
+                    "metric": key,
+                    "periods": [{"index": 1, "value": str(val)}],
+                }
+            )
     return {"component": {"key": PROJECT_KEY, "measures": measures}}
 
 
@@ -405,6 +394,92 @@ class CheckSonarGateTests(unittest.TestCase):
         message = str(ctx.exception)
         self.assertIn(csg.METRIC_SECURITY_HOTSPOTS, message)
         self.assertIn(csg.METRICS_SEARCH_URL, message)
+
+    def test_pr_without_new_lines_allows_missing_new_duplication(self) -> None:
+        report_path = _write_report_task(self.root, dashboard_url=DASHBOARD_PR)
+        opener, _ = _build_opener(
+            measures=_measures_payload(new_lines=None, new_duplication=None)
+        )
+
+        code, out = self._invoke(report_path, opener)
+
+        self.assertEqual(code, 0)
+        self.assertIn("SonarQube Quality Gate: PASSED", out)
+        self.assertIn("N/A (no new lines)", out)
+
+    def test_pr_with_zero_new_lines_allows_missing_new_duplication(self) -> None:
+        report_path = _write_report_task(self.root, dashboard_url=DASHBOARD_PR)
+        opener, _ = _build_opener(
+            measures=_measures_payload(new_lines=0, new_duplication=None)
+        )
+
+        code, out = self._invoke(report_path, opener)
+
+        self.assertEqual(code, 0)
+        self.assertIn("N/A (no new lines)", out)
+
+    def test_missing_new_duplication_with_positive_new_lines_fails_closed(self) -> None:
+        report_path = _write_report_task(self.root, dashboard_url=DASHBOARD_PR)
+        opener, _ = _build_opener(
+            measures=_measures_payload(new_lines=56, new_duplication=None)
+        )
+
+        with self.assertRaises(csg.GateError) as ctx:
+            self._invoke(report_path, opener)
+
+        self.assertIn(csg.METRIC_NEW_DUPLICATED_LINES, str(ctx.exception))
+
+    def test_missing_count_metrics_still_fail_when_new_lines_absent(self) -> None:
+        report_path = _write_report_task(self.root, dashboard_url=DASHBOARD_PR)
+        cases = (
+            ("new_violations", {"new_violations": None}),
+            ("new_security", {"new_security": None}),
+            ("new_hotspots", {"new_hotspots": None}),
+        )
+        for label, overrides in cases:
+            with self.subTest(metric=label):
+                opener, _ = _build_opener(
+                    measures=_measures_payload(
+                        new_lines=None,
+                        new_duplication=None,
+                        **overrides,
+                    )
+                )
+                with self.assertRaises(csg.GateError):
+                    self._invoke(report_path, opener)
+
+    def test_overall_threshold_still_enforced_when_new_lines_absent(self) -> None:
+        report_path = _write_report_task(self.root, dashboard_url=DASHBOARD_PR)
+        cases = (
+            ("duplication", {"duplication": 1.5}),
+            ("violations", {"violations": 1}),
+        )
+        for label, overrides in cases:
+            with self.subTest(metric=label):
+                opener, _ = _build_opener(
+                    measures=_measures_payload(
+                        new_lines=None,
+                        new_duplication=None,
+                        **overrides,
+                    )
+                )
+                code, out = self._invoke(report_path, opener)
+                self.assertEqual(code, 1)
+                self.assertIn("SonarQube Quality Gate: FAILED", out)
+
+    def test_invalid_new_lines_value_fails_closed(self) -> None:
+        report_path = _write_report_task(self.root, dashboard_url=DASHBOARD_PR)
+        for bad_value in ("abc", "-1"):
+            with self.subTest(new_lines=bad_value):
+                opener, _ = _build_opener(
+                    measures=_measures_payload(
+                        new_lines=bad_value,
+                        new_duplication=None,
+                    )
+                )
+                with self.assertRaises(csg.GateError) as ctx:
+                    self._invoke(report_path, opener)
+                self.assertIn(csg.METRIC_NEW_LINES, str(ctx.exception))
 
     def test_builtin_sonar_way_error_fails_even_with_zero_issues(self) -> None:
         report_path = _write_report_task(self.root)

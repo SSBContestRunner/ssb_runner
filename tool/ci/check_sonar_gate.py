@@ -59,6 +59,7 @@ METRIC_NEW_SECURITY_HOTSPOTS = "new_security_hotspots"
 METRIC_DUPLICATED_LINES = "duplicated_lines_density"
 METRIC_NEW_DUPLICATED_LINES = "new_duplicated_lines_density"
 METRIC_DEBT_RATIO = "sqale_debt_ratio"
+METRIC_NEW_LINES = "new_lines"
 
 OVERALL_METRICS = (METRIC_VIOLATIONS, METRIC_SECURITY_ISSUES)
 NEW_CODE_METRICS = (METRIC_NEW_VIOLATIONS, METRIC_NEW_SECURITY_ISSUES)
@@ -72,9 +73,18 @@ THRESHOLD_METRICS = {
     METRIC_NEW_DUPLICATED_LINES: 1.0,
     METRIC_DEBT_RATIO: 5.0,
 }
+# Ratio metrics over New Code (e.g. new_duplicated_lines_density =
+# new_duplicated_lines / new_lines * 100) are omitted by SonarQube Cloud when
+# new_lines is absent or 0, even when projectStatus.status == "OK".
+NEW_LINES_RATIO_METRICS = frozenset({METRIC_NEW_DUPLICATED_LINES})
 ALL_METRICS = (
     OVERALL_METRICS + NEW_CODE_METRICS + ZERO_METRICS + tuple(THRESHOLD_METRICS)
 )
+AUXILIARY_METRICS = (METRIC_NEW_LINES,)
+REQUESTED_METRICS = ALL_METRICS + AUXILIARY_METRICS
+
+NA_REASON_NO_NEW_CODE_PERIOD = "N/A (no New Code period)"
+NA_REASON_NO_NEW_LINES = "N/A (no new lines)"
 
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 PR_REF_RE = re.compile(r"^refs/pull/(\d+)/")
@@ -101,6 +111,7 @@ class MetricResult:
     value: float | None
     passed: bool
     threshold: str = "0"
+    na_reason: str | None = None
 
 
 def parse_report_task(path: Path = REPORT_TASK_PATH) -> dict[str, str]:
@@ -306,12 +317,50 @@ def _extract_raw_measure_value(
     return None if raw is None else str(raw)
 
 
+def _has_new_lines(measures_by_key: Mapping[str, Mapping[str, Any]]) -> bool:
+    measure = measures_by_key.get(METRIC_NEW_LINES)
+    raw = (
+        None
+        if measure is None
+        else _extract_raw_measure_value(measure, is_new_code=True)
+    )
+    if raw is None:
+        return False
+    try:
+        parsed_val = int(raw)
+    except ValueError as exc:
+        raise GateError(
+            f"Invalid integer value {raw!r} for SonarCloud metric {METRIC_NEW_LINES!r}"
+        ) from exc
+    if parsed_val < 0:
+        raise GateError(
+            f"Invalid integer value {raw!r} for SonarCloud metric {METRIC_NEW_LINES!r}"
+        )
+    return parsed_val > 0
+
+
+def _resolve_missing_reason(
+    metric_key: str,
+    *,
+    is_new_code: bool,
+    has_new_code_period: bool,
+    has_new_lines: bool,
+) -> str | None:
+    if not is_new_code:
+        return None
+    if not has_new_code_period:
+        return NA_REASON_NO_NEW_CODE_PERIOD
+    if metric_key in NEW_LINES_RATIO_METRICS and not has_new_lines:
+        return NA_REASON_NO_NEW_LINES
+    return None
+
+
 def _parse_metric(
     measures_by_key: Mapping[str, Mapping[str, Any]],
     metric_key: str,
     *,
     is_new_code: bool,
-    allow_missing_new_code: bool,
+    missing_reason: str | None = None,
 ) -> MetricResult:
     scope_label = "New Code" if is_new_code else "Overall Code"
     measure = measures_by_key.get(metric_key)
@@ -321,8 +370,14 @@ def _parse_metric(
         else _extract_raw_measure_value(measure, is_new_code=is_new_code)
     )
     if raw is None:
-        if is_new_code and allow_missing_new_code:
-            return MetricResult(metric_key, scope_label, None, True)
+        if is_new_code and missing_reason is not None:
+            return MetricResult(
+                metric_key,
+                scope_label,
+                None,
+                True,
+                na_reason=missing_reason,
+            )
         raise GateError(
             f"Missing SonarCloud metric value for {metric_key!r}; "
             f"confirm the key is supported at {METRICS_SEARCH_URL}"
@@ -343,7 +398,7 @@ def _parse_threshold_metric(
     max_value: float,
     *,
     is_new_code: bool,
-    allow_missing_new_code: bool,
+    missing_reason: str | None = None,
 ) -> MetricResult:
     scope_label = "New Code" if is_new_code else "Overall Code"
     measure = measures_by_key.get(metric_key)
@@ -353,8 +408,15 @@ def _parse_threshold_metric(
         else _extract_raw_measure_value(measure, is_new_code=is_new_code)
     )
     if raw is None:
-        if is_new_code and allow_missing_new_code:
-            return MetricResult(metric_key, scope_label, None, True, f"<={max_value}")
+        if is_new_code and missing_reason is not None:
+            return MetricResult(
+                metric_key,
+                scope_label,
+                None,
+                True,
+                f"<={max_value}",
+                na_reason=missing_reason,
+            )
         raise GateError(
             f"Missing SonarCloud metric value for {metric_key!r}; "
             f"confirm the key is supported at {METRICS_SEARCH_URL}"
@@ -372,6 +434,64 @@ def _parse_threshold_metric(
         parsed_val,
         parsed_val <= max_value,
         f"<={max_value}",
+    )
+
+
+def _evaluate_metrics(
+    measures_by_key: Mapping[str, Mapping[str, Any]],
+    *,
+    gate_status: str,
+) -> list[MetricResult]:
+    has_new_code_period = gate_status != STATUS_NONE
+    has_new_lines = _has_new_lines(measures_by_key)
+
+    def reason_for(key: str, *, is_new_code: bool) -> str | None:
+        return _resolve_missing_reason(
+            key,
+            is_new_code=is_new_code,
+            has_new_code_period=has_new_code_period,
+            has_new_lines=has_new_lines,
+        )
+
+    return (
+        [
+            _parse_metric(
+                measures_by_key,
+                key,
+                is_new_code=False,
+                missing_reason=None,
+            )
+            for key in OVERALL_METRICS
+        ]
+        + [
+            _parse_metric(
+                measures_by_key,
+                key,
+                is_new_code=True,
+                missing_reason=reason_for(key, is_new_code=True),
+            )
+            for key in NEW_CODE_METRICS
+        ]
+        + [
+            _parse_threshold_metric(
+                measures_by_key,
+                key,
+                0.0,
+                is_new_code=key.startswith("new_"),
+                missing_reason=reason_for(key, is_new_code=key.startswith("new_")),
+            )
+            for key in ZERO_METRICS
+        ]
+        + [
+            _parse_threshold_metric(
+                measures_by_key,
+                key,
+                max_value,
+                is_new_code=key.startswith("new_"),
+                missing_reason=reason_for(key, is_new_code=key.startswith("new_")),
+            )
+            for key, max_value in THRESHOLD_METRICS.items()
+        ]
     )
 
 
@@ -416,7 +536,11 @@ def _build_markdown_report(
         "|---|---|---|---|---|",
     ]
     for item in metric_results:
-        val_str = "N/A (no New Code period)" if item.value is None else str(item.value)
+        val_str = (
+            (item.na_reason or NA_REASON_NO_NEW_CODE_PERIOD)
+            if item.value is None
+            else str(item.value)
+        )
         status_str = "PASS" if item.passed else "FAIL"
         lines.append(
             f"| `{item.key}` | {item.scope_label} | {val_str} | "
@@ -507,7 +631,7 @@ def run_gate(
             {
                 "component": report_task.project_key,
                 scope_key: scope_val,
-                "metricKeys": ",".join(ALL_METRICS),
+                "metricKeys": ",".join(REQUESTED_METRICS),
             },
             token,
             opener,
@@ -516,7 +640,7 @@ def run_gate(
         raise GateError(
             f"Unable to read SonarCloud metrics for component "
             f"{report_task.project_key!r}: {exc}. Requested metric keys: "
-            f"{', '.join(ALL_METRICS)}. Confirm them at {METRICS_SEARCH_URL}"
+            f"{', '.join(REQUESTED_METRICS)}. Confirm them at {METRICS_SEARCH_URL}"
         ) from exc
     component = measures_payload.get("component")
     if not isinstance(component, dict):
@@ -527,49 +651,7 @@ def run_gate(
         for m in component.get("measures", [])
         if isinstance(m, dict) and "metric" in m
     }
-    allow_missing_new = gate_status == STATUS_NONE
-    metric_results = (
-        [
-            _parse_metric(
-                measures_by_key,
-                key,
-                is_new_code=False,
-                allow_missing_new_code=False,
-            )
-            for key in OVERALL_METRICS
-        ]
-        + [
-            _parse_metric(
-                measures_by_key,
-                key,
-                is_new_code=True,
-                allow_missing_new_code=allow_missing_new,
-            )
-            for key in NEW_CODE_METRICS
-        ]
-        + [
-            _parse_threshold_metric(
-                measures_by_key,
-                key,
-                0.0,
-                is_new_code=key.startswith("new_"),
-                allow_missing_new_code=(
-                    allow_missing_new if key.startswith("new_") else False
-                ),
-            )
-            for key in ZERO_METRICS
-        ]
-        + [
-            _parse_threshold_metric(
-                measures_by_key,
-                key,
-                max_value,
-                is_new_code=key.startswith("new_"),
-                allow_missing_new_code=allow_missing_new,
-            )
-            for key, max_value in THRESHOLD_METRICS.items()
-        ]
-    )
+    metric_results = _evaluate_metrics(measures_by_key, gate_status=gate_status)
 
     passed = gate_ok and all(item.passed for item in metric_results)
     issues: list[dict[str, Any]] = []
