@@ -30,6 +30,14 @@ interface WranglerRateLimit {
   };
 }
 
+export interface WranglerBinding {
+  binding: string;
+  database_name?: string;
+  database_id?: string;
+  bucket_name?: string;
+  migrations_dir?: string;
+}
+
 export interface WranglerEnvConfig {
   compatibility_date?: string;
   workers_dev?: boolean;
@@ -42,6 +50,8 @@ export interface WranglerEnvConfig {
   vars?: Record<string, string>;
   ratelimits?: WranglerRateLimit[];
   observability?: WranglerObservability;
+  d1_databases?: WranglerBinding[];
+  r2_buckets?: WranglerBinding[];
 }
 
 export interface WranglerConfig extends WranglerEnvConfig {
@@ -49,6 +59,16 @@ export interface WranglerConfig extends WranglerEnvConfig {
   main?: string;
   compatibility_date: string;
   env?: Record<string, WranglerEnvConfig>;
+}
+
+export interface LeaderboardWranglerConfig extends WranglerConfig {
+  env?: Record<string, WranglerEnvConfig>;
+}
+
+export function loadLeaderboardConfig(
+  relativePath: string,
+): LeaderboardWranglerConfig {
+  return loadConfig(relativePath) as LeaderboardWranglerConfig;
 }
 
 /**

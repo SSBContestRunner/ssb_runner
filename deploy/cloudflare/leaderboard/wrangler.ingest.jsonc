@@ -1,0 +1,98 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ssb-runner-leaderboard-ingest",
+  "main": "src/ingest.ts",
+  // Always use a date <= today in UTC (Cloudflare API rejects future UTC dates with code 10021).
+  "compatibility_date": "2026-12-05",
+  "upload_source_maps": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "app.ssbrunner.com/api/lb/ingest/*",
+      "zone_name": "ssbrunner.com"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "LEADERBOARD_DB",
+      "database_name": "ssb-runner-leaderboard-stable",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "LEADERBOARD_PACKS",
+      "bucket_name": "ssb-runner-lb-packs-stable"
+    }
+  ],
+  "vars": {
+    "ALLOWED_ORIGINS": "",
+    "MANIFEST_TRUST": "{\"minManifestVersion\":1,\"versions\":{\"1\":{\"keyId\":\"stable-placeholder\",\"alg\":\"Ed25519\",\"publicKey\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"acceptExisting\":true,\"issueNew\":true}}}",
+    "ISSUE_NEW_MANIFEST_VERSIONS": "[1]",
+    "MIN_MANIFEST_VERSION": "1",
+    "AUDIT_WINDOW_DAYS": "90",
+    "CONTEST_ID": "CQ-WPX",
+    "MODE_ID": "run",
+    "DIFFICULTY_ID": "standard",
+    "RULESET_VERSION": "1",
+    "CONTENT_VERSION": "2026-12-15.v1",
+    "GENERATOR_VERSION": "1",
+    "SEED_POOL_VERSION": "1"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "env": {
+    "nightly": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        {
+          "pattern": "nightly.ssbrunner.com/api/lb/ingest/*",
+          "zone_name": "ssbrunner.com"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "LEADERBOARD_DB",
+          "database_name": "ssb-runner-leaderboard-nightly",
+          "database_id": "00000000-0000-0000-0000-000000000002",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "LEADERBOARD_PACKS",
+          "bucket_name": "ssb-runner-lb-packs-nightly"
+        }
+      ],
+      "vars": {
+        "ALLOWED_ORIGINS": "",
+        "MANIFEST_TRUST": "{\"minManifestVersion\":1,\"versions\":{\"1\":{\"keyId\":\"nightly-placeholder\",\"alg\":\"Ed25519\",\"publicKey\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"acceptExisting\":true,\"issueNew\":true}}}",
+        "ISSUE_NEW_MANIFEST_VERSIONS": "[1]",
+        "MIN_MANIFEST_VERSION": "1",
+        "AUDIT_WINDOW_DAYS": "90",
+        "CONTEST_ID": "CQ-WPX",
+        "MODE_ID": "run",
+        "DIFFICULTY_ID": "standard",
+        "RULESET_VERSION": "1",
+        "CONTENT_VERSION": "2026-12-15.v1",
+        "GENERATOR_VERSION": "1",
+        "SEED_POOL_VERSION": "1"
+      },
+      "observability": {
+        "enabled": true,
+        "traces": {
+          "enabled": true,
+          "head_sampling_rate": 0.25
+        }
+      }
+    }
+  }
+}

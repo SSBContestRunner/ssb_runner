@@ -1,0 +1,206 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ssb-runner-leaderboard",
+  "main": "src/index.ts",
+  // Always use a date <= today in UTC (Cloudflare API rejects future UTC dates with code 10021).
+  "compatibility_date": "2026-12-05",
+  "upload_source_maps": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "app.ssbrunner.com/api/lb/*",
+      "zone_name": "ssbrunner.com"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "LEADERBOARD_DB",
+      "database_name": "ssb-runner-leaderboard-stable",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "LEADERBOARD_PACKS",
+      "bucket_name": "ssb-runner-lb-packs-stable"
+    },
+    {
+      "binding": "LEADERBOARD_DETAILS",
+      "bucket_name": "ssb-runner-lb-details-stable"
+    },
+    {
+      "binding": "LEADERBOARD_LEDGER",
+      "bucket_name": "ssb-runner-lb-issue-ledger-stable"
+    },
+    {
+      "binding": "LEADERBOARD_SECURITY_LOG",
+      "bucket_name": "ssb-runner-lb-security-log-stable"
+    },
+    {
+      "binding": "LEADERBOARD_SETTLEMENT_LOG",
+      "bucket_name": "ssb-runner-lb-settlement-log-stable"
+    },
+    {
+      "binding": "LEADERBOARD_ARCHIVE",
+      "bucket_name": "ssb-runner-lb-archive-stable"
+    }
+  ],
+  "vars": {
+    "HOST_MODE": "web",
+    "ALLOWED_ORIGINS": "https://app.ssbrunner.com",
+    "MANIFEST_TRUST": "{\"minManifestVersion\":1,\"versions\":{\"1\":{\"keyId\":\"stable-placeholder\",\"alg\":\"Ed25519\",\"publicKey\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"acceptExisting\":true,\"issueNew\":true}}}",
+    "ISSUE_NEW_MANIFEST_VERSIONS": "[1]",
+    "MIN_MANIFEST_VERSION": "1",
+    "START_GRACE_MS": "60000",
+    "SUBMIT_GRACE_MS": "30000",
+    "CLOCK_TOLERANCE_MS": "5000",
+    "RESERVATION_TTL_MS": "120000",
+    "TOKEN_TTL_DAYS": "90",
+    "TOKEN_IDLE_DAYS": "30",
+    "DETAILS_RETENTION_DAYS": "90",
+    "AUDIT_WINDOW_DAYS": "90",
+    "CONSENT_VERSION": "2026-12-15",
+    "MALFORMED_ATTEMPT_LIMIT": "3",
+    "PAYLOAD_MAX_BYTES": "262144",
+    "RAW_FIELD_MAX_CHARS": "16",
+    "ENABLE_REGISTRATION": "false",
+    "ENABLE_ISSUE": "false",
+    "ENABLE_SUBMIT": "false",
+    "ENABLE_PUBLIC_LEADERBOARD": "false",
+    "READONLY_MODE": "true",
+    "TURNSTILE_REQUIRED": "false",
+    "POW_DIFFICULTY_BITS": "16",
+    "POW_TTL_MS": "300000",
+    "DAILY_QUOTA": "3",
+    "NEW_ACCOUNT_QUOTA": "1",
+    "REGISTER_DAILY_BUDGET": "500",
+    "BUDGET_DAU": "150",
+    "AVAILABLE_RESERVE_DIVISOR": "60",
+    "BUDGET_PARTITION_CAPS": "{}",
+    "SUPPLY_DEFAULT_DAILY_CONSUMPTION": "1",
+    "RATE_LIMITS": "{}",
+    "RISK_CONFIG": "{}",
+    "TOMBSTONE_KEY_VERSION": "1",
+    "CONTEST_ID": "CQ-WPX",
+    "MODE_ID": "run",
+    "DIFFICULTY_ID": "standard",
+    "DURATION_SECONDS": "1800",
+    "RULESET_VERSION": "1",
+    "CONTENT_VERSION": "2026-12-15.v1",
+    "GENERATOR_VERSION": "1",
+    "SEED_POOL_VERSION": "1",
+    "ADMIN_ACCESS_PUBLIC_KEY": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "ADMIN_ACCESS_ISS": "https://ssb-runner.cloudflareaccess.com",
+    "ADMIN_ACCESS_AUD": "stable-placeholder-aud"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "env": {
+    "nightly": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        {
+          "pattern": "nightly.ssbrunner.com/api/lb/*",
+          "zone_name": "ssbrunner.com"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "LEADERBOARD_DB",
+          "database_name": "ssb-runner-leaderboard-nightly",
+          "database_id": "00000000-0000-0000-0000-000000000002",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "LEADERBOARD_PACKS",
+          "bucket_name": "ssb-runner-lb-packs-nightly"
+        },
+        {
+          "binding": "LEADERBOARD_DETAILS",
+          "bucket_name": "ssb-runner-lb-details-nightly"
+        },
+        {
+          "binding": "LEADERBOARD_LEDGER",
+          "bucket_name": "ssb-runner-lb-issue-ledger-nightly"
+        },
+        {
+          "binding": "LEADERBOARD_SECURITY_LOG",
+          "bucket_name": "ssb-runner-lb-security-log-nightly"
+        },
+        {
+          "binding": "LEADERBOARD_SETTLEMENT_LOG",
+          "bucket_name": "ssb-runner-lb-settlement-log-nightly"
+        },
+        {
+          "binding": "LEADERBOARD_ARCHIVE",
+          "bucket_name": "ssb-runner-lb-archive-nightly"
+        }
+      ],
+      "vars": {
+        "HOST_MODE": "web",
+        "ALLOWED_ORIGINS": "https://nightly.ssbrunner.com",
+        "MANIFEST_TRUST": "{\"minManifestVersion\":1,\"versions\":{\"1\":{\"keyId\":\"nightly-placeholder\",\"alg\":\"Ed25519\",\"publicKey\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"acceptExisting\":true,\"issueNew\":true}}}",
+        "ISSUE_NEW_MANIFEST_VERSIONS": "[1]",
+        "MIN_MANIFEST_VERSION": "1",
+        "START_GRACE_MS": "60000",
+        "SUBMIT_GRACE_MS": "30000",
+        "CLOCK_TOLERANCE_MS": "5000",
+        "RESERVATION_TTL_MS": "120000",
+        "TOKEN_TTL_DAYS": "90",
+        "TOKEN_IDLE_DAYS": "30",
+        "DETAILS_RETENTION_DAYS": "90",
+        "AUDIT_WINDOW_DAYS": "90",
+        "CONSENT_VERSION": "2026-12-15",
+        "MALFORMED_ATTEMPT_LIMIT": "3",
+        "PAYLOAD_MAX_BYTES": "262144",
+        "RAW_FIELD_MAX_CHARS": "16",
+        "ENABLE_REGISTRATION": "false",
+        "ENABLE_ISSUE": "false",
+        "ENABLE_SUBMIT": "false",
+        "ENABLE_PUBLIC_LEADERBOARD": "false",
+        "READONLY_MODE": "true",
+        "TURNSTILE_REQUIRED": "false",
+        "POW_DIFFICULTY_BITS": "16",
+        "POW_TTL_MS": "300000",
+        "DAILY_QUOTA": "3",
+        "NEW_ACCOUNT_QUOTA": "1",
+        "REGISTER_DAILY_BUDGET": "500",
+        "BUDGET_DAU": "150",
+        "AVAILABLE_RESERVE_DIVISOR": "60",
+        "BUDGET_PARTITION_CAPS": "{}",
+        "SUPPLY_DEFAULT_DAILY_CONSUMPTION": "1",
+        "RATE_LIMITS": "{}",
+        "RISK_CONFIG": "{}",
+        "TOMBSTONE_KEY_VERSION": "1",
+        "CONTEST_ID": "CQ-WPX",
+        "MODE_ID": "run",
+        "DIFFICULTY_ID": "standard",
+        "DURATION_SECONDS": "1800",
+        "RULESET_VERSION": "1",
+        "CONTENT_VERSION": "2026-12-15.v1",
+        "GENERATOR_VERSION": "1",
+        "SEED_POOL_VERSION": "1",
+        "ADMIN_ACCESS_PUBLIC_KEY": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "ADMIN_ACCESS_ISS": "https://ssb-runner.cloudflareaccess.com",
+        "ADMIN_ACCESS_AUD": "nightly-placeholder-aud"
+      },
+      "observability": {
+        "enabled": true,
+        "traces": {
+          "enabled": true,
+          "head_sampling_rate": 0.25
+        }
+      }
+    }
+  }
+}
