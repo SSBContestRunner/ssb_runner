@@ -101,6 +101,12 @@ jobs:
     needs: [changes]
     if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    env:
+      # build/web is generated and never appears in the PR diff, so CodeQL's
+      # diff-informed filter removes every compiled bundle and the source
+      # archive check finds no entry for main.*.js. Analyze the whole built
+      # artefact set for this job instead.
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
     permissions:
       contents: read
       actions: read
