@@ -1,6 +1,6 @@
 # CI 全量测试性能优化与耗时观测方案
 
-> **状态**　待实施。本文定义 P1 测试优化和 P2 耗时观测，两个方向分开提交，均保留单次全量测试 300 秒硬门禁。
+> **状态**　已实施（分支 `feat/ci-test-performance-observability`）。实施与成对测量见[实施记录](ci_test_performance_and_observability_evidence.md)。本文定义 P1 测试优化和 P2 耗时观测，两个方向分开提交，均保留单次全量测试 300 秒硬门禁。
 >
 > **基线**　2026-12-19，`main@bc6b668`。调查对象为 [PR #208](https://github.com/SSBContestRunner/ssb_runner/pull/208) 的前两次 CI 运行。
 >
