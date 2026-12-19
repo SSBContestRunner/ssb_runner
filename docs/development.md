@@ -6,7 +6,7 @@
 
 ## Requirements
 
-- **Flutter 3.50.2 / Dart 3.14**, pinned in `.fvmrc`.
+- **Flutter 3.50.3 / Dart 3.14.3**, pinned in `.fvmrc`.
 - **FVM** is recommended so the pinned SDK is used automatically.
 - The `assets` git submodule provides callsigns, DXCC data and voice clips.
 - Platform toolchains:

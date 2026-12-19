@@ -1,19 +1,19 @@
 {
   "versions": {
-    "drift": "2.35.4",
-    "sqlite3": "3.9.2",
+    "drift": "2.36.0",
+    "sqlite3": "3.9.3",
     "stack_trace": "1.12.2"
   },
-  "sdk": "3.14.2",
+  "sdk": "3.14.3",
   "flags": [
     "-O4",
     "--no-source-maps"
   ],
   "source": "bb8c2e756526dbcc5362f88393e3b050a109c5e2aefc99cc3a53176e158cd648",
-  "pubspec.lock": "791d132cee170f8533b552eea3864a9dd7a5bc5b77526d4aa6588c17cb9521ae",
+  "pubspec.lock": "b728915310f45dee4e2155ebe049f8915cf3fa125f6444b84e8517504d45ce3f",
   "drift_worker.dart": "13c0f217ba9818ea7503d0fd59d80382b28d001d3b91349363641f3c88703342",
   "scanner.inc": "ebb9833c75a375a7c925d548b136a32ef17d6619eb9e909f57c0442eb1614ab0",
-  "worker.py": "e8b2d2bdc05151d3fbbae273615906615a9e279b596f39a8f9fbc2f8f995278c",
+  "worker.py": "f991043e582145dc1721d50d1d923024df1d9643bf0e4a56baaa13abf29655aa",
   "drift_worker.js": "df06d48cb5773954848f3ea32202dafc063b688eb68f93d8ac1de5a49d3bcd7b",
   "sqlite3.wasm": "e7451780e78c56ff864fe9317a0fbcd6aeb2e8de3beba7f5efd963202f7ec3d9"
 }

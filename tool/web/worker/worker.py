@@ -48,7 +48,7 @@ def inputs():
         require(version(ROOT, name) == versions[name], f"{name} lock mismatch")
     return dict(
         versions=versions,
-        sdk="3.14.2",
+        sdk="3.14.3",
         flags=FLAGS,
         source=TRACE,
         **{

@@ -193,8 +193,8 @@ const List<String> _requiredHeaders = <String>[
 /// platform once observed in CI so the release content is fixed alongside its
 /// tag without writing any upstream marker ourselves.
 const Map<String, String> pinnedPrebuildDigests = <String, String>{
-  'v1.0.2/linux/x64':
-      '83794607b27909c05e7c4bc3fec5406d3dbb95cf7091a52b205ee82711abf247',
+  'v1.1.1/linux/x64':
+      '24d35c01e27f8ce15adcfab57a8bf679cb04ec8f5c1ff3b485f43af56331e7d6',
 };
 
 const String _versionFileName = 'flutter_soloud_prebuild_version.txt';

@@ -245,7 +245,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: '26'
 
       - name: Generate Cloudflare Workers coverage report
         # Runs every deploy/cloudflare test from the repository root: a subdirectory
@@ -302,7 +302,7 @@ jobs:
       - name: Scan with SonarQube Cloud
         id: sonar-scan
         if: steps.verify-inputs.outcome == 'success' && steps.sonar-auth.outcome == 'success'
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
 
       - name: Enforce SonarQube Quality Gate (0 issues / 0 security issues)
         id: sonar-gate

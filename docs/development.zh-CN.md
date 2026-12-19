@@ -6,7 +6,7 @@
 
 ## 环境要求
 
-- **Flutter 3.50.2 / Dart 3.14**，由 `.fvmrc` 固定。
+- **Flutter 3.50.3 / Dart 3.14.3**，由 `.fvmrc` 固定。
 - 推荐使用 **FVM**，自动使用固定版本 SDK。
 - `assets` git 子模块提供呼号表、DXCC 数据和语音素材。
 - 平台工具链：

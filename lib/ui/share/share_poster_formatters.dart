@@ -42,9 +42,9 @@ void paintQrCode(
   required Rect rect,
   double cornerRadius = 5.33,
 }) {
-  final code = QrCode.fromData(
-    data: data,
-    errorCorrectLevel: QrErrorCorrectLevel.L,
+  final code = QrCode(
+    payload: QrPayload.fromString(data),
+    errorCorrectLevel: QrErrorCorrectLevel.low,
   );
   final image = QrImage(code);
   const quiet = 4;

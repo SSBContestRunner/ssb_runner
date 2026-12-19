@@ -33,9 +33,9 @@
     "preview:share": "wrangler versions upload -c share/wrangler.jsonc"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.10",
-    "typescript": "^5.8.0",
-    "wrangler": "^4.0.0"
+    "@biomejs/biome": "^2.6.11",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.176.0"
   },
   "allowScripts": {
     "esbuild": true,

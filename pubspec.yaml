@@ -36,7 +36,7 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^2.0.0
-  drift: ^2.35.4
+  drift: ^2.36.0
   drift_flutter: ^0.3.1
   equatable: ^3.0.0
   file_selector: ^1.1.0
@@ -45,7 +45,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   flutter_riverpod: ^3.5.0
-  flutter_soloud: ^5.5.0
+  flutter_soloud: ^5.6.0
   # Pure-Dart MPEG-1 Layer III decoder for the native voice clips. The web
   # build uses Web Audio instead (lib/audio/mp3_to_pcm_web.dart), so this
   # package is only linked into desktop/mobile bundles.
@@ -55,28 +55,28 @@ dependencies:
   # Material widgets now live outside the Flutter SDK (Flutter 3.50 deprecates
   # package:flutter/material.dart); dart fix --code=migrate_design_widgets
   # rewrote the imports to this package.
-  material_ui: ^1.12.0
+  material_ui: ^1.14.0
   # Direct for DisplayManager.workArea (the primary screen's usable area), which
   # window_manager 0.7 uses but does not re-export. Version is locked by
   # window_manager's own constraint.
   nativeapi: ^0.6.3
   package_info_plus: ^10.2.2
-  path_provider: ^2.1.6
+  path_provider: ^2.1.7
   # Pure-Dart QR matrix generator for the share poster and the in-dialog code.
   # Deliberately not a native-bridge package: it adds no build toolchain.
-  qr: ^3.0.2
+  qr: ^4.0.1
   shared_preferences: ^2.5.6
-  sqlite3: ^3.9.2
+  sqlite3: ^3.9.3
   statemachine: ^3.4.0
   toastification: ^3.2.2
-  uuid: ^4.6.0
+  uuid: ^4.7.0
   web: ^1.1.2
   window_manager: ^0.7.2
   xml: ^7.2.0
 
 dev_dependencies:
-  build_runner: ^2.17.1
-  drift_dev: ^2.35.3
+  build_runner: ^2.17.2
+  drift_dev: ^2.36.0
   fake_async: ^1.3.3
   flutter_test:
     sdk: flutter
@@ -86,7 +86,7 @@ dev_dependencies:
   # and friends at a temporary directory through the platform interface instead
   # of relying on the real host (docs/design/test_coverage_95_design.md §3,
   # Seam #8).
-  path_provider_platform_interface: ^2.1.2
+  path_provider_platform_interface: ^2.1.3
   # Widget tests install the in-memory async backend through these packages
   # directly. Declaring them keeps `depend_on_referenced_packages` enabled
   # without per-import `// ignore` comments
@@ -96,7 +96,7 @@ dev_dependencies:
   # The analyzer options in analysis_options.yaml layer the three strict-* type
   # switches and the high-risk error promotions on top of it
   # (docs/design/ci_coverage_and_static_analysis_design.md §2.2).
-  very_good_analysis: ^11.0.0
+  very_good_analysis: ^11.1.0
   yaml: ^3.1.4
 
 
@@ -114,7 +114,7 @@ hooks:
     # resolving the moving `latest` release (docs/design/
     # ci_native_hooks_and_coverage_gate_design.md §3.1).
     flutter_soloud:
-      prebuild_tag: v1.0.2
+      prebuild_tag: v1.1.1
 
 # Web WASM assets (web/sqlite3.wasm, web/drift_worker.js) must stay paired with
 # the resolved `drift` version:
@@ -233,7 +233,7 @@ flutter:
     # Declaring them as a family would put all of them in FontManifest and make
     # the engine download every weight at startup.
 
-# The Flutter SDK pins material_color_utilities / test_api exactly one patch
+# The Flutter SDK pins material_color_utilities / test_api a few patches
 # behind pub; the app deliberately uses the newest patch (verified by the full
 # test suite), so both stay overridden.
 # Do NOT override a transitive major that a direct dependency pins with an
@@ -241,4 +241,4 @@ flutter:
 # catcher_2 3.x): that only creates a fork.
 dependency_overrides:
   material_color_utilities: ^0.13.1
-  test_api: ^0.7.15
+  test_api: ^0.7.16
