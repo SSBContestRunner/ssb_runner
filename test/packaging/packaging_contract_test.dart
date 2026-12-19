@@ -18,11 +18,11 @@ const String _windowsConfigPath = 'windows/packaging/exe/make_config.yaml';
 const String _debConfigPath = 'linux/packaging/deb/make_config.yaml';
 const String _appInfoPath = 'macos/Runner/Configs/AppInfo.xcconfig';
 
-/// The values the real CI activation resolves (fastforge 0.6.12 ->
+/// The values the real CI activation resolves (fastforge 0.6.14 ->
 /// flutter_app_packager 0.6.13). Injected so the fixtures do not depend on a
 /// pub cache being present; the real comparison runs in the contract job.
 const GlobalFastforge _fastforge = GlobalFastforge(
-  version: '0.6.12',
+  version: '0.6.14',
   lock: '''
 packages:
   flutter_app_packager:

@@ -49,6 +49,25 @@ void main() {
   });
 
   group('SharePosterPainter', () {
+    test('QR keeps a four-module quiet zone at low error correction', () {
+      // A 17-byte URL fits a 21x21 symbol only at the low correction level.
+      final canvas = TestRecordingCanvas();
+      paintQrCode(
+        canvas,
+        data: 'https://a.test/ab',
+        rect: const Rect.fromLTWH(0, 0, 290, 290),
+      );
+      final modules = [
+        for (final call in canvas.invocations)
+          if (call.invocation.memberName == #drawRect)
+            call.invocation.positionalArguments.first as Rect,
+      ];
+      expect(
+        modules.reduce((a, b) => a.expandToInclude(b)),
+        const Rect.fromLTWH(40, 40, 210, 210),
+      );
+    });
+
     test('renders deterministic 1080x1440 PNGs in light and dark themes across all locales', () async {
       await loadBundledTestFonts();
       final locales = <String, Locale>{

@@ -339,7 +339,7 @@ runs:
         # shellcheck source=tool/ci/gate_stage.sh
         source tool/ci/gate_stage.sh
         set +e
-        pipx run ruff==0.17.7 check tool && pipx run ruff==0.17.7 format --check tool
+        pipx run ruff==0.17.8 check tool && pipx run ruff==0.17.8 format --check tool
         code=$?
         set -e
         if [ "$code" -eq 0 ]; then
@@ -443,7 +443,7 @@ runs:
       # and fall back to the job summary only (never pull_request_target,
       # which would run untrusted PR code with a write token).
       if: always() && inputs.publish-comment == 'true'
-      uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       with:
         script: |
           const fs = require('fs');

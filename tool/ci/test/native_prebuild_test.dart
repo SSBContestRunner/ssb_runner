@@ -5,7 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:ssb_ci/src/native_prebuild.dart';
 import 'package:test/test.dart';
 
-String _pubspec({String tag = 'v1.0.2'}) =>
+String _pubspec({String tag = 'v1.1.1'}) =>
     '''
 name: app
 hooks:
@@ -50,7 +50,7 @@ void main() {
       final repo = await Directory.systemTemp.createTemp('prebuild_pin_');
       addTearDown(() => repo.deleteSync(recursive: true));
       _writeText(repo.path, 'pubspec.yaml', _pubspec());
-      expect(readPinnedPrebuildTag(repo.path), 'v1.0.2');
+      expect(readPinnedPrebuildTag(repo.path), 'v1.1.1');
 
       _writeText(repo.path, 'pubspec.yaml', _pubspec(tag: 'latest'));
       expect(() => readPinnedPrebuildTag(repo.path), throwsFormatException);
@@ -89,8 +89,8 @@ void main() {
     late String pluginRoot;
 
     Future<void> createLayout({
-      String tag = 'v1.0.2',
-      String marker = 'v1.0.2',
+      String tag = 'v1.1.1',
+      String marker = 'v1.1.1',
       bool includeMarker = true,
       bool includeLibrary = true,
       int machine = 62,
@@ -164,7 +164,7 @@ void main() {
         expectedDigests: const <String, String>{},
       );
       expect(first.valid, isTrue, reason: first.errors.join('; '));
-      expect(first.tag, 'v1.0.2');
+      expect(first.tag, 'v1.1.1');
       expect(first.fileCount, 14);
       expect(first.digest, matches(RegExp(r'^[0-9a-f]{64}$')));
       final second = validatePrebuild(
@@ -209,7 +209,7 @@ void main() {
           repoRoot: repo.path,
           target: const PrebuildTarget(os: 'linux', arch: 'x64'),
           expectedDigests: const <String, String>{
-            'v1.0.2/linux/x64': '0000000000000000000000000000000000000000000000000000000000000000',
+            'v1.1.1/linux/x64': '0000000000000000000000000000000000000000000000000000000000000000',
           },
         );
         expect(result.valid, isFalse);

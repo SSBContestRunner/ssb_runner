@@ -1,12 +1,12 @@
 ; Custom Inno Setup template for fastforge's `exe` target.
 ;
-; Why this file exists: fastforge 0.6.12's built-in template always emits the
+; Why this file exists: fastforge 0.6.14's built-in template always emits the
 ; `launchAtStartup` task and a {userstartup} shortcut, so `launch_at_startup: false`
 ; could only default the checkbox to unchecked -- it could not remove it. The built-in
 ; template also derives [Languages] from `locales` through a locale map that has no
 ; Traditional Chinese entry, and silently drops language files it cannot find.
 ;
-; Baseline: fastforge 0.6.12 / flutter_app_packager 0.6.13 (inno_setup_script.dart; unchanged since 0.6.11).
+; Baseline: fastforge 0.6.14 / flutter_app_packager 0.6.13 (inno_setup_script.dart; unchanged since 0.6.11).
 ; Every line below is copied from that template except:
 ;   - ShowLanguageDialog=auto
 ;   - [Languages] is fixed to the four languages the app ships

@@ -1,10 +1,10 @@
 name: ssb_drift_worker
 publish_to: none
 environment:
-  sdk: 3.14.2
+  sdk: 3.14.3
 dependencies:
-  drift: 2.35.4
-  sqlite3: 3.9.2
+  drift: 2.36.0
+  sqlite3: 3.9.3
   stack_trace: 1.12.2
 dev_dependencies:
-  very_good_analysis: ^11.0.0
+  very_good_analysis: ^11.1.0

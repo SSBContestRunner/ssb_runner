@@ -13,7 +13,7 @@ environment:
 
 dependencies:
   # Exactly what the web builder tools and lib/loader_logo.dart import.
-  crypto: ^3.0.6
+  crypto: ^3.0.8
   image: ^4.13.1
   path: ^1.9.1
 
@@ -21,4 +21,4 @@ dev_dependencies:
   # Keeps `dart analyze --fatal-infos --fatal-warnings` on the same strict rule
   # set as the app's `flutter analyze` (see analysis_options.yaml in this
   # directory).
-  very_good_analysis: ^11.0.0
+  very_good_analysis: ^11.1.0

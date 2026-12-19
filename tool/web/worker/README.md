@@ -18,7 +18,7 @@ Use Python 3.11+ and Flutter from the repository's .fvmrc on PATH. Run
   this patch. The final check is repeatable with
   `python3 tool/web/worker/worker.py verify build/web`.
 
-The entry follows drift 2.35.4 web/drift_worker.dart. The temporary scanner
+The entry follows drift 2.36.0 web/drift_worker.dart. The temporary scanner
 replaces only the Firefox/Safari detector in stack_trace 1.12.2 lib/src/trace.dart
 (BSD, see LICENSE.stack_trace). Track [upstream changes](https://github.com/dart-lang/tools/commits/main/pkgs/stack_trace/lib/src/trace.dart)
 against [alert 1](https://github.com/SSBContestRunner/ssb_runner/security/code-scanning/1).

@@ -517,13 +517,19 @@ class _FakeSoLoud implements SoLoud {
     int? loopingStartOffsetAt,
     int? loopingEndOffsetAt,
     double scale = 1,
+    Duration fadeIn = Duration.zero,
   }) {
     calls.add('play:$looping:$volume');
     return const SoundHandle(1);
   }
 
   @override
-  void fadeVolume(SoundHandle handle, double to, Duration time) {
+  void fadeVolume(
+    SoundHandle handle,
+    double to,
+    Duration time, {
+    bool thenStop = false,
+  }) {
     calls.add('fadeVolume:$to:${time.inMilliseconds}');
   }
 
@@ -533,17 +539,27 @@ class _FakeSoLoud implements SoLoud {
   }
 
   @override
-  void setPause(SoundHandle handle, bool pause) {
+  void setPause(
+    SoundHandle handle,
+    bool pause, {
+    Duration fade = Duration.zero,
+  }) {
     calls.add('setPause:$pause');
   }
 
   @override
-  Future<void> stop(SoundHandle handle) async {
+  Future<void> stop(
+    SoundHandle handle, {
+    Duration fadeOut = Duration.zero,
+  }) async {
     calls.add('stop');
   }
 
   @override
-  Future<void> disposeSource(AudioSource source) async {
+  Future<void> disposeSource(
+    AudioSource source, {
+    Duration fadeOut = Duration.zero,
+  }) async {
     calls.add('disposeSource');
   }
 

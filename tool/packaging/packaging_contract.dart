@@ -31,12 +31,9 @@ const String kFastforgeGlobalLockPath =
 const String kFastforgePackageConfigPath =
     '~/.pub-cache/global_packages/fastforge/.dart_tool/package_config.json';
 
-/// The fastforge version the setup-fastforge action activates. Its own
-/// constraint on `flutter_app_packager` is `^0.6.11`, so a fresh activation
-/// resolves the newest 0.6.x (0.6.13 while this was written) -- that is the
-/// version the tag build uses, which is why the dev_dependency pin has to
-/// follow it.
-const String _expectedFastforgeVersion = '0.6.12';
+/// Fastforge pulls in flutter_app_packager through unified_distributor.
+/// The dry run must pin the same packager version as a fresh CI activation.
+const String _expectedFastforgeVersion = '0.6.14';
 
 /// The release pipeline: the only place a platform is packaged for real.
 const String _releasePath = '.github/workflows/release.yml';
