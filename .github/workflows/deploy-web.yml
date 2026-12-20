@@ -14,9 +14,12 @@ run-name: >-
 #   - Push to `main`        -> Nightly (`https://nightly.ssbrunner.com`),
 #                              skipped on [skip web] / [skip nightly] or when
 #                              only docs / native-platform paths changed.
-#                              Changes under `deploy/cloudflare/share/**` also
-#                              deploy the single canonical share Worker
-#                              (`https://s.ssbrunner.com`).
+#                              Changes that feed the share protocol generator
+#                              (protocol definitions, generated mirrors, domain
+#                              tables or the assets pointer) also deploy the
+#                              single canonical share Worker
+#                              (`https://s.ssbrunner.com`). Test-only changes
+#                              never trigger a production deployment.
 #   - Push to `vX.Y.Z` tag  -> Stable (`https://app.ssbrunner.com`) web +
 #                              crash-proxy only (share deploys from `main`);
 #                              prerelease tags containing `-` (e.g. v0.4.0-alpha01)
@@ -202,7 +205,7 @@ jobs:
                       ;;
                   esac
                   case "$file" in
-                    deploy/cloudflare/share/*|deploy/cloudflare/package.json|deploy/cloudflare/package-lock.json|.github/workflows/deploy-web.yml)
+                    deploy/cloudflare/share/*|deploy/cloudflare/package.json|deploy/cloudflare/package-lock.json|.github/workflows/deploy-web.yml|protocol/share/*|tool/generate_share_protocol.dart|lib/training/share_protocol/*|lib/contest_type/*|lib/audio/*|lib/training/training_profile.dart|lib/training/difficulty/difficulty_presets.dart|lib/training/session_random.dart|lib/dxcc/generated/prefix_data.g.dart|lib/dxcc/prefix_data.dart|lib/dxcc/prefix_row.dart|lib/dxcc/dxcc_manager.dart|lib/common/normalize_callsign.dart|lib/callsign/*|lib/contest_run/new/contest_answer_generator.dart|assets)
                       deploy_share=true
                       ;;
                   esac
@@ -211,7 +214,7 @@ jobs:
                     # nested READMEs reach this loop when a mixed commit also
                     # touches a native path that `paths-ignore` lets through
                     # (docs/design/ci_docs_path_filtering_design.md §4.4-2).
-                    docs/*|*.md|img/*|LICENSE|windows/*|macos/*|linux/*|android/*|ios/*|tool/packaging/*|deploy/cloudflare/crash-proxy/*|deploy/cloudflare/share/*|deploy/cloudflare/test/*|deploy/cloudflare/waf/*|deploy/cloudflare/scripts/*)
+                    docs/*|*.md|img/*|LICENSE|windows/*|macos/*|linux/*|android/*|ios/*|tool/packaging/*|deploy/cloudflare/crash-proxy/*|deploy/cloudflare/share/*|deploy/cloudflare/test/*|deploy/cloudflare/waf/*|deploy/cloudflare/scripts/*|protocol/share/*|tool/generate_share_protocol.dart|lib/training/share_protocol/*|test/fixtures/share_protocol/*|test/share_protocol/*)
                       ;;
                     *)
                       deploy_web=true

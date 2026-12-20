@@ -1,0 +1,630 @@
+{
+  "schema": 1,
+  "note": "Expected runtime trajectories from design §26. Do not overwrite expectations with an implementation run.",
+  "cases": [
+    {
+      "id": "normal-draw-30",
+      "kind": "normal_draw",
+      "inputs": {
+        "contest": "CQ-WPX",
+        "mode": "run",
+        "generator": 2,
+        "profile": "practice",
+        "qs": 77,
+        "as": 88,
+        "poolPrefixes": {
+          "ZS1": "AF",
+          "JA1": "AS",
+          "DL1": "EU",
+          "K1": "NA",
+          "VK2": "OC",
+          "PY2": "SA"
+        },
+        "suffixes": [
+          "AA",
+          "AB",
+          "AC",
+          "AD",
+          "AE"
+        ],
+        "regionOrder": [
+          "AF",
+          "AS",
+          "EU",
+          "NA",
+          "OC",
+          "SA"
+        ]
+      },
+      "streams": {
+        "practice2.region": {
+          "derivedInitial": 1638362296,
+          "firstOutput": 171277984,
+          "consumed": 25,
+          "finalState": 3329259037
+        },
+        "practice2.call": {
+          "derivedInitial": 1902928162,
+          "firstOutput": 1413721926,
+          "consumed": 24,
+          "finalState": 915752753
+        },
+        "exchange": {
+          "derivedInitial": 254734704,
+          "firstOutput": 4044597232,
+          "consumed": 30,
+          "finalState": 3841038288
+        }
+      },
+      "draws": [
+        {
+          "index": 1,
+          "call": "K1AA",
+          "region": "NA",
+          "exchange": 2826
+        },
+        {
+          "index": 2,
+          "call": "JA1AE",
+          "region": "AS",
+          "exchange": 660
+        },
+        {
+          "index": 3,
+          "call": "VK2AA",
+          "region": "OC",
+          "exchange": 163
+        },
+        {
+          "index": 4,
+          "call": "ZS1AE",
+          "region": "AF",
+          "exchange": 1107
+        },
+        {
+          "index": 5,
+          "call": "PY2AC",
+          "region": "SA",
+          "exchange": 142
+        },
+        {
+          "index": 6,
+          "call": "DL1AE",
+          "region": "EU",
+          "exchange": 618
+        },
+        {
+          "index": 7,
+          "call": "VK2AE",
+          "region": "OC",
+          "exchange": 499
+        },
+        {
+          "index": 8,
+          "call": "JA1AD",
+          "region": "AS",
+          "exchange": 1480
+        },
+        {
+          "index": 9,
+          "call": "DL1AD",
+          "region": "EU",
+          "exchange": 47
+        },
+        {
+          "index": 10,
+          "call": "PY2AA",
+          "region": "SA",
+          "exchange": 2876
+        },
+        {
+          "index": 11,
+          "call": "K1AC",
+          "region": "NA",
+          "exchange": 148
+        },
+        {
+          "index": 12,
+          "call": "ZS1AA",
+          "region": "AF",
+          "exchange": 2509
+        },
+        {
+          "index": 13,
+          "call": "K1AD",
+          "region": "NA",
+          "exchange": 2343
+        },
+        {
+          "index": 14,
+          "call": "PY2AB",
+          "region": "SA",
+          "exchange": 1744
+        },
+        {
+          "index": 15,
+          "call": "VK2AB",
+          "region": "OC",
+          "exchange": 2232
+        },
+        {
+          "index": 16,
+          "call": "DL1AC",
+          "region": "EU",
+          "exchange": 2690
+        },
+        {
+          "index": 17,
+          "call": "JA1AA",
+          "region": "AS",
+          "exchange": 527
+        },
+        {
+          "index": 18,
+          "call": "ZS1AC",
+          "region": "AF",
+          "exchange": 1250
+        },
+        {
+          "index": 19,
+          "call": "PY2AD",
+          "region": "SA",
+          "exchange": 2060
+        },
+        {
+          "index": 20,
+          "call": "VK2AC",
+          "region": "OC",
+          "exchange": 1722
+        },
+        {
+          "index": 21,
+          "call": "ZS1AD",
+          "region": "AF",
+          "exchange": 1562
+        },
+        {
+          "index": 22,
+          "call": "DL1AA",
+          "region": "EU",
+          "exchange": 973
+        },
+        {
+          "index": 23,
+          "call": "JA1AC",
+          "region": "AS",
+          "exchange": 896
+        },
+        {
+          "index": 24,
+          "call": "K1AE",
+          "region": "NA",
+          "exchange": 441
+        },
+        {
+          "index": 25,
+          "call": "DL1AB",
+          "region": "EU",
+          "exchange": 129
+        },
+        {
+          "index": 26,
+          "call": "JA1AB",
+          "region": "AS",
+          "exchange": 2432
+        },
+        {
+          "index": 27,
+          "call": "K1AB",
+          "region": "NA",
+          "exchange": 797
+        },
+        {
+          "index": 28,
+          "call": "VK2AD",
+          "region": "OC",
+          "exchange": 1593
+        },
+        {
+          "index": 29,
+          "call": "ZS1AB",
+          "region": "AF",
+          "exchange": 1658
+        },
+        {
+          "index": 30,
+          "call": "PY2AE",
+          "region": "SA",
+          "exchange": 2683
+        }
+      ],
+      "expected": {
+        "drawCount": 30,
+        "remaining": 0,
+        "regionPerSixDraws": 1,
+        "maxPrefixRegionImbalance": 1,
+        "regionSkipSixthNoRandom": true,
+        "singleCandidateNoRandom": true
+      }
+    },
+    {
+      "id": "normal-draw-31-exhausted",
+      "kind": "normal_draw_exhausted",
+      "inputs": {
+        "afterCase": "normal-draw-30"
+      },
+      "requestNumber": 31,
+      "expected": {
+        "rejected": true,
+        "reason": "exhausted",
+        "createsAnswer": false
+      }
+    },
+    {
+      "id": "unbiased-rejection",
+      "kind": "unbiased_rejection",
+      "candidates": 6,
+      "inputs": [
+        4294967295,
+        7
+      ],
+      "mappingRule": "subtract-one-then-modulo",
+      "expectedIndex": 0,
+      "expected": {
+        "discardedFirst": true,
+        "selectedIndex": 0,
+        "acceptedValue": 6
+      }
+    },
+    {
+      "id": "single-candidate-no-random",
+      "kind": "single_candidate",
+      "candidates": 1,
+      "randomRequests": 0,
+      "expected": {
+        "randomRequests": 0,
+        "selectedIndex": 0
+      }
+    },
+    {
+      "id": "pool-and-pileup",
+      "kind": "pool_and_pileup",
+      "note": "Letters A..F abbreviate DL1AA..DL1AF except first trajectory where full callsigns are listed.",
+      "steps": [
+        {
+          "id": "asia-completion-order",
+          "initial": {
+            "AF": [
+              "ZS1AA"
+            ],
+            "AS": [
+              "JA1AA",
+              "JA1AB"
+            ],
+            "EU": [
+              "DL1AA",
+              "DL1AB",
+              "DL1AC"
+            ]
+          },
+          "actions": [
+            "complete_each"
+          ],
+          "expectedOrder": [
+            "ZS1AA",
+            "DL1AC",
+            "JA1AA",
+            "JA1AB",
+            "DL1AB",
+            "DL1AA"
+          ],
+          "expectedDrawCounts": {
+            "AF": 1,
+            "AS": 2,
+            "EU": 3,
+            "NA": 0,
+            "OC": 0,
+            "SA": 0
+          }
+        },
+        {
+          "id": "single-mode-skip-twice",
+          "initial": [
+            "A",
+            "B",
+            "C"
+          ],
+          "actions": [
+            "skip",
+            "skip",
+            "complete_all"
+          ],
+          "expectedMainSequence": [
+            "C",
+            "A",
+            "C",
+            "B",
+            "A"
+          ],
+          "candidatePoolsAfterSkip": [
+            [
+              "B",
+              "C"
+            ],
+            [
+              "B",
+              "A"
+            ]
+          ],
+          "expectedNoDuplicatesInPool": true
+        },
+        {
+          "id": "single-mode-relisten-skip-complete",
+          "initial": [
+            "A"
+          ],
+          "actions": [
+            "relisten",
+            "skip",
+            "complete"
+          ],
+          "firstAnswer": {
+            "call": "A",
+            "exchange": 2826
+          },
+          "relistenAnswer": {
+            "call": "A",
+            "exchange": 2826
+          },
+          "afterSkipAnswer": {
+            "call": "A",
+            "exchange": 660
+          },
+          "expectedRandomAdvance": {
+            "relisten": 0,
+            "skip": 1,
+            "afterCompletionExhausted": true
+          }
+        },
+        {
+          "id": "pileup-whole-group-swap",
+          "initial": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "E",
+            "F"
+          ],
+          "groupSize": 3,
+          "actions": [
+            "whole_group_swap"
+          ],
+          "firstGroup": [
+            "F",
+            "E",
+            "B"
+          ],
+          "candidatesAfterFirstGroup": [
+            "A",
+            "D",
+            "C"
+          ],
+          "newGroup": [
+            "D",
+            "A",
+            "C"
+          ],
+          "returnedCandidates": [
+            "F",
+            "E",
+            "B"
+          ],
+          "firstSixExchanges": [
+            2826,
+            660,
+            163,
+            1107,
+            142,
+            618
+          ]
+        },
+        {
+          "id": "pileup-abandon-f",
+          "initial": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "E",
+            "F"
+          ],
+          "groupSize": 3,
+          "actions": [
+            "abandon_F",
+            "swap_group"
+          ],
+          "newGroup": [
+            "D",
+            "F",
+            "E"
+          ],
+          "candidates": [
+            "A",
+            "C",
+            "B"
+          ],
+          "exchanges": {
+            "D": 1107,
+            "F": 2826,
+            "E": 660
+          },
+          "onlyDConsumesNewDraw": true
+        },
+        {
+          "id": "pileup-rotate-three",
+          "initial": [
+            "A",
+            "B",
+            "C"
+          ],
+          "groupSize": 3,
+          "actions": [
+            "whole_group_swap"
+          ],
+          "firstGroup": [
+            "C",
+            "A",
+            "B"
+          ],
+          "newGroup": [
+            "A",
+            "B",
+            "C"
+          ],
+          "candidates": [],
+          "preserveExchanges": true,
+          "rotationRandomConsumed": 0
+        }
+      ],
+      "expected": {
+        "stepCount": 6
+      }
+    },
+    {
+      "id": "phonics-mixed-rx1-us",
+      "kind": "phonics_mixed",
+      "label": "ph1|rx|1|US|K1ABC|call",
+      "as": 88,
+      "ph": "mixed",
+      "accent": "US",
+      "receiverNumber": 1,
+      "calledCallsign": "K1ABC",
+      "derivedInitial": 1648010486,
+      "expectedDirectories": [
+        "Alphabet",
+        "Number",
+        "ICAO",
+        "Location",
+        "ICAO"
+      ],
+      "expected": {
+        "randomConsumedOnlyOnAlphabet": true
+      }
+    },
+    {
+      "id": "phonics-mixed-rx1-ru",
+      "kind": "phonics_mixed",
+      "label": "ph1|rx|1|RU|H1ABC|call",
+      "as": 88,
+      "ph": "mixed",
+      "accent": "RU",
+      "receiverNumber": 1,
+      "calledCallsign": "H1ABC",
+      "derivedInitial": 1228441812,
+      "expectedDirectories": [
+        "ICAO",
+        "Number",
+        "ICAO",
+        "ICAO",
+        "ICAO"
+      ],
+      "expected": {
+        "randomConsumedOnlyOnAlphabet": true
+      }
+    },
+    {
+      "id": "phonics-mixed-rx2-us",
+      "kind": "phonics_mixed",
+      "label": "ph1|rx|2|US|K1ABC|call",
+      "as": 88,
+      "ph": "mixed",
+      "accent": "US",
+      "receiverNumber": 2,
+      "calledCallsign": "K1ABC",
+      "derivedInitial": 1008078647,
+      "expectedDirectories": [
+        "ICAO",
+        "Number",
+        "Location",
+        "Location",
+        "Location"
+      ],
+      "expected": {
+        "randomConsumedOnlyOnAlphabet": true
+      }
+    },
+    {
+      "id": "phonics-mixed-invariants",
+      "kind": "phonics_mixed",
+      "label": "ph1|rx|2|US|K1ABC|call",
+      "as": 88,
+      "ph": "mixed",
+      "accent": "US",
+      "receiverNumber": 2,
+      "calledCallsign": "K1ABC",
+      "derivedInitial": 1008078647,
+      "expectedDirectories": [
+        "ICAO",
+        "Number",
+        "Location",
+        "Location",
+        "Location"
+      ],
+      "invariants": [
+        "insert_two_relistens_between_row1_and_row3_keeps_row3_result",
+        "receiving_own_callsign_uses_address_stream_not_rx_stream",
+        "cancelled_preload_does_not_consume_random",
+        "reordered_asset_load_completion_does_not_change_choices",
+        "standard_and_location_do_not_consume_mixed_stream"
+      ],
+      "expected": {
+        "row3UnchangedAfterNoise": true
+      }
+    },
+    {
+      "id": "fault-injection-checklist",
+      "kind": "fault_injection",
+      "scenarios": [
+        {
+          "id": "empty-after-continent-grouping",
+          "injection": "callsign_pool_nonempty_but_all_filtered",
+          "requirement": "do_not_start; report pool unavailable; do not generate first answer"
+        },
+        {
+          "id": "replace-confirmation-races",
+          "injection": "revision_changed_double_start_other_tab_transfer",
+          "requirement": "at_most_one_write_and_start; stale_confirmation_cannot_clear_new_intent"
+        },
+        {
+          "id": "standby-write-or-migration-crash",
+          "injection": "write_new_standby_fails_or_crash_mid_migration",
+          "requirement": "old_intent_recoverable; cleanup_never_resurrects_consumed_record"
+        },
+        {
+          "id": "first-answer-preparation-fails",
+          "injection": "missing_asset_key_binding_cancel_resource_version_change",
+          "requirement": "release_temps_keep_retryable_snapshot_or_explicit_cancel_no_normal_training"
+        },
+        {
+          "id": "transaction-interrupt-points",
+          "injection": "after_header_after_first_answer_before_consuming_standby",
+          "requirement": "no_half_start_record; restart_keeps_original_standby"
+        },
+        {
+          "id": "post-commit-notification-loss",
+          "injection": "notification_lost_device_disconnect_process_exit",
+          "requirement": "single_runId_header_first_answer; no_duplicate_start_or_fake_completion"
+        },
+        {
+          "id": "backup-roundtrip",
+          "injection": "event_history_recent30_backup_roundtrip",
+          "requirement": "preserve_new_behavior_identity_and_ph; old_records_remain_read_only; standby_not_exported"
+        }
+      ],
+      "expected": {
+        "scenarioCount": 7
+      }
+    }
+  ]
+}
