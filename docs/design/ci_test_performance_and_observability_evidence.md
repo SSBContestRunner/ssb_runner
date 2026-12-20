@@ -190,3 +190,29 @@
 - P50 ≤ 210 s、P95 ≤ 270 s 是趋势目标，需要 20 个可比 CI 样本后由 `timing-trend`
   判定；本次不宣称达成，也不因单次绿色放低 300 秒门禁。
 - 300 秒预算、随机种子、每 CPU 执行器、覆盖率和所有检查名称保持不变。
+## 5. 测试文件合并恢复 300 秒预算余量（2026-12-21）
+
+> 触发：PR #216 全量 323.10 s（2,495 用例 / 187 文件）超预算 23.10 s，`CI Gate` 连带失败；此前 main 推送样本 289.3 s 仅余 10.7 s。对比同规模运行，套件本身无行为回归，根因是 #206/#213 新增 37 个独立测试文件使发现文件数从 #210 合并后的 150 升到 187，叠加 runner 吞吐波动后 main 基线贴近 300 秒上限。
+> 基线：`main@3da1b9d53e67a12718b930fb20cad3037f6c13a0`。候选：分支 `perf/test-suite-headroom`。
+
+### 实施内容
+
+- 将 123 个独立小测试文件（#206/#213 新增 33 个、既有 90 个）改名为 `*_test_case.dart`，新增 17 个 `*_merged_test.dart` 入口并扩展 3 个既有入口（training、db、contest_run）；监听复盘 UI 拆为 detail、detail_controls、history、blind 四个入口，避免单文件串行化尾部。
+- 发现的测试文件数 **187 → 81**；用例数保持 2,493（main 基线，PR #216 为 2,495）。未跳过用例、未删断言、未改动计时边界、随机种子或并发配置。
+- 为隔离同进程全局状态，以下文件保留独立入口：`test/audio/payload_to_audio_cache_test.dart`（已知随机序缓存污染）、`test/platform/crash/crash_reporter_native_test.dart` 与 `test/platform/logging/log_bootstrap_native_test.dart`（同 isolate 会污染 HTTP mock / 启动阶段状态）、`test/logging/log_session_test.dart`、`test/logging/crash_payload_test.dart`、`test/logging/crash_payload_offline_test.dart`（`PackageInfo` 版本串单例）、`test/share_payload_difficulty_test.dart` 及 4 个未合并的新文件。
+- `test/platform/compute_pool_test_case.dart` 一处堆栈断言随文件改名同步为 `compute_pool_test_case.dart`，断言目标不变。
+- 随机序验证：20 个合并入口在种子 `990400982`、`20261219`、`1891782605`、`123456`、`7777777` 上共 1,440 个用例全部通过；全量本地种子 `3949801806` 通过 2,493 个用例。
+
+### 成对测量
+
+环境：macOS arm64（Apple M1 Max，10 逻辑 CPU，64 GiB），Flutter 3.50.3 / Dart 3.14.3；命令 `flutter test --no-pub --concurrency=4 --test-randomize-ordering-seed=<seed> --reporter=json`。定向批为原 126 个文件（1,440 用例）对 20 个合并入口（1,440 用例），每侧预热一次，第 1 对 B→C、第 2 对 C→B、第 3 对 B→C。本机 `flutter test` 完成后进程不退出，计时在 JSON 报告器 `done` 事件到达时记录（同时给出 `done_ms` 与含进程启动的墙钟秒数）：
+
+| 对 | 种子 | 基线墙钟 s | 候选墙钟 s | 差值 s | 基线 `done_ms` | 候选 `done_ms` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3949801806 | 48.90 | 25.67 | 23.23 | 47,121 | 24,376 |
+| 2 | 990400982 | 48.72 | 25.87 | 22.85 | 46,902 | 24,556 |
+| 3 | 20261219 | 48.74 | 25.56 | 23.18 | 46,968 | 24,261 |
+
+- 墙钟差值中位数 **23.18 s**（−47.4%）；最慢候选样本 25.87 s（最慢基线 48.90 s）。
+- 本地全量（seed `3949801806`）：基线 187 文件 2,493 用例 `done_ms` 88,863 / 墙钟 90.74 s；候选 81 文件 2,493 用例 `done_ms` 64,067 / 墙钟 65.70 s（−24.8 s / −27.3%）。
+- 限制：本地结果用于对照实验；CI 实际全量耗时以 PR 的 `test-timing-<run_id>-<run_attempt>` 产物为准。P50 ≤ 210 s / P95 ≤ 270 s 为 20 个可比样本后的趋势目标，单次绿色不代表目标达成。

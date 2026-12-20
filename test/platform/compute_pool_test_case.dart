@@ -324,7 +324,7 @@ void main() {
       expect(caught, isA<FormatException>());
       expect((caught! as FormatException).message, 'bad payload');
       expect(caughtStack, isNotNull);
-      expect(caughtStack.toString(), contains('compute_pool_test.dart'));
+      expect(caughtStack.toString(), contains('compute_pool_test_case.dart'));
       expect(await pool.execute(() => _square(8)), 64);
     });
 
