@@ -115,7 +115,7 @@ void main() {
     test('every vector stays inside the QR density budget', () {
       for (final raw in _fixtures()['vectors'] as List<dynamic>) {
         final token = (raw as Map<String, dynamic>)['token'] as String;
-        expect(token.length, lessThan(300));
+        expect(token.length, lessThanOrEqualTo(SharePayload.maxTokenLength));
       }
     });
   });
@@ -321,7 +321,7 @@ void main() {
         'https://nightly.ssbrunner.com/?challenge=v1:${payload.token}',
       );
       expect(payload.challengeToken, 'SSB-CHALLENGE-v1:${payload.token}');
-      expect(payload.version, SharePayload.protocolVersion);
+      expect(payload.version, SharePayload.v1ProtocolVersion);
     });
 
     test('uses canonical s.ssbrunner.com even on nightly release channel', () {

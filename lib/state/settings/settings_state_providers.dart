@@ -5,6 +5,7 @@ import 'package:ssb_runner/common/constants.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/settings/settings_snapshot.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_selection.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/training_profile.dart';
@@ -48,6 +49,11 @@ class _SettingsNotifier extends Notifier<SettingsSnapshot> {
         difficultyId: settings.effectiveDifficultyId,
       ),
       duration: settings.contestDuration,
+      difficulty: SettingsDifficulty(
+        selection: settings.difficultySelection,
+        issue: settings.difficultyRecordIssue,
+        planned: settings.plannedDifficulty,
+      ),
     ),
     audio: SettingsAudio(
       phonicType: settings.phonicType,
@@ -92,6 +98,10 @@ class _SettingsNotifier extends Notifier<SettingsSnapshot> {
     }
     _settings.difficulty = value;
   }
+
+  /// Saves the whole difficulty selection; false keeps the previous state.
+  Future<bool> saveDifficultySelection(DifficultySelection selection) =>
+      _settings.saveDifficultySelection(selection);
 
   /// Clamps [raw] to the per-run maximum and reports whether that truncated it,
   /// so the caller can show the limit warning without the notifier owning UI.

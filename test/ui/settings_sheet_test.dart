@@ -26,6 +26,7 @@ import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_run_result.dart';
 import 'package:ssb_runner/training/training_session.dart';
+import 'package:ssb_runner/ui/main_page/settings/settings_difficulty_controls.dart';
 import 'package:ssb_runner/ui/main_page/settings_select_field.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
@@ -116,7 +117,11 @@ void main() {
     expect(find.text('Pile-up'), findsOneWidget);
     expect(find.text('Callers answer your CQ in sequence.'), findsOneWidget);
     expect(find.text('Duration'), findsOneWidget);
-    expect(find.text('Difficulty'), findsOneWidget);
+    expect(find.text('Training environment'), findsOneWidget);
+    expect(find.text('Beginner'), findsWidgets);
+    expect(find.text('Standard'), findsWidgets);
+    expect(find.text('Advanced'), findsWidgets);
+    expect(find.text('Custom'), findsWidgets);
 
     await _openTab(tester, 'Audio');
     expect(find.textContaining('Incoming audio'), findsOneWidget);
@@ -455,11 +460,11 @@ void main() {
       );
       expect(
         tester
-            .widget<SettingsSelectField<TrainingDifficulty>>(
-              find.byType(SettingsSelectField<TrainingDifficulty>),
+            .widget<DifficultySegmented<String>>(
+              find.byType(DifficultySegmented<String>),
             )
-            .enabled,
-        isFalse,
+            .onChanged,
+        isNull,
       );
 
       await tester.tap(find.text('Cancel replay'));

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 /// Mode, duration and difficulty of one training projection.
@@ -14,7 +15,9 @@ class TrainingRunOptions {
 
   final TrainingMode mode;
   final int duration;
-  final TrainingDifficulty difficulty;
+
+  /// Resolved difficulty of the run (official preset or custom profile).
+  final ResolvedDifficulty difficulty;
 }
 
 /// Phonic type, accent and volume of one training projection.
@@ -50,7 +53,12 @@ class TrainingOptions {
 
   int get duration => run.duration;
 
-  TrainingDifficulty get difficulty => run.difficulty;
+  TrainingDifficulty get difficulty =>
+      TrainingDifficulty.fromId(run.difficulty.identity.sourcePresetId);
+
+  ResolvedDifficulty get resolvedDifficulty => run.difficulty;
+
+  String get difficultyId => run.difficulty.identity.presetId;
 
   PhonicType get phonicType => audio.phonicType;
 

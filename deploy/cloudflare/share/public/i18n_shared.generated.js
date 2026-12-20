@@ -54,6 +54,7 @@
         "reportMetrics": "总分 {score} | {qso} QSO | {rate}/h | 准确率 {accuracy}% | 时长 {duration}",
         "reportDetails": "明细：呼号错 {callErrors} · 交换错 {exchangeErrors} · 重复 {duplicates} · 暂停 {pauseCount} 次 ({paused}) | 种子 #{seed}",
         "reportChallenge": "来挑战同一套题：{url}",
+        "customFrom": "自定义（基于 {source}）",
         "modes": {
           "run": "主叫",
           "search-and-pounce": "搜索应答",
@@ -62,7 +63,8 @@
         "diffs": {
           "beginner": "入门",
           "standard": "标准",
-          "advanced": "进阶"
+          "advanced": "进阶",
+          "custom": "自定义"
         },
         "accents": {
           "auto": "自动",
@@ -109,6 +111,7 @@
         "reportMetrics": "總分 {score} | {qso} QSO | {rate}/h | 準確率 {accuracy}% | 時長 {duration}",
         "reportDetails": "明細：呼號錯 {callErrors} · 交換錯 {exchangeErrors} · 重複 {duplicates} · 暫停 {pauseCount} 次 ({paused}) | 種子 #{seed}",
         "reportChallenge": "來挑戰同一套題：{url}",
+        "customFrom": "自訂（基於 {source}）",
         "modes": {
           "run": "主叫",
           "search-and-pounce": "搜尋應答",
@@ -117,7 +120,8 @@
         "diffs": {
           "beginner": "入門",
           "standard": "標準",
-          "advanced": "進階"
+          "advanced": "進階",
+          "custom": "自訂"
         },
         "accents": {
           "auto": "自動",
@@ -164,6 +168,7 @@
         "reportMetrics": "Score {score} | {qso} QSO | {rate}/h | Accuracy {accuracy}% | {duration}",
         "reportDetails": "Details: call errors {callErrors} · exchange errors {exchangeErrors} · duplicates {duplicates} · pauses {pauseCount} ({paused}) | seed #{seed}",
         "reportChallenge": "Take the same challenge: {url}",
+        "customFrom": "Custom (from {source})",
         "modes": {
           "run": "Run",
           "search-and-pounce": "S&P",
@@ -172,7 +177,8 @@
         "diffs": {
           "beginner": "Beginner",
           "standard": "Standard",
-          "advanced": "Advanced"
+          "advanced": "Advanced",
+          "custom": "Custom"
         },
         "accents": {
           "auto": "Auto",
@@ -219,6 +225,7 @@
         "reportMetrics": "スコア {score} | {qso} QSO | {rate}/h | 正解率 {accuracy}% | 時間 {duration}",
         "reportDetails": "詳細: コール誤り {callErrors} · 交換誤り {exchangeErrors} · 重複 {duplicates} · 一時停止 {pauseCount} 回 ({paused}) | シード #{seed}",
         "reportChallenge": "同じ問題に挑戦: {url}",
+        "customFrom": "カスタム（{source} ベース）",
         "modes": {
           "run": "ランモード",
           "search-and-pounce": "S&P",
@@ -227,7 +234,8 @@
         "diffs": {
           "beginner": "初級",
           "standard": "標準",
-          "advanced": "上級"
+          "advanced": "上級",
+          "custom": "カスタム"
         },
         "accents": {
           "auto": "自動",

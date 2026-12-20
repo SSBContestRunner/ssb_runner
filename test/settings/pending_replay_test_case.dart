@@ -206,7 +206,9 @@ void main() {
     final settings = await _settings();
     final before = settings.settingsRevision.value;
 
-    settings.difficulty = TrainingDifficulty.advanced;
+    await settings.saveDifficultySelection(
+      settings.difficultySelection.selectPreset(TrainingDifficulty.advanced.id),
+    );
     final accent = settings.incomingAccent;
     final phonicType = settings.phonicType;
     // Writing an unchanged value still counts as a revision bump.

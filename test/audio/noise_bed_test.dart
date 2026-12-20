@@ -102,15 +102,23 @@ void main() {
       ),
     );
     for (final difficulty in TrainingDifficulty.values) {
+      final env = difficulty.resolve(TrainingMode.run).environment;
+      final adjacent = env.adjacent;
       final bed = _noiseBed(
         seed: 41,
         layers: NoiseBedLayers(
           qrn: NoiseBedQrn(
-            perSecond: difficulty.qrnRate,
-            peakDb: difficulty.qrnPeakDb,
+            perSecond: env.qrn?.rate ?? 0,
+            peakDb: env.qrn?.db ?? 0,
           ),
-          interference: difficulty.interference,
-          adjacentBabbleDb: difficulty.adjacentBabbleDb,
+          interference: {
+            if (env.qrm.beatWhistleDb != null || env.qrm.cwDb != null)
+              NoiseInterference.heterodyneWhistle,
+            if (env.qrm.offsetSpeechDb != null) NoiseInterference.mainsHum,
+            if (env.qrm.rttyDb != null) NoiseInterference.digitalHash,
+            if (adjacent != null) NoiseInterference.adjacentChannelBabble,
+          },
+          adjacentBabbleDb: adjacent?.splatterDb,
         ),
       );
       // The mean RMS is dominated by transient whistles, so the guard uses the

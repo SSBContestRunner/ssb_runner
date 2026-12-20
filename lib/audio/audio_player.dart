@@ -226,9 +226,13 @@ class AudioPlayer {
     if (profile == null) {
       _bedWanted = false;
       unawaited(_engine.stopNoiseBed().catchError((_) {}));
-    } else {
+    } else if (profile.hasEnvironmentBed) {
       _bedWanted = true;
       _ensureNoiseBed();
+    } else {
+      // Every environment source is off: no bed to render, upload or wait for.
+      _bedWanted = false;
+      unawaited(_engine.stopNoiseBed().catchError((_) {}));
     }
   }
 
@@ -279,7 +283,7 @@ class AudioPlayer {
     _playStartedAt = DateTime.now();
     _lastFinishedAt = null;
     _firstSegmentLogged = false;
-    if (_trainingProfile != null) {
+    if (_trainingProfile?.hasEnvironmentBed ?? false) {
       _bedWanted = true;
       _ensureNoiseBed();
     }

@@ -6,7 +6,18 @@ import 'package:ssb_runner/audio/noise_bed.dart';
 import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
 import 'package:ssb_runner/platform/audio/noise_bed_renderer_base.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 import 'package:ssb_runner/training/training_profile.dart';
+
+final ResolvedDifficulty _standard = TrainingDifficulty.standard.resolve(
+  TrainingMode.run,
+);
+final ResolvedDifficulty _advanced = TrainingDifficulty.advanced.resolve(
+  TrainingMode.run,
+);
+final ResolvedDifficulty _beginner = TrainingDifficulty.beginner.resolve(
+  TrainingMode.run,
+);
 
 void main() {
   test(
@@ -15,18 +26,15 @@ void main() {
       final renderer = _FakeRenderer();
       final prewarmer = NoiseBedPrewarmer(renderer: renderer);
 
-      await prewarmer.prepare(
-        difficulty: TrainingDifficulty.standard,
-        audioSeed: 42,
-      );
+      await prewarmer.prepare(difficulty: _standard, audioSeed: 42);
 
       expect(renderer.calls, 1);
       expect(renderer.lastDuration, const Duration(seconds: 30));
-      final prepared = prewarmer.preparedFor(TrainingDifficulty.standard, 42);
+      final prepared = prewarmer.preparedFor(_standard, 42);
       expect(prepared, isNotNull);
       expect(prepared!.rms, noiseBedReferenceRms);
-      expect(prewarmer.preparedFor(TrainingDifficulty.advanced, 42), isNull);
-      expect(prewarmer.preparedFor(TrainingDifficulty.standard, 43), isNull);
+      expect(prewarmer.preparedFor(_advanced, 42), isNull);
+      expect(prewarmer.preparedFor(_standard, 43), isNull);
     },
   );
 
@@ -34,14 +42,8 @@ void main() {
     final renderer = _FakeRenderer();
     final prewarmer = NoiseBedPrewarmer(renderer: renderer);
 
-    await prewarmer.prepare(
-      difficulty: TrainingDifficulty.standard,
-      audioSeed: 7,
-    );
-    await prewarmer.prepare(
-      difficulty: TrainingDifficulty.standard,
-      audioSeed: 7,
-    );
+    await prewarmer.prepare(difficulty: _standard, audioSeed: 7);
+    await prewarmer.prepare(difficulty: _standard, audioSeed: 7);
 
     expect(renderer.calls, 1);
   });
@@ -49,62 +51,44 @@ void main() {
   test('a claimed random seed is handed out only once', () async {
     final renderer = _FakeRenderer();
     final prewarmer = NoiseBedPrewarmer(renderer: renderer);
-    await prewarmer.prepare(
-      difficulty: TrainingDifficulty.standard,
-      audioSeed: 99,
-    );
+    await prewarmer.prepare(difficulty: _standard, audioSeed: 99);
 
-    expect(prewarmer.claimAudioSeed(TrainingDifficulty.standard), 99);
-    expect(prewarmer.claimAudioSeed(TrainingDifficulty.standard), isNull);
-    expect(prewarmer.claimAudioSeed(TrainingDifficulty.beginner), isNull);
+    expect(prewarmer.claimAudioSeed(_standard), 99);
+    expect(prewarmer.claimAudioSeed(_standard), isNull);
+    expect(prewarmer.claimAudioSeed(_beginner), isNull);
   });
 
   test('preparing a new seed replaces the slot and unclaims it', () async {
     final renderer = _FakeRenderer();
     final prewarmer = NoiseBedPrewarmer(renderer: renderer);
-    await prewarmer.prepare(
-      difficulty: TrainingDifficulty.standard,
-      audioSeed: 1,
-    );
-    prewarmer.claimAudioSeed(TrainingDifficulty.standard);
+    await prewarmer.prepare(difficulty: _standard, audioSeed: 1);
+    prewarmer.claimAudioSeed(_standard);
 
-    await prewarmer.prepare(
-      difficulty: TrainingDifficulty.standard,
-      audioSeed: 2,
-    );
+    await prewarmer.prepare(difficulty: _standard, audioSeed: 2);
 
     expect(renderer.calls, 2);
-    expect(prewarmer.claimAudioSeed(TrainingDifficulty.standard), 2);
-    expect(prewarmer.preparedFor(TrainingDifficulty.standard, 1), isNull);
+    expect(prewarmer.claimAudioSeed(_standard), 2);
+    expect(prewarmer.preparedFor(_standard, 1), isNull);
   });
 
   test('cancel drops the slot and invalidates the in-flight render', () async {
     final renderer = _FakeRenderer(manual: true);
     final prewarmer = NoiseBedPrewarmer(renderer: renderer);
 
-    final pending = prewarmer.prepare(
-      difficulty: TrainingDifficulty.standard,
-      audioSeed: 5,
-    );
+    final pending = prewarmer.prepare(difficulty: _standard, audioSeed: 5);
     prewarmer.cancel();
     await pending;
     renderer.complete();
 
-    expect(prewarmer.preparedFor(TrainingDifficulty.standard, 5), isNull);
+    expect(prewarmer.preparedFor(_standard, 5), isNull);
   });
 
   test('a repeated request for the in-flight slot reuses the render', () async {
     final renderer = _ControlledRenderer();
     final prewarmer = NoiseBedPrewarmer(renderer: renderer);
 
-    final first = prewarmer.prepare(
-      difficulty: TrainingDifficulty.standard,
-      audioSeed: 7,
-    );
-    final second = prewarmer.prepare(
-      difficulty: TrainingDifficulty.standard,
-      audioSeed: 7,
-    );
+    final first = prewarmer.prepare(difficulty: _standard, audioSeed: 7);
+    final second = prewarmer.prepare(difficulty: _standard, audioSeed: 7);
     expect(renderer.pending, hasLength(1));
     expect(prewarmer.isPreparing, isTrue);
 
@@ -112,21 +96,15 @@ void main() {
     await Future.wait(<Future<void>>[first, second]);
 
     expect(prewarmer.isPreparing, isFalse);
-    expect(prewarmer.preparedFor(TrainingDifficulty.standard, 7), isNotNull);
+    expect(prewarmer.preparedFor(_standard, 7), isNotNull);
   });
 
   test('a newer request supersedes an in-flight render', () async {
     final renderer = _ControlledRenderer();
     final prewarmer = NoiseBedPrewarmer(renderer: renderer);
 
-    final stale = prewarmer.prepare(
-      difficulty: TrainingDifficulty.standard,
-      audioSeed: 1,
-    );
-    final current = prewarmer.prepare(
-      difficulty: TrainingDifficulty.standard,
-      audioSeed: 2,
-    );
+    final stale = prewarmer.prepare(difficulty: _standard, audioSeed: 1);
+    final current = prewarmer.prepare(difficulty: _standard, audioSeed: 2);
     expect(renderer.pending, hasLength(2));
     expect(prewarmer.isPreparing, isTrue);
 
@@ -143,11 +121,8 @@ void main() {
     final prepared = prewarmer.prepared;
     expect(prepared, isNotNull);
     expect(prepared!.audioSeed, 2);
-    expect(prewarmer.preparedFor(TrainingDifficulty.standard, 1), isNull);
-    expect(
-      prewarmer.preparedFor(TrainingDifficulty.standard, 2),
-      same(prepared),
-    );
+    expect(prewarmer.preparedFor(_standard, 1), isNull);
+    expect(prewarmer.preparedFor(_standard, 2), same(prepared));
   });
 }
 

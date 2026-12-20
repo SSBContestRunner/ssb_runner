@@ -189,7 +189,7 @@ ContestAnswerGenerator _generator({
     contestType: _FixedContestType(),
     profile: AnswerProfile(
       mode: mode,
-      difficulty: TrainingDifficulty.beginner,
+      difficulty: TrainingDifficulty.beginner.resolve(mode),
       skipPolicy: skipPolicy,
     ),
     random: SessionRandom(7),

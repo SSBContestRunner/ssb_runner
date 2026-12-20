@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_planning.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_record.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_selection.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 
@@ -18,6 +21,20 @@ class SettingsSelection {
   final String difficultyId;
 }
 
+/// Difficulty choice, stored-record health and the next-run decision.
+@immutable
+class SettingsDifficulty {
+  const new({
+    required this.selection,
+    required this.issue,
+    required this.planned,
+  });
+
+  final DifficultySelection selection;
+  final DifficultyRecordIssue issue;
+  final PlannedDifficulty planned;
+}
+
 /// Contest-related settings of one revision.
 @immutable
 class SettingsContest {
@@ -25,6 +42,7 @@ class SettingsContest {
     required this.selection,
     required this.effective,
     required this.duration,
+    required this.difficulty,
   });
 
   /// What the operator picked in the settings sheet.
@@ -34,6 +52,7 @@ class SettingsContest {
   final SettingsSelection effective;
 
   final int duration;
+  final SettingsDifficulty difficulty;
 }
 
 /// Audio-related settings of one revision.
@@ -109,6 +128,12 @@ class SettingsSnapshot {
   String get effectiveDifficultyId => contest.effective.difficultyId;
 
   int get contestDuration => contest.duration;
+
+  DifficultySelection get difficultySelection => contest.difficulty.selection;
+
+  DifficultyRecordIssue get difficultyRecordIssue => contest.difficulty.issue;
+
+  PlannedDifficulty get plannedDifficulty => contest.difficulty.planned;
 
   PhonicType get phonicType => audio.phonicType;
 

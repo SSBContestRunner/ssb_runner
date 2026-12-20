@@ -4,7 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:ssb_runner/contest_run/new/contest_state_playback_ports.dart';
 import 'package:ssb_runner/contest_run/new/contest_state_ports.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 
 part 'contest_state_change_handler_effect.dart';
 part 'contest_state_change_handler_prepared.dart';
@@ -95,7 +95,7 @@ class ContestHandlerOptions {
   final ContestHandlerTiming timing;
 
   /// Frozen audio seed and difficulty used for reproducible pile-up timing.
-  final ({int audioSeed, TrainingDifficulty? difficulty})? pileup;
+  final ({int audioSeed, ResolvedDifficulty? difficulty})? pileup;
 }
 
 /// The state and lifecycle every part of the runner shares.
@@ -135,7 +135,7 @@ abstract class ContestHandlerBase {
   final void Function(String reason)? _onAnswersExhausted;
   final Duration _retryTimeout;
   final int _audioSeed;
-  final TrainingDifficulty? _difficulty;
+  final ResolvedDifficulty? _difficulty;
 
   /// Creates the one pending no-match replay timer.
   final Timer Function(Duration delay, void Function() callback)

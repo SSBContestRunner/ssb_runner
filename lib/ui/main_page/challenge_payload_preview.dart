@@ -35,7 +35,10 @@ class ChallengePayloadPreview extends StatelessWidget {
             l10n.challengeArmedDetail(
               contest,
               l10n.trainingModeLabelById(payload.modeId),
-              l10n.trainingDifficultyLabelById(payload.difficultyId),
+              l10n.difficultyNameById(
+                payload.difficultyId,
+                snapshot: payload.difficultySnapshot,
+              ),
               payload.durationMinutes,
             ),
             style: Theme.of(context).textTheme.bodySmall,

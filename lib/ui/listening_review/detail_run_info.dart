@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_snapshot.dart';
 import 'package:ssb_runner/training/listening_review/practice_run_models.dart';
+import 'package:ssb_runner/training/session_review.dart';
 
 class DetailRunInfo extends StatelessWidget {
   const new({super.key, required this.entry, required this.counts});
@@ -94,11 +96,23 @@ class DetailRunInfo extends StatelessWidget {
   String _difficultyName(AppLocalizations l10n, PracticeRunSummary s) {
     final id = s.setup.difficultyId;
     if (id == null) return l10n.historyUnknownValue;
+    final snapshot = id == 'custom' ? _snapshotFromReview() : null;
     return switch (id) {
       'beginner' ||
       'standard' ||
-      'advanced' => l10n.trainingDifficultyLabelById(id),
+      'advanced' ||
+      'custom' => l10n.difficultyNameById(id, snapshot: snapshot),
       _ => l10n.historyUnknownValue,
     };
+  }
+
+  DifficultySnapshot? _snapshotFromReview() {
+    final json = entry.reviewJson;
+    if (json == null) return null;
+    try {
+      return TrainingRunReview.decode(json).metadata.difficultySnapshot;
+    } on Object {
+      return null;
+    }
   }
 }

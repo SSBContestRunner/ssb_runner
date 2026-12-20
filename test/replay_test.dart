@@ -29,17 +29,18 @@ void main() {
   });
 
   test('changing the audio seed leaves the question sequence untouched', () {
+    final resolved = TrainingDifficulty.standard.resolve(TrainingMode.run);
     final profileA = AudioTrainingEffects(
-      const AudioTrainingProfile(
-        difficulty: TrainingDifficulty.standard,
-        seeds: TrainingSeeds(questionSeed: 3, audioSeed: 3),
+      AudioTrainingProfile.resolved(
+        resolved: resolved,
+        seeds: const TrainingSeeds(questionSeed: 3, audioSeed: 3),
         volume: 1,
       ),
     ).apply(_pcm());
     final profileB = AudioTrainingEffects(
-      const AudioTrainingProfile(
-        difficulty: TrainingDifficulty.standard,
-        seeds: TrainingSeeds(questionSeed: 3, audioSeed: 999),
+      AudioTrainingProfile.resolved(
+        resolved: resolved,
+        seeds: const TrainingSeeds(questionSeed: 3, audioSeed: 999),
         volume: 1,
       ),
     ).apply(_pcm());
@@ -135,7 +136,7 @@ void main() {
         contestType: _contestType(),
         profile: AnswerProfile(
           mode: mode,
-          difficulty: TrainingDifficulty.advanced,
+          difficulty: TrainingDifficulty.advanced.resolve(mode),
         ),
         random: SessionRandom(42),
       );
@@ -220,9 +221,9 @@ void main() {
       final source = ContestAnswerGenerator(
         callsignLoader: _loader(),
         contestType: _contestType(),
-        profile: const AnswerProfile(
+        profile: AnswerProfile(
           mode: TrainingMode.run,
-          difficulty: TrainingDifficulty.advanced,
+          difficulty: TrainingDifficulty.advanced.resolve(TrainingMode.run),
         ),
         random: SessionRandom(7),
       );
@@ -515,9 +516,9 @@ ContestAnswerGenerator _generator(CallsignLoader loader, int seed) =>
     ContestAnswerGenerator(
       callsignLoader: loader,
       contestType: _contestType(),
-      profile: const AnswerProfile(
+      profile: AnswerProfile(
         mode: TrainingMode.pileup,
-        difficulty: TrainingDifficulty.advanced,
+        difficulty: TrainingDifficulty.advanced.resolve(TrainingMode.pileup),
       ),
       random: SessionRandom(seed),
     );

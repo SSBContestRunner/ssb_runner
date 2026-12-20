@@ -23,13 +23,9 @@ extension _IncomingChain on SsbChannelSession {
     var current = options.normalize ? normalizeSpeechPcm(pcm) : pcm;
     current = resamplePcmLinear(current, profile.playbackRate);
 
-    // 2. Subtle per-station carrier tuning offset (Run / S&P, Standard+).
-    if (options.applySignalPlan &&
-        profile.difficulty != TrainingDifficulty.beginner) {
-      final maxOffsetHz = profile.difficulty == TrainingDifficulty.advanced
-          ? 35.0
-          : 20.0;
-      final offsetHz = (_stationRandom.nextDouble() * 2.0 - 1.0) * maxOffsetHz;
+    // 2. Subtle per-station carrier tuning offset when the config enables it.
+    if (options.applySignalPlan && resolved.station.hasCarrierOffset) {
+      final offsetHz = _nextCarrierOffsetHz();
       if (offsetHz.abs() >= 3.0) {
         current = frequencyShiftPcm(
           current,
@@ -70,11 +66,7 @@ extension _IncomingChain on SsbChannelSession {
   /// Gentle RF speech processor: lifts quiet syllables slightly and trims vocal
   /// transients like an amateur transceiver mic compressor.
   void _applyProcessor(Float64List samples, int count) {
-    final procDrive = switch (profile.difficulty) {
-      TrainingDifficulty.beginner => 1.15,
-      TrainingDifficulty.standard => 1.55,
-      TrainingDifficulty.advanced => 1.85,
-    };
+    final procDrive = resolved.processorDrive;
     final invNorm = 1.0 / _tanh(procDrive * 0.35);
     for (var i = 0; i < count; i++) {
       samples[i] = 0.35 * _tanh(samples[i] * procDrive) * invNorm;
@@ -98,12 +90,14 @@ extension _IncomingChain on SsbChannelSession {
     final sampleRate = simConfig.sampleRate;
     final stationGain = options.applySignalPlan ? _nextStationGain() : 1.0;
     final startPhase = _qsbPhase;
-    final angularRate = 2.0 * math.pi * profile.qsbRate;
+    final qsbLevel = resolved.environment.qsb;
+    final angularRate = 2.0 * math.pi * (qsbLevel?.rate ?? 0);
     final qsb = _QsbPlan(
       enabled:
           options.applySignalPlan &&
-          profile.qsbDepth > 0 &&
-          profile.qsbRate > 0,
+          qsbLevel != null &&
+          qsbLevel.depth > 0 &&
+          qsbLevel.rate > 0,
       startPhase: startPhase,
       angularRate: angularRate,
       sampleRate: sampleRate.toDouble(),
@@ -135,7 +129,7 @@ extension _IncomingChain on SsbChannelSession {
       );
     }
 
-    if (options.applySignalPlan && profile.qsbRate > 0) {
+    if (options.applySignalPlan && qsbLevel != null && qsbLevel.rate > 0) {
       _qsbPhase =
           (startPhase + (count / sampleRate) * angularRate) % (2.0 * math.pi);
     }
@@ -145,8 +139,9 @@ extension _IncomingChain on SsbChannelSession {
   double _qsbFactor(int index, _QsbPlan plan) {
     if (!plan.enabled) return 1;
     final sec = index / plan.sampleRate;
+    final depth = resolved.environment.qsb?.depth ?? 0;
     return 1.0 -
-        profile.qsbDepth *
+        depth *
             (0.5 + 0.5 * math.sin(plan.startPhase + sec * plan.angularRate));
   }
 

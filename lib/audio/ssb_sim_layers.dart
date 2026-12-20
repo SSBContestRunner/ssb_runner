@@ -37,6 +37,7 @@ class SsbPassbandConfig {
     this.lowHz = 300.0,
     this.bandwidthHz = 2400.0,
     this.noiseFloorRms = 0.12,
+    this.hissEnabled = true,
   });
 
   /// Lower edge of the IF passband, in Hz.
@@ -46,7 +47,13 @@ class SsbPassbandConfig {
   final double bandwidthHz;
 
   /// Post-IF RMS of the white-noise floor alone, in full-scale units.
+  ///
+  /// This calibration reference stays populated even when [hissEnabled] is
+  /// false so QRN and QRM keep their level relative to the same floor.
   final double noiseFloorRms;
+
+  /// Whether the calibrated white-noise floor is mixed into the bed PCM.
+  final bool hissEnabled;
 }
 
 /// Poisson lognormal sferic (QRN) source.
@@ -169,8 +176,11 @@ class SsbAdjacentQrmConfig {
   /// Carrier offset of the adjacent station, in Hz.
   final double offsetHz;
 
-  /// Attenuation of the stopband skirt leak, in dB.
-  final double leakDb;
+  /// Attenuation of the stopband skirt leak, in dB; null disables the leak.
+  ///
+  /// A disabled leak must drop its gain to zero instead of encoding a 0 dB
+  /// attenuation, which would make the skirt as loud as the station itself.
+  final double? leakDb;
 
   /// Offset at which the leaked copy appears, in Hz.
   final double leakOffsetHz;

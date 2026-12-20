@@ -223,6 +223,26 @@ void main() {
       }
     });
   });
+
+  test('an aborted challenge without a contest name falls back to its id', () {
+    final plan = RunPlanResolver.resolve(
+      settingsPlan: RunPlan(
+        definition: ContestRegistry.byId('CQ-WW-SSB'),
+        session: const RunPlanSession(modeId: 'run', difficultyId: 'beginner'),
+        setup: const TrainingSetup(
+          seeds: TrainingSeeds(questionSeed: 1, audioSeed: 2),
+          durationMinutes: 10,
+        ),
+      ),
+      pendingChallenge: _challenge(
+        contestId: 'FUTURE-CONTEST',
+        contestName: '',
+      ),
+    );
+
+    expect(plan.abortedReason, ReplayAbortReason.challengeInvalid);
+    expect(plan.abortedContestName, 'FUTURE-CONTEST');
+  });
 }
 
 RunPlan _resolve({required PendingReplay? pending, required ReplayLog? log}) =>
@@ -288,6 +308,7 @@ RecordedRunHeader _header({
 
 PendingChallenge _challenge({
   String contestId = 'CQ-WPX',
+  String contestName = 'CQ WPX',
   String modeId = 'pileup',
   String difficultyId = 'standard',
   String accentId = 'jp',
@@ -296,7 +317,7 @@ PendingChallenge _challenge({
 }) => PendingChallenge(
   session: TrainingSession(
     contestId: contestId,
-    contestName: 'CQ WPX',
+    contestName: contestName,
     modeId: modeId,
     difficultyId: difficultyId,
   ),

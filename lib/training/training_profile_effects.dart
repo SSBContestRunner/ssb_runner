@@ -11,11 +11,16 @@ part of 'training_profile.dart';
 class AudioTrainingEffects {
   new(this.profile)
     : _random = SessionRandom(profile.audioSeed),
-      _noiseShaper = profile.snrNoiseDb <= 0 ? null : SsbNoiseShaper() {
+      _noiseShaper = profile.resolved.noise.clip.enabled
+          ? SsbNoiseShaper()
+          : null {
+    // The switch is the explicit enabled flag, never `relativeDb <= 0`: a
+    // 0 dB in-signal noise target equals the speech RMS and must stay audible.
+    final clip = profile.resolved.noise.clip;
     _noiseScale = _noiseShaper == null
         ? 0
         : referenceSpeechRms *
-              pow(10, -profile.snrNoiseDb / 20) /
+              pow(10, -clip.relativeDb / 20) /
               _noiseShaper.inBandWhiteRms;
   }
 
@@ -51,43 +56,66 @@ class AudioTrainingEffects {
     bool applyVolume = true,
   }) {
     if (pcm.isEmpty) return pcm;
-
     final levelled = normalize ? normalizeSpeechPcm(pcm) : pcm;
-    final rateAdjusted = resamplePcmLinear(levelled, profile.playbackRate);
-    final bytes = Uint8List.fromList(rateAdjusted);
+    final bytes = Uint8List.fromList(
+      resamplePcmLinear(levelled, profile.playbackRate),
+    );
     final data = ByteData.sublistView(bytes);
-    const sampleRate = 24000.0;
-    final startPhase = _phase;
-    final angularRate = 2 * pi * profile.qsbRate;
+    final qsb = profile.resolved.environment.qsb;
+    final fade = (
+      enabled: applyQsb && qsb != null,
+      depth: qsb?.depth ?? 0,
+      startPhase: _phase,
+      angularRate: 2 * pi * (qsb?.rate ?? 0),
+    );
     final volume = applyVolume ? profile.volume : 1.0;
-
-    for (var offset = 0; offset + 1 < bytes.length; offset += 2) {
-      final sample = data.getInt16(offset, Endian.little) / 32768.0;
-      final second = (offset / 2) / sampleRate;
-      final fade = !applyQsb
-          ? 1.0
-          : 1 -
-                profile.qsbDepth *
-                    (0.5 + 0.5 * sin(startPhase + second * angularRate));
-      final noise = _noiseScale == 0
-          ? 0.0
-          : _noiseShaper!.process(_random.nextAudioUnit() * 2 - 1) *
-                _noiseScale;
-      final adjusted = (sample * fade + noise) * volume;
-      data.setInt16(
-        offset,
-        (adjusted * 32767).round().clamp(-32768, 32767),
-        Endian.little,
-      );
-    }
-
-    if (applyQsb && profile.qsbRate > 0) {
-      final seconds = (bytes.length / 2) / sampleRate;
-      _phase = (startPhase + seconds * angularRate) % (2 * pi);
+    _processSamples(data, bytes.length, volume, fade);
+    if (fade.enabled && fade.angularRate > 0) {
+      final seconds = (bytes.length / 2) / _sampleRate;
+      _phase = (fade.startPhase + seconds * fade.angularRate) % (2 * pi);
     }
     return bytes;
   }
+
+  static const double _sampleRate = 24000;
+
+  void _processSamples(
+    ByteData data,
+    int length,
+    double volume,
+    _FadeParams fade,
+  ) {
+    for (var offset = 0; offset + 1 < length; offset += 2) {
+      final sample = data.getInt16(offset, Endian.little) / 32768.0;
+      final second = (offset / 2) / _sampleRate;
+      final value = (sample * _fadeAt(fade, second) + _noiseSample()) * volume;
+      data.setInt16(
+        offset,
+        (value * 32767).round().clamp(-32768, 32767),
+        Endian.little,
+      );
+    }
+  }
+
+  double _fadeAt(_FadeParams fade, double second) => fade.enabled
+      ? 1 -
+            fade.depth *
+                (0.5 + 0.5 * sin(fade.startPhase + second * fade.angularRate))
+      : 1.0;
+
+  double _noiseSample() {
+    final shaper = _noiseShaper;
+    if (shaper == null) return 0;
+    return shaper.process(_random.nextAudioUnit() * 2 - 1) * _noiseScale;
+  }
 }
+
+typedef _FadeParams = ({
+  bool enabled,
+  double depth,
+  double startPhase,
+  double angularRate,
+});
 
 /// The QSB fade envelope applied to one station's PCM.
 ///

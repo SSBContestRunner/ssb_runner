@@ -2,6 +2,8 @@ import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolver.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_snapshot.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/ui/share/share_poster_formatters.dart';
@@ -25,6 +27,7 @@ class ChallengeDisplayInfo {
     training: (
       modeId: pending.modeId,
       difficultyId: pending.difficultyId,
+      difficultySnapshot: pending.difficultySnapshot,
       accentId: pending.accentId,
       durationMinutes: pending.durationMinutes,
     ),
@@ -46,6 +49,7 @@ class ChallengeDisplayInfo {
       training: (
         modeId: run.modeId,
         difficultyId: run.difficultyId,
+        difficultySnapshot: run.difficultySnapshot,
         accentId: run.accentId,
         durationMinutes: run.configuredDurationMinutes ?? 0,
       ),
@@ -60,6 +64,7 @@ class ChallengeDisplayInfo {
   final ({
     String modeId,
     String difficultyId,
+    DifficultySnapshot? difficultySnapshot,
     String accentId,
     int durationMinutes,
   })
@@ -90,8 +95,15 @@ class ChallengeDisplayInfo {
   bool get hasKnownMode =>
       const {'run', 'search-and-pounce', 'pileup'}.contains(modeId);
 
+  DifficultySnapshot? get difficultySnapshot => training.difficultySnapshot;
+
   bool get hasKnownDifficulty =>
-      const {'beginner', 'standard', 'advanced'}.contains(difficultyId);
+      restoreSessionDifficulty(
+        difficultyId: difficultyId,
+        modeId: modeId,
+        snapshot: difficultySnapshot,
+      ) !=
+      null;
 
   bool get hasKnownAccent => IncomingAccent.isKnownId(accentId);
 }
@@ -109,7 +121,10 @@ String challengeDifficultyLabel(
   AppLocalizations l10n,
   ChallengeDisplayInfo info,
 ) => info.hasKnownDifficulty
-    ? l10n.trainingDifficultyLabelById(info.difficultyId)
+    ? l10n.difficultyNameById(
+        info.difficultyId,
+        snapshot: info.difficultySnapshot,
+      )
     : info.difficultyId;
 
 String challengeTargetCapsuleText(

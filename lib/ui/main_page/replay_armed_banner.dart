@@ -58,7 +58,10 @@ String replayModeLabel(AppLocalizations l10n, PendingReplay pending) =>
 
 String replayDifficultyLabel(AppLocalizations l10n, PendingReplay pending) =>
     pending.hasKnownDifficulty
-    ? l10n.trainingDifficultyLabelById(pending.difficultyId)
+    ? l10n.difficultyNameById(
+        pending.difficultyId,
+        snapshot: pending.difficultySnapshot,
+      )
     : pending.difficultyId;
 
 /// "Armed at" moment, never a scheduled start time.

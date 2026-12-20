@@ -42,7 +42,9 @@ class SharePosterStrings {
       difficultyLabels = {
         for (final difficulty in TrainingDifficulty.values)
           difficulty.id: l10n.trainingDifficultyLabelById(difficulty.id),
+        'custom': l10n.difficultyCustom,
       },
+      customFrom = l10n.difficultyCustomFrom,
       accentLabels = {
         for (final accent in IncomingAccent.values)
           accent.id: l10n.incomingAccentLabel(accent),
@@ -75,6 +77,7 @@ class SharePosterStrings {
   /// Localized labels for the payload ids.
   final Map<String, String> modeLabels;
   final Map<String, String> difficultyLabels;
+  final String Function(String source) customFrom;
   final Map<String, String> accentLabels;
 
   /// Which bundled CJK family the poster text should use.

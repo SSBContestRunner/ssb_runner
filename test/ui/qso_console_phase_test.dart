@@ -26,6 +26,7 @@ import 'package:ssb_runner/platform/lifecycle/app_lifecycle_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/qso_console.dart';
@@ -930,13 +931,15 @@ class _FakeRunningManager
     implements ContestRunningManager {
   new({
     SingleCallRunState? state,
-    this.difficulty = TrainingDifficulty.beginner,
-  }) : _state =
+    TrainingDifficulty difficulty = TrainingDifficulty.beginner,
+  }) : _trainingDifficulty = difficulty,
+       _state =
            state ??
            WaitingCallCopy(
              copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
            );
 
+  final TrainingDifficulty _trainingDifficulty;
   final SingleCallRunState _state;
 
   @override
@@ -960,7 +963,8 @@ class _FakeRunningManager
   AppLifecyclePort get lifecycle => throw UnimplementedError();
 
   @override
-  final TrainingDifficulty difficulty;
+  ResolvedDifficulty get difficulty =>
+      _trainingDifficulty.resolve(TrainingMode.run);
 
   @override
   SingleCallRunState get currentState => _state;

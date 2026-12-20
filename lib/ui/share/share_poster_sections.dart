@@ -168,7 +168,7 @@ void _paintChips(SharePosterPainter painter, Canvas canvas, double y) {
   final chips = <String>[
     definition?.name ?? payload.contestId,
     strings.modeLabels[payload.modeId] ?? payload.modeId,
-    strings.difficultyLabels[payload.difficultyId] ?? payload.difficultyId,
+    _difficultyLabel(payload, strings),
     strings.accentLabels[payload.accentId] ?? payload.accentId,
   ];
   var x = 21.33;
@@ -207,108 +207,4 @@ void _paintChips(SharePosterPainter painter, Canvas canvas, double y) {
     );
     x += width + 4;
   }
-}
-
-void _paintScore(SharePosterPainter painter, Canvas canvas, double y) {
-  final strings = painter.strings;
-  _drawText(
-    painter,
-    canvas,
-    strings.score,
-    _PosterText(
-        at: Offset(21.33, y),
-        size: 7.33,
-        color: painter._secondary,
-        maxWidth: SharePosterPainter.logicalWidth - 42.67,
-      )
-      ..letterSpacing = 1
-      ..weight = FontWeight.w600
-      ..align = TextAlign.center,
-  );
-  _drawText(
-    painter,
-    canvas,
-    formatShareNumber(painter.payload.score),
-    _PosterText(
-        at: Offset(21.33, y + 10),
-        size: 44,
-        color: painter._accent,
-        maxWidth: SharePosterPainter.logicalWidth - 42.67,
-      )
-      ..weight = FontWeight.w700
-      ..align = TextAlign.center
-      ..tabular = true,
-  );
-}
-
-void _paintMetricGrid(SharePosterPainter painter, Canvas canvas, double y) {
-  final payload = painter.payload;
-  final strings = painter.strings;
-  const gap = 10.67;
-  const width = (SharePosterPainter.logicalWidth - 42.67 - gap) / 2;
-  final cards = <(String, String)>[
-    (strings.qsos, formatShareNumber(payload.qsoCount)),
-    (strings.rate, '${payload.qsosPerHour.toStringAsFixed(1)}/h'),
-    (strings.accuracy, '${(payload.accuracy * 100).toStringAsFixed(1)}%'),
-    (strings.duration, formatShareDuration(payload.effectiveDurationSeconds)),
-  ];
-  for (var i = 0; i < cards.length; i++) {
-    final left = 21.33 + (i.isEven ? 0 : width + gap);
-    final top = y + (i < 2 ? 0 : 49.33);
-    _paintMetricCard(painter, canvas, cards[i], (
-      left: left,
-      top: top,
-      width: width,
-    ));
-  }
-}
-
-/// One metric card: the label above its value.
-void _paintMetricCard(
-  SharePosterPainter painter,
-  Canvas canvas,
-  (String, String) card,
-  ({double left, double top, double width}) box,
-) {
-  final rect = RRect.fromRectAndRadius(
-    Rect.fromLTWH(box.left, box.top, box.width, 40),
-    const Radius.circular(5.33),
-  );
-  canvas
-    ..drawRRect(
-      rect,
-      Paint()
-        ..color = painter._surface.withValues(alpha: painter._dark ? 0.9 : 1.0),
-    )
-    ..drawRRect(
-      rect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.33
-        ..color = painter._hairline,
-    );
-  _drawText(
-    painter,
-    canvas,
-    card.$1,
-    _PosterText(
-      at: Offset(box.left + 7.33, box.top + 6),
-      size: 6.33,
-      color: painter._secondary,
-      maxWidth: box.width - 14.67,
-    ),
-  );
-  _drawText(
-    painter,
-    canvas,
-    card.$2,
-    _PosterText(
-        at: Offset(box.left + 7.33, box.top + 16),
-        size: 15.33,
-        color: painter._text,
-        maxWidth: box.width - 14.67,
-      )
-      ..weight = FontWeight.w700
-      ..tabular = true,
-  );
 }

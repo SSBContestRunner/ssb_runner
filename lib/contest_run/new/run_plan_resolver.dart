@@ -1,11 +1,12 @@
 import 'package:ssb_runner/contest_run/new/run_plan.dart';
+import 'package:ssb_runner/contest_run/new/run_plan_challenge_resolution.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_presets.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_snapshot.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
-import 'package:ssb_runner/training/share_payload.dart';
-import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
 
 /// Recorded events loaded for a replay, plus its optional run-start header.
@@ -48,8 +49,8 @@ class RunPlanResolver {
     // is well formed, and an unusable one aborts back to the settings instead
     // of being merged with them.
     if (pendingChallenge != null) {
-      return _resolveChallenge(pendingChallenge, settingsPlan) ??
-          _abortChallenge(pendingChallenge, settingsPlan);
+      return resolveChallengePlan(pendingChallenge) ??
+          abortChallengePlan(pendingChallenge, settingsPlan);
     }
 
     if (pendingReplay == null) {
@@ -74,7 +75,34 @@ class RunPlanResolver {
     if (_snapshotIncomplete(pendingReplay)) {
       return _resolveIncompleteSnapshot(pendingReplay, replayLog, settingsPlan);
     }
+    final abort = _replayAbort(
+      pendingReplay,
+      replayLog,
+      definition,
+      settingsPlan,
+    );
+    if (abort != null) return abort;
+    return _pendingPlan(
+      definition: definition!,
+      session: RunPlanSession(
+        modeId: pendingReplay.modeId,
+        difficultyId: pendingReplay.difficultyId,
+        difficultySnapshot: pendingReplay.difficultySnapshot,
+      ),
+      seeds: TrainingSeeds(
+        questionSeed: pendingReplay.questionSeed,
+        audioSeed: pendingReplay.audioSeed,
+      ),
+      runId: pendingReplay.runId,
+    );
+  }
 
+  static RunPlan? _replayAbort(
+    PendingReplay pendingReplay,
+    ReplayLog? replayLog,
+    ContestDefinition? definition,
+    RunPlan settingsPlan,
+  ) {
     if (definition == null) {
       log.warn(
         'pending replay contest id is not registered',
@@ -91,7 +119,6 @@ class RunPlanResolver {
         warnings: const ['replay_unknown_contest'],
       );
     }
-
     if (replayLog == null || !replayLog.hasAnswers) {
       return _abort(
         settingsPlan,
@@ -100,7 +127,6 @@ class RunPlanResolver {
         warnings: const ['replay_events_missing'],
       );
     }
-
     if (!_headerMatches(replayLog.header, pendingReplay, definition)) {
       return _abort(
         settingsPlan,
@@ -109,19 +135,7 @@ class RunPlanResolver {
         warnings: const ['replay_header_mismatch'],
       );
     }
-
-    return _pendingPlan(
-      definition: definition,
-      session: RunPlanSession(
-        modeId: pendingReplay.modeId,
-        difficultyId: pendingReplay.difficultyId,
-      ),
-      seeds: TrainingSeeds(
-        questionSeed: pendingReplay.questionSeed,
-        audioSeed: pendingReplay.audioSeed,
-      ),
-      runId: pendingReplay.runId,
-    );
+    return null;
   }
 
   static bool _snapshotIncomplete(PendingReplay pendingReplay) =>
@@ -143,7 +157,12 @@ class RunPlanResolver {
     final sameContest =
         ContestRegistry.canonicalId(session.contestId) == definition.id;
     final sameMode = session.modeId == pendingReplay.modeId;
-    final sameDifficulty = session.difficultyId == pendingReplay.difficultyId;
+    final sameDifficulty = _difficultyMatches(
+      recordedId: session.difficultyId,
+      recordedSnapshot: session.difficultySnapshot,
+      pendingId: pendingReplay.difficultyId,
+      pendingSnapshot: pendingReplay.difficultySnapshot,
+    );
     if (sameContest && sameMode && sameDifficulty) {
       return true;
     }
@@ -161,6 +180,27 @@ class RunPlanResolver {
       },
     );
     return false;
+  }
+
+  /// Whether the recording and the pending snapshot describe the same
+  /// difficulty. Two snapshots must agree on identity and fingerprint; a
+  /// recording without a snapshot can only prove an official baseline.
+  static bool _difficultyMatches({
+    required String recordedId,
+    required DifficultySnapshot? recordedSnapshot,
+    required String pendingId,
+    required DifficultySnapshot? pendingSnapshot,
+  }) {
+    if (recordedId != pendingId) return false;
+    if (pendingSnapshot != null && recordedSnapshot != null) {
+      return pendingSnapshot.fingerprint == recordedSnapshot.fingerprint &&
+          pendingSnapshot.config == recordedSnapshot.config;
+    }
+    if (pendingSnapshot != null) {
+      final preset = DifficultyPresetRegistry.presetForId(pendingId);
+      return preset != null && pendingSnapshot.config == preset.config;
+    }
+    return true;
   }
 
   /// Legacy pending snapshots can lose their history entry. In that case the
@@ -193,6 +233,7 @@ class RunPlanResolver {
         session: RunPlanSession(
           modeId: header.session.modeId,
           difficultyId: header.session.difficultyId,
+          difficultySnapshot: header.session.difficultySnapshot,
         ),
         seeds: header.environment.seeds,
         runId: pendingReplay.runId,
@@ -239,84 +280,6 @@ class RunPlanResolver {
       source: RunPlanSource.pending,
       replay: RunPlanReplay(runId: runId),
     ),
-  );
-
-  /// Builds the challenge plan, or null when the snapshot cannot drive a run.
-  ///
-  /// A challenge never requires a local recording: the two seeds reproduce the
-  /// question and audio sequences directly.
-  static RunPlan? _resolveChallenge(
-    PendingChallenge challenge,
-    RunPlan settingsPlan,
-  ) {
-    final definition = _definitionOf(challenge.contestId);
-    if (definition != null && _challengeValuesAreKnown(challenge)) {
-      return RunPlan(
-        definition: definition,
-        session: RunPlanSession(
-          modeId: challenge.modeId,
-          difficultyId: challenge.difficultyId,
-        ),
-        setup: TrainingSetup(
-          seeds: TrainingSeeds(
-            questionSeed: challenge.questionSeed,
-            audioSeed: challenge.audioSeed,
-          ),
-          durationMinutes: challenge.durationMinutes,
-          accentId: challenge.accentId,
-          generation: challenge.generation,
-        ),
-        origin: RunPlanOrigin(
-          source: RunPlanSource.challenge,
-          challengeTarget: challenge.target,
-        ),
-      );
-    }
-    log.warn(
-      'pending challenge cannot drive a run',
-      tag: 'contest.challenge',
-      fields: {
-        'contestId': challenge.contestId,
-        'modeId': challenge.modeId,
-        'difficultyId': challenge.difficultyId,
-        'accentId': challenge.accentId,
-        'durationMinutes': challenge.durationMinutes,
-      },
-    );
-    return null;
-  }
-
-  /// Whether every value of [challenge] is one this build can run.
-  static bool _challengeValuesAreKnown(PendingChallenge challenge) {
-    final duration = challenge.durationMinutes;
-    final knownDuration =
-        duration >= SharePayload.minDurationMinutes &&
-        duration <= SharePayload.maxDurationMinutes;
-    final knownSession =
-        _isKnownMode(challenge.modeId) &&
-        _isKnownDifficulty(challenge.difficultyId);
-    final compatible = challenge.generation.isCurrent;
-    return knownSession &&
-        challenge.hasKnownAccent &&
-        knownDuration &&
-        compatible;
-  }
-
-  static bool _isKnownMode(String id) =>
-      TrainingMode.values.any((mode) => mode.id == id);
-
-  static bool _isKnownDifficulty(String id) =>
-      TrainingDifficulty.values.any((difficulty) => difficulty.id == id);
-
-  static RunPlan _abortChallenge(
-    PendingChallenge challenge,
-    RunPlan settingsPlan,
-  ) => settingsPlan.aborted(
-    reason: ReplayAbortReason.challengeInvalid,
-    warnings: const ['challenge_invalid'],
-    contestName: challenge.contestName.isNotEmpty
-        ? challenge.contestName
-        : challenge.contestId,
   );
 
   static RunPlan _abort(

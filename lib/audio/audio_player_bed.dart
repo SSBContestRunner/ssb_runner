@@ -87,7 +87,7 @@ extension _AudioPlayerBed on AudioPlayer {
     if (profile == null || session == null) {
       return;
     }
-    if (_paused || !_bedWanted || _bedRunning) {
+    if (_paused || !_bedWanted || _bedRunning || !profile.hasEnvironmentBed) {
       return;
     }
     if (_bedStartingGeneration == _bedBuildGeneration ||
@@ -105,7 +105,7 @@ extension _AudioPlayerBed on AudioPlayer {
     final profile = _trainingProfile;
     if (profile == null) return;
     final prepared = _prewarmer?.preparedFor(
-      profile.difficulty,
+      profile.resolved,
       profile.audioSeed,
     );
     if (prepared == null || prepared.pcm.isEmpty) return;
@@ -170,7 +170,7 @@ extension _AudioPlayerBed on AudioPlayer {
     }
 
     final prepared = _prewarmer?.preparedFor(
-      profile.difficulty,
+      profile.resolved,
       profile.audioSeed,
     );
     if (prepared != null && prepared.pcm.isNotEmpty) {

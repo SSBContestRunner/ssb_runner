@@ -228,6 +228,8 @@ class TrainingRunReview {
     'contestName': metadata.contestName,
     'modeId': metadata.modeId,
     'difficultyId': metadata.difficultyId,
+    if (metadata.difficultySnapshot case final snapshot?)
+      'difficultySnapshot': snapshot.toJson(),
     'questionSeed': metadata.questionSeed,
     'audioSeed': metadata.audioSeed,
     'appVersion': metadata.appVersion,

@@ -4,6 +4,7 @@ import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_question_marks.dart';
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
 
@@ -18,7 +19,9 @@ class ContestRunSpec {
 
   final String runId;
   final TrainingMode mode;
-  final TrainingDifficulty difficulty;
+
+  /// Resolved difficulty frozen for this run (official or custom).
+  final ResolvedDifficulty difficulty;
   final TrainingSeeds seeds;
 
   int get seed => seeds.questionSeed;

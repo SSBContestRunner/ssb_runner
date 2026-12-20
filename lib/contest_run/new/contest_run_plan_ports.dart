@@ -13,6 +13,7 @@ export 'package:ssb_runner/contest_run/new/contest_plan_outcome.dart'
     show PlanOutcome, applyPlanOutcome;
 export 'package:ssb_runner/contest_run/new/contest_run_launcher.dart'
     show createContestRunManager;
+export 'package:ssb_runner/contest_run/new/contest_run_plan_preparation.dart';
 export 'package:ssb_runner/contest_run/new/contest_run_spec.dart'
     show
         ContestEngineDeps,

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:ssb_runner/training/difficulty/difficulty_snapshot.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_session.dart';
 
@@ -22,6 +23,7 @@ class PendingReplay {
        contestName = session.contestName,
        modeId = session.modeId,
        difficultyId = session.difficultyId,
+       difficultySnapshot = session.difficultySnapshot,
        questionSeed = seeds.questionSeed,
        audioSeed = seeds.audioSeed;
 
@@ -33,7 +35,7 @@ class PendingReplay {
           contestName: review.metadata.contestName,
           modeId: review.metadata.modeId,
           difficultyId: review.metadata.difficultyId,
-        ),
+        ).withSnapshot(review.metadata.difficultySnapshot),
         seeds: TrainingSeeds(
           questionSeed: review.metadata.questionSeed,
           audioSeed: review.metadata.audioSeed,
@@ -48,7 +50,7 @@ class PendingReplay {
       contestName: _stringOrUnknown(json['contestName']),
       modeId: _stringOrUnknown(json['modeId']),
       difficultyId: _stringOrUnknown(json['difficultyId']),
-    ),
+    ).withSnapshot(DifficultySnapshot.fromJson(json['difficultySnapshot'])),
     seeds: TrainingSeeds(
       questionSeed: _intOrZero(json['questionSeed']),
       audioSeed: _intOrZero(json['audioSeed']),
@@ -61,6 +63,9 @@ class PendingReplay {
   final String contestName;
   final String modeId;
   final String difficultyId;
+
+  /// Effective difficulty recorded for the replayed session, when present.
+  final DifficultySnapshot? difficultySnapshot;
   final int questionSeed;
   final int audioSeed;
   final DateTime armedAtUtc;
@@ -75,6 +80,8 @@ class PendingReplay {
     'contestName': contestName,
     'modeId': modeId,
     'difficultyId': difficultyId,
+    if (difficultySnapshot case final snapshot?)
+      'difficultySnapshot': snapshot.toJson(),
     'questionSeed': questionSeed,
     'audioSeed': audioSeed,
     'armedAtUtc': armedAtUtc.toIso8601String(),

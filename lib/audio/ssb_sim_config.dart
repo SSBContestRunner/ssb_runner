@@ -32,6 +32,7 @@ class SsbReceiverConfig {
   const new({
     this.session = const SsbSessionConfig(),
     this.passband = const SsbPassbandConfig(),
+    this.randomStreamVersion = ssbCurrentRandomStreamVersion,
   });
 
   /// Sample rate, block size, sideband and seed.
@@ -39,6 +40,11 @@ class SsbReceiverConfig {
 
   /// Passband edges and the calibrated noise floor.
   final SsbPassbandConfig passband;
+
+  /// Random-stream layout: [ssbLegacyRandomStreamVersion] shares the white
+  /// noise, splatter and voice-jitter sources, the current version derives one
+  /// independent sub-stream per source.
+  final int randomStreamVersion;
 }
 
 /// Atmospheric noise: sferic arrivals and their decay shape.
@@ -150,6 +156,8 @@ class SsbSimConfig {
     'lowHz': receiver.passband.lowHz,
     'bandwidthHz': receiver.passband.bandwidthHz,
     'noiseFloorRms': receiver.passband.noiseFloorRms,
+    'hissEnabled': receiver.passband.hissEnabled,
+    'randomStreamVersion': receiver.randomStreamVersion,
     'qrnDb': qrn.sferic.db,
     'qrnRate': qrn.sferic.rate,
     'qrnSigma': qrn.sferic.sigma,
@@ -192,7 +200,14 @@ SsbReceiverConfig _receiverFrom(Map<String, Object?> json) => SsbReceiverConfig(
     lowHz: _asDouble(json, 'lowHz'),
     bandwidthHz: _asDouble(json, 'bandwidthHz'),
     noiseFloorRms: _asDouble(json, 'noiseFloorRms'),
+    // Payloads written before the hiss switch existed always mixed the hiss.
+    hissEnabled:
+        !json.containsKey('hissEnabled') || _asBool(json, 'hissEnabled'),
   ),
+  // Payloads written before the stream split keep the legacy layout.
+  randomStreamVersion: json.containsKey('randomStreamVersion')
+      ? _asInt(json, 'randomStreamVersion')
+      : ssbLegacyRandomStreamVersion,
 );
 
 SsbQrnConfig _qrnFrom(Map<String, Object?> json) => SsbQrnConfig(
@@ -236,7 +251,7 @@ SsbOutputConfig _outputFrom(Map<String, Object?> json) => SsbOutputConfig(
   adjacent: SsbAdjacentQrmConfig(
     db: _asDouble(json, 'adjDb'),
     offsetHz: _asDouble(json, 'adjOffsetHz'),
-    leakDb: _asDouble(json, 'adjLeakDb'),
+    leakDb: _asNullableDouble(json, 'adjLeakDb'),
     leakOffsetHz: _asDouble(json, 'adjLeakOffsetHz'),
   ),
   guard: SsbOutputGuardConfig(
@@ -249,6 +264,9 @@ SsbOutputConfig _outputFrom(Map<String, Object?> json) => SsbOutputConfig(
 
 double _asDouble(Map<String, Object?> json, String key) =>
     (json[key]! as num).toDouble();
+
+double? _asNullableDouble(Map<String, Object?> json, String key) =>
+    (json[key] as num?)?.toDouble();
 
 int _asInt(Map<String, Object?> json, String key) =>
     (json[key]! as num).toInt();

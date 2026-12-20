@@ -28,6 +28,7 @@ import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/dxcc/dxcc_manager.dart';
 import 'package:ssb_runner/platform/lifecycle/app_lifecycle_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
@@ -507,7 +508,10 @@ Future<QsoTestRig> createQsoTestRig({
         retryTimerFactory: null,
         postReportDelay: null,
       ),
-      pileup: (audioSeed: audioSeed, difficulty: difficulty),
+      pileup: (
+        audioSeed: audioSeed,
+        difficulty: difficulty.resolve(TrainingMode.pileup),
+      ),
     ),
   );
 
@@ -560,12 +564,15 @@ class _NoopLifecyclePort implements AppLifecyclePort {
 /// Adapts a [QsoTestRig] to the [ContestRunningManager] surface the console
 /// subscribes to. It never registers a global keyboard listener itself.
 class QsoTestRunningManager implements ContestRunningManager {
-  new({required this.rig, this.difficulty = TrainingDifficulty.beginner});
+  new({required this.rig, TrainingDifficulty? difficulty})
+    : difficulty = (difficulty ?? TrainingDifficulty.beginner).resolve(
+        TrainingMode.pileup,
+      );
 
   final QsoTestRig rig;
 
   @override
-  final TrainingDifficulty difficulty;
+  final ResolvedDifficulty difficulty;
 
   @override
   ContestRunSpec get spec => ContestRunSpec(

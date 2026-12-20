@@ -5,7 +5,7 @@ import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/platform/audio/voice_pack.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
-import 'package:ssb_runner/training/training_profile.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 import 'package:ssb_runner/ui/main_page/key_reference_launcher.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 
@@ -19,7 +19,7 @@ import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
 Future<void> prefetchDeferredUiForSettings(
   AppSettings? settings, {
   AudioLoader Function() audioLoader = AudioLoader.new,
-  Future<void> Function(TrainingDifficulty difficulty, int audioSeed)?
+  Future<void> Function(ResolvedDifficulty difficulty, int audioSeed)?
   prepareNoiseBed,
 }) {
   return SchedulerBinding.instance.scheduleTask(
@@ -45,7 +45,7 @@ Future<void> prefetchDeferredUiForSettings(
 }
 
 /// Renders the floor for the next run through the process-wide prewarmer.
-Future<void> _prepareNoiseBed(TrainingDifficulty difficulty, int audioSeed) {
+Future<void> _prepareNoiseBed(ResolvedDifficulty difficulty, int audioSeed) {
   return noiseBedPrewarmer.prepare(
     difficulty: difficulty,
     audioSeed: audioSeed,
@@ -96,12 +96,10 @@ void _warmUpVoices(AppSettings settings, AudioLoader Function() audioLoader) {
 /// candidate is prepared and claimed by the next ordinary run.
 Future<void> _warmNoiseBedForNextRun(
   AppSettings settings,
-  Future<void> Function(TrainingDifficulty difficulty, int audioSeed) prepare,
+  Future<void> Function(ResolvedDifficulty difficulty, int audioSeed) prepare,
 ) {
   final replay = settings.pendingReplay;
-  final difficulty = replay != null && replay.hasKnownDifficulty
-      ? TrainingDifficulty.fromId(replay.difficultyId)
-      : settings.difficulty;
+  final difficulty = settings.plannedDifficulty.resolved;
 
   final int? audioSeed;
   if (replay != null && replay.hasKnownDifficulty) {

@@ -1,11 +1,56 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show immutable, visibleForTesting;
 import 'package:ssb_runner/audio/channel_sim/app_integration.dart';
+import 'package:ssb_runner/audio/ssb_sim_layers.dart';
 import 'package:ssb_runner/platform/audio/noise_bed_renderer.dart';
-import 'package:ssb_runner/training/training_profile.dart';
-import 'package:ssb_runner/training/training_session.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_versions.dart';
+
+/// Inputs besides the audio seed that must match for a prepared bed to be
+/// reusable: bed fingerprint, render algorithm version, sample rate and loop
+/// duration.
+@immutable
+class _NoiseBedIdentity {
+  const new({
+    required this.fingerprint,
+    required this.algorithmVersion,
+    required this.sampleRate,
+    required this.durationMs,
+  });
+
+  factory forDifficulty(
+    ResolvedDifficulty resolved, {
+    Duration duration = SsbChannelSession.defaultBedDuration,
+  }) => _NoiseBedIdentity(
+    fingerprint: resolved.bedFingerprint,
+    algorithmVersion: DifficultyVersions.bedAlgorithm,
+    sampleRate: const SsbSessionConfig().sampleRate,
+    durationMs: duration.inMilliseconds,
+  );
+
+  /// Fingerprint that covers only the inputs shaping the rendered bed PCM.
+  final String fingerprint;
+  final int algorithmVersion;
+  final int sampleRate;
+  final int durationMs;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _NoiseBedIdentity && _sameIdentity(other);
+
+  bool _sameIdentity(_NoiseBedIdentity other) => <bool>[
+    other.fingerprint == fingerprint,
+    other.algorithmVersion == algorithmVersion,
+    other.sampleRate == sampleRate,
+    other.durationMs == durationMs,
+  ].every((same) => same);
+
+  @override
+  int get hashCode =>
+      Object.hash(fingerprint, algorithmVersion, sampleRate, durationMs);
+}
 
 /// One rendered receiver floor held ready for the next run.
 class PreparedNoiseBed {
@@ -15,11 +60,15 @@ class PreparedNoiseBed {
     required this.result,
   });
 
-  final TrainingDifficulty difficulty;
+  /// Effective difficulty the bed was rendered for (identity + config).
+  final ResolvedDifficulty difficulty;
   final int audioSeed;
 
   /// The rendered floor: PCM, measured RMS and whether it rendered off thread.
   final NoiseBedRenderResult result;
+
+  _NoiseBedIdentity get _identity =>
+      _NoiseBedIdentity.forDifficulty(difficulty);
 
   /// 24 kHz mono PCM16 little-endian.
   Uint8List get pcm => result.pcm;
@@ -30,13 +79,16 @@ class PreparedNoiseBed {
   /// Whether the render ran off the UI isolate/thread.
   bool get offMainThread => result.offMainThread;
 
-  bool matches(TrainingDifficulty difficulty, int audioSeed) =>
-      this.difficulty == difficulty && this.audioSeed == audioSeed;
+  /// Whether this bed matches the effective [resolved] difficulty and seed.
+  bool matches(ResolvedDifficulty resolved, int audioSeed) =>
+      audioSeed == this.audioSeed &&
+      _NoiseBedIdentity.forDifficulty(resolved) == _identity;
 }
 
 /// One in-flight [NoiseBedPrewarmer.prepare] request.
 typedef _PrepareJob = ({
-  TrainingDifficulty difficulty,
+  ResolvedDifficulty difficulty,
+  _NoiseBedIdentity identity,
   int audioSeed,
   int generation,
   Completer<void> completer,
@@ -62,7 +114,7 @@ class NoiseBedPrewarmer {
 
   PreparedNoiseBed? _prepared;
   Completer<void>? _inFlight;
-  TrainingDifficulty? _inFlightDifficulty;
+  _NoiseBedIdentity? _inFlightIdentity;
   int? _inFlightAudioSeed;
   int _generation = 0;
 
@@ -81,7 +133,7 @@ class NoiseBedPrewarmer {
   NoiseBedRenderer get renderer => _renderer;
 
   /// The bed prepared for exactly [difficulty] and [audioSeed], or null.
-  PreparedNoiseBed? preparedFor(TrainingDifficulty difficulty, int audioSeed) {
+  PreparedNoiseBed? preparedFor(ResolvedDifficulty difficulty, int audioSeed) {
     final prepared = _prepared;
     if (prepared == null || !prepared.matches(difficulty, audioSeed)) {
       return null;
@@ -94,10 +146,10 @@ class NoiseBedPrewarmer {
   /// Read-only: unlike [claimAudioSeed] it never marks the candidate as claimed,
   /// so a replay can reuse the standby floor without stealing the seed the next
   /// training run is about to take.
-  PreparedNoiseBed? preparedForDifficulty(TrainingDifficulty difficulty) {
+  PreparedNoiseBed? preparedForDifficulty(ResolvedDifficulty difficulty) {
     final prepared = _prepared;
     if (prepared == null ||
-        prepared.difficulty != difficulty ||
+        prepared._identity != _NoiseBedIdentity.forDifficulty(difficulty) ||
         prepared.pcm.isEmpty) {
       return null;
     }
@@ -110,9 +162,11 @@ class NoiseBedPrewarmer {
   /// is armed. Claiming keeps the generated seed truly random (it is recorded
   /// in the run metadata as usual) while guaranteeing the prewarmed bed
   /// matches, and prevents two runs from reusing one candidate.
-  int? claimAudioSeed(TrainingDifficulty difficulty) {
+  int? claimAudioSeed(ResolvedDifficulty difficulty) {
     final prepared = _prepared;
-    if (prepared == null || prepared.difficulty != difficulty || _seedClaimed) {
+    if (prepared == null ||
+        prepared._identity != _NoiseBedIdentity.forDifficulty(difficulty) ||
+        _seedClaimed) {
       return null;
     }
     _seedClaimed = true;
@@ -124,9 +178,10 @@ class NoiseBedPrewarmer {
   /// A repeated request for the current slot is a no-op. A newer request
   /// supersedes an in-flight render: the stale render is discarded instead of
   /// silently swallowing the new seed, which would leave the slot holding a
-  /// floor the next run cannot use.
+  /// floor the next run cannot use. A difficulty with every environment source
+  /// off bypasses rendering entirely and stores an empty bed.
   Future<void> prepare({
-    required TrainingDifficulty difficulty,
+    required ResolvedDifficulty difficulty,
     required int audioSeed,
     bool Function()? isAudioActive,
   }) {
@@ -134,15 +189,17 @@ class NoiseBedPrewarmer {
     if (override != null) {
       return override(difficulty, audioSeed);
     }
+    final identity = _NoiseBedIdentity.forDifficulty(difficulty);
     final current = _prepared;
     if (current != null &&
-        current.matches(difficulty, audioSeed) &&
+        current.audioSeed == audioSeed &&
+        current._identity == identity &&
         current.pcm.isNotEmpty) {
       return Future<void>.value();
     }
     final existing = _inFlight;
     if (existing != null &&
-        _inFlightDifficulty == difficulty &&
+        _inFlightIdentity == identity &&
         _inFlightAudioSeed == audioSeed) {
       return existing.future;
     }
@@ -155,12 +212,13 @@ class NoiseBedPrewarmer {
     final generation = ++_generation;
     final completer = Completer<void>();
     _inFlight = completer;
-    _inFlightDifficulty = difficulty;
+    _inFlightIdentity = identity;
     _inFlightAudioSeed = audioSeed;
     _seedClaimed = false;
     unawaited(
       _runPrepare((
         difficulty: difficulty,
+        identity: identity,
         audioSeed: audioSeed,
         generation: generation,
         completer: completer,
@@ -188,19 +246,21 @@ class NoiseBedPrewarmer {
 
   /// Renders the bed for [job], or null when the slot was superseded.
   Future<PreparedNoiseBed?> _renderPrepared(_PrepareJob job) async {
-    final profile = AudioTrainingProfile(
-      difficulty: job.difficulty,
-      seeds: TrainingSeeds(
-        questionSeed: job.audioSeed,
-        audioSeed: job.audioSeed,
-      ),
-      volume: 1,
-    );
-    final result = await _renderer.render(
-      SsbChannelSession.simConfigFor(profile),
-      SsbChannelSession.defaultBedDuration,
-      isAudioActive: job.isAudioActive,
-    );
+    final NoiseBedRenderResult result;
+    if (!job.difficulty.noise.environment.active) {
+      // Every environment source is off: no bed to render or upload.
+      result = NoiseBedRenderResult(
+        pcm: Uint8List(0),
+        rms: 0,
+        offMainThread: true,
+      );
+    } else {
+      result = await _renderer.render(
+        SsbChannelSession.simConfigForResolved(job.difficulty, job.audioSeed),
+        Duration(milliseconds: job.identity.durationMs),
+        isAudioActive: job.isAudioActive,
+      );
+    }
     if (job.generation != _generation) {
       return null;
     }
@@ -214,7 +274,7 @@ class NoiseBedPrewarmer {
   void _complete(Completer<void> completer) {
     if (identical(_inFlight, completer)) {
       _inFlight = null;
-      _inFlightDifficulty = null;
+      _inFlightIdentity = null;
       _inFlightAudioSeed = null;
     }
     if (!completer.isCompleted) {
@@ -229,7 +289,7 @@ class NoiseBedPrewarmer {
     _seedClaimed = false;
     final completer = _inFlight;
     _inFlight = null;
-    _inFlightDifficulty = null;
+    _inFlightIdentity = null;
     _inFlightAudioSeed = null;
     if (completer != null && !completer.isCompleted) {
       completer.complete();
@@ -242,7 +302,7 @@ class NoiseBedPrewarmer {
 /// Lets the default idle warm-up path be asserted without starting a real
 /// background render isolate.
 @visibleForTesting
-Future<void> Function(TrainingDifficulty difficulty, int audioSeed)?
+Future<void> Function(ResolvedDifficulty difficulty, int audioSeed)?
 debugNoiseBedPrepareOverride;
 
 /// Process-wide prewarmer shared by the app and the contest manager.

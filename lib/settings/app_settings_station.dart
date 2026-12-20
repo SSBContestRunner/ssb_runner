@@ -106,16 +106,16 @@ extension AppSettingsStation on AppSettings {
     _bumpSettingsRevision();
   }
 
+  /// Legacy view of the selected official preset. Custom selections report the
+  /// preset their slot is based on; prefer [difficultySelection] or
+  /// [plannedDifficulty] for new code.
   TrainingDifficulty get difficulty =>
-      TrainingDifficulty.fromId(_prefs.getString(_settingDifficulty));
+      TrainingDifficulty.fromId(difficultySelection.basisId);
 
   set difficulty(TrainingDifficulty value) {
-    if (_hasArmedReplay) {
-      _rejectArmedWrite(_settingDifficulty, value.id);
-      return;
-    }
-    unawaited(_prefs.setString(_settingDifficulty, value.id));
-    _bumpSettingsRevision();
+    unawaited(
+      saveDifficultySelection(difficultySelection.selectPreset(value.id)),
+    );
   }
 
   /// Effects only affect incoming stations; the operator's own CQ and messages
@@ -138,4 +138,98 @@ extension AppSettingsStation on AppSettings {
     unawaited(_prefs.setBool(_settingAudioPreflightLowVolumeWarning, value));
     _bumpSettingsRevision();
   }
+}
+
+extension AppSettingsDifficulty on AppSettings {
+  /// Persisted difficulty selection (choice + custom slot).
+  ///
+  /// The selection is one versioned record; the legacy plain id key is read
+  /// only while that record does not exist yet. A corrupt or future-version
+  /// record is left untouched on disk and reported through
+  /// [difficultyRecordIssue] while the default official preset is used.
+  DifficultySelection get difficultySelection {
+    _ensureDifficultySelection();
+    return _difficultySelectionCache!;
+  }
+
+  /// Whether the stored difficulty record was usable.
+  DifficultyRecordIssue get difficultyRecordIssue {
+    _ensureDifficultySelection();
+    return _difficultyIssueCache;
+  }
+
+  void _ensureDifficultySelection() {
+    final raw = _prefs.getString(_settingDifficultyRecord);
+    if (_difficultySelectionLoaded && raw == _difficultyRecordRaw) return;
+    final stored = _readStoredSelection(raw);
+    _difficultyRecordRaw = raw;
+    _difficultySelectionCache = stored.selection;
+    _difficultyIssueCache = stored.issue;
+    _difficultySelectionLoaded = true;
+    if (stored.issue != DifficultyRecordIssue.none) {
+      log.warn(
+        'stored difficulty record unusable; falling back to default preset',
+        tag: 'settings',
+        fields: {
+          'issue': stored.issue.name,
+          'rawLength': raw?.length ?? 0,
+          'presetId': stored.selection.presetId,
+        },
+      );
+    }
+  }
+
+  StoredDifficultySelection _readStoredSelection(String? raw) =>
+      readStoredDifficultySelection(
+        raw,
+        legacyId: _prefs.getString(_settingDifficulty),
+      );
+
+  /// Writes the whole selection as one atomic record.
+  ///
+  /// Returns false and keeps the previous valid selection in effect when the
+  /// write is rejected (armed replay, storage refusal or exception).
+  Future<bool> saveDifficultySelection(DifficultySelection selection) async {
+    if (_hasArmedReplay) {
+      _rejectArmedWrite(_settingDifficultyRecord, selection.presetId);
+      return false;
+    }
+    // Load the previous selection before touching the stored record so a
+    // rejected write can keep showing and using it.
+    _ensureDifficultySelection();
+    final previousRaw = _prefs.getString(_settingDifficultyRecord);
+    final raw = jsonEncode(encodeDifficultySelection(selection));
+    try {
+      await _prefs.setString(_settingDifficultyRecord, raw);
+    } on Object catch (error) {
+      log.warn(
+        'difficulty selection write failed',
+        tag: 'settings',
+        fields: {'selection': selection.presetId, 'error': '$error'},
+      );
+      _difficultyRecordRaw = await recoverDifficultySelectionAfterFailedWrite(
+        prefs: _prefs,
+        key: _settingDifficultyRecord,
+        previousRaw: previousRaw,
+      );
+      _difficultySelectionLoaded = true;
+      return false;
+    }
+    _difficultyRecordRaw = raw;
+    _difficultySelectionCache = selection;
+    _difficultyIssueCache = DifficultyRecordIssue.none;
+    _difficultySelectionLoaded = true;
+    unawaited(_prefs.remove(_settingDifficulty));
+    _bumpSettingsRevision();
+    return true;
+  }
+
+  /// The difficulty the next round will actually use: armed challenge, then
+  /// armed replay, then the ordinary selection.
+  PlannedDifficulty get plannedDifficulty => planNextDifficulty(
+    selection: difficultySelection,
+    modeId: effectiveModeId,
+    challenge: pendingChallenge,
+    replay: pendingReplay,
+  );
 }

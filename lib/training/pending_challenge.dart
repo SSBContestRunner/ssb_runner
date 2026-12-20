@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_presets.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_snapshot.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
 import 'package:ssb_runner/training/training_run_result.dart';
@@ -27,6 +29,7 @@ class PendingChallenge {
        contestName = session.contestName,
        modeId = session.modeId,
        difficultyId = session.difficultyId,
+       difficultySnapshot = session.difficultySnapshot,
        accentId = setup.accentId,
        durationMinutes = setup.durationMinutes,
        questionSeed = setup.seeds.questionSeed,
@@ -48,7 +51,7 @@ class PendingChallenge {
         contestName: definition?.name ?? payload.contestId,
         modeId: payload.modeId,
         difficultyId: payload.difficultyId,
-      ),
+      ).withSnapshot(payload.difficultySnapshot),
       setup: TrainingSetup(
         seeds: TrainingSeeds(
           questionSeed: payload.questionSeed,
@@ -69,7 +72,7 @@ class PendingChallenge {
       contestName: _stringOrEmpty(json['contestName']),
       modeId: _stringOrEmpty(json['modeId']),
       difficultyId: _stringOrEmpty(json['difficultyId']),
-    ),
+    ).withSnapshot(DifficultySnapshot.fromJson(json['difficultySnapshot'])),
     setup: TrainingSetup(
       seeds: TrainingSeeds(
         questionSeed: _intOrZero(json['questionSeed']) & 0x7fffffff,
@@ -90,6 +93,9 @@ class PendingChallenge {
   final String contestName;
   final String modeId;
   final String difficultyId;
+
+  /// Effective difficulty carried by a v2 challenge, when present.
+  final DifficultySnapshot? difficultySnapshot;
   final String accentId;
   final int durationMinutes;
   final int questionSeed;
@@ -109,7 +115,9 @@ class PendingChallenge {
       const {'run', 'search-and-pounce', 'pileup'}.contains(modeId);
 
   bool get hasKnownDifficulty =>
-      const {'beginner', 'standard', 'advanced'}.contains(difficultyId);
+      DifficultyPresetRegistry.isOfficialId(difficultyId) ||
+      (difficultyId == DifficultyPresetRegistry.customId &&
+          difficultySnapshot != null);
 
   bool get hasKnownAccent => IncomingAccent.isKnownId(accentId);
 
@@ -122,6 +130,8 @@ class PendingChallenge {
     'contestName': contestName,
     'modeId': modeId,
     'difficultyId': difficultyId,
+    if (difficultySnapshot case final snapshot?)
+      'difficultySnapshot': snapshot.toJson(),
     'accentId': accentId,
     'durationMinutes': durationMinutes,
     if (!generation.isLegacy) ...generation.toJson(),

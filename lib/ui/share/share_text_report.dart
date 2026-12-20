@@ -24,7 +24,10 @@ String buildShareTextReport(
       payload.callsign ?? l10n.challengeAnonymous,
       contest,
       l10n.trainingModeLabelById(payload.modeId),
-      l10n.trainingDifficultyLabelById(payload.difficultyId),
+      l10n.difficultyNameById(
+        payload.difficultyId,
+        snapshot: payload.difficultySnapshot,
+      ),
       l10n.incomingAccentLabel(IncomingAccent.fromId(payload.accentId)),
     ),
     // The PK line sits right below the header so a group chat reads the duel

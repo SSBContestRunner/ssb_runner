@@ -171,10 +171,8 @@ void main() {
         expect(prewarmer.prepared, isNull);
         expect(prewarmer.isPreparing, isFalse);
 
-        final pending = prewarmer.prepare(
-          difficulty: TrainingDifficulty.standard,
-          audioSeed: 11,
-        );
+        final standard = TrainingDifficulty.standard.resolve(TrainingMode.run);
+        final pending = prewarmer.prepare(difficulty: standard, audioSeed: 11);
         expect(prewarmer.isPreparing, isTrue);
         expect(renderer.pending, hasLength(1));
 
@@ -185,14 +183,13 @@ void main() {
         final prepared = prewarmer.prepared;
         expect(prepared, isNotNull);
         expect(prepared!.audioSeed, 11);
-        expect(prepared.difficulty, TrainingDifficulty.standard);
+        expect(prepared.difficulty, standard);
         expect(prepared.offMainThread, isTrue);
+        expect(prewarmer.preparedForDifficulty(standard), same(prepared));
         expect(
-          prewarmer.preparedForDifficulty(TrainingDifficulty.standard),
-          same(prepared),
-        );
-        expect(
-          prewarmer.preparedForDifficulty(TrainingDifficulty.beginner),
+          prewarmer.preparedForDifficulty(
+            TrainingDifficulty.beginner.resolve(TrainingMode.run),
+          ),
           isNull,
         );
       },
