@@ -124,9 +124,16 @@ dialog:focus { outline:none }
 .segment button:last-child { border-radius:0 11px 11px 0 }
 .segment button+button { border-left:1px solid var(--line) }
 .segment button[aria-pressed=true] { color:var(--on-tint); background:var(--tint) }
-#modes { margin:14px 0 12px }
-#mode-desc { margin-bottom:16px }
-.fields { display:grid; grid-template-columns:2fr 3fr; gap:16px; align-items:center }
+/* The training sheet stays single-column at all drawer widths. */
+.training-mode { padding-top:8px }
+.training-mode h3,.env-title h3 { font-size:15px; line-height:22px }
+#modes { margin:10px 0 8px }
+#mode-desc { margin-bottom:20px }
+.training-mode .field { min-height:56px; gap:12px; font-size:14px; padding:0 16px }
+.training-mode .field>span { font-size:12px; left:12px }
+.training-mode .field svg { width:22px; height:22px; flex:none }
+.training-mode .field:focus-within svg { color:var(--blue) }
+#duration { flex:1; width:0 }
 .field { white-space:nowrap; position:relative; display:flex; align-items:center; min-width:0; color:var(--sub); background:var(--field); border:1px solid var(--edge); min-height:54px; border-radius:12px; padding:0 17px; font-size:12px }
 .field>span { position:absolute; top:-8px; left:13px; padding:0 4px; background:var(--field); font:500 10px/15px Iosevka,RunnerSC,sans-serif; color:var(--blue); max-width:95%; white-space:nowrap }
 .field select,.field input { width:100%; color:var(--ink); background:none; border:0; outline:none; font-size:16px; padding:14px 0; line-height:22px }
@@ -141,16 +148,44 @@ input::-webkit-inner-spin-button { appearance:none }
 .list-row small { display:block; margin-top:1px; font-weight:400 }
 .list-row>span:first-child { display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:var(--tint); color:var(--on-tint) }
 .list-row>svg { color:var(--sub) }
-#seed { grid-template-columns:36px minmax(0,1fr) 20px; gap:10px }
-#seed small { overflow-wrap:anywhere }
+/* Navigation and disclosure rows share the same leading, text and trailing slots. */
+#seed { grid-template-columns:36px minmax(0,1fr) 24px; gap:16px; padding:12px 8px; min-height:72px; margin-top:12px }
+#seed small { margin-top:3px; overflow-wrap:anywhere; font-size:13px; line-height:18px }
+#seed>svg,.disclosure>svg { justify-self:center; width:22px; height:22px }
+#seed b,.disclosure b { font-weight:500; font-size:15px; line-height:22px }
+.disclosure[aria-expanded=true]>svg { transform:rotate(180deg) }
+.disclosure>svg { transition:transform .18s ease-out }
+@media (prefers-reduced-motion:reduce) { .disclosure>svg { transition:none } }
 .rule { margin:20px 0; border-top:1px solid var(--line) }
 .note { padding:10px; display:flex; gap:8px; align-items:start; color:var(--sub); background:var(--container); border-radius:12px; font-size:12px; line-height:17px }
 .note svg { width:16px; height:16px }
 .note .text { margin-left:auto; padding:0; min-height:20px }
 
-/* Reuse the tinted preview treatment from SettingsStationSentPreview. */
-.env { margin-top:20px; padding-top:22px; border-top:1px solid var(--line) }
-.env .summary { margin-top:12px }
+/* Keep the selected preset and its parameters in one section. */
+.env { margin-top:12px; padding-top:20px; border-top:1px solid var(--line) }
+.env-title { min-height:22px; margin-bottom:10px; flex-wrap:wrap; gap:4px 12px }
+.env-title small { color:var(--blue) }
+#environment,#modes { min-height:48px; border:0; background:none; gap:2px }
+#environment button,#modes button { background:var(--container); border-radius:5px; border:0; color:var(--sub); padding:8px 4px; gap:5px; font-weight:500; transition:background-color .15s }
+#environment button:first-child,#modes button:first-child { border-radius:24px 5px 5px 24px }
+#environment button:last-child,#modes button:last-child { border-radius:5px 24px 24px 5px }
+#environment button:hover:not(:disabled),#modes button:hover:not(:disabled) { background:var(--high) }
+#environment button[aria-pressed=true],#modes button[aria-pressed=true] { background:var(--tint); color:var(--on-tint) }
+#environment button[aria-pressed=true]:hover:not(:disabled),#modes button[aria-pressed=true]:hover:not(:disabled) { background:color-mix(in srgb,var(--tint),var(--blue) 9%) }
+#environment svg,#modes svg { width:17px; height:17px; stroke-width:2.4 }
+.parameters { margin-top:16px; border-radius:16px; background:var(--container) }
+.parameters .disclosure { grid-template-columns:24px minmax(0,1fr) 24px; min-height:56px; padding:10px 16px; gap:12px; color:var(--blue); border-radius:16px }
+.parameters .disclosure>span:first-child { background:transparent; color:inherit; width:24px; justify-self:start }
+.parameters .disclosure:hover { background:var(--high) }
+.parameters .disclosure>svg { color:inherit }
+#summary { padding:0 16px 16px; border:0; background:none }
+#summary .metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; margin-bottom:12px }
+#summary .metrics span { display:grid; gap:2px; align-content:start }
+#summary .metrics span+span { border-left:1px solid var(--line); padding-left:16px }
+#summary .metrics small { font-size:12px }
+#summary .metrics strong { color:var(--ink); font-size:22px; line-height:28px }
+#summary .metrics .hint { font-size:16px; line-height:28px; font-weight:500 }
+#summary p { font-size:13px; line-height:20px }
 .summary { background:color-mix(in srgb,var(--tint) 42%,var(--page)); border:1px solid color-mix(in srgb,var(--blue) 26%,var(--line)); padding:14px 16px; border-radius:13px }
 .summary .metrics { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 20px; margin:0 0 6px }
 .metrics strong { font-size:22px; line-height:28px; color:var(--blue); font-weight:400; letter-spacing:.5px }
@@ -163,10 +198,7 @@ input::-webkit-inner-spin-button { appearance:none }
 #settings .note { flex-wrap:wrap }
 #settings .note>div { flex:1; min-width:125px }
 #settings .note:not(:has(div)) { flex-wrap:nowrap }
-#duration { flex:1; width:0 }
-#settings .field { gap:5px }
-#sheet .fields { margin-top:17px }
-#settings .segment button { font-weight:400 }
+#settings .setting .segment button { font-weight:400 }
 :lang(en) #tabs button { line-height:15px }
 @media(max-width:380px) {
   .summary .metrics { gap:4px 10px }
@@ -177,16 +209,16 @@ input::-webkit-inner-spin-button { appearance:none }
 }
 
 .summary p { line-height:19px; font-size:12px; color:var(--sub); overflow-wrap:anywhere }
-.summary .spread { flex-wrap:wrap; gap:4px; margin-top:8px }
-.env .summary .spread { margin:6px -8px -8px 0 }
-.summary button { padding:6px 8px }
 #editor { padding:8px 0 }
+#editor>.spread { flex-wrap:wrap; gap:0 8px }
+#editor .actions { margin-left:auto }
+#editor .text { min-height:48px }
 #editor small { display:block; margin:4px 0 }
 .editor-group { border-bottom:1px solid var(--line); padding:14px 0 }
 .editor-group h3 { margin-bottom:6px }
-.setting { padding:3px 0; min-height:40px; flex-wrap:wrap }
-.setting .segment { min-width:155px; margin-left:auto; min-height:34px }
-.setting label { padding:6px 0; gap:10px }
+.setting { padding:4px 0; min-height:48px; flex-wrap:wrap }
+.setting .segment { min-width:162px; margin-left:auto; min-height:40px }
+.setting label { padding:10px 0; gap:12px; cursor:pointer }
 .child { padding-left:24px }
 .changed { position:relative }
 .changed::before { content:""; position:absolute; top:8px; bottom:8px; width:3px; border-radius:2px; left:-10px; background:var(--blue) }
@@ -200,6 +232,7 @@ input[type=range]::-moz-range-progress { height:5px; background:var(--blue) }
 output { color:var(--blue); font-size:16px }
 #bar:not(:empty) { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:10px 24px; border-top:1px solid var(--line); background:var(--container) }
 #bar small { flex:1; min-width:80px }
+#bar small b { display:block; font-size:13px; font-weight:500; color:var(--ink) }
 .switch { appearance:none; width:52px; height:32px; padding:6px; background:var(--highest); border:2px solid var(--edge); border-radius:18px; flex:none }
 .switch::after { content:""; display:block; width:16px; height:16px; border-radius:50%; background:var(--edge) }
 .switch:checked { background:var(--blue); border-color:var(--blue); padding:2px }
@@ -221,8 +254,17 @@ dialog footer { padding:16px 24px 24px }
 #toast:not(:empty) { padding:10px 18px }
 @media (max-width:440px) {
   #settings { padding-inline:16px }
-  .fields { grid-template-columns:minmax(0,1fr); gap:8px }
-  .env { margin-top:10px }
+  #seed { padding:10px 4px; gap:12px }
+  #summary { padding:0 12px 12px }
+  #summary .metrics span+span { padding-left:10px }
+  #summary .metrics small { font-size:11px }
+  #summary .metrics strong { font-size:19px }
+  #summary .metrics .hint { font-size:14px }
+  #modes button,#environment button { font-size:12px; gap:3px; padding-inline:3px }
+  #modes svg,#environment svg { width:14px }
+  :lang(en) #environment svg { display:none }
+  :lang(en) #environment [aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--blue) }
+  :lang(ja) #modes button { line-height:16px }
   .sheet-head { padding-inline:16px 10px }
   .field { padding:0 12px }
   .field:has(select)::after { right:12px }
@@ -231,7 +273,10 @@ dialog footer { padding:16px 24px 24px }
   #tabs button { font-size:12px }
   #bar:not(:empty),.head,dialog footer,.content { padding:12px 16px }
   .text { padding-inline:8px }
-  .setting .segment { min-width:128px }
+  #bar:not(:empty) { padding-block:8px }
+  #bar small span { display:none }
+  #bar small b { font-size:12px; line-height:18px; font-weight:400 }
+  .setting .segment { min-width:146px; min-height:48px }
   .setting .segment button { padding:6px 5px }
 }
 </style>
@@ -251,6 +296,8 @@ dialog footer { padding:16px 24px 24px }
 'use strict';
 const $ = id => document.getElementById(id);
 const icons = {
+  clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 3',
+  tune:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   dice:'M4 4h16v16H4zM8 8h.1M16 8h.1M12 12h.1M8 16h.1M16 16h.1',
   right:'M9 6l6 6-6 6',
   keyboard:'M2 5h20v14H2zM5 9h.1M8.5 9h.1M12 9h.1M15.5 9h.1M19 9h.1M5 12h.1M8.5 12h.1M12 12h.1M15.5 12h.1M19 12h.1M8 15.5h8',
@@ -305,7 +352,12 @@ sessionRunningNote|计时中 · 随时可停止|計時中 · 隨時可停止|Tim
 sessionIdleNote|已停止 · 数据会保留|已停止 · 資料會保留|Stopped · data is kept|停止中 · データは保持されます
 contestRulesTooltip|比赛规则|比賽規則|Contest rules|コンテストルール
 contestRulesCqWpx|我方发送：59 + 序号~对方发送：呼号 + 序号~录入：呼号 + 序号，全部正确才计分|我方發送：59 + 序號~對方發送：呼號 + 序號~錄入：呼號 + 序號，全部正確才計分|You send: 59 + serial number~They send: callsign + serial number~Log: callsign + serial number; both must be correct to score|当局送信：59 + シリアル番号~相手送信：コールサイン + シリアル~入力：コールサイン + シリアル、両方正解で得点
-randomSeed|每局随机|每局隨機|Random each session|毎回ランダム
+randomSeed|题目和音频每局随机|題目和音訊每局隨機|Random questions and audio each session|問題と音声は毎回ランダム
+randomValue|随机|隨機|Random|ランダム
+questionShort|题目|題目|Questions|問題
+audioShort|音频|音訊|Audio|音声
+pinned|已锁定|已鎖定|Locked|固定
+from|基于 %|基於 %|From %|% ベース
 questionSeedHelper|呼号、交换信息、叠呼、音标|呼號、交換資訊、疊呼、音標|Callsigns, exchanges, pile-up, phonic|コールサイン、交換情報、パイルアップ、フォネティック
 audioSeedHelper|底噪、信号内噪声、QSB 相位|底噪、訊號內雜訊、QSB 相位|Noise bed, in-signal noise, QSB phase|ノイズベッド、信号内ノイズ、QSB 位相
 lockQuestionSeed|锁定题目种子|鎖定題目種子|Lock question seed|問題シードを固定
@@ -366,7 +418,7 @@ runHelp|回应 CQ|依次回應 CQ|Callers answer your CQ in sequence.|順番に�
 searchHelp|逐个找台|逐個找台|Find and work one station at a time.|各局と交信
 pileHelp|多台叠呼：可抄收任意呼号或部分内容|多台疊呼：可抄收任一台呼號或部分內容|Multiple callers answer at once; pull any station by full or partial callsign.|複数局が応答。呼出符号で1局を選択してコピー
 minutes|分钟|分鐘|min|分
-duration|时长|時長|Duration|時間
+duration|训练时长|訓練時長|Duration|練習時間
 beginner|入门|入門|Beginner|初級
 standard|标准|標準|Standard|標準
 advanced|进阶|進階|Advanced|上級
@@ -380,6 +432,7 @@ fold|收起参数|收合參數|Hide settings|設定を閉じる
 speed|来台语速|來台語速|Caller speed|相手局の話速
 snr|基础 SNR|基礎 SNR|Base SNR|基本 SNR
 hints|操作阶段提示|操作階段提示|Stage hints|操作ヒント
+hintsShort|操作提示|操作提示|Hints|ヒント
 none|无干扰|無干擾|No interference|混信なし
 seed|练习种子|練習種子|Practice seed|練習シード
 question|题目种子|題目種子|Question seed|問題シード
@@ -510,6 +563,7 @@ let snapshot = null;
 const state = () => snapshot || saved;
 const base = () => state().selection === 'custom' ? state().slot : preset(state().selection);
 const current = () => draft || base();
+const environments = [...presets,'custom'];
 const isCustom = () => !!draft || state().selection === 'custom';
 const isPile = () => state().mode === 'pile';
 const isActive = key => isPile() || ![...groups.pile,...spreads].includes(key);
@@ -566,9 +620,11 @@ function field(id,label,control) {
   return `<label class="field" for="${id}"><span>${t(label)}</span>${control}</label>`;
 }
 function segments(key,labels,selectedIndex,inactive=false) {
-  return `<div class="segment" id="${key}" role="group" aria-label="${t(key==='modes'?'mode':key)}">`+
-    labels.map((label,i)=>`<button data-action="segment" data-key="${key}" data-index="${i}"
-      aria-pressed="${selectedIndex===i}"${disabled(inactive)}>${label}</button>`).join('')+'</div>';
+  const groupLabel = {modes:'mode',environment:'env'}[key] || key;
+  const showCheck = key==='modes' || key==='environment';
+  return `<div class="segment" id="${key}" role="group" aria-label="${t(groupLabel)}">`+
+    labels.map((label,i)=>`<button type="button" data-action="segment" data-key="${key}" data-index="${i}"
+      aria-pressed="${selectedIndex===i}"${disabled(inactive)}>${showCheck && selectedIndex===i?icon('check'):''}${label}</button>`).join('')+'</div>';
 }
 
 const tabs = ['settingsTabContestStation','settingsTabTraining','settingsTabAudio','settingsTabSystem'];
@@ -629,22 +685,17 @@ function listRow(id,symbol,title,sub,inactive=false) {
   return `<button class="list-row" id="${id}" data-action="${id}"${disabled(inactive)}>
     <span>${icon(symbol)}</span><span><b>${title}</b><small>${sub}</small></span>${icon('right')}</button>`;
 }
-function summary(c,editable=false) {
+function summary(c) {
   const items = ['bed','clip',...effects.filter(k=>!children.includes(k))].filter(k=>switches.includes(k)?c[k]:active(c,k));
   const separator = language===2?', ':'、';
   const names = items.map(k=>['qsb','qrn','cw','rtty'].includes(k)?k.toUpperCase():t(k));
   return `<div class="metrics">
       <span><small>${t('speed')}</small> <strong>${display(c,'speed')}</strong></span>
       <span><small>${t('snr')}</small> <strong>${hasNoise(c)?display(c,'snr'):t('off')}</strong></span>
+      <span><small>${t('hintsShort')}</small> <strong class="hint">${display(c,'hints')}</strong></span>
     </div>
     <p>${items.length ? names.map((n,i)=>'<span>'+n+(i<names.length-1?separator:'')+'</span>').join('') : t('none')}</p>
-    ${isPile()?`<p>${t('count')} ${c.count} · ${t('gap')} ${gaps[c.overlap-1]} ms</p>`:''}
-    <div class="spread">
-      <small>${t('hints')} · ${display(c,'hints')}</small>
-      ${editable?`<button class="text" data-action="expand" aria-expanded="${expanded}">
-        ${t(expanded?'fold':snapshot?'details':'open')}${icon(expanded?'up':'down')}
-      </button>`:''}
-    </div>`;
+    ${isPile()?`<p>${t('count')} ${c.count} · ${t('gap')} ${gaps[c.overlap-1]} ms</p>`:''}`;
 }
 function seedValues() {
   const s = state();
@@ -653,9 +704,12 @@ function seedValues() {
   return {question:s.locked?'2026':'', audio:s.locked?'42':'',lockQuestion:s.locked,lockAudio:s.locked};
 }
 function seedRow() {
-  const {question,audio} = seedValues();
-  const values = [question && 'q'+question, audio && 'a'+audio].filter(Boolean);
-  return listRow('seed','dice',t('seed'),values.join(' / ') || t('randomSeed'),!!snapshot);
+  const {question,audio,lockQuestion,lockAudio} = seedValues();
+  const detail = (key,value,locked) =>
+    t(key)+' '+(value || t('randomValue'))+(locked?' ('+t('pinned')+')':'');
+  const subtitle = !question && !audio && !lockQuestion && !lockAudio ? t('randomSeed')
+    : detail('questionShort',question,lockQuestion)+' · '+detail('audioShort',audio,lockAudio);
+  return listRow('seed','dice',t('seed'),subtitle,!!snapshot);
 }
 function seedsDialog() {
   const values = seedValues();
@@ -700,7 +754,7 @@ function renderSheet() {
   $('sheet-head').innerHTML = `<div><small>SSB RUNNER</small><h1 id="sheet-title">${t('settingsTitle')}</h1></div>${iconButton('dismiss','close','close')}`;
   $('tabs').innerHTML = tabs.map((k,i)=>`<button role="tab" id="tab-${i}" data-action="tab" data-tab="${i}" aria-controls="settings" aria-selected="${i===tab}">${t(k)}</button>`).join('');
   $('settings').setAttribute('aria-labelledby','tab-'+tab);
-  $('bar').innerHTML = draft && tab===1 ? `<small>${nameOf()} · ${t('dirty')}<br>${t('applyNext')}</small>
+  $('bar').innerHTML = draft && tab===1 ? `<small><b>${t('custom')} · ${t('dirty')}</b><span>${t('applyNext')}</span></small>
     <div class="actions">${button('cancel',t('cancel'))}${button('apply',t('apply'),'primary')}</div>` : '';
   if (tab===1) renderSettings();
   else $('settings').innerHTML = renderOtherTab();
@@ -773,7 +827,7 @@ function setting(k,c) {
 function editor(c) {
   return `<div class="editor" id="editor">
     ${snapshot?'':`<div class="spread">
-      <small>${isCustom()?nameOf():t('draft')}</small>
+      ${isCustom()?'':`<small>${t('draft')}</small>`}
       <div class="actions">${button('reset',icon('reset')+t('reset'),'text',!isCustom())}
         ${button('clear',t('clear'))}</div></div>`}
     ${Object.entries(groups).filter(([,list])=>isActive(list[0])).map(([g,list])=>
@@ -784,11 +838,12 @@ function editor(c) {
   </div>`;
 }
 function environmentSelect() {
-  const s = state();
-  const custom = isCustom() ? nameOf() : s.slot ? nameOf(s.slot) : t('custom');
-  const labels = [...presets.map(id=>t(id)),custom];
-  return field('environment','env',select('environment',[...presets,'custom'],isCustom()?'custom':s.selection,
-    'env',labels,!!snapshot));
+  const chosen = isCustom()?'custom':state().selection;
+  return `<div class="spread env-title">
+      <h3>${t('env')}</h3>
+      ${isCustom()?`<small>${t('from',t(current().source))}</small>`:''}
+    </div>
+    ${segments('environment',environments.map(id=>t(id)),environments.indexOf(chosen),!!snapshot)}`;
 }
 function renderSettings() {
   const c = current(), s = state(), locked = !!snapshot;
@@ -796,17 +851,24 @@ function renderSettings() {
     ${loadError?`<div class="note">${t('badData')}</div>`:''}
     ${locked?`<div class="note">${icon('lock')}<div><b>${t(scene)} · ${t('readonly')}</b><br>${t('frozen')}</div>
       ${button('leave',t(['challenge','replay'].includes(scene)?'unload':'leave'))}</div>`:''}
-    <h3>${t('mode')}</h3>
-    ${segments('modes',modes.map(k=>t(k)),modes.indexOf(s.mode),locked)}
-    <p id="mode-desc" class="muted">${t(s.mode+'Help')}</p>
-    <div class="fields">
-      ${field('duration','duration',`<input id="duration" type="number" min="1" max="120" value="${s.duration}"${disabled(locked)}>${t('minutes')}`)}
-      ${seedRow()}
-    </div>
+    <section class="training-mode" aria-label="${t('mode')}">
+      <h3>${t('mode')}</h3>
+      ${segments('modes',modes.map(k=>t(k)),modes.indexOf(s.mode),locked)}
+      <p id="mode-desc" class="muted">${t(s.mode+'Help')}</p>
+      ${field('duration','duration',`${icon('clock')}<input id="duration" type="number" inputmode="numeric" min="1" max="120" value="${s.duration}"${disabled(locked)}>${t('minutes')}`)}
+    </section>
+    ${seedRow()}
     <section class="env" aria-label="${t('env')}">
       <div id="selector">${environmentSelect()}</div>
-      <div class="summary" id="summary" aria-live="polite">${summary(c,true)}</div>
-      ${expanded?editor(c):''}
+      <div class="parameters">
+        <button class="list-row disclosure" data-action="expand" aria-expanded="${expanded}" aria-controls="editor">
+          <span>${icon('tune')}</span>
+          <b>${t(expanded?'fold':locked?'details':'open')}</b>
+          ${icon('down')}
+        </button>
+        ${expanded?'':`<div class="summary" id="summary" aria-live="polite">${summary(c)}</div>`}
+      </div>
+      ${expanded?editor(c):'<div id="editor" hidden></div>'}
     </section>`;
 }
 
@@ -837,7 +899,6 @@ function edit(update,sliding=false) {
   if (!sliding) return render();
   renderNav();
   $('selector').innerHTML = environmentSelect();
-  $('summary').innerHTML = summary(draft,true);
 }
 function saveDraft() {
   const save = () => {
@@ -937,7 +998,9 @@ document.addEventListener('click',event=>{
 
     case 'segment':
       if (el.getAttribute('aria-pressed')==='true') break;
-      if (key==='modes') {
+      if (key==='environment') {
+        choose(environments[i]);
+      } else if (key==='modes') {
         persist({mode:modes[i]});
         render();
       } else if (key==='count') {
@@ -1008,10 +1071,6 @@ document.addEventListener('change',event=>{
       break;
     case 'accent': accent=value; break;
     case 'phonic': phonic=value; break;
-    case 'environment':
-      el.value=isCustom()?'custom':saved.selection;
-      choose(value);
-      break;
     case 'scene':
       el.value=scene;
       guard(()=>{ draft=null; changeScene(value); $('settings').scrollTop=0 });
