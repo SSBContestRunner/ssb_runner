@@ -3,7 +3,8 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
-import 'package:ssb_share_protocol/share_protocol_tool.dart';
+import 'package:ssb_leaderboard_packs/leaderboard_packs.dart'
+    show PrefixRow, lookupCallsignPrefix, parsePrefixRows, readGeneratedDxccTsv;
 
 const String _registryPath = 'protocol/share/registry.json';
 const String _rulesSamplesPath = 'protocol/share/rules_samples.json';
@@ -1328,7 +1329,7 @@ _Pool _buildPool(List<int> callsignBytes) {
   final rows = <_PoolRow>[];
   var excluded = 0;
   for (final line in lines) {
-    final normalized = normalizeCallsign(line);
+    final normalized = line.trim().toUpperCase();
     if (normalized.isEmpty || !seen.add(normalized)) continue;
     final row = lookupCallsignPrefix(prefixRows, normalized);
     if (row == null || !_allowedContinents.contains(row.continent)) {

@@ -15,6 +15,8 @@ environment:
 dependencies:
   crypto: ^3.0.8
   path: ^1.9.1
+  ssb_leaderboard_packs:
+    path: ../leaderboard_packs
 
 dev_dependencies:
   very_good_analysis: ^11.1.0
