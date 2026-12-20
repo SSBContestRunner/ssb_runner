@@ -1,3 +1,5 @@
+import 'package:ssb_runner/training/difficulty/difficulty_snapshot.dart';
+
 /// The contest, mode and difficulty a training session targets.
 ///
 /// Sessions, armed replays, armed challenges and share payloads all refer to a
@@ -5,16 +7,49 @@
 /// widening every constructor.
 class TrainingSession {
   const new({
-    required this.contestId,
-    required this.contestName,
-    required this.modeId,
-    required this.difficultyId,
-  });
+    required String contestId,
+    required String contestName,
+    required String modeId,
+    required String difficultyId,
+  }) : _data = (
+         contestId: contestId,
+         contestName: contestName,
+         modeId: modeId,
+         difficultyId: difficultyId,
+         snapshot: null,
+       );
 
-  final String contestId;
-  final String contestName;
-  final String modeId;
-  final String difficultyId;
+  const new _(this._data);
+
+  final ({
+    String contestId,
+    String contestName,
+    String modeId,
+    String difficultyId,
+    DifficultySnapshot? snapshot,
+  })
+  _data;
+
+  String get contestId => _data.contestId;
+  String get contestName => _data.contestName;
+  String get modeId => _data.modeId;
+
+  /// Official preset id or `custom` for a custom configuration.
+  String get difficultyId => _data.difficultyId;
+
+  /// Full effective difficulty recorded with the session, or null for legacy
+  /// records that only carry [difficultyId].
+  DifficultySnapshot? get difficultySnapshot => _data.snapshot;
+
+  /// Same session with [snapshot] attached.
+  TrainingSession withSnapshot(DifficultySnapshot? snapshot) =>
+      TrainingSession._((
+        contestId: contestId,
+        contestName: contestName,
+        modeId: modeId,
+        difficultyId: difficultyId,
+        snapshot: snapshot,
+      ));
 }
 
 /// The two independent seeds of one session (design §5.2).

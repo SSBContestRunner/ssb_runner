@@ -7,6 +7,7 @@ import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
 import 'package:ssb_runner/audio/ssb_frequency_shift.dart';
 import 'package:ssb_runner/audio/ssb_if_filter.dart';
 import 'package:ssb_runner/audio/ssb_passband.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved_types.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
@@ -39,14 +40,25 @@ class SsbIncomingOptions {
 ///    gentle HF speech processing, subtle per-station carrier offset, smooth
 ///    ionospheric QSB, and calibrated in-signal passband noise.
 ///
+/// Every parameter is read from [AudioTrainingProfile.resolved], so official
+/// presets and custom profiles share one execution path.
+///
 /// Operator audio (`isMyAudio: true`) never passes through this session.
 class SsbChannelSession {
   new(
     this.profile, {
     SsbSimConfig? simConfig,
     this.bedDuration = defaultBedDuration,
-  }) : simConfig = simConfig ?? simConfigFor(profile),
+    int? randomStreamVersion,
+  }) : resolved = profile.resolved,
+       simConfig = simConfig ?? simConfigFor(profile),
        _stationRandom = math.Random(profile.audioSeed ^ 0x51A1),
+       // Current streams derive an independent strength stream from the same
+       // seed; the legacy layout shares one stream for offset and strength.
+       _gainRandom =
+           (randomStreamVersion ?? profile.resolved.randomStreamVersion) >= 2
+           ? math.Random(profile.audioSeed ^ 0x51A1 ^ 0x2D5B)
+           : null,
        _noiseRandom = SessionRandom(profile.audioSeed),
        _ifFilter = SsbEllipticIfFilter(
          passband: SsbIfPassband(
@@ -55,15 +67,16 @@ class SsbChannelSession {
            highHz: (simConfig ?? simConfigFor(profile)).highHz,
          ),
        ),
-       _noiseShaper = profile.snrNoiseDb <= 0
-           ? null
-           : SsbNoiseShaper(
+       _noiseShaper = profile.resolved.noise.clip.enabled
+           ? SsbNoiseShaper(
                sampleRate: (simConfig ?? simConfigFor(profile)).sampleRate,
-             ) {
+             )
+           : null {
+    final clip = resolved.noise.clip;
     _inSignalNoiseScale = _noiseShaper == null
         ? 0.0
         : referenceSpeechRms *
-              math.pow(10.0, -profile.snrNoiseDb / 20.0).toDouble() /
+              math.pow(10.0, -clip.relativeDb / 20.0).toDouble() /
               _noiseShaper.inBandWhiteRms;
   }
 
@@ -74,10 +87,14 @@ class SsbChannelSession {
   static const double _outputPeakCeiling = 0.891; // -1 dBFS
 
   final AudioTrainingProfile profile;
+
+  /// Immutable parameters of this session, resolved once at construction.
+  final ResolvedDifficulty resolved;
   final SsbSimConfig simConfig;
   final Duration bedDuration;
 
   final math.Random _stationRandom;
+  final math.Random? _gainRandom;
   final SessionRandom _noiseRandom;
   final SsbEllipticIfFilter _ifFilter;
   final SsbNoiseShaper? _noiseShaper;
@@ -87,74 +104,70 @@ class SsbChannelSession {
   double? _cachedBedRms;
   double _qsbPhase = 0;
 
-  /// Builds the difficulty-calibrated complex-baseband simulator config.
+  /// Whether this session needs a rendered environment bed at all.
+  bool get needsBed => resolved.noise.environment.active;
+
+  /// Builds the simulator config from the resolved difficulty.
   ///
-  /// Interference levels are tuned relative to both the calibrated noise floor
-  /// and each difficulty's [TrainingDifficulty.targetSnrDb] so the band feels
-  /// genuinely alive while keeping contest callsigns reliably copyable:
-  /// - Beginner: clean elliptic band noise + light atmospheric crackle only.
-  /// - Standard: active 20m contest band (QRN, subtle heterodyne, intermittent
-  ///   CW bleed, faint off-frequency chatter, adjacent-channel splatter).
-  /// - Advanced: crowded 40m nighttime contest band (stronger QRN, heterodyne,
-  ///   CW, intermittent RTTY, off-frequency voice QRM & heavy adjacent splatter).
+  /// Disabled layers are written explicitly as [ssbLayerOffDb] so the worker
+  /// never re-enables them through a default value, while the random carrier
+  /// placement plan is always derived from the seed and never reshuffled when
+  /// a source is toggled.
   static SsbSimConfig simConfigFor(AudioTrainingProfile profile) =>
-      switch (profile.difficulty) {
-        TrainingDifficulty.beginner => _beginnerConfig(profile.audioSeed),
-        TrainingDifficulty.standard => _standardConfig(profile.audioSeed),
-        TrainingDifficulty.advanced => _advancedConfig(profile.audioSeed),
-      };
+      simConfigForResolved(profile.resolved, profile.audioSeed);
 
-  static SsbSimConfig _beginnerConfig(int seed) => SsbSimConfig(
-    receiver: SsbReceiverConfig(session: SsbSessionConfig(seed: seed)),
-    qrn: const SsbQrnConfig(sferic: SsbSfericConfig(db: -6, rate: 1.5)),
-  );
-
-  static SsbSimConfig _standardConfig(int seed) {
-    final (:het, :cw, :wpm, :voice, :adj, :leak) = _carrierPlacement(seed);
+  static SsbSimConfig simConfigForResolved(
+    ResolvedDifficulty resolved,
+    int seed,
+  ) {
+    final placement = _carrierPlacement(seed);
+    final env = resolved.environment;
+    final qrn = env.qrn;
+    final qrm = env.qrm;
+    final adjacent = env.adjacent;
     return SsbSimConfig(
-      receiver: SsbReceiverConfig(session: SsbSessionConfig(seed: seed)),
-      qrn: const SsbQrnConfig(sferic: SsbSfericConfig(rate: 3.5)),
+      receiver: SsbReceiverConfig(
+        session: SsbSessionConfig(seed: seed),
+        // noiseFloorRms stays at noiseBedReferenceRms (0.12): the calibration
+        // reference is preserved even when the hiss itself is disabled.
+        passband: SsbPassbandConfig(hissEnabled: resolved.noise.hissEnabled),
+        randomStreamVersion: resolved.randomStreamVersion,
+      ),
+      qrn: SsbQrnConfig(
+        sferic: SsbSfericConfig(
+          db: qrn?.db ?? ssbLayerOffDb,
+          rate: qrn?.rate ?? 0,
+        ),
+      ),
       qrm: SsbQrmConfig(
-        cw: SsbCwQrmConfig(db: -5, freqHz: cw, wpm: wpm),
-        heterodyne: SsbHeterodyneConfig(db: -9, freqHz: het),
-        voice: SsbVoiceQrmConfig(db: -5, offsetHz: voice),
+        cw: SsbCwQrmConfig(
+          db: qrm.cwDb ?? ssbLayerOffDb,
+          freqHz: placement.cw,
+          wpm: placement.wpm,
+        ),
+        heterodyne: SsbHeterodyneConfig(
+          db: qrm.beatWhistleDb ?? ssbLayerOffDb,
+          freqHz: placement.het,
+        ),
+        rtty: SsbRttyQrmConfig(db: qrm.rttyDb ?? ssbLayerOffDb),
+        voice: SsbVoiceQrmConfig(
+          db: qrm.offsetSpeechDb ?? ssbLayerOffDb,
+          offsetHz: placement.voice,
+        ),
       ),
       output: SsbOutputConfig(
-        adjacent: _adjacent(adj, leak, db: 28, leakDb: 33),
-        guard: const SsbOutputGuardConfig(splatterDb: -6),
+        adjacent: SsbAdjacentQrmConfig(
+          db: adjacent?.stationDb ?? ssbLayerOffDb,
+          offsetHz: placement.adj,
+          leakDb: adjacent?.leakDb,
+          leakOffsetHz: placement.leak,
+        ),
+        guard: SsbOutputGuardConfig(
+          splatterDb: adjacent?.splatterDb ?? ssbLayerOffDb,
+        ),
       ),
     );
   }
-
-  static SsbSimConfig _advancedConfig(int seed) {
-    final (:het, :cw, :wpm, :voice, :adj, :leak) = _carrierPlacement(seed);
-    return SsbSimConfig(
-      receiver: SsbReceiverConfig(session: SsbSessionConfig(seed: seed)),
-      qrn: const SsbQrnConfig(sferic: SsbSfericConfig(db: 2, rate: 5.5)),
-      qrm: SsbQrmConfig(
-        cw: SsbCwQrmConfig(db: -1.5, freqHz: cw, wpm: wpm),
-        heterodyne: SsbHeterodyneConfig(db: -6, freqHz: het),
-        rtty: const SsbRttyQrmConfig(db: -5.5),
-        voice: SsbVoiceQrmConfig(db: -2, offsetHz: voice),
-      ),
-      output: SsbOutputConfig(
-        adjacent: _adjacent(adj, leak, db: 34, leakDb: 35),
-        guard: const SsbOutputGuardConfig(splatterDb: -3),
-      ),
-    );
-  }
-
-  static SsbAdjacentQrmConfig _adjacent(
-    double offsetHz,
-    double leakOffsetHz, {
-    required double db,
-    required double leakDb,
-  }) => SsbAdjacentQrmConfig(
-    db: db,
-    offsetHz: offsetHz,
-    leakDb: leakDb,
-    leakOffsetHz: leakOffsetHz,
-  );
 
   /// Random carrier placement of one session, shared by every QRM layer.
   static ({
@@ -181,35 +194,45 @@ class SsbChannelSession {
   }
 
   /// Renders (and caches) one seamless loop of the receiver bed, 24 kHz PCM16.
-  Uint8List bedPcm() =>
-      _cachedBed ??= SsbBasebandSimulator(simConfig).renderLoopPcm(bedDuration);
+  ///
+  /// Empty when every environment source (hiss, QRN, QRM, adjacent) is off:
+  /// callers bypass the bed render, prewarm and first-question wait.
+  Uint8List bedPcm() {
+    if (!needsBed) return Uint8List(0);
+    return _cachedBed ??= SsbBasebandSimulator(simConfig)
+        .renderLoopPcm(bedDuration);
+  }
 
   /// Calibrated playback gain for the receiver bed.
   ///
-  /// - In Run and S&P modes, the white-noise floor inside [bedPcm] is already
-  ///   calibrated to [noiseBedReferenceRms], so `profile.bedVolume` places the
-  ///   band floor at the exact designed [TrainingDifficulty.targetSnrDb] below
-  ///   incoming speech (and scales linearly with `profile.volume`).
+  /// - In Run and S&P modes, the gain is the reference budget derived from the
+  ///   both-sources-on SNR model and scales linearly with `profile.volume`.
   /// - In Pile-up mode, the gain is calibrated against the actual measured RMS
-  ///   of [bedPcm] (including interferers) so the weakest competitor keeps its
-  ///   configured [TrainingDifficulty.pileupCompetitorSnrDb] margin.
+  ///   of [bedPcm] so the weakest competitor keeps its configured
+  ///   competitor SNR margin. When the white-noise floor
+  ///   is off (intermittent-only bed) the gain is capped so a crash after a
+  ///   long silence is never amplified abnormally.
   double resolvedBedVolume() {
-    if (profile.isPileup) {
-      final measured = _cachedBedRms ??= pcmRms(bedPcm());
-      if (measured <= 0) return 0;
-      return (profile.pileupDesiredBedRms / measured) * profile.volume;
-    }
-    return profile.bedVolume *
-        (noiseBedReferenceRms / simConfig.receiver.passband.noiseFloorRms);
+    if (!needsBed) return 0;
+    if (resolved.pileup == null) return resolvedBedVolumeWith(0);
+    final measured = _cachedBedRms ??= pcmRms(bedPcm());
+    return resolvedBedVolumeWith(measured);
   }
 
   /// Same calibration as [resolvedBedVolume], but using an RMS measured
   /// elsewhere (the worker or isolate that rendered the bed), so the UI thread
   /// never scans the 1.44 MB buffer again.
   double resolvedBedVolumeWith(double measuredRms) {
-    if (profile.isPileup) {
+    if (!needsBed) return 0;
+    final pileup = resolved.pileup;
+    if (pileup != null) {
       if (measuredRms <= 0) return 0;
-      return (profile.pileupDesiredBedRms / measuredRms) * profile.volume;
+      final target = pileup.mix.desiredBedRms(referenceSpeechRms);
+      var gain = target / measuredRms;
+      if (!resolved.noise.hissEnabled) {
+        gain = math.min(gain, DifficultyMapping.intermittentGainCeiling);
+      }
+      return gain * profile.volume;
     }
     return profile.bedVolume *
         (noiseBedReferenceRms / simConfig.receiver.passband.noiseFloorRms);
@@ -231,14 +254,19 @@ class SsbChannelSession {
     return _renderClip(samples, options);
   }
 
+  double _nextCarrierOffsetHz() {
+    final maxOffsetHz = resolved.station.carrierOffsetMaxHz;
+    if (maxOffsetHz <= 0) return 0;
+    return (_stationRandom.nextDouble() * 2.0 - 1.0) * maxOffsetHz;
+  }
+
   double _nextStationGain() {
-    final (minDb, maxDb) = switch (profile.difficulty) {
-      TrainingDifficulty.beginner => (0.0, 0.0),
-      TrainingDifficulty.standard => (-1.5, 2.0),
-      TrainingDifficulty.advanced => (-1.5, 2.5),
-    };
-    if (minDb == 0.0 && maxDb == 0.0) return 1;
-    final db = minDb + _stationRandom.nextDouble() * (maxDb - minDb);
+    final station = resolved.station;
+    if (!station.hasGainVariation) return 1;
+    final rng = _gainRandom ?? _stationRandom;
+    final db =
+        station.gainMinDb +
+        rng.nextDouble() * (station.gainMaxDb - station.gainMinDb);
     return math.pow(10.0, db / 20.0).toDouble();
   }
 }

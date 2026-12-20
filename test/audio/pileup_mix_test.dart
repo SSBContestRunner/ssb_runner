@@ -7,7 +7,6 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/mix_pileup.dart';
-import 'package:ssb_runner/audio/noise_bed.dart';
 import 'package:ssb_runner/audio/pcm_level.dart';
 import 'package:ssb_runner/audio/ssb_frequency_shift.dart';
 import 'package:ssb_runner/audio/ssb_passband.dart';
@@ -278,16 +277,24 @@ void main() {
       expect(difficulty.pileupFrequencyOffsetHz, inInclusiveRange(0, 60));
       expect(difficulty.pileupCompetitorSnrDb, greaterThanOrEqualTo(6));
     }
-    expect(TrainingDifficulty.standard.adjacentBabbleDb, -12);
-    expect(TrainingDifficulty.advanced.adjacentBabbleDb, -8);
-    expect(TrainingDifficulty.beginner.adjacentBabbleDb, isNull);
+    final standardEnv = TrainingDifficulty.standard
+        .resolve(TrainingMode.pileup)
+        .environment;
+    final advancedEnv = TrainingDifficulty.advanced
+        .resolve(TrainingMode.pileup)
+        .environment;
+    expect(standardEnv.adjacent?.stationDb, 28);
+    expect(standardEnv.adjacent?.leakDb, 33);
+    expect(standardEnv.adjacent?.splatterDb, -6);
+    expect(advancedEnv.adjacent?.stationDb, 34);
+    expect(advancedEnv.adjacent?.leakDb, 35);
+    expect(advancedEnv.adjacent?.splatterDb, -3);
     expect(
-      TrainingDifficulty.standard.interference,
-      contains(NoiseInterference.adjacentChannelBabble),
-    );
-    expect(
-      TrainingDifficulty.advanced.interference,
-      contains(NoiseInterference.adjacentChannelBabble),
+      TrainingDifficulty.beginner
+          .resolve(TrainingMode.pileup)
+          .environment
+          .adjacent,
+      isNull,
     );
   });
 
@@ -404,7 +411,7 @@ void main() {
         loader: _SingleStationLoader(),
         settings: AppSettings(prefs: prefs),
         audioSeed: 42,
-        difficulty: TrainingDifficulty.standard,
+        difficulty: TrainingDifficulty.standard.resolve(TrainingMode.pileup),
       );
 
       final pcm = await composer.compose(const ['K1ABC'], const ['US']);

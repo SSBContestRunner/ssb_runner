@@ -1528,5 +1528,102 @@
   "replayFailedRowMissing": "Record no longer exists",
   "sessionStatusSettling": "Saving",
   "sessionSettlingNote": "Saving this run…",
-  "settlementFailed": "Saving the run failed. Recoverable data was kept."
+  "settlementFailed": "Saving the run failed. Recoverable data was kept.",
+  "difficultyCustom": "Custom",
+  "difficultyCustomFrom": "Custom (from {source})",
+  "@difficultyCustomFrom": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "difficultyFromSource": "From {source}",
+  "@difficultyFromSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "difficultyEnvironmentLabel": "Training environment",
+  "difficultyAdjust": "Adjust settings",
+  "difficultyView": "View settings",
+  "difficultyHide": "Hide settings",
+  "difficultyApplyNext": "Apply to use this environment next session.",
+  "difficultySpeedLabel": "Caller speed",
+  "difficultySnrLabel": "Base SNR",
+  "difficultyHintsLabel": "Stage hints",
+  "difficultyHintsShort": "Hints",
+  "difficultyNoInterference": "No interference",
+  "difficultyDraftNote": "Editing a preset creates a custom draft.",
+  "difficultyReset": "Reset",
+  "difficultyClear": "Clear interference",
+  "difficultyOverwriteTitle": "Replace custom settings?",
+  "difficultyOverwriteHelp": "There is one custom slot. This will replace the saved “{name}”.",
+  "@difficultyOverwriteHelp": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "difficultyReplace": "Replace",
+  "difficultySaveError": "Cannot save. Check storage permissions and try again.",
+  "difficultyBadData": "Saved settings unavailable. Using Standard.",
+  "difficultyToggleOn": "On",
+  "difficultyToggleOff": "Off",
+  "difficultyTierWeak": "Weak",
+  "difficultyTierMedium": "Medium",
+  "difficultyTierStrong": "Strong",
+  "difficultyOverlapLow": "Low",
+  "difficultyOverlapMedium": "Medium",
+  "difficultyOverlapHigh": "High",
+  "difficultyGroupVoice": "Caller voice",
+  "difficultyGroupNoise": "Base noise",
+  "difficultyGroupSignal": "Caller signal",
+  "difficultyGroupAdvancedVoice": "Advanced voice",
+  "difficultyGroupAmbient": "Atmospheric noise",
+  "difficultyGroupQrm": "Station interference",
+  "difficultyGroupAssist": "Operating aids",
+  "difficultyGroupSeparation": "Caller separation",
+  "difficultyGroupPileup": "Pile-up",
+  "difficultyItemBed": "Receiver hiss",
+  "difficultyItemClip": "In-signal noise",
+  "difficultyItemQsb": "QSB fading",
+  "difficultyItemOffset": "Carrier offset",
+  "difficultyItemVariation": "Signal variation",
+  "difficultyItemCompression": "TX compression",
+  "difficultyItemQrn": "QRN static",
+  "difficultyItemWhistle": "Beat whistle",
+  "difficultyItemCw": "CW Morse",
+  "difficultyItemRtty": "RTTY interference",
+  "difficultyItemSpeech": "Off-frequency speech",
+  "difficultyItemAdjacent": "Adjacent station",
+  "difficultyItemLeak": "Filter leakage",
+  "difficultyItemSplatter": "Wideband splatter",
+  "difficultyItemStations": "Total stations",
+  "difficultyItemOverlap": "Overlap",
+  "difficultyItemLetters": "Base letter gap",
+  "difficultyItemFloor": "Weakest caller SNR",
+  "difficultyItemVolume": "Volume spread",
+  "difficultyItemPace": "Speed spread",
+  "difficultyItemTone": "Timbre spread",
+  "difficultyItemFreq": "Frequency spread",
+  "difficultyNoteReference": "Base noise is off. The saved SNR still sets the reference for interference.",
+  "difficultyNoteSingle": "Applies to single-station clips only.",
+  "difficultyNoteSeparation": "Larger differences can make stations easier to distinguish.",
+  "difficultyGapMs": "Start interval",
+  "difficultyWarningStationCount": "Changing the station count may change the question sequence.",
+  "difficultyReadonlyTitle": "Read only",
+  "difficultyFrozen": "Viewing a session snapshot. Your settings stay intact.",
+  "difficultyUnload": "Unload",
+  "difficultyLeave": "Back to free practice",
+  "difficultyCustomDirty": "Custom · Unsaved",
+  "difficultySavedToast": "Saved",
+  "difficultyApply": "Apply",
+  "difficultyDiscard": "Discard changes",
+  "difficultyDiscardHelp": "Switching discards your unsaved draft.",
+  "difficultyContinue": "Continue",
+  "difficultyDirty": "Unsaved"
 }

@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ssb_runner/contest_run/key_event_handler.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
-import 'package:ssb_runner/training/training_profile.dart';
 
 /// Immutable projection of the console: the current run state plus whether the
 /// Beginner-only phase hint is shown.
@@ -106,8 +105,7 @@ class _QsoConsoleNotifier extends Notifier<_QsoConsoleSnapshot> {
 
     // Phase guidance is a Beginner-only crutch: at higher difficulties the
     // operator has to read the band and the state machine themselves.
-    final showPhaseHint =
-        runningManager.difficulty == TrainingDifficulty.beginner;
+    final showPhaseHint = runningManager.difficulty.stageHints;
     final subscription = runningManager.stateStream.listen((runState) {
       if (ref.mounted) {
         state = _QsoConsoleSnapshot(

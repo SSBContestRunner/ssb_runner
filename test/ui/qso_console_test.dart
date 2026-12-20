@@ -29,6 +29,7 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/state/qso_console_providers.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 import 'package:ssb_runner/training/listening_review/qso_result.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
@@ -1424,8 +1425,9 @@ class _FakeRunningManager
   new({
     Stream<OperationEvent>? ignoredShortcutStream,
     SingleCallRunState? state,
-    this.difficulty = TrainingDifficulty.beginner,
-  }) : _ignoredShortcutStream =
+    TrainingDifficulty difficulty = TrainingDifficulty.beginner,
+  }) : _trainingDifficulty = difficulty,
+       _ignoredShortcutStream =
            ignoredShortcutStream ?? const Stream<OperationEvent>.empty(),
        _state =
            state ??
@@ -1433,6 +1435,7 @@ class _FakeRunningManager
              copied: const QsoPair(call: 'A1AAA', exchange: '59 001'),
            );
 
+  final TrainingDifficulty _trainingDifficulty;
   final Stream<OperationEvent> _ignoredShortcutStream;
   final SingleCallRunState _state;
   final _stateController = StreamController<SingleCallRunState>.broadcast();
@@ -1462,7 +1465,8 @@ class _FakeRunningManager
   AppLifecyclePort get lifecycle => throw UnimplementedError();
 
   @override
-  final TrainingDifficulty difficulty;
+  ResolvedDifficulty get difficulty =>
+      _trainingDifficulty.resolve(TrainingMode.run);
 
   /// Operation events dispatched from the console UI, for click assertions.
   List<OperationEvent> get handledEvents => _operationHandler.events;

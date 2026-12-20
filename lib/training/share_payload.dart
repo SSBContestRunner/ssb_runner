@@ -2,19 +2,16 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
-import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/common/app_info.dart';
-import 'package:ssb_runner/contest_type/contest_definition.dart';
-import 'package:ssb_runner/training/session_review.dart';
-import 'package:ssb_runner/training/training_profile.dart';
-import 'package:ssb_runner/training/training_run_result.dart';
-import 'package:ssb_runner/training/training_session.dart';
+import 'package:ssb_runner/training/share_payload_types.dart';
 
 part 'share_payload_codec.dart';
 part 'share_payload_encoding.dart';
-part 'share_payload_model.dart';
+part 'share_payload_review_codec.dart';
+part 'share_payload_token_codec.dart';
 
-/// Raised when a `v1` share token is malformed, corrupt or out of range.
+/// Raised when a share token (`v1` or `v2`) is malformed, corrupt or out of
+/// range.
 class SharePayloadException implements Exception {
   const new(this.message);
 
@@ -68,6 +65,7 @@ class SharePayload {
   }) : contestId = session.contestId,
        modeId = session.modeId,
        difficultyId = session.difficultyId,
+       difficultySnapshot = session.difficultySnapshot,
        accentId = setup.accentId,
        questionSeed = setup.seeds.questionSeed,
        audioSeed = setup.seeds.audioSeed,
@@ -113,11 +111,15 @@ class SharePayload {
 
   factory decodeToken(String token) => _payloadFromJson(
     _decodeJsonObject(_inflateToken(_normalizeToken(token))),
+    expectedVersion: _tokenVersionPrefix(token),
   );
 
   final String contestId;
   final String modeId;
   final String difficultyId;
+
+  /// Complete effective configuration of a `v2` payload, or null on `v1`.
+  final DifficultySnapshot? difficultySnapshot;
   final String accentId;
   final int questionSeed;
   final int audioSeed;
@@ -144,6 +146,23 @@ class SharePayload {
   final ChallengeTarget? challengeTarget;
 
   int get version => protocolVersion;
+
+  /// `v1` is only used for official baseline presets that still behave exactly
+  /// like the legacy protocol; custom or changed semantics require `v2`.
+  int get protocolVersion {
+    final snapshot = difficultySnapshot;
+    if (difficultyId == DifficultyPresetRegistry.customId) {
+      return v2ProtocolVersion;
+    }
+    final preset = DifficultyPresetRegistry.presetForId(difficultyId);
+    if (preset == null) return v2ProtocolVersion;
+    if (snapshot != null && snapshot.config != preset.config) {
+      return v2ProtocolVersion;
+    }
+    return DifficultyVersions.supportsLegacyShare
+        ? v1ProtocolVersion
+        : v2ProtocolVersion;
+  }
 
   double get accuracy => qsoCount <= 0 ? 0 : correctCount / qsoCount;
 
@@ -174,8 +193,8 @@ class SharePayload {
         continue;
       }
     }
-    // A bare token (no `v1:` prefix) is accepted too, so pasting only the
-    // Base64URL part still works.
+    // A bare token (no `v1:`/`v2:` prefix) is accepted too, so pasting only
+    // the Base64URL part still works.
     final candidate = text.trim();
     if (candidate.length >= 20 &&
         candidate.length <= maxTokenLength &&
@@ -205,9 +224,10 @@ class SharePayload {
     return trimmed.length > 24 ? trimmed.substring(0, 24) : trimmed;
   }
 
-  static const int protocolVersion = 1;
+  static const int v1ProtocolVersion = 1;
+  static const int v2ProtocolVersion = 2;
 
-  /// Upper bound accepted by the decoder; far above the ~250 generated chars.
+  /// Upper bound accepted by the decoder; covers the largest v2 payloads.
   static const int maxTokenLength = 1024;
 
   /// Hard limit for the inflated JSON, so a malicious token cannot be a bomb.
@@ -218,5 +238,7 @@ class SharePayload {
 
   /// Tolerant parser used by the "paste challenge" entry: it accepts a whole
   /// battle report, a bare link, a web `?challenge=` link or a plain token.
-  static final RegExp tokenPattern = RegExp('v1[:=]([A-Za-z0-9_-]{20,600})');
+  static final RegExp tokenPattern = RegExp(
+    'v[12][:=]([A-Za-z0-9_-]{20,$maxTokenLength})',
+  );
 }

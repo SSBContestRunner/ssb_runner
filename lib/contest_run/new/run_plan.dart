@@ -1,4 +1,5 @@
 import 'package:ssb_runner/contest_type/contest_definition.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_snapshot.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_session.dart';
 
@@ -21,10 +22,19 @@ enum ReplayAbortReason {
 
 /// Mode and difficulty the plan runs with.
 class RunPlanSession {
-  const new({required this.modeId, required this.difficultyId});
+  const new({
+    required this.modeId,
+    required this.difficultyId,
+    this.difficultySnapshot,
+  });
 
   final String modeId;
+
+  /// Official preset id or `custom` for a custom configuration.
   final String difficultyId;
+
+  /// Full effective difficulty of this plan, when known.
+  final DifficultySnapshot? difficultySnapshot;
 }
 
 /// The recording links of a plan: which run it replays, or why it could not.
@@ -78,6 +88,7 @@ class RunPlan {
   String get contestName => definition.name;
   String get modeId => session.modeId;
   String get difficultyId => session.difficultyId;
+  DifficultySnapshot? get difficultySnapshot => session.difficultySnapshot;
   int get questionSeed => setup.seeds.questionSeed;
   int get audioSeed => setup.seeds.audioSeed;
 

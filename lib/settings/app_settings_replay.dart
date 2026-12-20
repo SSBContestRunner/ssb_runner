@@ -230,7 +230,20 @@ extension AppSettingsReplay on AppSettings {
   void commitRunSpec(RunPlan plan) {
     unawaited(_prefs.setString(_settingContestId, plan.contestId));
     unawaited(_prefs.setString(_settingContestMode, plan.modeId));
-    unawaited(_prefs.setString(_settingDifficulty, plan.difficultyId));
+    // An official replay keeps the historical behaviour of making its preset
+    // the ordinary selection (the custom slot rides along untouched). A custom
+    // replay or challenge stays scoped to its own run and never overwrites the
+    // ordinary difficulty record.
+    if (plan.difficultyId != DifficultyPresetRegistry.customId) {
+      final selection = difficultySelection.selectPreset(plan.difficultyId);
+      final raw = jsonEncode(encodeDifficultySelection(selection));
+      unawaited(_prefs.setString(_settingDifficultyRecord, raw));
+      _difficultyRecordRaw = raw;
+      _difficultySelectionCache = selection;
+      _difficultyIssueCache = DifficultyRecordIssue.none;
+      _difficultySelectionLoaded = true;
+      unawaited(_prefs.remove(_settingDifficulty));
+    }
     unawaited(_prefs.remove(_settingPendingReplayV2));
     unawaited(_prefs.remove(_settingPendingReplayRunId));
     unawaited(_prefs.remove(_settingPendingChallenge));
@@ -272,7 +285,7 @@ extension AppSettingsReplay on AppSettings {
     if (replay != null && replay.hasKnownDifficulty) {
       return replay.difficultyId;
     }
-    return difficulty.id;
+    return difficultySelection.presetId;
   }
 
   bool get lockQuestionSeed =>

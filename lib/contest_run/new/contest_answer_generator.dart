@@ -1,9 +1,8 @@
-import 'dart:math';
-
 import 'package:ssb_runner/callsign/callsign_loader.dart';
 import 'package:ssb_runner/common/normalize_callsign.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_round.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 import 'package:ssb_runner/training/session_random.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
@@ -54,7 +53,7 @@ class AnswerProfile {
   });
 
   final TrainingMode mode;
-  final TrainingDifficulty difficulty;
+  final ResolvedDifficulty difficulty;
   final SkipPolicy skipPolicy;
 }
 
@@ -73,7 +72,7 @@ class ContestAnswerGenerator implements AnswerSource {
 
   TrainingMode get _mode => profile.mode;
 
-  TrainingDifficulty get _difficulty => profile.difficulty;
+  ResolvedDifficulty get _difficulty => profile.difficulty;
 
   bool get _discardOnSkip => profile.skipPolicy == SkipPolicy.discard;
 
@@ -156,7 +155,7 @@ class ContestAnswerGenerator implements AnswerSource {
     required String worked,
     required bool replacePileup,
   }) {
-    final desiredCount = max(2, _difficulty.pileupCallers + 1);
+    final desiredCount = _difficulty.pileup?.mix.stations ?? 2;
     if (_discardOnSkip && (replacePileup || requeued.isNotEmpty)) {
       _discardBatch(desiredCount);
     } else if (replacePileup) {

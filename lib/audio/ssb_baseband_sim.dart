@@ -22,7 +22,6 @@ part 'ssb_baseband_voice.dart';
 class SsbBasebandSimulator {
   new(this.config)
     : _fs = config.sampleRate,
-      _rng = _GaussianRng(config.receiver.session.seed),
       _ifChain = SsbEllipticIfFilter(
         passband: SsbIfPassband(
           sampleRate: config.sampleRate,
@@ -30,6 +29,11 @@ class SsbBasebandSimulator {
           highHz: config.highHz,
         ),
       ) {
+    final seed = config.receiver.session.seed;
+    _rng = _GaussianRng(seed);
+    final split = config.receiver.randomStreamVersion >= 2;
+    _splatterRng = split ? _GaussianRng(seed ^ 0x61DB) : _rng;
+    _jitterRng = split ? _GaussianRng(seed ^ 0x71F1) : _rng;
     _initNoiseFloor();
     _initSferic();
     _initHeterodyne();
@@ -41,7 +45,15 @@ class SsbBasebandSimulator {
 
   final SsbSimConfig config;
   final int _fs;
-  final _GaussianRng _rng;
+
+  /// White-noise stream; the legacy layout shares it with splatter and jitter.
+  late final _GaussianRng _rng;
+
+  /// Splatter stream; identical to [_rng] on the legacy layout.
+  late final _GaussianRng _splatterRng;
+
+  /// Voice / adjacent pitch-jitter stream; shared on the legacy layout.
+  late final _GaussianRng _jitterRng;
   final SsbEllipticIfFilter _ifChain;
 
   late final double _noiseGain;
@@ -84,9 +96,13 @@ class SsbBasebandSimulator {
     final t0 = _sampleIndex;
 
     // 1. Complex Gaussian white noise floor: Re((amp / sqrt(2)) * (N + jN)).
-    final whiteScale = _noiseAmp * math.sqrt1_2;
-    for (var i = 0; i < n; i++) {
-      rfRe[i] = _rng.nextGaussian() * whiteScale;
+    // Disabling the hiss keeps the stream position untouched so QRN and QRM
+    // render the same sequence with or without the white-noise floor.
+    if (config.receiver.passband.hissEnabled) {
+      final whiteScale = _noiseAmp * math.sqrt1_2;
+      for (var i = 0; i < n; i++) {
+        rfRe[i] = _rng.nextGaussian() * whiteScale;
+      }
     }
 
     _addSferic(rfRe, n);
@@ -181,7 +197,7 @@ class SsbBasebandSimulator {
     final gate = math.min(2, _splEnv / (_voiceUnitRms + 1e-9));
     final splScale = _splatterAmp * gate * math.sqrt1_2;
     for (var i = 0; i < n; i++) {
-      dst[i] += _rng.nextGaussian() * splScale;
+      dst[i] += _splatterRng.nextGaussian() * splScale;
     }
   }
 

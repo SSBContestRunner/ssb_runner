@@ -1,3 +1,4 @@
+import 'package:ssb_runner/training/difficulty/difficulty_snapshot.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/training_session.dart';
 
@@ -17,7 +18,7 @@ class RecordedRunHeader {
       contestName: _stringOrUnknown(json['contestName']),
       modeId: _stringOrUnknown(json['modeId']),
       difficultyId: _stringOrUnknown(json['difficultyId']),
-    ),
+    ).withSnapshot(DifficultySnapshot.fromJson(json['difficultySnapshot'])),
     environment: TrainingRunEnvironment(
       seeds: TrainingSeeds(
         questionSeed: json['questionSeed'] as int? ?? 0,
@@ -51,6 +52,8 @@ class RecordedRunHeader {
     'contestName': contestName,
     'modeId': modeId,
     'difficultyId': difficultyId,
+    if (session.difficultySnapshot case final snapshot?)
+      'difficultySnapshot': snapshot.toJson(),
     'questionSeed': questionSeed,
     'audioSeed': audioSeed,
     'accentId': accentId,

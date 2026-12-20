@@ -2,6 +2,10 @@ import 'package:ssb_runner/contest_run/new/contest_run_plan_ports.dart';
 import 'package:ssb_runner/contest_run/new/contest_run_service_ports.dart';
 import 'package:ssb_runner/contest_run/new/contest_run_value_types.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_presets.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolver.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_snapshot.dart';
 
 /// Long-lived services one start attempt drives.
 class ContestRunStartEngine {
@@ -61,9 +65,20 @@ class ContestRunSetup {
     required ContestDataManager dataManager,
   }) {
     final definition = plan.definition;
+    final mode = TrainingMode.fromId(plan.modeId);
+    final difficulty =
+        restoreSessionDifficulty(
+          difficultyId: plan.difficultyId,
+          modeId: mode.id,
+          snapshot: plan.difficultySnapshot,
+        ) ??
+        resolveDifficulty(
+          DifficultyPresetRegistry.defaultConfig,
+          modeId: mode.id,
+        );
     return ContestRunSetup(
-      mode: TrainingMode.fromId(plan.modeId),
-      difficulty: TrainingDifficulty.fromId(plan.difficultyId),
+      mode: mode,
+      difficulty: difficulty,
       contestType: definition.create(
         stationCallsign: settings.stationCallsign,
         dxccManager: dataManager.dxccManager,
@@ -77,9 +92,14 @@ class ContestRunSetup {
   }
 
   final TrainingMode mode;
-  final TrainingDifficulty difficulty;
+
+  /// Effective difficulty frozen for this run (official or custom).
+  final ResolvedDifficulty difficulty;
   final ContestType contestType;
   final AccentPolicy accentPolicy;
+
+  /// Stable identity recorded with the run: official id or `custom`.
+  String get difficultyId => difficulty.identity.presetId;
 
   /// Duration the run is clocked for; a challenge locks the one it carries.
   int durationMinutes(RunPlan plan, int fallback) =>
@@ -122,6 +142,6 @@ class ContestRunSetup {
     contestId: plan.contestId,
     contestName: plan.contestName,
     modeId: mode.id,
-    difficultyId: difficulty.id,
-  );
+    difficultyId: difficultyId,
+  ).withSnapshot(DifficultySnapshot.capture(difficulty));
 }

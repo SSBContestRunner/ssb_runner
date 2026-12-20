@@ -3,6 +3,7 @@ import 'package:ssb_runner/contest_type/contest_definition.dart';
 import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/state/listening_review/qso_voice_replay_state.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_snapshot.dart';
 import 'package:ssb_runner/training/listening_review/practice_run_models.dart';
 import 'package:ssb_runner/training/listening_review/qso_replay_plan.dart';
 import 'package:toastification/toastification.dart';
@@ -46,16 +47,20 @@ String practiceRunModeName(AppLocalizations l10n, String? modeId) {
   return known ? l10n.trainingModeLabelById(modeId) : l10n.historyUnknownValue;
 }
 
-String practiceRunDifficultyName(AppLocalizations l10n, String? difficultyId) {
+String practiceRunDifficultyName(
+  AppLocalizations l10n,
+  String? difficultyId, {
+  DifficultySnapshot? snapshot,
+}) {
   if (difficultyId == null || difficultyId.isEmpty) {
     return l10n.historyUnknownValue;
   }
   final known = switch (difficultyId) {
-    'beginner' || 'standard' || 'advanced' => true,
+    'beginner' || 'standard' || 'advanced' || 'custom' => true,
     _ => false,
   };
   return known
-      ? l10n.trainingDifficultyLabelById(difficultyId)
+      ? l10n.difficultyNameById(difficultyId, snapshot: snapshot)
       : l10n.historyUnknownValue;
 }
 

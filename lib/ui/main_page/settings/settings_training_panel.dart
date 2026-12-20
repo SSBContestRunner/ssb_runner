@@ -10,9 +10,11 @@ import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_arming.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_controls.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_dialogs.dart';
+import 'package:ssb_runner/ui/main_page/settings/settings_difficulty_section.dart';
+import 'package:ssb_runner/ui/main_page/settings/settings_difficulty_ui.dart';
 import 'package:toastification/toastification.dart';
 
-/// Second settings page: training mode, duration, difficulty and seeds.
+/// Second settings page: training mode, duration, seeds and difficulty.
 class SettingsTrainingPanel extends ConsumerWidget {
   const new({super.key, required this.focusedIssue});
 
@@ -28,40 +30,54 @@ class SettingsTrainingPanel extends ConsumerWidget {
     final snapshotLocked =
         snapshot.pendingReplay != null || snapshot.pendingChallenge != null;
     final modeEnabled = enabled && !snapshotLocked;
+    final locked = !enabled || snapshotLocked;
+    final draft = ref.watch(difficultyDraftProvider);
     final scheme = Theme.of(context).colorScheme;
     final durationIssue =
         focusedIssue?.focusKey == SettingsFocusKeys.trainingDuration
         ? focusedIssue
         : null;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ...trainingArmedBanners(
-            pendingReplay: snapshot.pendingReplay,
-            pendingChallenge: snapshot.pendingChallenge,
-            activeChallenge: activeChallenge,
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ...trainingArmedBanners(
+                  pendingReplay: snapshot.pendingReplay,
+                  pendingChallenge: snapshot.pendingChallenge,
+                  activeChallenge: activeChallenge,
+                ),
+                SettingsSectionTitle(text: l10n.trainingModeFieldLabel),
+                const SizedBox(height: 10),
+                _TrainingModeSelector(
+                  enabled: modeEnabled,
+                  selected: options.mode,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  l10n.trainingModeDescription(options.mode),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 16),
+                _DurationField(
+                  enabled: modeEnabled,
+                  durationIssue: durationIssue,
+                ),
+                const SizedBox(height: 16),
+                SettingsPracticeSeedRow(enabled: modeEnabled),
+                const SizedBox(height: 20),
+                const DifficultyEnvironmentSection(),
+              ],
+            ),
           ),
-          SettingsSectionTitle(text: l10n.trainingModeFieldLabel),
-          const SizedBox(height: 10),
-          _TrainingModeSelector(enabled: modeEnabled, selected: options.mode),
-          const SizedBox(height: 8),
-          Text(
-            l10n.trainingModeDescription(options.mode),
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 16),
-          _DurationDifficultyFields(
-            enabled: modeEnabled,
-            durationIssue: durationIssue,
-          ),
-          const SizedBox(height: 16),
-          SettingsPracticeSeedRow(enabled: modeEnabled),
-        ],
-      ),
+        ),
+        if (draft != null && !locked) const DifficultyDraftBar(),
+      ],
     );
   }
 }
@@ -103,20 +119,18 @@ class _TrainingModeSelector extends ConsumerWidget {
   }
 }
 
-/// Duration input plus the difficulty dropdown.
-class _DurationDifficultyFields extends ConsumerStatefulWidget {
+/// Duration input kept in step with external changes (replay armed, run start).
+class _DurationField extends ConsumerStatefulWidget {
   const new({required this.enabled, required this.durationIssue});
 
   final bool enabled;
   final SettingsIssue? durationIssue;
 
   @override
-  ConsumerState<_DurationDifficultyFields> createState() =>
-      _DurationDifficultyFieldsState();
+  ConsumerState<_DurationField> createState() => _DurationFieldState();
 }
 
-class _DurationDifficultyFieldsState
-    extends ConsumerState<_DurationDifficultyFields> {
+class _DurationFieldState extends ConsumerState<_DurationField> {
   late final TextEditingController _controller;
   final FocusNode _focusNode = FocusNode();
 
@@ -176,7 +190,6 @@ class _DurationDifficultyFieldsState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final options = ref.watch(trainingOptionsProvider);
     final issue = widget.durationIssue;
 
     // Keep the field in step with an external change (replay armed, run start)
@@ -195,54 +208,26 @@ class _DurationDifficultyFieldsState
       );
     });
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: SettingsFieldAnchor(
-            focusKey: SettingsFocusKeys.trainingDuration,
-            child: Semantics(
-              label: l10n.practiceDurationSemantics,
-              child: TextFormField(
-                enabled: widget.enabled,
-                autofocus: issue != null,
-                controller: _controller,
-                focusNode: _focusNode,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                keyboardType: TextInputType.number,
-                onChanged: _onChanged,
-                decoration: InputDecoration(
-                  labelText: l10n.durationLabel,
-                  suffixText: l10n.durationUnit,
-                  errorText: issue == null
-                      ? null
-                      : l10n.settingsIssueMessage(issue),
-                ),
-              ),
-            ),
+    return SettingsFieldAnchor(
+      focusKey: SettingsFocusKeys.trainingDuration,
+      child: Semantics(
+        label: l10n.practiceDurationSemantics,
+        child: TextFormField(
+          enabled: widget.enabled,
+          autofocus: issue != null,
+          controller: _controller,
+          focusNode: _focusNode,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          keyboardType: TextInputType.number,
+          onChanged: _onChanged,
+          decoration: InputDecoration(
+            labelText: l10n.durationLabel,
+            prefixIcon: const Icon(Icons.access_time),
+            suffixText: l10n.durationUnit,
+            errorText: issue == null ? null : l10n.settingsIssueMessage(issue),
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: settingsMenu<TrainingDifficulty>(
-            spec: (
-              enabled: widget.enabled,
-              label: l10n.difficultyFieldLabel,
-              value: options.difficulty,
-              options: TrainingDifficulty.values
-                  .map(
-                    (it) => SettingsSelectOption(
-                      value: it,
-                      label: l10n.trainingDifficultyLabel(it),
-                    ),
-                  )
-                  .toList(),
-              onSelected: (value) =>
-                  ref.read(settingsStateProvider.notifier).setDifficulty(value),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ssb_runner/contest_run/qso_duplicates.dart';
 import 'package:ssb_runner/db/app_database.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_snapshot.dart';
 import 'package:ssb_runner/training/ranked_run_summary.dart';
 import 'package:ssb_runner/training/training_run_result.dart';
 import 'package:ssb_runner/training/training_session.dart';
@@ -79,6 +80,7 @@ class TrainingRunMetadata {
        contestName = session.contestName,
        modeId = session.modeId,
        difficultyId = session.difficultyId,
+       difficultySnapshot = session.difficultySnapshot,
        questionSeed = environment.seeds.questionSeed,
        audioSeed = environment.seeds.audioSeed,
        startedAt = start.startedAt,
@@ -92,6 +94,9 @@ class TrainingRunMetadata {
   final String contestName;
   final String modeId;
   final String difficultyId;
+
+  /// Full effective difficulty recorded with the run, or null for legacy runs.
+  final DifficultySnapshot? difficultySnapshot;
 
   /// Determines the question sequence (callsign, exchange, pile-up, phonic).
   final int questionSeed;
@@ -115,4 +120,30 @@ class TrainingRunMetadata {
 
   int? get generatorVersion => generation?.generatorVersion;
   String? get generationProfile => generation?.profile;
+
+  /// Same metadata with [snapshot] attached when none was recorded.
+  TrainingRunMetadata withDifficultySnapshot(DifficultySnapshot snapshot) =>
+      TrainingRunMetadata(
+        session: TrainingSession(
+          contestId: contestId,
+          contestName: contestName,
+          modeId: modeId,
+          difficultyId: difficultyId,
+        ).withSnapshot(difficultySnapshot ?? snapshot),
+        environment: TrainingRunEnvironment(
+          seeds: TrainingSeeds(
+            questionSeed: questionSeed,
+            audioSeed: audioSeed,
+          ),
+          accentId: accentId,
+          configuredDurationMinutes: configuredDurationMinutes,
+          generation: generation,
+        ),
+        start: TrainingRunStart(
+          runId: runId,
+          startedAt: startedAt,
+          appVersion: appVersion,
+        ),
+        challengeTarget: challengeTarget,
+      );
 }

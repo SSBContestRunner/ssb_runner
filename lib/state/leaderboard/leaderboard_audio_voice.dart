@@ -28,7 +28,7 @@ class LeaderboardAudioVoice {
     pileup: ContestPileupComposer(
       loader: _loader,
       settings: _settings,
-      difficulty: TrainingDifficulty.standard,
+      difficulty: TrainingDifficulty.standard.resolve(TrainingMode.pileup),
     ),
     type: ContestRegistry.byId('CQ-WPX').create(
       stationCallsign: _settings.stationCallsign,

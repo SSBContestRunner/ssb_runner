@@ -8,6 +8,7 @@ import 'package:ssb_runner/contest_run/new/contest_run_spec.dart';
 import 'package:ssb_runner/contest_run/new/contest_state_change_handler.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state_machine.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 
 part 'contest_running_manager_extras.dart';
 
@@ -41,7 +42,7 @@ class ContestRunningManager {
 
   /// Difficulty this run was launched with. The UI uses it to decide how much
   /// guidance to show, so a later settings change cannot switch it mid-run.
-  TrainingDifficulty get difficulty => spec.difficulty;
+  ResolvedDifficulty get difficulty => spec.difficulty;
 
   late final ContestAnswers _answers = ContestAnswers(
     spec: spec,

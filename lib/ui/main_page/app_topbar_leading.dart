@@ -88,7 +88,7 @@ class AppTopbarTitle extends ConsumerWidget {
         Text(
           '${l10n.trainingModeLabelById(options.mode.id)}'
           ' · '
-          '${l10n.trainingDifficultyLabel(options.difficulty)}'
+          '${l10n.difficultyProfileLabel(options.resolvedDifficulty)}'
           ' · '
           '${callsign.isEmpty ? '—' : callsign}',
           maxLines: 1,

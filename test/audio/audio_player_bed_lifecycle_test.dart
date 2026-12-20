@@ -9,18 +9,24 @@ import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/audio/ssb_baseband_sim.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/platform/audio/noise_bed_renderer_base.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
 
-const _profile = AudioTrainingProfile(
-  difficulty: TrainingDifficulty.standard,
-  seeds: TrainingSeeds(questionSeed: 1, audioSeed: 5),
+final ResolvedDifficulty _standardResolved = TrainingDifficulty.standard
+    .resolve(TrainingMode.run);
+final ResolvedDifficulty _advancedResolved = TrainingDifficulty.advanced
+    .resolve(TrainingMode.run);
+
+final _profile = AudioTrainingProfile.resolved(
+  resolved: _standardResolved,
+  seeds: const TrainingSeeds(questionSeed: 1, audioSeed: 5),
   volume: 1,
 );
 
-const _otherProfile = AudioTrainingProfile(
-  difficulty: TrainingDifficulty.advanced,
-  seeds: TrainingSeeds(questionSeed: 2, audioSeed: 6),
+final _otherProfile = AudioTrainingProfile.resolved(
+  resolved: _advancedResolved,
+  seeds: const TrainingSeeds(questionSeed: 2, audioSeed: 6),
   volume: 1,
 );
 
@@ -239,10 +245,7 @@ void main() {
       () async {
         final renderer = _FakeRenderer();
         final prewarmer = NoiseBedPrewarmer(renderer: renderer);
-        await prewarmer.prepare(
-          difficulty: TrainingDifficulty.standard,
-          audioSeed: 5,
-        );
+        await prewarmer.prepare(difficulty: _standardResolved, audioSeed: 5);
         final prepared = prewarmer.prepared!;
         final engine = _FakeEngine();
         final player = AudioPlayer(
@@ -290,10 +293,7 @@ void main() {
       );
 
       // An engine that is not ready yet must not be handed the buffer.
-      await prewarmer.prepare(
-        difficulty: TrainingDifficulty.standard,
-        audioSeed: 5,
-      );
+      await prewarmer.prepare(difficulty: _standardResolved, audioSeed: 5);
       final prepared = prewarmer.prepared!;
       await pumpEventQueue();
       expect(engine.preloaded, isEmpty);

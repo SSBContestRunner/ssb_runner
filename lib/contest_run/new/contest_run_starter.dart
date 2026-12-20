@@ -12,28 +12,6 @@ import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:uuid/uuid.dart';
 
-/// The resolved plan plus the snapshot and recording it came from.
-class _ResolvedRun {
-  const new({
-    required this.plan,
-    required this.outcome,
-    required this.requestedContestId,
-  });
-
-  final RunPlan plan;
-
-  /// What the plan consumed; applied once the run is frozen.
-  final PlanOutcome outcome;
-
-  /// Contest id the settings asked for, before an armed replay replaced it.
-  final String requestedContestId;
-
-  /// Answers of the recording, empty for every other run.
-  List<TrainingRunEvent> get replayAnswers => plan.isReplay
-      ? outcome.replayLog?.answers ?? const <TrainingRunEvent>[]
-      : const <TrainingRunEvent>[];
-}
-
 /// Runs one `startContest` call.
 ///
 /// The sequence is ordered on purpose: everything that can fail is checked
@@ -85,7 +63,7 @@ class ContestRunStarter {
   }
 
   /// Resolves what the next run actually uses, including an abandoned replay.
-  Future<_ResolvedRun> _resolve() async {
+  Future<ResolvedRun> _resolve() async {
     final pendingReplay = engine.settings.pendingReplay;
     final pendingChallenge = engine.settings.pendingChallenge;
     final replayLog = await _loadReplayLog(pendingReplay?.runId);
@@ -98,12 +76,16 @@ class ContestRunStarter {
       questionSeed,
     );
     final plan = RunPlanResolver.resolve(
-      settingsPlan: _settingsPlan(questionSeed, audioSeed),
+      settingsPlan: settingsRunPlan(
+        settings: engine.settings,
+        questionSeed: questionSeed,
+        audioSeed: audioSeed,
+      ),
       pendingReplay: pendingReplay,
       pendingChallenge: pendingChallenge,
       replayLog: replayLog,
     );
-    return _ResolvedRun(
+    return ResolvedRun(
       plan: plan,
       outcome: PlanOutcome(
         plan: plan,
@@ -120,22 +102,6 @@ class ContestRunStarter {
       (engine.settings.lockQuestionSeed
           ? (engine.settings.questionSeed ?? generated)
           : generated);
-
-  /// The plan built from the ordinary settings, which is also the fallback of
-  /// an abandoned replay or challenge.
-  RunPlan _settingsPlan(int questionSeed, int audioSeed) => RunPlan(
-    definition: ContestRegistry.byId(engine.settings.contestId),
-    session: RunPlanSession(
-      modeId: engine.settings.contestModeId,
-      difficultyId: engine.settings.difficulty.id,
-    ),
-    setup: TrainingSetup(
-      seeds: TrainingSeeds(questionSeed: questionSeed, audioSeed: audioSeed),
-      durationMinutes: engine.settings.contestDuration,
-      accentId: engine.settings.incomingAccent.id,
-      generation: TrainingGeneration.current,
-    ),
-  );
 
   Future<ReplayLog?> _loadReplayLog(String? runId) async {
     if (runId == null) {
@@ -163,7 +129,7 @@ class ContestRunStarter {
 
   /// The checks that can block a start. The armed snapshot stays untouched
   /// until every one of them has passed.
-  RunStartResult? _preflight(_ResolvedRun resolved) {
+  RunStartResult? _preflight(ResolvedRun resolved) {
     final plan = resolved.plan;
     if (_callsignPoolIsEmpty(resolved)) {
       log.warn(
@@ -193,7 +159,7 @@ class ContestRunStarter {
     );
   }
 
-  bool _callsignPoolIsEmpty(_ResolvedRun resolved) {
+  bool _callsignPoolIsEmpty(ResolvedRun resolved) {
     if (resolved.replayAnswers.isNotEmpty) {
       return false;
     }
@@ -203,7 +169,7 @@ class ContestRunStarter {
   }
 
   /// Freezes the run, starts its audio and binds its live manager.
-  Future<void> _launch(String runId, _ResolvedRun resolved) async {
+  Future<void> _launch(String runId, ResolvedRun resolved) async {
     final plan = resolved.plan;
     final setup = ContestRunSetup.resolve(
       plan: plan,
@@ -224,7 +190,7 @@ class ContestRunStarter {
       setup.contestType,
       isReplay: replaySource != null,
     );
-    _commitPlan(resolved);
+    commitResolvedRunPlan(engine.settings, resolved.plan, resolved.outcome);
     _logStarted(runId, resolved, setup, isReplay: replaySource != null);
     _writeHeader(runId, plan, setup);
     _startAudio(plan, setup);
@@ -235,21 +201,12 @@ class ContestRunStarter {
     await records.flushHeader();
   }
 
-  ReplayAnswerSource? _replaySource(_ResolvedRun resolved) {
+  ReplayAnswerSource? _replaySource(ResolvedRun resolved) {
     if (!resolved.plan.isReplay) {
       return null;
     }
     final recording = ReplayAnswerSource.fromEvents(resolved.replayAnswers);
     return recording.length > 0 ? recording : null;
-  }
-
-  void _commitPlan(_ResolvedRun resolved) {
-    applyPlanOutcome(engine.settings, resolved.outcome);
-    engine.settings
-      ..pendingQuestionSeed = null
-      ..pendingAudioSeed = null
-      ..questionSeed = resolved.plan.questionSeed
-      ..audioSeed = resolved.plan.audioSeed;
   }
 
   /// Starts the header write without blocking the first question; any later
@@ -266,8 +223,8 @@ class ContestRunStarter {
 
   void _startAudio(RunPlan plan, ContestRunSetup setup) {
     _player.setTrainingProfile(
-      AudioTrainingProfile(
-        difficulty: setup.difficulty,
+      AudioTrainingProfile.resolved(
+        resolved: setup.difficulty,
         seeds: plan.setup.seeds,
         volume: engine.settings.audioVolume,
         mode: setup.mode,
@@ -298,7 +255,7 @@ class ContestRunStarter {
 
   void _logStarted(
     String runId,
-    _ResolvedRun resolved,
+    ResolvedRun resolved,
     ContestRunSetup setup, {
     required bool isReplay,
   }) {
@@ -313,7 +270,7 @@ class ContestRunStarter {
         'effectiveContestId': plan.contestId,
         'planSource': plan.source.name,
         'mode': setup.mode.id,
-        'difficulty': setup.difficulty.id,
+        'difficulty': setup.difficultyId,
         'questionSeed': plan.questionSeed,
         'audioSeed': plan.audioSeed,
         'replayRunId': plan.replayRunId,
@@ -323,7 +280,7 @@ class ContestRunStarter {
         'replayAbortedReason': plan.abortedReason?.name,
         'committedContestId': engine.settings.contestId,
         'committedModeId': engine.settings.contestModeId,
-        'committedDifficultyId': engine.settings.difficulty.id,
+        'committedDifficultyId': committedDifficultyId(engine.settings),
         'answerSource': isReplay ? 'recorded-replay' : 'live',
         'recordedAnswerCount': resolved.replayAnswers.length,
       },

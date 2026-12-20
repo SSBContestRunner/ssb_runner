@@ -49,9 +49,10 @@ void main() {
     expect(container.read(effectiveContestProvider).id, 'CQ-WW-SSB');
     expect(emits, 1);
 
-    settings
-      ..difficulty = TrainingDifficulty.advanced
-      ..contestDuration = 30;
+    await settings.saveDifficultySelection(
+      settings.difficultySelection.selectPreset(TrainingDifficulty.advanced.id),
+    );
+    settings.contestDuration = 30;
     final snapshot = container.read(settingsStateProvider);
     expect(snapshot.difficultyId, TrainingDifficulty.advanced.id);
     expect(snapshot.contestDuration, 30);
@@ -75,8 +76,12 @@ void main() {
       final settings = await _settings();
       settings
         ..contestId = 'CQ-WW-SSB'
-        ..contestModeId = TrainingMode.run.id
-        ..difficulty = TrainingDifficulty.advanced;
+        ..contestModeId = TrainingMode.run.id;
+      await settings.saveDifficultySelection(
+        settings.difficultySelection.selectPreset(
+          TrainingDifficulty.advanced.id,
+        ),
+      );
       final container = _container(settings);
       final notifier = container.read(settingsStateProvider.notifier);
 
@@ -97,8 +102,12 @@ void main() {
       expect(container.read(effectiveContestProvider).id, 'CQ-WPX');
       expect(container.read(trainingOptionsProvider).mode, TrainingMode.pileup);
       expect(
-        container.read(trainingOptionsProvider).difficulty,
-        TrainingDifficulty.beginner,
+        container
+            .read(trainingOptionsProvider)
+            .resolvedDifficulty
+            .identity
+            .presetId,
+        'beginner',
       );
       expect(settings.contestId, 'CQ-WW-SSB');
       expect(settings.contestModeId, TrainingMode.run.id);
@@ -114,14 +123,22 @@ void main() {
       // single source of what the next run will use.
       settings
         ..contestId = 'ARRL-DX'
-        ..contestModeId = TrainingMode.run.id
-        ..difficulty = TrainingDifficulty.standard;
+        ..contestModeId = TrainingMode.run.id;
+      await settings.saveDifficultySelection(
+        settings.difficultySelection.selectPreset(
+          TrainingDifficulty.standard.id,
+        ),
+      );
 
       expect(container.read(effectiveContestProvider).id, 'CQ-WPX');
       expect(container.read(trainingOptionsProvider).mode, TrainingMode.pileup);
       expect(
-        container.read(trainingOptionsProvider).difficulty,
-        TrainingDifficulty.beginner,
+        container
+            .read(trainingOptionsProvider)
+            .resolvedDifficulty
+            .identity
+            .presetId,
+        'beginner',
       );
       expect(settings.contestId, 'CQ-WW-SSB');
       expect(settings.contestModeId, TrainingMode.run.id);
@@ -132,8 +149,12 @@ void main() {
       expect(container.read(effectiveContestProvider).id, 'CQ-WW-SSB');
       expect(container.read(trainingOptionsProvider).mode, TrainingMode.run);
       expect(
-        container.read(trainingOptionsProvider).difficulty,
-        TrainingDifficulty.advanced,
+        container
+            .read(trainingOptionsProvider)
+            .resolvedDifficulty
+            .identity
+            .presetId,
+        'advanced',
       );
     },
   );
@@ -145,9 +166,13 @@ void main() {
       settings
         ..contestId = 'CQ-WW-SSB'
         ..contestModeId = TrainingMode.run.id
-        ..difficulty = TrainingDifficulty.beginner
         ..incomingAccent = IncomingAccent.auto
         ..contestDuration = 10;
+      await settings.saveDifficultySelection(
+        settings.difficultySelection.selectPreset(
+          TrainingDifficulty.beginner.id,
+        ),
+      );
       final manager = _stubManager(settings);
       addTearDown(manager.close);
       final container = _container(settings, manager: manager);
@@ -160,7 +185,7 @@ void main() {
       expect(container.read(effectiveContestProvider).id, 'CQ-WPX');
       var options = container.read(trainingOptionsProvider);
       expect(options.mode, TrainingMode.pileup);
-      expect(options.difficulty, TrainingDifficulty.advanced);
+      expect(options.resolvedDifficulty.identity.presetId, 'advanced');
       expect(options.duration, 15);
       expect(options.incomingAccent, IncomingAccent.japan);
 
@@ -180,7 +205,7 @@ void main() {
       expect(container.read(effectiveContestProvider).id, 'CQ-WPX');
       options = container.read(trainingOptionsProvider);
       expect(options.mode, TrainingMode.pileup);
-      expect(options.difficulty, TrainingDifficulty.advanced);
+      expect(options.resolvedDifficulty.identity.presetId, 'advanced');
       expect(options.duration, 15);
       expect(options.incomingAccent, IncomingAccent.japan);
 
@@ -191,7 +216,7 @@ void main() {
       expect(container.read(effectiveContestProvider).id, 'CQ-WW-SSB');
       options = container.read(trainingOptionsProvider);
       expect(options.mode, TrainingMode.run);
-      expect(options.difficulty, TrainingDifficulty.beginner);
+      expect(options.resolvedDifficulty.identity.presetId, 'beginner');
       expect(options.duration, 10);
       expect(options.incomingAccent, IncomingAccent.auto);
     },

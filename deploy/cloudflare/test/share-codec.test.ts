@@ -230,6 +230,95 @@ test('JS decoder enforces strict schema and zip-bomb bounds', () => {
   assert.throws(() => inflateRaw(new Uint8Array(bigRaw), 2048));
 });
 
+test('JS decoder accepts v2 custom difficulty payloads and rejects drift', () => {
+  const vectors = loadVectors();
+  const vec = requireVector(vectors, 3);
+  const decoded = plain(decodeShareToken(vec.token));
+  assert.equal(decoded.v, 2);
+  assert.equal(decoded.d, 'custom');
+  assert.equal(decoded.fp, vec.json.fp);
+  assert.equal(decoded.df.src, 'standard');
+  assert.equal(decoded.df.speed, 112);
+  assert.equal(decoded.df.qsb.lvl, 2);
+
+  const base = vec.json;
+  assert.throws(() => decodeShareToken(encodeRawDeflate({ ...base, v: 3 })));
+  assert.throws(() =>
+    decodeShareToken(encodeRawDeflate({ ...base, df: undefined })),
+  );
+  assert.throws(() =>
+    decodeShareToken(encodeRawDeflate({ ...base, fp: 'abc' })),
+  );
+  assert.throws(() => decodeShareToken(encodeRawDeflate({ ...base, mv: 2 })));
+  assert.throws(() => decodeShareToken(encodeRawDeflate({ ...base, tv: 2 })));
+  assert.throws(() =>
+    decodeShareToken(encodeRawDeflate({ ...base, d: 'advanced' })),
+  );
+  assert.throws(() =>
+    decodeShareToken(
+      encodeRawDeflate({ ...base, df: { ...base.df, speed: 200 } }),
+    ),
+  );
+  assert.throws(() =>
+    decodeShareToken(
+      encodeRawDeflate({ ...base, df: { ...base.df, letters: 25 } }),
+    ),
+  );
+  assert.throws(() =>
+    decodeShareToken(
+      encodeRawDeflate({
+        ...base,
+        df: { ...base.df, qsb: { on: true, lvl: 4 } },
+      }),
+    ),
+  );
+  assert.throws(() =>
+    decodeShareToken(encodeRawDeflate({ ...base, tmin: 30 })),
+  );
+  assert.throws(() =>
+    decodeShareToken(encodeRawDeflate({ ...base, tmin: 20, tmax: 10 })),
+  );
+  assert.throws(() =>
+    decodeShareToken(encodeRawDeflate({ ...base, tmin: 20, tmax: 80, tid: 4 })),
+  );
+  const otherSource = plain(
+    decodeShareToken(
+      encodeRawDeflate({
+        ...base,
+        d: 'custom',
+        df: { ...base.df, src: 'advanced' },
+      }),
+    ),
+  );
+  assert.equal(otherSource.df.src, 'advanced');
+  const wired = plain(
+    decodeShareToken(encodeRawDeflate({ ...base, tmin: 20, tmax: 80, tid: 2 })),
+  );
+  assert.equal(wired.tmin, 20);
+  assert.equal(wired.tmax, 80);
+  assert.equal(wired.tid, 2);
+
+  const official = plain(
+    decodeShareToken(
+      encodeRawDeflate({
+        ...base,
+        d: 'standard',
+        df: { ...base.df, src: 'standard' },
+      }),
+    ),
+  );
+  assert.equal(official.d, 'standard');
+  assert.equal(official.df.src, 'standard');
+
+  const report = buildTextReport(
+    decoded,
+    'en',
+    `https://s.ssbrunner.com/#v2=${vec.token}`,
+  );
+  assert.match(report, /Custom \(from Standard\)/);
+  assert.match(report, /#v2=/);
+});
+
 test('fragment parser and host resolver handle save and challenge views', () => {
   const token = requireVector(loadVectors(), 0).token;
   assert.deepEqual(plain(parseShareFragment(`#v1=${token}`)), {
@@ -238,6 +327,15 @@ test('fragment parser and host resolver handle save and challenge views', () => 
   });
   assert.deepEqual(plain(parseShareFragment(`#v1=${token}&m=save`)), {
     token,
+    mode: 'save',
+  });
+  const v2Token = requireVector(loadVectors(), 3).token;
+  assert.deepEqual(plain(parseShareFragment(`#v2=${v2Token}`)), {
+    token: v2Token,
+    mode: 'challenge',
+  });
+  assert.deepEqual(plain(parseShareFragment(`#v2=${v2Token}&m=save`)), {
+    token: v2Token,
     mode: 'save',
   });
   assert.deepEqual(plain(parseShareFragment('')), {
@@ -272,10 +370,10 @@ test('text report formatter covers personal and VS challenge payloads', () => {
 
 test('QR encoder builds valid finder and timing matrices for share URLs', () => {
   for (const vec of loadVectors()) {
-    const url = `https://s.ssbrunner.com/#v1=${vec.token}`;
+    const url = `https://s.ssbrunner.com/#v${vec.json.v}=${vec.token}`;
     const qr = encodeQr(url);
     assert.equal(qr.size, qr.version * 4 + 17);
-    assert.ok(qr.version >= 8 && qr.version <= 13);
+    assert.ok(qr.version >= 8 && qr.version <= 40);
 
     // Top-left 7x7 finder outer ring and 3x3 core.
     for (let i = 0; i < 7; i++) {
@@ -386,7 +484,7 @@ test('JS text report matches golden Dart expectedReports across all 4 locales', 
       `vector "${vec.name}" missing expectedReports`,
     );
     const decoded = decodeShareToken(vec.token);
-    const shareUrl = `https://s.ssbrunner.com/#v1=${vec.token}`;
+    const shareUrl = `https://s.ssbrunner.com/#v${vec.json.v}=${vec.token}`;
     for (const locale of Object.keys(LOCALE_ARB_FILES)) {
       const actual = buildTextReport(decoded, locale, shareUrl);
       assert.equal(
@@ -428,7 +526,7 @@ test('poster WOFF2 font subsets, manifest, headers, and preloads satisfy budgets
     fs.readFileSync(path.join(SHARE_DIR, 'poster-fonts.manifest.json'), 'utf8'),
   ) as FontManifest;
   assert.equal(manifest.version, 'v1');
-  assert.equal(manifest.posterArbKeys.length, 36);
+  assert.equal(manifest.posterArbKeys.length, 38);
 
   const expectedFiles = [
     'iosevka-regular-sub.v1.woff2',
@@ -504,7 +602,7 @@ test('poster WOFF2 font subsets, manifest, headers, and preloads satisfy budgets
     assert.equal(cpSet.has(0x2026), true, 'Iosevka missing ellipsis');
   }
 
-  // Verify each CJK poster font covers 100% of non-ASCII chars in the 36 ARB keys.
+  // Verify each CJK poster font covers 100% of non-ASCII chars in the 38 ARB keys.
   const iosevkaSym = new Set([
     0x00a7, 0x00b7, 0x00d7, 0x2013, 0x2014, 0x2019, 0x2026, 0x2192, 0x2715,
   ]);

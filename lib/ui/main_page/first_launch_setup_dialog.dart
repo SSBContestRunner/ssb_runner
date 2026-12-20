@@ -127,9 +127,7 @@ class _FirstLaunchSetupDialogState extends State<_FirstLaunchSetupDialog> {
     final settings = widget.settings;
     final definition = ContestRegistry.byId(settings.effectiveContestId);
     final mode = TrainingMode.fromId(settings.effectiveModeId);
-    final difficulty = TrainingDifficulty.fromId(
-      settings.effectiveDifficultyId,
-    );
+    final difficulty = settings.plannedDifficulty.resolved;
 
     return AlertDialog(
       title: Text(l10n.firstLaunchTitle),
@@ -176,7 +174,7 @@ class _FirstLaunchSetupDialogState extends State<_FirstLaunchSetupDialog> {
                   l10n.firstLaunchDefaultsNote(
                     definition.name,
                     l10n.trainingModeLabel(mode),
-                    l10n.trainingDifficultyLabel(difficulty),
+                    l10n.difficultyProfileLabel(difficulty),
                   ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,

@@ -170,14 +170,107 @@
     return val;
   }
 
+  var V2_EFFECT_KEYS = [
+    'qsb', 'off', 'var', 'qrn', 'beat', 'cw', 'rtty', 'speech', 'adj',
+    'leak', 'spl', 'vol', 'spd', 'tone', 'freq'
+  ];
+  var V2_LETTER_GAPS = [20, 30, 40];
+
+  function validateEffect(raw, key) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error('invalid difficulty.' + key);
+    }
+    if (typeof raw.on !== 'boolean' || !isIntInRange(raw.lvl, 1, 3)) {
+      throw new Error('invalid difficulty.' + key);
+    }
+    return { on: raw.on, lvl: raw.lvl };
+  }
+
+  function validateDifficultyConfig(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error('invalid difficulty');
+    }
+    if (raw.v !== 1) throw new Error('invalid difficulty.v');
+    if (typeof raw.src !== 'string' || !VALID_DIFFICULTIES[raw.src]) {
+      throw new Error('invalid difficulty.src');
+    }
+    if (!isIntInRange(raw.speed, 80, 130)) throw new Error('invalid difficulty.speed');
+    if (!isIntInRange(raw.snr, 0, 30)) throw new Error('invalid difficulty.snr');
+    if (typeof raw.hiss !== 'boolean' || typeof raw.clip !== 'boolean' ||
+        typeof raw.hints !== 'boolean') {
+      throw new Error('invalid difficulty flags');
+    }
+    if (!isIntInRange(raw.comp, 1, 3)) throw new Error('invalid difficulty.comp');
+    if (!isIntInRange(raw.stations, 2, 4)) throw new Error('invalid difficulty.stations');
+    if (!isIntInRange(raw.overlap, 1, 3)) throw new Error('invalid difficulty.overlap');
+    if (!V2_LETTER_GAPS.includes(raw.letters)) throw new Error('invalid difficulty.letters');
+    if (!isIntInRange(raw.floor, 6, 30)) throw new Error('invalid difficulty.floor');
+    var out = {
+      v: 1,
+      src: raw.src,
+      speed: raw.speed,
+      snr: raw.snr,
+      hiss: raw.hiss,
+      clip: raw.clip,
+      comp: raw.comp
+    };
+    for (var i = 0; i < V2_EFFECT_KEYS.length; i++) {
+      var key = V2_EFFECT_KEYS[i];
+      if (key === 'hints') continue;
+      out[key] = validateEffect(raw[key], key);
+    }
+    out.hints = raw.hints;
+    out.stations = raw.stations;
+    out.overlap = raw.overlap;
+    out.letters = raw.letters;
+    out.floor = raw.floor;
+    return out;
+  }
+
+  function validateV2Extras(obj) {
+    var df = validateDifficultyConfig(obj.df);
+    if (typeof obj.fp !== 'string' || !/^[0-9a-f]{64}$/.test(obj.fp)) {
+      throw new Error('invalid fp');
+    }
+    if (!isIntInRange(obj.mv, 1, 1)) throw new Error('invalid mv');
+    if (!isIntInRange(obj.tv, 1, 1)) throw new Error('invalid tv');
+    var snapshot = { fp: obj.fp, c: obj.df };
+    var tmin = obj.tmin;
+    var tmax = obj.tmax;
+    var tid = obj.tid;
+    if (tmin !== undefined || tmax !== undefined) {
+      if (!isIntInRange(tmin, 0, 0x7fffffff) || !isIntInRange(tmax, 0, 0x7fffffff) ||
+          tmin > tmax) {
+        throw new Error('invalid overlap timing');
+      }
+    }
+    if (tid !== undefined) {
+      if (!isIntInRange(tid, 1, 3)) throw new Error('invalid tid');
+    }
+    return { snapshot: snapshot, difficulty: df, overlapTiming: tmin === undefined ? null : {
+      minMs: tmin,
+      maxMs: tmax,
+      tier: tid === undefined ? null : tid
+    } };
+  }
+
   function validatePayload(obj) {
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
       throw new Error('payload must be an object');
     }
-    if (obj.v !== 1) throw new Error('unsupported protocol version');
+    if (obj.v !== 1 && obj.v !== 2) throw new Error('unsupported protocol version');
+    var version = obj.v;
     if (typeof obj.c !== 'string' || !CONTEST_NAMES[obj.c]) throw new Error('invalid c');
     if (typeof obj.m !== 'string' || !VALID_MODES[obj.m]) throw new Error('invalid m');
-    if (typeof obj.d !== 'string' || !VALID_DIFFICULTIES[obj.d]) throw new Error('invalid d');
+    var validDifficulty = version === 2
+      ? (obj.d === 'custom' || VALID_DIFFICULTIES[obj.d])
+      : VALID_DIFFICULTIES[obj.d];
+    if (typeof obj.d !== 'string' || !validDifficulty) throw new Error('invalid d');
+    var extra = version === 2 ? validateV2Extras(obj) : null;
+    if (version === 2 && obj.d === 'custom' && !obj.df) throw new Error('invalid d');
+    if (version === 2 && obj.d !== 'custom' && obj.df.src !== obj.d) {
+      throw new Error('difficulty source mismatch');
+    }
     if (typeof obj.a !== 'string' || !VALID_ACCENTS[obj.a]) throw new Error('invalid a');
     if (!isIntInRange(obj.qs, 0, 0x7fffffff)) throw new Error('invalid qs');
     if (!isIntInRange(obj.as, 0, 0x7fffffff)) throw new Error('invalid as');
@@ -225,8 +318,8 @@
       };
     }
 
-    return {
-      v: 1,
+    var out = {
+      v: version,
       c: obj.c,
       m: obj.m,
       d: obj.d,
@@ -251,6 +344,18 @@
       th: th,
       vs: vs
     };
+    if (extra) {
+      out.df = extra.difficulty;
+      out.fp = extra.snapshot.fp;
+      out.mv = obj.mv;
+      out.tv = obj.tv;
+      if (extra.overlapTiming) {
+        out.tmin = extra.overlapTiming.minMs;
+        out.tmax = extra.overlapTiming.maxMs;
+        if (extra.overlapTiming.tier !== null) out.tid = extra.overlapTiming.tier;
+      }
+    }
+    return out;
   }
 
   function decodeShareToken(token) {
@@ -269,7 +374,7 @@
     var clean = String(hash || '').replace(/^[#?]+/, '');
     if (!clean) return { token: null, mode: 'challenge' };
     var params = new URLSearchParams(clean);
-    var token = params.get('v1');
+    var token = params.get('v2') || params.get('v1');
     var mode = params.get('m') === 'save' ? 'save' : 'challenge';
     return { token: token, mode: mode };
   }
@@ -337,6 +442,15 @@
     return mobileUa || narrowTouch;
   }
 
+  function difficultyLabel(payload, t) {
+    if (payload.d === 'custom') {
+      var source = payload.df && payload.df.src ? t.diffs[payload.df.src] : null;
+      if (t.customFrom && source) return formatTemplate(t.customFrom, { source: source });
+      return t.diffs.custom || payload.d;
+    }
+    return t.diffs[payload.d] || payload.d;
+  }
+
   function buildTextReport(payload, lang, shareUrl) {
     var t = I18N[lang] || I18N.en;
     var contest = CONTEST_NAMES[payload.c] || payload.c;
@@ -348,7 +462,7 @@
         callsign: call,
         contest: contest,
         mode: t.modes[payload.m] || payload.m,
-        difficulty: t.diffs[payload.d] || payload.d,
+        difficulty: difficultyLabel(payload, t),
         accent: t.accents[payload.a] || payload.a
       })
     ];
@@ -578,7 +692,7 @@
       'operator', 'anonymousOp', 'anonymousTarget', 'score', 'qsos', 'rate',
       'accuracy', 'duration', 'details', 'callErr', 'exchErr', 'dup', 'paused',
       'seed', 'endedT', 'endedS', 'endedE', 'endedR', 'scanPrompt', 'scanBody',
-      'wonBy', 'tie', 'behindBy'
+      'wonBy', 'tie', 'behindBy', 'customFrom'
     ];
     for (var i = 0; i < keys.length; i++) addStr(t[keys[i]]);
     var groups = [t.modes, t.diffs, t.accents];
@@ -617,7 +731,7 @@
   function renderPosterDataUrl(payload, token, opts) {
     var lang = opts.lang;
     var dark = opts.theme === 'd';
-    var shareUrl = opts.shareOrigin + '/#v1=' + token;
+    var shareUrl = opts.shareOrigin + '/#v' + payload.v + '=' + token;
     var t = I18N[lang] || I18N.en;
 
     var canvas = document.createElement('canvas');
@@ -724,7 +838,7 @@
     var chips = [
       CONTEST_NAMES[payload.c] || payload.c,
       t.modes[payload.m] || payload.m,
-      t.diffs[payload.d] || payload.d,
+      difficultyLabel(payload, t),
       t.accents[payload.a] || payload.a
     ];
     var cx = 21.33;
@@ -1101,7 +1215,7 @@
       }
       var report = label('button', { type: 'button', class: 'btn btn-compact' }, 'copyReport');
       report.addEventListener('click', function () {
-        copy(buildTextReport(payload, state.lang, hosts.shareOrigin + '/#v1=' + parsed.token), 'copiedReport');
+        copy(buildTextReport(payload, state.lang, hosts.shareOrigin + '/#v' + payload.v + '=' + parsed.token), 'copiedReport');
       });
       controls.appendChild(report);
       rootEl.appendChild(controls);
@@ -1186,10 +1300,10 @@
         view.card.hidden = save;
         if (save) rootEl.appendChild(view.feedback);
         else view.card.insertBefore(view.feedback, view.links);
-        view.token.textContent = 'SSB-CHALLENGE-v1:' + parsed.token;
+        view.token.textContent = 'SSB-CHALLENGE-v' + payload.v + ':' + parsed.token;
         if (view.web) {
-          view.web.href = hosts.webOrigin + '/?challenge=v1:' + parsed.token;
-          view.nightly.href = hosts.nightlyWebOrigin + '/?challenge=v1:' + parsed.token;
+          view.web.href = hosts.webOrigin + '/?challenge=v' + payload.v + ':' + parsed.token;
+          view.nightly.href = hosts.nightlyWebOrigin + '/?challenge=v' + payload.v + ':' + parsed.token;
         }
       }
       state.feedback = '';

@@ -2,6 +2,9 @@ import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/settings_issue.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_presets.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_snapshot.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 
 /// Resolves one localized string from the active [AppLocalizations].
@@ -108,8 +111,37 @@ extension DomainL10n on AppLocalizations {
   String trainingDifficultyLabel(TrainingDifficulty difficulty) =>
       _difficultyLabels[difficulty]!(this);
 
-  String trainingDifficultyLabelById(String? id) =>
-      trainingDifficultyLabel(TrainingDifficulty.fromId(id));
+  String trainingDifficultyLabelById(String? id) {
+    if (id == DifficultyPresetRegistry.customId) return difficultyCustom;
+    return trainingDifficultyLabel(TrainingDifficulty.fromId(id));
+  }
+
+  /// Label of a custom profile based on [sourceId], e.g. "Custom (from
+  /// Beginner)".
+  String difficultyCustomLabel(String sourceId) =>
+      difficultyCustomFrom(trainingDifficultyLabelById(sourceId));
+
+  /// Display label for a resolved profile, aware of the custom identity.
+  String difficultyProfileLabel(ResolvedDifficulty difficulty) {
+    if (difficulty.identity.isCustom) {
+      return difficultyCustomLabel(difficulty.identity.sourcePresetId);
+    }
+    return trainingDifficultyLabelById(difficulty.identity.presetId);
+  }
+
+  /// Display label for a stored id plus optional snapshot (review, share,
+  /// banners). Unknown ids stay readable as-is.
+  String difficultyNameById(String? id, {DifficultySnapshot? snapshot}) {
+    if (id == DifficultyPresetRegistry.customId) {
+      final source =
+          snapshot?.config.sourcePresetId ?? DifficultyPresetRegistry.defaultId;
+      return difficultyCustomLabel(source);
+    }
+    if (DifficultyPresetRegistry.isOfficialId(id)) {
+      return trainingDifficultyLabelById(id);
+    }
+    return id ?? '';
+  }
 
   String phonicTypeLabel(PhonicType type) => _phonicLabels[type]!(this);
 

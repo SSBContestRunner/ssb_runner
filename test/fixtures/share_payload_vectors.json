@@ -1,5 +1,5 @@
 {
-  "note": "Golden v1 payload vectors shared by the Dart codec test and deploy/cloudflare/test/share-codec.test.ts. Do not edit tokens by hand; regenerate them from lib/training/share_payload.dart.",
+  "note": "Golden v1/v2 payload vectors shared by the Dart codec test and deploy/cloudflare/test/share-codec.test.ts. Do not edit tokens by hand; regenerate them from lib/training/share_payload.dart.",
   "vectors": [
     {
       "name": "personal-run",
@@ -117,6 +117,114 @@
         "zh-Hant": "[SSB Runner 成績單] JA1XYZ · JIDX · 搜尋應答 · 進階 · 印度/東南亞\n[PK] 同題挑戰 vs BG1XXX：領先 +650 分（對方 11,800 分）\n總分 12,450 | 40 QSO | 248.3/h | 準確率 95.0% | 時長 09:40\n明細：呼號錯 1 · 交換錯 1 · 重複 2 · 暫停 1 次 (00:15) | 種子 #778899\n來挑戰同一套題：https://s.ssbrunner.com/#v1=Vc49b8IwFIXh__LOF2Tngzh3K6pUtStL2s2yLdEWQsCQBfHfq5AsnY50pXvOc2dErRBQPt5fu9Vut0U4ouTkL2G_8n1cDadbHxJCRPFx9H1IEcGjfPcI54w2jXNtK_iMWlsUZSnEI2qNkANqi6o2whmtjHD6RUsnhPTcT3PEG1oIKaO1M8IQnudhqqyF65RN2xhnN8YIIU_sF9t9fk2aEcWsq7VBSBeUiXxA-fEI1z3KAWHM6H3-3b7ZrutYgNaZGVi2C3CzWFrzr_7x-AM",
         "en": "[SSB Runner result] JA1XYZ · JIDX · S&P · Advanced · India / SEA\n[PK] Same-seed challenge vs BG1XXX: Ahead by 650 pts (opponent 11,800 pts)\nScore 12,450 | 40 QSO | 248.3/h | Accuracy 95.0% | 09:40\nDetails: call errors 1 · exchange errors 1 · duplicates 2 · pauses 1 (00:15) | seed #778899\nTake the same challenge: https://s.ssbrunner.com/#v1=Vc49b8IwFIXh__LOF2Tngzh3K6pUtStL2s2yLdEWQsCQBfHfq5AsnY50pXvOc2dErRBQPt5fu9Vut0U4ouTkL2G_8n1cDadbHxJCRPFx9H1IEcGjfPcI54w2jXNtK_iMWlsUZSnEI2qNkANqi6o2whmtjHD6RUsnhPTcT3PEG1oIKaO1M8IQnudhqqyF65RN2xhnN8YIIU_sF9t9fk2aEcWsq7VBSBeUiXxA-fEI1z3KAWHM6H3-3b7ZrutYgNaZGVi2C3CzWFrzr_7x-AM",
         "ja": "[SSB Runner 成績] JA1XYZ · JIDX · S&P · 上級 · インド・東南アジア\n[PK] 同シードチャレンジ vs BG1XXX: リード +650 点（相手 11,800 点）\nスコア 12,450 | 40 QSO | 248.3/h | 正解率 95.0% | 時間 09:40\n詳細: コール誤り 1 · 交換誤り 1 · 重複 2 · 一時停止 1 回 (00:15) | シード #778899\n同じ問題に挑戦: https://s.ssbrunner.com/#v1=Vc49b8IwFIXh__LOF2Tngzh3K6pUtStL2s2yLdEWQsCQBfHfq5AsnY50pXvOc2dErRBQPt5fu9Vut0U4ouTkL2G_8n1cDadbHxJCRPFx9H1IEcGjfPcI54w2jXNtK_iMWlsUZSnEI2qNkANqi6o2whmtjHD6RUsnhPTcT3PEG1oIKaO1M8IQnudhqqyF65RN2xhnN8YIIU_sF9t9fk2aEcWsq7VBSBeUiXxA-fEI1z3KAWHM6H3-3b7ZrutYgNaZGVi2C3CzWFrzr_7x-AM"
+      }
+    },
+    {
+      "name": "v2-custom-pileup",
+      "token": "ddLLjtsgFAbgd_nXpyPjS8Bn1_YF2lWbJQasuEOMDcRVNcq7VyQzXZUVlw8OF_1vOMAtwYDx9funH99-gnAFY1u8u20gWDDMLeVwBUGDcUsg7AksJUEnsFIEewWLgWBn8FupKQgplqop69XqaEFIm3MWLERLSGsEl85lSQmc480RjF-2f_1w3R5X29NUaob1Q_zhwe2dEOa5IoeOFbksa07gWfvkCHtcK-smp3OFzO8KxJz_fND7AQ8T9-fbzaWyUdtfFfFOv1Yobb4mWeclrAncEcLhotfPr_QuZxfLfEOYfQgRrAhHqFbabEVyWF2F5uj2_1KxDYzZdd0wjsNk5WkWTd-7WRotVdd30nSTaYd-boUwvdJKT0ZJ5dqhU4NsBiuMOZWIPiOW35NmwH3XCsIOLk14BYuRYNzj3c49lrkEHpuGUBIg5CgbJU5lbBIYXz735_O5hPwAo3npXxoQPBhuBSFfwPC4_wU",
+      "json": {
+        "v": 2,
+        "c": "CQ-WPX",
+        "m": "pileup",
+        "d": "custom",
+        "a": "us",
+        "qs": 77,
+        "as": 88,
+        "dm": 15,
+        "df": {
+          "v": 1,
+          "src": "standard",
+          "speed": 112,
+          "snr": 12,
+          "hiss": true,
+          "clip": true,
+          "comp": 2,
+          "qsb": {
+            "on": true,
+            "lvl": 2
+          },
+          "off": {
+            "on": true,
+            "lvl": 2
+          },
+          "var": {
+            "on": true,
+            "lvl": 2
+          },
+          "hints": false,
+          "qrn": {
+            "on": true,
+            "lvl": 2
+          },
+          "beat": {
+            "on": true,
+            "lvl": 2
+          },
+          "cw": {
+            "on": true,
+            "lvl": 2
+          },
+          "rtty": {
+            "on": false,
+            "lvl": 1
+          },
+          "speech": {
+            "on": true,
+            "lvl": 2
+          },
+          "adj": {
+            "on": true,
+            "lvl": 2
+          },
+          "leak": {
+            "on": true,
+            "lvl": 2
+          },
+          "spl": {
+            "on": true,
+            "lvl": 2
+          },
+          "stations": 3,
+          "overlap": 2,
+          "letters": 30,
+          "floor": 8,
+          "vol": {
+            "on": true,
+            "lvl": 2
+          },
+          "spd": {
+            "on": true,
+            "lvl": 2
+          },
+          "tone": {
+            "on": true,
+            "lvl": 2
+          },
+          "freq": {
+            "on": true,
+            "lvl": 2
+          }
+        },
+        "fp": "fe335995bd76f1044ef7ca783437c3bc254f211c48a8abc878e25385705d1cc6",
+        "mv": 1,
+        "tv": 1,
+        "sc": 4321,
+        "q": 21,
+        "ok": 19,
+        "ce": 2,
+        "ee": 1,
+        "es": 900,
+        "ts": 1797081600,
+        "cs": "BA4YYY",
+        "av": "0.4.0",
+        "l": "en",
+        "th": "l"
+      },
+      "expectedReports": {
+        "zh-Hans": "[SSB Runner 成绩单] BA4YYY · CQ WPX · 叠呼 · 自定义（基于 标准） · 美国\n总分 4,321 | 21 QSO | 84.0/h | 准确率 90.5% | 时长 15:00\n明细：呼号错 2 · 交换错 1 · 重复 0 · 暂停 0 次 (00:00) | 种子 #77\n来挑战同一套题：https://s.ssbrunner.com/#v2=ddLLjtsgFAbgd_nXpyPjS8Bn1_YF2lWbJQasuEOMDcRVNcq7VyQzXZUVlw8OF_1vOMAtwYDx9funH99-gnAFY1u8u20gWDDMLeVwBUGDcUsg7AksJUEnsFIEewWLgWBn8FupKQgplqop69XqaEFIm3MWLERLSGsEl85lSQmc480RjF-2f_1w3R5X29NUaob1Q_zhwe2dEOa5IoeOFbksa07gWfvkCHtcK-smp3OFzO8KxJz_fND7AQ8T9-fbzaWyUdtfFfFOv1Yobb4mWeclrAncEcLhotfPr_QuZxfLfEOYfQgRrAhHqFbabEVyWF2F5uj2_1KxDYzZdd0wjsNk5WkWTd-7WRotVdd30nSTaYd-boUwvdJKT0ZJ5dqhU4NsBiuMOZWIPiOW35NmwH3XCsIOLk14BYuRYNzj3c49lrkEHpuGUBIg5CgbJU5lbBIYXz735_O5hPwAo3npXxoQPBhuBSFfwPC4_wU",
+        "zh-Hant": "[SSB Runner 成績單] BA4YYY · CQ WPX · 疊呼 · 自訂（基於 標準） · 美國\n總分 4,321 | 21 QSO | 84.0/h | 準確率 90.5% | 時長 15:00\n明細：呼號錯 2 · 交換錯 1 · 重複 0 · 暫停 0 次 (00:00) | 種子 #77\n來挑戰同一套題：https://s.ssbrunner.com/#v2=ddLLjtsgFAbgd_nXpyPjS8Bn1_YF2lWbJQasuEOMDcRVNcq7VyQzXZUVlw8OF_1vOMAtwYDx9funH99-gnAFY1u8u20gWDDMLeVwBUGDcUsg7AksJUEnsFIEewWLgWBn8FupKQgplqop69XqaEFIm3MWLERLSGsEl85lSQmc480RjF-2f_1w3R5X29NUaob1Q_zhwe2dEOa5IoeOFbksa07gWfvkCHtcK-smp3OFzO8KxJz_fND7AQ8T9-fbzaWyUdtfFfFOv1Yobb4mWeclrAncEcLhotfPr_QuZxfLfEOYfQgRrAhHqFbabEVyWF2F5uj2_1KxDYzZdd0wjsNk5WkWTd-7WRotVdd30nSTaYd-boUwvdJKT0ZJ5dqhU4NsBiuMOZWIPiOW35NmwH3XCsIOLk14BYuRYNzj3c49lrkEHpuGUBIg5CgbJU5lbBIYXz735_O5hPwAo3npXxoQPBhuBSFfwPC4_wU",
+        "en": "[SSB Runner result] BA4YYY · CQ WPX · Pile-up · Custom (from Standard) · US\nScore 4,321 | 21 QSO | 84.0/h | Accuracy 90.5% | 15:00\nDetails: call errors 2 · exchange errors 1 · duplicates 0 · pauses 0 (00:00) | seed #77\nTake the same challenge: https://s.ssbrunner.com/#v2=ddLLjtsgFAbgd_nXpyPjS8Bn1_YF2lWbJQasuEOMDcRVNcq7VyQzXZUVlw8OF_1vOMAtwYDx9funH99-gnAFY1u8u20gWDDMLeVwBUGDcUsg7AksJUEnsFIEewWLgWBn8FupKQgplqop69XqaEFIm3MWLERLSGsEl85lSQmc480RjF-2f_1w3R5X29NUaob1Q_zhwe2dEOa5IoeOFbksa07gWfvkCHtcK-smp3OFzO8KxJz_fND7AQ8T9-fbzaWyUdtfFfFOv1Yobb4mWeclrAncEcLhotfPr_QuZxfLfEOYfQgRrAhHqFbabEVyWF2F5uj2_1KxDYzZdd0wjsNk5WkWTd-7WRotVdd30nSTaYd-boUwvdJKT0ZJ5dqhU4NsBiuMOZWIPiOW35NmwH3XCsIOLk14BYuRYNzj3c49lrkEHpuGUBIg5CgbJU5lbBIYXz735_O5hPwAo3npXxoQPBhuBSFfwPC4_wU",
+        "ja": "[SSB Runner 成績] BA4YYY · CQ WPX · パイルアップ · カスタム（標準 ベース） · アメリカ\nスコア 4,321 | 21 QSO | 84.0/h | 正解率 90.5% | 時間 15:00\n詳細: コール誤り 2 · 交換誤り 1 · 重複 0 · 一時停止 0 回 (00:00) | シード #77\n同じ問題に挑戦: https://s.ssbrunner.com/#v2=ddLLjtsgFAbgd_nXpyPjS8Bn1_YF2lWbJQasuEOMDcRVNcq7VyQzXZUVlw8OF_1vOMAtwYDx9funH99-gnAFY1u8u20gWDDMLeVwBUGDcUsg7AksJUEnsFIEewWLgWBn8FupKQgplqop69XqaEFIm3MWLERLSGsEl85lSQmc480RjF-2f_1w3R5X29NUaob1Q_zhwe2dEOa5IoeOFbksa07gWfvkCHtcK-smp3OFzO8KxJz_fND7AQ8T9-fbzaWyUdtfFfFOv1Yobb4mWeclrAncEcLhotfPr_QuZxfLfEOYfQgRrAhHqFbabEVyWF2F5uj2_1KxDYzZdd0wjsNk5WkWTd-7WRotVdd30nSTaYd-boUwvdJKT0ZJ5dqhU4NsBiuMOZWIPiOW35NmwH3XCsIOLk14BYuRYNzj3c49lrkEHpuGUBIg5CgbJU5lbBIYXz735_O5hPwAo3npXxoQPBhuBSFfwPC4_wU"
       }
     }
   ]

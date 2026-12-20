@@ -1,141 +1,18 @@
 part of 'share_payload.dart';
 
-/// The contest identity of a review, canonicalised through the registry.
-ShareSession _shareSession(TrainingRunReview review) {
-  final metadata = review.metadata;
-  return ShareSession(
-    contestId:
-        ContestRegistry.canonicalId(metadata.contestId) ?? metadata.contestId,
-    modeId: TrainingMode.fromId(metadata.modeId).id,
-    difficultyId: TrainingDifficulty.fromId(metadata.difficultyId).id,
-  );
-}
-
-/// The environment of a review: seeds, accent and its locked duration.
-TrainingSetup _shareSetup(TrainingRunReview review) {
-  final metadata = review.metadata;
-  final durationMinutes =
-      metadata.configuredDurationMinutes ??
-      (review.duration.inSeconds / 60).ceil().clamp(
-        SharePayload.minDurationMinutes,
-        SharePayload.maxDurationMinutes,
-      );
-  return TrainingSetup(
-    seeds: TrainingSeeds(
-      questionSeed: metadata.questionSeed & 0x7fffffff,
-      audioSeed: metadata.audioSeed & 0x7fffffff,
-    ),
-    accentId: metadata.accentId,
-    durationMinutes: durationMinutes,
-    generation: metadata.generation,
-  );
-}
-
-/// The numbers of a review, honouring the operator's privacy switches.
-ShareResult _shareResult(
-  TrainingRunReview review, {
-  required SharePreferences preferences,
-}) {
-  final seconds = review.duration.inSeconds;
-  return ShareResult(
-    tally: TrainingRunTally(
-      score: TrainingRunScore(
-        score: review.score < 0 ? 0 : review.score,
-        qsoCount: review.qsoCount,
-        correctCount: review.correctCount,
-      ),
-      errors: TrainingRunErrors(
-        callsignErrors: review.callsignErrors,
-        exchangeErrors: review.exchangeErrors,
-      ),
-      duplicateCount: review.duplicateCount,
-    ),
-    effectiveDurationSeconds: seconds < 1 ? 1 : seconds,
-    timing: ShareTiming(
-      endedAtUtc: review.endedAt.toUtc(),
-      pauseCount: review.pauseCount,
-      pausedSeconds: review.pausedDuration.inSeconds,
-    ),
-    challengeTarget: preferences.includeChallengeTarget
-        ? review.metadata.challengeTarget
-        : null,
-  );
-}
-
-/// The provenance of a review: station, version, end reason and display.
-ShareOrigin _shareOrigin(
-  TrainingRunReview review, {
-  required SharePreferences preferences,
-  String? stationCallsign,
-}) {
-  final metadata = review.metadata;
-  return ShareOrigin(
-    presentation: SharePresentation(
-      languageId: preferences.languageId,
-      themeId: preferences.themeId,
-    ),
-    callsign: preferences.includeCallsign
-        ? SharePayload.sanitizeCallsign(stationCallsign)
-        : null,
-    appVersion: SharePayload.sanitizeAppVersion(
-      metadata.appVersion.isNotEmpty ? metadata.appVersion : AppInfo.version,
-    ),
-    endReason: ShareEndReason.fromReviewReason(review.endReason),
-  );
-}
-
-/// Trims and validates the character layout of a pasted token.
-String _normalizeToken(String token) {
-  final normalized = token.trim();
-  if (normalized.isEmpty) {
-    throw const SharePayloadException('empty token');
-  }
-  if (normalized.length > SharePayload.maxTokenLength) {
-    throw const SharePayloadException('token too long');
-  }
-  if (!RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(normalized)) {
-    throw const SharePayloadException('invalid token characters');
-  }
-  return normalized;
-}
-
-/// Base64URL-decodes and inflates a token into its JSON bytes.
-Uint8List _inflateToken(String normalized) {
-  final Uint8List compressed;
-  try {
-    compressed = base64Url.decode(base64Url.normalize(normalized));
-  } on Object catch (_) {
-    throw const SharePayloadException('invalid base64url');
-  }
-  try {
-    return const ZLibDecoder().decodeBytes(
-      compressed,
-      raw: true,
-      maxOutputSize: SharePayload.maxJsonBytes,
-    );
-  } on Object catch (_) {
-    throw const SharePayloadException('invalid deflate stream');
-  }
-}
-
-/// Parses inflated bytes into a JSON object.
-Map<String, Object?> _decodeJsonObject(Uint8List jsonBytes) {
-  final Object? decoded;
-  try {
-    decoded = jsonDecode(utf8.decode(jsonBytes));
-  } on Object catch (_) {
-    throw const SharePayloadException('invalid json');
-  }
-  if (decoded is! Map<String, Object?>) {
-    throw const SharePayloadException('payload is not an object');
-  }
-  return decoded;
-}
-
 /// Validates the protocol version and builds a payload from its JSON object.
-SharePayload _payloadFromJson(Map<String, Object?> json) {
-  if (json['v'] != SharePayload.protocolVersion) {
+SharePayload _payloadFromJson(
+  Map<String, Object?> json, {
+  int? expectedVersion,
+}) {
+  final version = json['v'];
+  if (version is! int ||
+      (version != SharePayload.v1ProtocolVersion &&
+          version != SharePayload.v2ProtocolVersion)) {
     throw const SharePayloadException('unsupported protocol version');
+  }
+  if (expectedVersion != null && expectedVersion != version) {
+    throw const SharePayloadException('protocol marker mismatch');
   }
 
   final qsoCount = _requireInt(json, 'q', min: 1);
@@ -145,26 +22,103 @@ SharePayload _payloadFromJson(Map<String, Object?> json) {
   _requireValidTheme(themeId);
 
   return SharePayload(
-    session: _sessionFromJson(json),
+    session: _sessionFromJson(json, version),
     setup: _setupFromJson(json),
     result: _resultFromJson(json, qsoCount: qsoCount),
     origin: _originFromJson(json, callsign: callsign, themeId: themeId),
   );
 }
 
-ShareSession _sessionFromJson(Map<String, Object?> json) => ShareSession(
-  contestId: _requireId(
+ShareSession _sessionFromJson(Map<String, Object?> json, int protocol) {
+  final contestId = _requireId(
     json,
     'c',
     ContestRegistry.all.map((definition) => definition.id),
-  ),
-  modeId: _requireId(json, 'm', TrainingMode.values.map((mode) => mode.id)),
-  difficultyId: _requireId(
+  );
+  final modeId = _requireId(
     json,
-    'd',
-    TrainingDifficulty.values.map((difficulty) => difficulty.id),
-  ),
-);
+    'm',
+    TrainingMode.values.map((mode) => mode.id),
+  );
+  final difficultyId = _requireDifficultyId(json, protocol);
+  final snapshot = protocol == SharePayload.v2ProtocolVersion
+      ? _difficultySnapshotFromJson(
+          json,
+          difficultyId: difficultyId,
+          modeId: modeId,
+        )
+      : null;
+  return ShareSession(
+    contestId: contestId,
+    modeId: modeId,
+    difficultyId: difficultyId,
+    difficultySnapshot: snapshot,
+  );
+}
+
+String _requireDifficultyId(Map<String, Object?> json, int protocol) {
+  final value = json['d'];
+  if (value is! String) {
+    throw const SharePayloadException('invalid "d"');
+  }
+  if (DifficultyPresetRegistry.isOfficialId(value)) return value;
+  if (protocol == SharePayload.v2ProtocolVersion &&
+      value == DifficultyPresetRegistry.customId) {
+    return value;
+  }
+  throw const SharePayloadException('invalid "d"');
+}
+
+/// Rebuilds and validates the `v2` difficulty snapshot. A missing field, a
+/// newer behaviour version, a fingerprint mismatch or a snapshot that does
+/// not match its identity rejects the whole payload.
+DifficultySnapshot _difficultySnapshotFromJson(
+  Map<String, Object?> json, {
+  required String difficultyId,
+  required String modeId,
+}) {
+  final mappingVersion = json['mv'];
+  final timingVersion = json['tv'];
+  if (mappingVersion != DifficultyMapping.version ||
+      timingVersion != DifficultyVersions.timingAlgorithm) {
+    throw const SharePayloadException('unsupported difficulty version');
+  }
+  final snapshot = DifficultySnapshot.fromJson(<String, Object?>{
+    'fp': json['fp'],
+    'c': json['df'],
+  });
+  if (snapshot == null) {
+    throw const SharePayloadException('invalid difficulty config');
+  }
+  _requireTimingTierConsistent(json, snapshot.config);
+  final restored = restoreSessionDifficulty(
+    difficultyId: difficultyId,
+    modeId: modeId,
+    snapshot: snapshot,
+  );
+  if (restored == null) {
+    throw const SharePayloadException('invalid difficulty config');
+  }
+  return DifficultySnapshot.capture(restored);
+}
+
+/// Optional timing range/derivation fields, when present, must agree with the
+/// overlap tier carried by the config.
+void _requireTimingTierConsistent(
+  Map<String, Object?> json,
+  DifficultyConfig config,
+) {
+  final overlap = config.pileup.layout.overlap;
+  if (json.containsKey('tmin') && json['tmin'] != overlap.minGapMs) {
+    throw const SharePayloadException('invalid timing tier');
+  }
+  if (json.containsKey('tmax') && json['tmax'] != overlap.maxGapMs) {
+    throw const SharePayloadException('invalid timing tier');
+  }
+  if (json.containsKey('tid') && json['tid'] != overlap.derivationId) {
+    throw const SharePayloadException('invalid timing tier');
+  }
+}
 
 TrainingSetup _setupFromJson(Map<String, Object?> json) => TrainingSetup(
   seeds: TrainingSeeds(

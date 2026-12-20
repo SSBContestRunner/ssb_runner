@@ -6,6 +6,7 @@ import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/common/concat_bytes.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolver.dart';
 import 'package:ssb_runner/training/listening_review/replay_content.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
@@ -115,14 +116,17 @@ class QsoVoiceReplayService {
     if (_prepared) {
       return;
     }
-    final difficulty = _appSettings.difficulty;
+    final difficulty = resolveSelectionDifficulty(
+      _appSettings.difficultySelection,
+      TrainingMode.run.id,
+    );
     // Reuse the floor the idle prewarmer already rendered for this difficulty.
     // Read-only: the replay never claims the seed reserved for the next run.
     final prepared = _prewarmer.preparedForDifficulty(difficulty);
     _audioPlayer.setLatencyOrigin(DateTime.now());
     _audioPlayer.setTrainingProfile(
-      AudioTrainingProfile(
-        difficulty: difficulty,
+      AudioTrainingProfile.resolved(
+        resolved: difficulty,
         seeds: TrainingSeeds(
           questionSeed: 0,
           audioSeed: prepared?.audioSeed ?? 0,

@@ -26,6 +26,7 @@ import 'package:ssb_runner/platform/lifecycle/app_lifecycle_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 import 'package:ssb_runner/training/listening_review/qso_result.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
@@ -527,7 +528,8 @@ class _FakeRunning
   AppLifecyclePort get lifecycle => throw UnimplementedError();
 
   @override
-  TrainingDifficulty get difficulty => TrainingDifficulty.standard;
+  ResolvedDifficulty get difficulty =>
+      TrainingDifficulty.standard.resolve(TrainingMode.run);
 
   @override
   SingleCallRunState get currentState => WaitingCallCopy(

@@ -59,7 +59,7 @@ class TrainingReviewOverlay extends ConsumerWidget {
                     Text(
                       '${review.metadata.contestName} · '
                       '${l10n.trainingModeLabelById(review.metadata.modeId)} · '
-                      '${l10n.trainingDifficultyLabelById(review.metadata.difficultyId)}',
+                      '${l10n.difficultyNameById(review.metadata.difficultyId, snapshot: review.metadata.difficultySnapshot)}',
                     ),
                     if (review.metadata.challengeTarget != null) ...[
                       const SizedBox(height: 12),

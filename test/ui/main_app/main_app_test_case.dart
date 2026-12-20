@@ -32,6 +32,7 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app/main_app_bootstrap.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/share_payload.dart';
 import 'package:ssb_runner/training/training_profile.dart';
@@ -40,6 +41,7 @@ import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_app/deferred_ui_prefetch.dart';
 import 'package:ssb_runner/ui/main_app/main_app.dart';
 import 'package:ssb_runner/ui/main_page/main_page.dart';
+import 'package:ssb_runner/ui/main_page/settings/settings_difficulty_controls.dart';
 import 'package:ssb_runner/ui/main_page/settings_select_field.dart';
 import 'package:ssb_runner/ui/main_page/settings_sheet.dart';
 import 'package:toastification/toastification.dart';
@@ -549,7 +551,7 @@ void main() {
       // A seam instead of the real prewarmer: a genuine render keeps a
       // background isolate alive past the last test, which makes the suite
       // flaky ("failed after test completion") under a loaded runner.
-      final beds = <(TrainingDifficulty, int)>[];
+      final beds = <(ResolvedDifficulty, int)>[];
       Future<void> prefetch() => prefetchDeferredUiForSettings(
         settings,
         audioLoader: () => _RecordingAudioLoader(warmUps),
@@ -589,7 +591,7 @@ void main() {
         expect(warmUps.last.accentDirs, isNot(contains('UK')));
         expect(warmUps.last.accentDirs, contains('CN'));
         expect(beds.single.$2, 202);
-        expect(beds.single.$1, TrainingDifficulty.standard);
+        expect(beds.single.$1.identity.presetId, 'standard');
 
         // Pending one-shot audio seed branch.
         settings
@@ -617,7 +619,7 @@ void main() {
         settings.lockAudioSeed = false;
         await prefetch();
         expect(beds.length, before + 1);
-        expect(beds.last.$1, settings.difficulty);
+        expect(beds.last.$1.identity.presetId, settings.difficulty.id);
       });
 
       // Every seed mode resolves a warm-up without surfacing an error.
@@ -635,7 +637,7 @@ void main() {
         ..difficulty = TrainingDifficulty.advanced
         ..lockAudioSeed = true
         ..audioSeed = 4242;
-      final beds = <(TrainingDifficulty, int)>[];
+      final beds = <(ResolvedDifficulty, int)>[];
       debugNoiseBedPrepareOverride = (difficulty, audioSeed) async {
         beds.add((difficulty, audioSeed));
       };
@@ -648,9 +650,9 @@ void main() {
         );
       });
 
-      expect(beds, <(TrainingDifficulty, int)>[
-        (TrainingDifficulty.advanced, 4242),
-      ]);
+      expect(beds, hasLength(1));
+      expect(beds.single.$1.identity.presetId, 'advanced');
+      expect(beds.single.$2, 4242);
       expect(tester.takeException(), isNull);
     },
   );
@@ -947,6 +949,11 @@ void main() {
       matching: find.text(label),
     );
 
+    Finder difficultyOption(String label) => find.descendant(
+      of: find.byType(DifficultySegmented<String>),
+      matching: find.text(label),
+    );
+
     testWidgets('refreshes mounted selectors when switching to Chinese', (
       tester,
     ) async {
@@ -965,7 +972,7 @@ void main() {
       await openDrawerAndMountTabs(tester);
       // English baseline on the mounted selectors.
       await tapTab(tester, 'Training');
-      expect(selectedText<TrainingDifficulty>('Standard'), findsOneWidget);
+      expect(difficultyOption('Standard'), findsOneWidget);
       await tapTab(tester, 'Audio');
       expect(selectedText<IncomingAccent>('Auto'), findsOneWidget);
       expect(selectedText<PhonicType>('Standard'), findsOneWidget);
@@ -976,8 +983,8 @@ void main() {
       // tab repaints with the new localization in the same frame.
       expect(find.text('系统').hitTestable(), findsOneWidget);
       await tapTab(tester, '训练');
-      expect(selectedText<TrainingDifficulty>('标准'), findsOneWidget);
-      expect(selectedText<TrainingDifficulty>('Standard'), findsNothing);
+      expect(difficultyOption('标准'), findsOneWidget);
+      expect(difficultyOption('Standard'), findsNothing);
       await tapTab(tester, '音频');
       expect(selectedText<IncomingAccent>('自动'), findsOneWidget);
       expect(selectedText<IncomingAccent>('Auto'), findsNothing);
@@ -988,7 +995,7 @@ void main() {
       // Switching back to English restores every label immediately.
       await switchLanguage(tester, 'English', systemTabLabel: '系统');
       await tapTab(tester, 'Training');
-      expect(selectedText<TrainingDifficulty>('Standard'), findsOneWidget);
+      expect(difficultyOption('Standard'), findsOneWidget);
       await tapTab(tester, 'Audio');
       expect(selectedText<IncomingAccent>('Auto'), findsOneWidget);
       expect(selectedText<PhonicType>('Standard'), findsOneWidget);

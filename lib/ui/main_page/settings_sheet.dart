@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_audio_panel.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_contest_panel.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_controls.dart';
+import 'package:ssb_runner/ui/main_page/settings/settings_difficulty_ui.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_system_panel.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_training_panel.dart';
 
@@ -124,6 +126,22 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet>
     return null;
   }
 
+  /// Closes the drawer, guarding an unsaved custom-profile draft first.
+  Future<void> _dismiss() async {
+    if (ref.read(difficultyDraftProvider) != null) {
+      final l10n = AppLocalizations.of(context);
+      final ok = await showDifficultyConfirm(
+        context,
+        title: l10n.difficultyDirty,
+        message: l10n.difficultyDiscardHelp,
+        accept: l10n.difficultyDiscard,
+      );
+      if (!ok || !mounted) return;
+      ref.read(difficultyDraftProvider.notifier).clear();
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
   @override
   void dispose() {
     _tabController.dispose();
@@ -138,63 +156,70 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet>
     final issues = ref.watch(settingsReadinessProvider);
     final counts = settingsIssueCountsByTab(issues);
     final focusedIssue = _focusedIssue(issues);
+    final hasDraft = ref.watch(difficultyDraftProvider) != null;
 
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          Navigator.of(context).maybePop();
-        },
+    return PopScope(
+      canPop: !hasDraft,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_dismiss());
       },
-      child: FocusScope(
-        autofocus: true,
-        child: Semantics(
-          scopesRoute: true,
-          explicitChildNodes: true,
-          label: l10n.settingsTitle,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: Material(
-              color: scheme.surfaceContainerLow,
-              surfaceTintColor: Colors.transparent,
-              elevation: 2,
-              shadowColor: scheme.shadow,
-              borderRadius: const BorderRadius.horizontal(
-                left: Radius.circular(28),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: SizedBox(
-                width: min(480, size.width * 0.94),
-                height: size.height,
-                child: Column(
-                  children: [
-                    _SheetHeader(onClose: () => Navigator.of(context).pop()),
-                    TabBar(
-                      controller: _tabController,
-                      tabs: [
-                        for (final tab in SettingsTab.values)
-                          _SettingsTab(
-                            label: l10n.settingsTabLabel(tab),
-                            issueCount: counts[tab] ?? 0,
-                          ),
-                      ],
-                    ),
-                    Expanded(
-                      child: SettingsFocusRegistry(
-                        keyFor: _keyFor,
-                        child: IndexedStack(
-                          index: _tabController.index,
-                          children: [
-                            SettingsContestStationPanel(
-                              focusedIssue: focusedIssue,
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            Navigator.of(context).maybePop();
+          },
+        },
+        child: FocusScope(
+          autofocus: true,
+          child: Semantics(
+            scopesRoute: true,
+            explicitChildNodes: true,
+            label: l10n.settingsTitle,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Material(
+                color: scheme.surfaceContainerLow,
+                surfaceTintColor: Colors.transparent,
+                elevation: 2,
+                shadowColor: scheme.shadow,
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(28),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: SizedBox(
+                  width: min(480, size.width * 0.94),
+                  height: size.height,
+                  child: Column(
+                    children: [
+                      _SheetHeader(onClose: _dismiss),
+                      TabBar(
+                        controller: _tabController,
+                        tabs: [
+                          for (final tab in SettingsTab.values)
+                            _SettingsTab(
+                              label: l10n.settingsTabLabel(tab),
+                              issueCount: counts[tab] ?? 0,
                             ),
-                            SettingsTrainingPanel(focusedIssue: focusedIssue),
-                            const SettingsAudioPanel(),
-                            const SettingsSystemPanel(),
-                          ],
+                        ],
+                      ),
+                      Expanded(
+                        child: SettingsFocusRegistry(
+                          keyFor: _keyFor,
+                          child: IndexedStack(
+                            index: _tabController.index,
+                            children: [
+                              SettingsContestStationPanel(
+                                focusedIssue: focusedIssue,
+                              ),
+                              SettingsTrainingPanel(focusedIssue: focusedIssue),
+                              const SettingsAudioPanel(),
+                              const SettingsSystemPanel(),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

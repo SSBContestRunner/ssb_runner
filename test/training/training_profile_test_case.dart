@@ -19,7 +19,14 @@ void main() {
       expect(profile.isPileup, isFalse);
       expect(profile.qrnRate, TrainingDifficulty.standard.qrnRate);
       expect(profile.qrnPeakDb, TrainingDifficulty.standard.qrnPeakDb);
-      expect(profile.interference, TrainingDifficulty.standard.interference);
+      expect(
+        profile.resolved,
+        TrainingDifficulty.standard.resolve(TrainingMode.run),
+      );
+      final env = profile.resolved.environment;
+      expect(env.qrm.beatWhistleDb, isNotNull);
+      expect(env.qrm.cwDb, isNotNull);
+      expect(env.adjacent?.stationDb, 28);
       expect(profile.bedVolume, profile.noiseBedGain * 0.5);
     });
 
@@ -36,44 +43,49 @@ void main() {
           difficulty: difficulty,
           volume: 0.5,
           seeds: const TrainingSeeds(questionSeed: 1, audioSeed: 2),
+          mode: TrainingMode.pileup,
         );
         expect(mirrored.pileupMinGapMs, expected.$1);
         expect(mirrored.pileupMaxGapMs, expected.$2);
       }
+      const pileup = AudioTrainingProfile(
+        difficulty: TrainingDifficulty.standard,
+        seeds: TrainingSeeds(questionSeed: 1, audioSeed: 2),
+        volume: 0.5,
+        mode: TrainingMode.pileup,
+      );
       expect(
-        profile.pileupInterfererGains,
+        pileup.pileupInterfererGains,
         TrainingDifficulty.standard.pileupInterfererGains,
       );
+      expect(pileup.pileupHeadroom, TrainingDifficulty.standard.pileupHeadroom);
       expect(
-        profile.pileupHeadroom,
-        TrainingDifficulty.standard.pileupHeadroom,
-      );
-      expect(
-        profile.pileupSpeedSpread,
+        pileup.pileupSpeedSpread,
         TrainingDifficulty.standard.pileupSpeedSpread,
       );
+      expect(pileup.pileupTimbreDb, TrainingDifficulty.standard.pileupTimbreDb);
       expect(
-        profile.pileupTimbreDb,
-        TrainingDifficulty.standard.pileupTimbreDb,
-      );
-      expect(
-        profile.pileupLetterGapSamples,
+        pileup.pileupLetterGapSamples,
         TrainingDifficulty.standard.pileupLetterGapSamples,
       );
       expect(
-        profile.pileupFrequencyOffsetHz,
+        pileup.pileupFrequencyOffsetHz,
         TrainingDifficulty.standard.pileupFrequencyOffsetHz,
       );
       expect(
-        profile.pileupCompetitorSnrDb,
+        pileup.pileupCompetitorSnrDb,
         TrainingDifficulty.standard.pileupCompetitorSnrDb,
       );
       expect(
-        profile.adjacentBabbleDb,
-        TrainingDifficulty.standard.adjacentBabbleDb,
+        profile.resolved.environment.adjacent?.splatterDb,
+        TrainingDifficulty.standard
+            .resolve(TrainingMode.run)
+            .environment
+            .adjacent
+            ?.splatterDb,
       );
       expect(
-        profile.pileupDesiredBedRms,
+        pileup.pileupDesiredBedRms,
         TrainingDifficulty.standard.pileupDesiredBedRms,
       );
     });

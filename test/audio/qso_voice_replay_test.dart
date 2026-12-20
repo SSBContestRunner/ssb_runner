@@ -86,10 +86,8 @@ void main() {
     final settings = AppSettings(prefs: prefs)
       ..difficulty = TrainingDifficulty.standard;
     final prewarmer = NoiseBedPrewarmer(renderer: _FixedBedRenderer());
-    await prewarmer.prepare(
-      difficulty: TrainingDifficulty.standard,
-      audioSeed: 4242,
-    );
+    final resolved = TrainingDifficulty.standard.resolve(TrainingMode.run);
+    await prewarmer.prepare(difficulty: resolved, audioSeed: 4242);
 
     final player = _RecordingAudioPlayer();
     final service = QsoVoiceReplayService(
@@ -101,7 +99,7 @@ void main() {
 
     expect(player.installedProfile?.audioSeed, 4242);
     // The same candidate is still available to the next training run.
-    expect(prewarmer.claimAudioSeed(TrainingDifficulty.standard), 4242);
+    expect(prewarmer.claimAudioSeed(resolved), 4242);
     service.finish();
   });
 

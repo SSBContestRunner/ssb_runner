@@ -54,7 +54,7 @@ SHARE_FONTS = SHARE_DIR / "public" / "fonts"
 SHARE_MANIFEST = SHARE_DIR / "poster-fonts.manifest.json"
 SHARE_FONT_VERSION = "v1"
 
-# 36 ARB keys rendered on the share poster (design §3.3).
+# 38 ARB keys rendered on the share poster (design §3.3).
 POSTER_ARB_KEYS = (
     "sharePosterOperator",
     "sharePosterAnonymousOperator",
@@ -85,6 +85,8 @@ POSTER_ARB_KEYS = (
     "difficultyBeginner",
     "difficultyStandard",
     "difficultyAdvanced",
+    "difficultyCustom",
+    "difficultyCustomFrom",
     "accentAuto",
     "accentUs",
     "accentUk",

@@ -2,7 +2,7 @@
 /**
  * Synchronizes shared i18n copy and contest names from Flutter SSOT sources:
  *   - lib/contest_type/contest_definition.dart (ContestRegistry.all)
- *   - lib/l10n/app_{zh_Hans,zh_Hant,en,ja}.arb (46 shared ARB keys)
+ *   - lib/l10n/app_{zh_Hans,zh_Hant,en,ja}.arb (48 shared ARB keys)
  *
  * Generates deploy/cloudflare/share/public/i18n_shared.generated.js.
  *
@@ -63,7 +63,7 @@ export const SHARED_STATIC_KEYS = {
   tie: 'challengeVsTie',
 };
 
-// 7 ARB placeholder templates.
+// 8 ARB placeholder templates.
 export const SHARED_TEMPLATE_KEYS = {
   wonBy: 'challengeVsWin',
   behindBy: 'challengeVsBehind',
@@ -72,9 +72,10 @@ export const SHARED_TEMPLATE_KEYS = {
   reportMetrics: 'shareTextMetrics',
   reportDetails: 'shareTextDetails',
   reportChallenge: 'shareTextChallenge',
+  customFrom: 'difficultyCustomFrom',
 };
 
-// 12 domain enum keys across 3 groups.
+// 13 domain enum keys across 3 groups.
 export const SHARED_ENUM_KEYS = {
   modes: {
     run: 'modeRun',
@@ -85,6 +86,7 @@ export const SHARED_ENUM_KEYS = {
     beginner: 'difficultyBeginner',
     standard: 'difficultyStandard',
     advanced: 'difficultyAdvanced',
+    custom: 'difficultyCustom',
   },
   accents: {
     auto: 'accentAuto',

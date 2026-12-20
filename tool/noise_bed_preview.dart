@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:ssb_runner/audio/noise_bed.dart';
 import 'package:ssb_runner/audio/pcm_to_wav.dart';
+import 'package:ssb_runner/training/difficulty/difficulty_resolved.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
 
@@ -11,16 +12,9 @@ import 'package:ssb_runner/training/training_session.dart';
 /// Run with `dart run tool/noise_bed_preview.dart` after changing the bed DSP.
 void main() {
   const seed = 20250930;
-  const standard = TrainingDifficulty.standard;
+  final standard = TrainingDifficulty.standard.resolve(TrainingMode.run);
   final watch = Stopwatch()..start();
-  final bed = generateNoiseBedPcm(
-    seed: seed,
-    layers: NoiseBedLayers(
-      qrn: NoiseBedQrn(perSecond: standard.qrnRate, peakDb: standard.qrnPeakDb),
-      interference: standard.interference,
-      adjacentBabbleDb: standard.adjacentBabbleDb,
-    ),
-  );
+  final bed = generateNoiseBedPcm(seed: seed, layers: _layersFor(standard));
   watch.stop();
   stdout.writeln('24 s bed generated in ${watch.elapsedMilliseconds} ms');
   _write('debug/noise_bed_raw.wav', bed);
@@ -87,20 +81,14 @@ void main() {
   );
 
   for (final difficulty in TrainingDifficulty.values) {
+    final resolved = difficulty.resolve(TrainingMode.run);
     final difficultyBed = generateNoiseBedPcm(
       seed: seed,
-      layers: NoiseBedLayers(
-        qrn: NoiseBedQrn(
-          perSecond: difficulty.qrnRate,
-          peakDb: difficulty.qrnPeakDb,
-        ),
-        interference: difficulty.interference,
-        adjacentBabbleDb: difficulty.adjacentBabbleDb,
-      ),
+      layers: _layersFor(resolved),
     );
     _write(
       'debug/noise_bed_${difficulty.id}.wav',
-      _scale(difficultyBed, difficulty.noiseBedGain),
+      _scale(difficultyBed, resolved.noise.environment.gain),
     );
   }
 
@@ -119,7 +107,7 @@ void main() {
   // copyable, which is the point of the exercise.
   _write(
     'debug/noise_bed_with_weak_signal.wav',
-    _mix(_scale(voice, 0.5), bed, standard.noiseBedGain),
+    _mix(_scale(voice, 0.5), bed, standard.noise.environment.gain),
   );
 
   // Full receive chain: playback rate + QSB + band-limited in-signal SNR
@@ -132,7 +120,7 @@ void main() {
   final processed = AudioTrainingEffects(profile).apply(voice);
   _write(
     'debug/noise_bed_with_full_chain.wav',
-    _mix(processed, bed, standard.noiseBedGain),
+    _mix(processed, bed, standard.noise.environment.gain),
   );
   stdout.writeln('noise bed previews written to debug/');
 }
@@ -180,4 +168,20 @@ Uint8List _readWavPcm(String path) {
 
 void _write(String path, Uint8List pcm) {
   File(path).writeAsBytesSync(pcm16ToWav(pcm));
+}
+
+NoiseBedLayers _layersFor(ResolvedDifficulty resolved) {
+  final env = resolved.environment;
+  final adjacent = env.adjacent;
+  return NoiseBedLayers(
+    qrn: NoiseBedQrn(perSecond: env.qrn?.rate ?? 0, peakDb: env.qrn?.db ?? 0),
+    interference: {
+      if (env.qrm.beatWhistleDb != null || env.qrm.cwDb != null)
+        NoiseInterference.heterodyneWhistle,
+      if (env.qrm.offsetSpeechDb != null) NoiseInterference.mainsHum,
+      if (env.qrm.rttyDb != null) NoiseInterference.digitalHash,
+      if (adjacent != null) NoiseInterference.adjacentChannelBabble,
+    },
+    adjacentBabbleDb: adjacent?.splatterDb,
+  );
 }

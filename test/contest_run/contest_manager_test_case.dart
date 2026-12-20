@@ -115,8 +115,8 @@ void main() {
       expect(manager.sessionPhase, ContestSessionPhase.paused);
       expect(manager.contestTimer.isPaused, isTrue);
       expect(
-        manager.contestRunningManager!.difficulty,
-        TrainingDifficulty.fromId(settings.difficulty.id),
+        manager.contestRunningManager!.difficulty.identity.presetId,
+        settings.difficulty.id,
       );
 
       // A second pause press must not double count.
@@ -499,7 +499,7 @@ void main() {
         expect(player.pileupPcm, isNotEmpty);
 
         final running = runManager.contestRunningManager!;
-        expect(running.difficulty, TrainingDifficulty.standard);
+        expect(running.difficulty.identity.presetId, 'standard');
         final state = running.currentState as WaitingCallCopy;
         final calls = List<String>.of(state.pileupCallsigns);
         final exchanges = Map<String, String>.of(state.pileup.exchanges);
@@ -540,7 +540,10 @@ void main() {
 
       expect(result.started, isTrue);
       expect(result.source, RunPlanSource.challenge);
-      expect(manager.contestRunningManager!.difficulty.id, 'advanced');
+      expect(
+        manager.contestRunningManager!.difficulty.identity.presetId,
+        'advanced',
+      );
       expect(manager.isActiveChallenge, isTrue);
       // Only the armed snapshot is consumed; the ordinary settings stay as they
       // were so the next free run is unaffected.

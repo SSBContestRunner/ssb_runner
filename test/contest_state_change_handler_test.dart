@@ -3113,9 +3113,9 @@ void main() {
       final generator = ContestAnswerGenerator(
         callsignLoader: callsignLoader,
         contestType: _FixedContestType(),
-        profile: const AnswerProfile(
+        profile: AnswerProfile(
           mode: TrainingMode.pileup,
-          difficulty: TrainingDifficulty.standard,
+          difficulty: TrainingDifficulty.standard.resolve(TrainingMode.pileup),
         ),
         random: SessionRandom(42),
       );
@@ -3822,7 +3822,10 @@ Future<_Rig> _rig({
         retryTimerFactory: retryTimerFactory,
         postReportDelay: postReportTimers.wait,
       ),
-      pileup: (audioSeed: audioSeed, difficulty: difficulty),
+      pileup: (
+        audioSeed: audioSeed,
+        difficulty: difficulty.resolve(TrainingMode.pileup),
+      ),
     ),
   );
 

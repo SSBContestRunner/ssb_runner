@@ -40,16 +40,54 @@ start.
 
 ## Difficulty
 
-| Difficulty | Playback speed | Design target SNR | QSB depth | Extra interference |
+Three official presets are built in:
+
+| Difficulty | Playback speed | Design target SNR | QSB depth | Default interference |
 | --- | --- | --- | --- | --- |
 | Beginner | 1.00× | 20 dB | None | None |
-| Standard | 1.08× | 10 dB | 0.10 | Heterodyne whistle, adjacent-channel babble |
-| Advanced | 1.18× | 3 dB | 0.22 | Heterodyne whistle, mains hum, digital hash, adjacent-channel babble |
+| Standard | 1.08× | 10 dB | 0.10 | Heterodyne whistle, CW, offset speech, adjacent station |
+| Advanced | 1.18× | 3 dB | 0.22 | Heterodyne whistle, CW, RTTY, offset speech, adjacent station and splatter |
 
-The target SNR is the design intent. The receiver noise bed, in-signal noise,
-QRN rate and all level budgets are derived from it so that the bed, the caller
-audio and the operator volume share one budget. See
+The target SNR is the design value for the base noise budget; it no longer
+decides which interferers are enabled. The receiver noise bed and in-signal
+noise have independent switches and share that SNR budget, while QRN and each
+station interferer can be toggled and set to weak, medium or strong. See
 [Receiver realism](receiver-realism.md) for the noise model.
+
+### Custom profile
+
+Settings › Training › Training environment also offers a single **Custom**
+slot next to the three presets:
+
+- **One persistent slot** — derived from any official preset, with the source
+  shown beside the title (for example, "Custom (from Standard)"). It stores the
+  complete configuration, including the remembered tier of disabled items.
+  Selecting Custom again restores the saved values.
+- **Grouped editor** — voice speed (0.80×–1.30×), base SNR (0–30 dB), noise bed
+  and in-signal noise, QSB / carrier offset / signal variation, speech
+  compression, QRN, heterodyne whistle / CW / RTTY / offset speech / adjacent
+  station (with leakage and splatter children), and stage hints. Edits go to a
+  draft and take effect for the next run only after **Apply**; cancelling or
+  collapsing keeps the saved profile.
+- **Pile-up only** — station count (2–4), overlap level with its millisecond
+  range, weakest caller SNR (6–30 dB), and per-station volume, speed, timbre and
+  frequency differences. Changing the station count warns that the question
+  sequence may change; overlap only changes the gap between caller starts, not
+  letter gaps, per-station settings or questions.
+- **Reset and clear interference** — Reset restores the source preset values
+  while keeping the custom identity; Clear interference disables the noise bed,
+  in-signal noise, QRN, every station interferer, QSB, carrier offset and signal
+  variation, keeping speed, compression, pile-up and hints.
+- **Read-only state** — while a run, loaded replay or challenge is active the
+  effective configuration is read-only; unload it to edit again.
+- **Run consistency** — the configuration is resolved once at run start and
+  frozen into a snapshot shared by questions, audio, hints, review, replay,
+  poster and share. History and share links keep the full effective
+  configuration and fingerprint; friend challenges use the v2 share format to
+  carry it, while old v1 links still open.
+
+Items that do not apply to the current mode are hidden but keep their values,
+and only the effective items are used at run time.
 
 ## Practice seeds
 

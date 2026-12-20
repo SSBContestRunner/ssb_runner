@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssb_runner/audio/accent_policy.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
+import 'package:ssb_runner/settings/app_settings_difficulty_types.dart';
 import 'package:ssb_runner/settings/app_settings_ports.dart';
 import 'package:ssb_runner/training/listening_review/replay_content.dart';
 import 'package:ssb_runner/update/update_channel.dart';
@@ -14,8 +15,7 @@ import 'package:ssb_runner/update/update_channel.dart';
 part 'app_settings_station.dart';
 part 'app_settings_function_keys.dart';
 part 'app_settings_replay.dart';
-part 'app_settings_window.dart';
-part 'app_settings_update.dart';
+part 'app_settings_misc.dart';
 
 class AppSettings {
   new({
@@ -63,6 +63,13 @@ class AppSettings {
   /// Set once per instance when a stored F1–F12 table had to be repaired, so
   /// the warning is logged and the notice queued exactly once.
   bool _functionKeyRepairReported = false;
+
+  /// Cached view of the single versioned difficulty record. It is refreshed
+  /// when the stored text changes, so reading it on every rebuild is cheap.
+  String? _difficultyRecordRaw;
+  DifficultySelection? _difficultySelectionCache;
+  DifficultyRecordIssue _difficultyIssueCache = DifficultyRecordIssue.none;
+  bool _difficultySelectionLoaded = false;
 
   AppLanguage get language => languageNotifier.value;
 
@@ -166,6 +173,10 @@ const _settingPhonicType = 'setting_phonic_type';
 const _settingIncomingAccent = 'setting_incoming_accent';
 const _settingVerboseLogging = 'setting_verbose_logging';
 const _settingDifficulty = 'setting_difficulty';
+
+/// Single versioned record holding the difficulty choice and custom slot.
+/// The legacy [_settingDifficulty] key is read only when this one is absent.
+const _settingDifficultyRecord = 'setting_difficulty_record_v1';
 const _settingAudioVolume = 'setting_audio_volume';
 const _settingAudioPreflightLowVolumeWarning =
     'setting_audio_preflight_low_volume_warning';

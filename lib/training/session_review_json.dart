@@ -66,7 +66,7 @@ TrainingRunMetadata _metadataFromJson(
     contestName: _jsonRequiredText(json['contestName']),
     modeId: _jsonRequiredText(json['modeId']),
     difficultyId: _jsonRequiredText(json['difficultyId']),
-  ),
+  ).withSnapshot(DifficultySnapshot.fromJson(json['difficultySnapshot'])),
   environment: TrainingRunEnvironment(
     seeds: TrainingSeeds(
       questionSeed: _jsonOptionalInt(json['questionSeed']) ?? legacySeed,

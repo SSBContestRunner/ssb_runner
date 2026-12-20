@@ -95,6 +95,8 @@ SsbSimConfig _noiseBedConfig(int seed, NoiseBedLayers layers) {
   return SsbSimConfig(
     receiver: SsbReceiverConfig(
       session: SsbSessionConfig(sampleRate: layers.sampleRate, seed: seed),
+      // Legacy noise bed keeps the original shared random stream.
+      randomStreamVersion: ssbLegacyRandomStreamVersion,
     ),
     qrn: SsbQrnConfig(
       sferic: SsbSfericConfig(db: qrn.db, rate: qrn.rate),

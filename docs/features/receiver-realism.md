@@ -9,20 +9,32 @@ advanced pile-up use the same audio path with different parameters.
 
 ## Noise and fading
 
-- **Receiver noise bed** — constant hiss between signals. Its level is derived
-  from the difficulty's target SNR rather than a hand-tuned gain.
+- **Receiver noise bed** — continuous hiss between signals with its own
+  switch. When enabled, its level is derived from the configured target SNR
+  rather than a hand-tuned gain.
 - **In-signal noise** — noise mixed into the voice itself, so weak signals are
-  harder to copy without simply lowering the volume.
-- **QRN** — impulsive static crashes at a difficulty-dependent rate and peak
-  level.
-- **QSB** — slow fading of the incoming signal. Beginner has no fading;
-  Standard and Advanced add progressively deeper and faster fading.
-- **Adjacent-channel interference** — heterodyne whistle, adjacent-channel
-  babble, mains hum and digital hash. Which of these appear is set by the
-  difficulty.
+  harder to copy without simply lowering the volume; also independently
+  switchable.
+- **SNR energy budget** — a single-station segment uses normalised speech RMS
+  as reference. With both sources enabled, in-signal noise sits 10 dB below the
+  target base noise and the remaining power goes to the bed. A single source
+  receives the whole budget, and disabling both zeroes them while QRN and
+  station interference can still play.
+- **QRN** — impulsive static crashes with an independent switch and weak,
+  medium or strong tier.
+- **QSB** — slow fading of the incoming signal with an independent switch and
+  tier; the tier sets both depth and rate.
+- **Station interference** — heterodyne whistle, CW, RTTY, offset speech and
+  adjacent station each have their own switch and tier, and disabled items
+  remember their tier. The adjacent station owns filter leakage and wideband
+  splatter children that are disabled and silent while the parent is off.
+- **Pile-up** — in pile-up mode only, station count, overlap level, weakest
+  caller SNR and per-station volume, speed, timbre and frequency differences
+  are adjustable; overlap only changes the gap between caller starts.
 
-Difficulty levels and their exact noise, QRN and QSB values are listed in
-[Practice formats](practice-formats.md#difficulty).
+Default values for the Beginner, Standard and Advanced presets are listed in
+[Practice formats](practice-formats.md#difficulty), and the custom profile
+exposes each switch and tier above.
 
 ## Incoming accents
 

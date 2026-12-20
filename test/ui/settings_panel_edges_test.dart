@@ -25,6 +25,7 @@ import 'package:ssb_runner/training/training_run_result.dart';
 import 'package:ssb_runner/training/training_session.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_audio_panel.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_dialogs.dart';
+import 'package:ssb_runner/ui/main_page/settings/settings_difficulty_controls.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_training_panel.dart';
 import 'package:ssb_runner/ui/main_page/settings_select_field.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
@@ -178,10 +179,13 @@ void main() {
     testWidgets('the difficulty menu writes the new tier', (tester) async {
       await pumpPage(tester, const SettingsTrainingPanel(focusedIssue: null));
 
-      final menu = tester.widget<SettingsSelectField<TrainingDifficulty>>(
-        find.byType(SettingsSelectField<TrainingDifficulty>),
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DifficultySegmented<String>),
+          matching: find.text('Advanced'),
+        ),
       );
-      menu.spec.onSelected(TrainingDifficulty.advanced);
+      await tester.pump();
       await tester.pump();
 
       expect(settings.difficulty, TrainingDifficulty.advanced);

@@ -210,42 +210,62 @@ extension _SourceInit on SsbBasebandSimulator {
     final voice = config.qrm.voice;
     final adjacent = config.output.adjacent;
     final seed = config.receiver.session.seed;
-    if (_isLayerOn(voice.db) || _isLayerOn(adjacent.db)) {
-      final (beta, unitRms) = _measureVoiceBeta(_fs, config, _ifChain);
-      _voiceBeta = beta;
-      _voiceUnitRms = unitRms;
-    }
-
-    if (_isLayerOn(voice.db) && _voiceBeta > 0) {
-      _voice = _VoiceSynthSource(
-        fs: _fs,
-        rng: _GaussianRng(seed ^ 0x41A9),
-        shape: _VoiceShape(
-          f0: 112.0 + (_rng.nextDouble() - 0.5) * 24.0,
-          turnPauses: voice.turnPauses,
-          maxHarmonicHz: config.highHz,
-        ),
-      );
-      _voiceGain = _floorRms * _db2lin(voice.db) / _voiceBeta;
-    }
-
-    if (_isLayerOn(adjacent.db) && _voiceBeta > 0) {
-      _initAdjacent(adjacent, seed);
-    }
+    // Current streams fix the full pitch plan from the seed before checking
+    // any switch, so toggling one voice layer never reshuffles the other.
+    final split = !identical(_jitterRng, _rng);
+    final voiceJitter = split ? _jitterRng.nextDouble() : null;
+    final adjacentJitter = split ? _jitterRng.nextDouble() : null;
+    _measureVoiceIfActive(voice, adjacent);
+    _initVoiceSynth(voice, seed, voiceJitter);
+    _initAdjacentIfActive(adjacent, seed, adjacentJitter);
   }
 
-  void _initAdjacent(SsbAdjacentQrmConfig adjacent, int seed) {
+  void _measureVoiceIfActive(
+    SsbVoiceQrmConfig voice,
+    SsbAdjacentQrmConfig adjacent,
+  ) {
+    if (!_isLayerOn(voice.db) && !_isLayerOn(adjacent.db)) return;
+    final (beta, unitRms) = _measureVoiceBeta(_fs, config, _ifChain);
+    _voiceBeta = beta;
+    _voiceUnitRms = unitRms;
+  }
+
+  void _initVoiceSynth(SsbVoiceQrmConfig voice, int seed, double? jitter) {
+    if (!_isLayerOn(voice.db) || _voiceBeta <= 0) return;
+    _voice = _VoiceSynthSource(
+      fs: _fs,
+      rng: _GaussianRng(seed ^ 0x41A9),
+      shape: _VoiceShape(
+        f0: 112.0 + ((jitter ?? _rng.nextDouble()) - 0.5) * 24.0,
+        turnPauses: voice.turnPauses,
+        maxHarmonicHz: config.highHz,
+      ),
+    );
+    _voiceGain = _floorRms * _db2lin(voice.db) / _voiceBeta;
+  }
+
+  void _initAdjacentIfActive(
+    SsbAdjacentQrmConfig adjacent,
+    int seed,
+    double? jitter,
+  ) {
+    if (!_isLayerOn(adjacent.db) || _voiceBeta <= 0) return;
+    _initAdjacent(adjacent, seed, jitter ?? _rng.nextDouble());
+  }
+
+  void _initAdjacent(SsbAdjacentQrmConfig adjacent, int seed, double f0Jitter) {
     _adj = _VoiceSynthSource(
       fs: _fs,
       rng: _GaussianRng(seed ^ 0x51C7),
       shape: _VoiceShape(
-        f0: 125.0 + (_rng.nextDouble() - 0.5) * 30.0,
+        f0: 125.0 + (f0Jitter - 0.5) * 30.0,
         turnPauses: config.qrm.voice.turnPauses,
         maxHarmonicHz: config.highHz,
       ),
     );
     _adjGain = _floorRms * _db2lin(adjacent.db) / _voiceBeta;
-    _adjLeakGain = _adjGain * _db2lin(-adjacent.leakDb);
+    final leakDb = adjacent.leakDb;
+    _adjLeakGain = leakDb == null ? 0 : _adjGain * _db2lin(-leakDb);
     if (_isLayerOn(config.output.guard.splatterDb)) {
       _splatterAmp =
           _floorRms * _db2lin(config.output.guard.splatterDb) / _noiseGain;

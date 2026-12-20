@@ -107,16 +107,24 @@ void main() {
         volume: 1,
         mode: TrainingMode.pileup,
       );
+      final env = difficulty.resolve(TrainingMode.pileup).environment;
+      final adjacent = env.adjacent;
       final bed = generateNoiseBedPcm(
         seed: 61,
         duration: const Duration(seconds: 4),
         layers: NoiseBedLayers(
           qrn: NoiseBedQrn(
-            perSecond: difficulty.qrnRate,
-            peakDb: difficulty.qrnPeakDb,
+            perSecond: env.qrn?.rate ?? 0,
+            peakDb: env.qrn?.db ?? 0,
           ),
-          interference: difficulty.interference,
-          adjacentBabbleDb: difficulty.adjacentBabbleDb,
+          interference: {
+            if (env.qrm.beatWhistleDb != null || env.qrm.cwDb != null)
+              NoiseInterference.heterodyneWhistle,
+            if (env.qrm.offsetSpeechDb != null) NoiseInterference.mainsHum,
+            if (env.qrm.rttyDb != null) NoiseInterference.digitalHash,
+            if (adjacent != null) NoiseInterference.adjacentChannelBabble,
+          },
+          adjacentBabbleDb: adjacent?.splatterDb,
         ),
       );
       expect(pcmRms(bed), greaterThan(0));
