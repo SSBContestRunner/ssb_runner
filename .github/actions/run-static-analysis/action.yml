@@ -103,7 +103,7 @@ runs:
       shell: bash
       env:
         # Registry checked by tool/ci/lib/src/static/independent_packages.dart.
-        INDEPENDENT_PACKAGES: tool/packaging/dry_run tool/web/builder tool/web/worker tool/ci tool/update tool/leaderboard_packs packages/leaderboard_core
+        INDEPENDENT_PACKAGES: tool/packaging/dry_run tool/web/builder tool/web/worker tool/ci tool/update tool/leaderboard_packs tool/share_protocol packages/leaderboard_core
       run: |
         set -euo pipefail
         # shellcheck source=tool/ci/gate_stage.sh
@@ -275,12 +275,17 @@ runs:
         set -euo pipefail
         # shellcheck source=tool/ci/gate_stage.sh
         source tool/ci/gate_stage.sh
-        args=(--check)
+        args=(--check --repo-root ../..)
         if [ -n "${BASE_SHA:-}" ]; then
           args+=(--base-ref "$BASE_SHA")
         fi
         set +e
-        dart run tool/generate_share_protocol.dart "${args[@]}"
+        (
+          set -euo pipefail
+          cd tool/share_protocol
+          dart pub get
+          dart run bin/generate_share_protocol.dart "${args[@]}"
+        )
         code=$?
         set -e
         if [ "$code" -eq 0 ]; then

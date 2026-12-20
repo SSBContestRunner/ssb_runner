@@ -51,6 +51,9 @@ analyzer:
     # Independent pure-Dart package for leaderboard pack production, manifests
     # and seed-pool metadata; analyzed and tested in its own directory.
     - tool/leaderboard_packs/**
+    # Independent pure-Dart package for share protocol generation and contract
+    # checking; keeps `dart run` away from the app's native build hooks.
+    - tool/share_protocol/**
     # Local scratch/debug directory (gitignored).
     - debug/**
 

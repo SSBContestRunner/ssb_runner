@@ -1,5 +1,5 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND.
-// Regenerate: dart run tool/generate_share_protocol.dart
+// Regenerate: dart run tool/share_protocol/bin/generate_share_protocol.dart
 // Source: protocol/share/registry.json + Dart domain tables
 // ignore_for_file: type=lint
 

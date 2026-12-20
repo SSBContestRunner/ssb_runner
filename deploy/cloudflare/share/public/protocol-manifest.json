@@ -13,7 +13,7 @@
   "manifestVersion": 1,
   "protocolData": {
     "path": "protocol.generated.js",
-    "sha256": "637e6f5083f34516e95d789df6cc8db2d5309c764f651cdcde0bd0b455c6d0c0"
+    "sha256": "98f500e1c7cccefa0547ba9bfbcf3278fc871643f134d67303f3731b8c72879a"
   },
   "registryVersion": 1,
   "releaseId": "protocol-1",
@@ -32,7 +32,7 @@
     },
     {
       "path": "protocol.generated.js",
-      "sha256": "637e6f5083f34516e95d789df6cc8db2d5309c764f651cdcde0bd0b455c6d0c0"
+      "sha256": "98f500e1c7cccefa0547ba9bfbcf3278fc871643f134d67303f3731b8c72879a"
     },
     {
       "path": "qr.js",

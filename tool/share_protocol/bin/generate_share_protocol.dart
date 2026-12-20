@@ -2,10 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' as crypto;
-import 'package:ssb_runner/common/normalize_callsign.dart';
-import 'package:ssb_runner/dxcc/generated/prefix_data.g.dart';
-import 'package:ssb_runner/dxcc/prefix_data.dart';
-import 'package:ssb_runner/dxcc/prefix_row.dart';
+import 'package:path/path.dart' as p;
+import 'package:ssb_share_protocol/share_protocol_tool.dart';
 
 const String _registryPath = 'protocol/share/registry.json';
 const String _rulesSamplesPath = 'protocol/share/rules_samples.json';
@@ -42,6 +40,7 @@ void main(List<String> arguments) {
     return;
   }
   try {
+    Directory.current = _resolveRepoRoot(cli.repoRoot);
     _run(cli);
   } on _Failure catch (error) {
     for (final message in error.messages) {
@@ -57,9 +56,47 @@ void main(List<String> arguments) {
   }
 }
 
+String _resolveRepoRoot(String? explicit) {
+  if (explicit != null) {
+    final root = Directory(explicit).absolute;
+    if (!_isRepoRoot(root)) {
+      throw _Failure(<String>[
+        '--repo-root is not an ssb_runner checkout: ${root.path}',
+      ]);
+    }
+    return root.path;
+  }
+  var directory = Directory.current.absolute;
+  while (true) {
+    if (_isRepoRoot(directory)) {
+      return directory.path;
+    }
+    final parent = directory.parent;
+    if (parent.path == directory.path) {
+      throw const _Failure(<String>[
+        'could not locate the ssb_runner repository root from the current directory; pass --repo-root=<path>',
+      ]);
+    }
+    directory = parent;
+  }
+}
+
+bool _isRepoRoot(Directory directory) {
+  final pubspec = File(p.join(directory.path, 'pubspec.yaml'));
+  if (!pubspec.existsSync()) {
+    return false;
+  }
+  return RegExp(
+    r'^name:\s*ssb_runner\s*$',
+    multiLine: true,
+  ).hasMatch(pubspec.readAsStringSync());
+}
+
 void _printUsage() {
   stdout
-    ..writeln('Usage: dart run tool/generate_share_protocol.dart [options]')
+    ..writeln(
+      'Usage: dart run tool/share_protocol/bin/generate_share_protocol.dart [options]',
+    )
     ..writeln()
     ..writeln('Options:')
     ..writeln(
@@ -70,6 +107,9 @@ void _printUsage() {
     )
     ..writeln(
       '  --describe-resources    Print current resource entries for registration',
+    )
+    ..writeln(
+      '  --repo-root <path>      Repository root (defaults to nearest ssb_runner checkout)',
     )
     ..writeln('  --help                  Show this help');
 }
@@ -168,6 +208,7 @@ final class _Cli {
     required this.describeResources,
     required this.help,
     this.baseRef,
+    this.repoRoot,
   });
 
   factory parse(List<String> arguments) {
@@ -175,6 +216,7 @@ final class _Cli {
     var describe = false;
     var help = false;
     String? baseRef;
+    String? repoRoot;
     for (var index = 0; index < arguments.length; index++) {
       final argument = arguments[index];
       switch (argument) {
@@ -190,8 +232,22 @@ final class _Cli {
           }
           index += 1;
           baseRef = arguments[index];
+        case '--repo-root':
+          if (index + 1 >= arguments.length) {
+            throw const _Failure(<String>['--repo-root requires a value']);
+          }
+          index += 1;
+          repoRoot = arguments[index];
         default:
-          throw _Failure(<String>['unknown argument: $argument']);
+          if (argument.startsWith('--repo-root=')) {
+            final value = argument.substring('--repo-root='.length);
+            if (value.isEmpty) {
+              throw const _Failure(<String>['--repo-root requires a value']);
+            }
+            repoRoot = value;
+          } else {
+            throw _Failure(<String>['unknown argument: $argument']);
+          }
       }
     }
     return _Cli(
@@ -199,6 +255,7 @@ final class _Cli {
       describeResources: describe,
       help: help,
       baseRef: baseRef,
+      repoRoot: repoRoot,
     );
   }
 
@@ -206,6 +263,7 @@ final class _Cli {
   final bool describeResources;
   final bool help;
   final String? baseRef;
+  final String? repoRoot;
 }
 
 final class _Failure implements Exception {
@@ -1007,7 +1065,11 @@ _ComputedResources _computeResources(
       'assets/callsign/callsigns.txt changed: $actualCallsignsSha (registry sourceInputs has $expectedCallsignsSha)',
     ]);
   }
-  final dxccHeader = RegExp(r'^#dxcc-tsv v(\d+)').firstMatch(dxccPrefixTsv);
+  final dxccTsv = readGeneratedDxccTsv(Directory.current.path);
+  final dxccHeader = RegExp(
+    r'^#dxcc-tsv v(\d+)',
+    multiLine: true,
+  ).firstMatch(dxccTsv);
   final expectedDxccVersion = _asInt(
     sourceInputs['dxccBundledDataVersion'],
     'sourceInputs.dxccBundledDataVersion',
@@ -1256,7 +1318,10 @@ final class _PoolRow {
 
 _Pool _buildPool(List<int> callsignBytes) {
   final prefixRows = <String, PrefixRow>{
-    for (final row in parsePrefixRows(dxccPrefixTsv)) row.call: row,
+    for (final row in parsePrefixRows(
+      readGeneratedDxccTsv(Directory.current.path),
+    ))
+      row.call: row,
   };
   final lines = const LineSplitter().convert(utf8.decode(callsignBytes));
   final seen = <String>{};
@@ -1993,8 +2058,11 @@ bool _sameStringList(List<String> left, List<String> right) {
   return true;
 }
 
-const String _fixedSampleAToken =
-    'LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ';
+// SHA-256 of the frozen sample A token in test/fixtures/share_protocol/samples.json.
+// Keeping only the digest avoids storing a credential-shaped literal in
+// Sonar-scanned sources while still freezing the fixture token.
+const String _fixedSampleADigest =
+    '76103c0e6e888bb4e3ac23ebaed04a93b2fbac12f19236ee4da11311d620abb1';
 const List<String> _baselineLegacyVectorNames = <String>[
   'personal-run',
   'challenge-with-vs',
@@ -2111,7 +2179,7 @@ void _validateFixtures(
       failures,
       requireCanForward: false,
     );
-    if (id == 'A' && token != _fixedSampleAToken) {
+    if (id == 'A' && _sha256Text(token) != _fixedSampleADigest) {
       failures.add('sample A token must stay fixed');
     }
     if (sample['url'] is String &&
@@ -3156,7 +3224,9 @@ Map<String, Object?> _buildPublicData(
 String _buildGeneratedDart(Map<String, Object?> publicData) {
   final buffer = StringBuffer()
     ..writeln('// GENERATED CODE - DO NOT MODIFY BY HAND.')
-    ..writeln('// Regenerate: dart run tool/generate_share_protocol.dart')
+    ..writeln(
+      '// Regenerate: dart run tool/share_protocol/bin/generate_share_protocol.dart',
+    )
     ..writeln('// Source: protocol/share/registry.json + Dart domain tables')
     ..writeln('// ignore_for_file: type=lint')
     ..writeln()
@@ -3273,7 +3343,9 @@ String _buildGeneratedJs(Map<String, Object?> publicData) {
       .convert(_sortJsonValue(publicData));
   final buffer = StringBuffer()
     ..writeln('/* GENERATED CODE - DO NOT MODIFY BY HAND.')
-    ..writeln(' * Regenerate: dart run tool/generate_share_protocol.dart')
+    ..writeln(
+      ' * Regenerate: dart run tool/share_protocol/bin/generate_share_protocol.dart',
+    )
     ..writeln(' * Source: protocol/share/registry.json + Dart domain tables')
     ..writeln(' */')
     ..writeln('(function (root, factory) {')
