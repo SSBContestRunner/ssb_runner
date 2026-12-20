@@ -15,14 +15,14 @@ class AppTopbarSettingsButton extends ConsumerWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        IconButton.filledTonal(
+        // Settings is a secondary action. Keeping it as a standard icon
+        // button leaves the wide tonal listening review entry as the top
+        // bar's only emphasized action, as Material 3 recommends.
+        IconButton(
           tooltip: l10n.settingsTitle,
           style: IconButton.styleFrom(
-            backgroundColor: scheme.secondaryContainer,
-            foregroundColor: scheme.onSecondaryContainer,
             minimumSize: const Size(40, 40),
             fixedSize: const Size(40, 40),
-            shape: const CircleBorder(),
           ),
           onPressed: () => showSettingsSheet(context),
           icon: const Icon(Icons.settings_outlined, size: 20),

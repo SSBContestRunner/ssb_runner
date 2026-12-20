@@ -130,6 +130,70 @@ void main() {
     });
   }
 
+  testWidgets(
+    'topbar trailing actions run primary to secondary, left to right',
+    (tester) async {
+      await _pumpMainPage(tester, const Size(1280, 720));
+
+      final topbar = find.byType(AppTopbar);
+      Finder inTopbar(Finder finder) =>
+          find.descendant(of: topbar, matching: finder);
+
+      // Material 3: most-used trailing actions sit closest to the leading edge.
+      // The wide tonal listening review action leads the icon-only utilities.
+      final trailing = <Finder>[
+        inTopbar(find.byKey(const Key('listeningReviewTopbarButton'))),
+        inTopbar(find.byKey(const Key('leaderboardEntryButton'))),
+        inTopbar(find.byIcon(Icons.emoji_events_outlined)),
+        inTopbar(find.byIcon(Icons.keyboard_outlined)),
+        inTopbar(find.byIcon(Icons.dark_mode_outlined)),
+        inTopbar(find.byIcon(Icons.settings_outlined)),
+      ];
+      final centers = trailing.map((finder) {
+        expect(finder, findsOneWidget);
+        return tester.getCenter(finder).dx;
+      }).toList();
+      for (var i = 1; i < centers.length; i++) {
+        expect(
+          centers[i],
+          greaterThan(centers[i - 1]),
+          reason: 'trailing actions must be ranked from most to least used',
+        );
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'the topbar keeps the listening review as its only tonal action',
+    (tester) async {
+      await _pumpMainPage(tester, const Size(1280, 720));
+
+      final topbar = find.byType(AppTopbar);
+      final review = tester.widget<FilledButton>(
+        find.byKey(const Key('listeningReviewTopbarButton')),
+      );
+      expect(
+        review.style?.backgroundColor?.resolve(<WidgetState>{}),
+        isNotNull,
+        reason: 'the primary action keeps its tonal emphasis',
+      );
+
+      final iconButtons = tester.widgetList<IconButton>(
+        find.descendant(of: topbar, matching: find.byType(IconButton)),
+      );
+      expect(iconButtons, isNotEmpty);
+      for (final button in iconButtons) {
+        expect(
+          button.style?.backgroundColor?.resolve(<WidgetState>{}),
+          isNull,
+          reason: 'only the listening review action may carry a tonal fill',
+        );
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   // Issue #97: crossing the 1000 px threshold used to swap the console grid's
   // root widget, unmounting the console and re-subscribing to a stream that
   // only accepted one listener. The draft survives only if nothing was rebuilt.

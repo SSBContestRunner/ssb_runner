@@ -201,7 +201,7 @@ v2 原型通过覆盖 `:root` / `[data-theme="dark"]` 的颜色令牌实现，�
 | inverse-primary | `#A3C9FF` | `#0059BA` | snackbar 图标与反色强调 |
 | secondary | `#006B85` | `#6FD3ED` | 青蓝辅色，保留 MD3 角色 |
 | on-secondary | `#FFFFFF` | `#00363F` | secondary 上的文字 |
-| secondary-container | `#C6EAF5` | `#00515F` | 顶栏设置按钮、tonal chip |
+| secondary-container | `#C6EAF5` | `#00515F` | tonal chip |
 | on-secondary-container | `#003441` | `#BFEDF7` | 对应容器上的文字 |
 | tertiary | `#8A5200` | `#FFD08A` | 已验证总分星标（每卡一处） |
 | on-tertiary | `#FFFFFF` | `#482A00` | tertiary 上的文字 |
@@ -253,6 +253,7 @@ v2 原型通过覆盖 `:root` / `[data-theme="dark"]` 的颜色令牌实现，�
 - 左侧：品牌标识、`SSB Runner` / 副标题、比赛名称、模式/难度/呼号元信息。
 - 比赛名称直接使用 `ContestDefinition.name`（CQ WPX、CQ WW、ARRL DX、IARU HF、JIDX），不拼接 SSB 后缀，也不在 UI 中硬编码比赛名。
 - 右侧：键盘速查、主题切换（是否本期上线见 §11）、设置。
+- 右侧操作的 Material 3 层级与顺序见[顶栏右侧操作层级](topbar-action-hierarchy.md)。
 - 比赛上下文来自现有 `AppSettings` 与 `ContestSettingCubit`，不新增业务状态。
 - 品牌图标可复用 `img/logo_128.png`（需在 `pubspec.yaml` 声明）；不引入新图片资源。品牌标识底色使用 primary 实色、图标使用 on-primary，使蓝色品牌锚点在浅色/深色下都成立（原型 v2 已采用）。
 
