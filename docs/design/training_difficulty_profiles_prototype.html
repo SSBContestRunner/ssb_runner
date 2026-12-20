@@ -41,7 +41,7 @@ h2 { font:inherit; font-size:20px; line-height:26px; font-weight:600 }
 h3,b,strong { font-size:14px; line-height:20px; font-weight:600 }
 small,.muted,.rail { color:var(--sub); font-size:12px; line-height:17px; letter-spacing:.2px }
 svg { flex:none; width:20px; height:20px; vertical-align:middle }
-.row,.spread,.actions,.tools,.check,.setting label { display:flex; align-items:center; gap:8px }
+.row,.spread,.actions,.tools,.setting label { display:flex; align-items:center; gap:8px }
 .spread { justify-content:space-between }
 .actions { justify-content:flex-end; flex-wrap:wrap }
 .stack { display:grid; gap:16px; min-width:0 }
@@ -53,7 +53,6 @@ svg { flex:none; width:20px; height:20px; vertical-align:middle }
 .secondary { border:1px solid var(--edge); color:var(--blue) }
 .text { color:var(--blue); min-height:36px; min-width:40px; padding:6px 12px; border-radius:12px }
 .text svg { width:18px; height:18px }
-.wide { width:100% }
 .tag { padding:4px 10px; border-radius:8px; background:var(--tint); color:var(--blue); font-size:12px; line-height:18px; display:inline-flex; align-items:center; gap:6px }
 .tag svg { width:14px; height:14px }
 
@@ -179,7 +178,7 @@ input::-webkit-inner-spin-button { appearance:none }
 
 .summary p { line-height:19px; font-size:12px; color:var(--sub); overflow-wrap:anywhere }
 .summary .spread { flex-wrap:wrap; gap:4px }
-.summary .actions { margin:8px -8px -8px; justify-content:space-between; gap:4px }
+.summary .actions { margin:8px -8px -8px }
 .summary button { padding:6px 8px }
 #editor { padding:8px 0 }
 #editor small { display:block; margin:4px 0 }
@@ -218,15 +217,6 @@ dialog footer { padding:16px 24px 24px }
 .seed-helper { display:block; padding:4px 14px 12px }
 .seed-lock { margin-bottom:24px; color:var(--ink); font-size:16px }
 .seed-lock small { display:block; color:var(--ink); font-size:14px }
-.picker { position:relative; display:inline-flex; align-items:center; gap:4px; color:var(--sub); font-size:13px }
-.picker select { position:absolute; inset:0; width:100%; height:100%; opacity:0 }
-.picker:focus-within { outline:2px solid var(--blue) }
-.mini { margin:14px 0 6px }
-.diff { display:grid; grid-template-columns:1.45fr 1fr 1fr; align-items:center; gap:7px; padding:11px 0; font-size:13px; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
-.diff span:last-child { color:var(--blue); font-weight:500 }
-label.diff { cursor:pointer }
-label.diff:has(input:checked) { background:var(--tint) }
-#dependency:empty { display:none }
 #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); color:#eef2fa; background:#2c3547; max-width:92%; border-radius:12px; pointer-events:none }
 #toast:not(:empty) { padding:10px 18px }
 @media (max-width:440px) {
@@ -239,8 +229,6 @@ label.diff:has(input:checked) { background:var(--tint) }
   #tabs button { font-size:12px }
   #bar:not(:empty),.head,dialog footer,.content { padding:12px 16px }
   .text { padding-inline:8px }
-  .diff { font-size:12px }
-  .summary .actions { flex-wrap:wrap }
   .setting .segment { min-width:128px }
   .setting .segment button { padding:6px 5px }
 }
@@ -270,11 +258,9 @@ const icons = {
   flag:'M5 21V4h8l1 3h5v10h-6l-1-3H5',
   triangle:'M7 5v14l11-7z', square:'M6 6h12v12H6z',
   check:'M5 12l4 4L19 6',
-  compare:'M3 7h17l-5-5M21 17H4l5 5',
   down:'M6 9l6 6 6-6', up:'M6 15l6-6 6 6',
   moon:'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',
   sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
-  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
   close:'M6 6l12 12M18 6 6 18', reset:'M3 4v6h6M3 10a9 9 0 1 1 1 7',
   lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3'
 };
@@ -396,15 +382,6 @@ none|无干扰|無干擾|No interference|混信なし
 seed|练习种子|練習種子|Practice seed|練習シード
 question|题目种子|題目種子|Question seed|問題シード
 audio|音频种子|音訊種子|Audio seed|音声シード
-now|当前|目前|Current|現在
-compare|目标对比|目標比較|Compare presets|目標との比較
-goal|目标预设|目標預設|Target preset|目標プリセット
-diff|% 项差异|% 項差異|Differences · %|差分 % 件
-same|当前模式与「%」配置相同|目前模式與「%」設定相同|Matches % in this mode|このモードでは「%」と同じ設定です
-all|全选|全選|All|すべて
-use|应用至草稿（%）|套用至草稿（%）|Apply to draft (%)|下書きに反映（%）
-linked|同时启用邻频台。|同時啟用鄰頻台。|Also enables the adjacent station.|隣接局も有効になります。
-linkedOff|同时停用滤波器泄漏和宽带溅射。|同時停用濾波器洩漏和寬頻濺射。|Also mutes leakage and splatter.|漏れとスプラッターも無効になります。
 draft|修改预设会生成自定义草稿。|修改預設會產生自訂草稿。|Editing a preset creates a custom draft.|変更するとカスタムの下書きが作成されます。
 reset|重置|重設|Reset|リセット
 clear|清除干扰|清除干擾|Clear interference|混信をオフ
@@ -526,7 +503,7 @@ try {
     saved = record;
   }
 } catch { loadError = true }
-let scene = 'free', expanded = false, draft = null, target = 'advanced', selected = new Set();
+let scene = 'free', expanded = false, draft = null;
 let snapshot = null;
 const state = () => snapshot || saved;
 const base = () => state().selection === 'custom' ? state().slot : preset(state().selection);
@@ -552,10 +529,6 @@ function display(c,k) {
 function effectiveValue(c,k) {
   if (typeof c[k] !== 'object') return c[k];
   return active(c,k) ? c[k].level : 0;
-}
-function differences(id) {
-  const a = current(), b = preset(id);
-  return keys.filter(k => isActive(k) && effectiveValue(a,k) !== effectiveValue(b,k));
 }
 function persist(change) {
   const next = {...saved,...change};
@@ -792,10 +765,9 @@ function setting(k,c) {
   return `<div class="spread setting${changed} ${children.includes(k)?'child':''}">${title}${control}</div>${extra}`;
 }
 function editor(c) {
-  const same = presets.find(id=>!differences(id).length);
   return `<div class="editor" id="editor">
     ${snapshot?'':`<div class="spread">
-      <small>${isCustom()?(same?t('same',t(same)):nameOf()):t('draft')}</small>
+      <small>${isCustom()?nameOf():t('draft')}</small>
       <div class="actions">${button('reset',icon('reset')+t('reset'),'text',!isCustom())}
         ${button('clear',t('clear'))}</div></div>`}
     ${Object.entries(groups).filter(([,list])=>isActive(list[0])).map(([g,list])=>
@@ -827,7 +799,6 @@ function renderSettings() {
       <div class="summary">
         <div id="summary" aria-live="polite">${summary(c)}</div>
         <div class="actions">
-          ${button('compare',icon('compare')+t('compare'))}
           <button class="text" data-action="expand" aria-expanded="${expanded}">
             ${t(expanded?'fold':locked?'details':'open')}${icon(expanded?'up':'down')}
           </button>
@@ -838,13 +809,10 @@ function renderSettings() {
     ${seedRow()}`;
 }
 
-function goalSelect(id) {
-  return field(id,'goal',select(id,presets,target,'goal'));
-}
-function modal(id,title,content,footer,extra='') {
+function modal(id,title,content,footer) {
   const el = $(id);
   el.dataset.view = '';
-  el.innerHTML = `<div class="spread head"><h2 id="${id}-title">${title}</h2>${extra}${iconButton('close','close','close')}</div>
+  el.innerHTML = `<div class="spread head"><h2 id="${id}-title">${title}</h2>${iconButton('close','close','close')}</div>
     <div class="content">${content}</div><footer class="actions">${footer}</footer>`;
   if (!el.open) el.showModal();
 }
@@ -852,52 +820,6 @@ let confirmAction;
 function ask(title,message,accept,action) {
   confirmAction = action;
   modal('confirm',title,message,button('close',t('cancel'),'secondary')+button('accept',accept,'primary'));
-}
-function compareDialog() {
-  const diff = differences(target), c = current(), goal = preset(target);
-  modal('dialog',t('compare'),`
-    <div style="margin-top:6px">${goalSelect('dialog-goal')}</div>
-    <div class="spread mini"><b>${identity()}</b><span class="tag">${t('diff',diff.length)}</span></div>
-    ${diff.length?`<div class="diff muted">
-      <label class="check">${snapshot?'':`<input type="checkbox" id="all">${t('all')}`}</label>
-      <span>${t('now')}</span><span>${t(target)}</span></div>
-      ${diff.map(k=>`<label class="diff"><span class="check">
-        ${snapshot?'':`<input type="checkbox" data-diff="${k}">`}${t(k)}</span>
-        <span>${display(c,k)}</span><span>${display(goal,k)}</span></label>`).join('')}`
-      :`<p class="mini">${t('same',t(target))}</p>`}`,
-    `<div id="dependency" class="wide"></div>`+button('close',t(snapshot?'close':'cancel'),'secondary')+
-    (snapshot?'':button('use',t('use',0),'primary',true)),
-    `<label class="picker">${icon('globe')}${languages[language]}${select('compare-lang',locales,locales[language],'lang',languages)}</label>`);
-  updateSelection();
-}
-function updateSelection() {
-  if (snapshot) return;
-  const goal = preset(target), c = current();
-  const notices = [];
-  if (children.some(k=>selected.has(k)) && !c.adj.on && goal.adj.on) notices.push(t('linked'));
-  if (selected.has('adj') && !goal.adj.on && children.some(k=>active(c,k))) notices.push(t('linkedOff'));
-  if (selected.has('count')) notices.push(t('warning'));
-  $('dependency').innerHTML = notices.length ? `<div class="note">${notices.join(' ')}</div>` : '';
-  const apply = $('dialog').querySelector('[data-action=use]');
-  apply.disabled = !selected.size;
-  apply.textContent = t('use',selected.size);
-  if ($('all')) {
-    $('all').checked = selected.size===differences(target).length;
-    $('all').indeterminate = !!selected.size && !$('all').checked;
-    document.querySelectorAll('[data-diff]').forEach(el=>el.checked=selected.has(el.dataset.diff));
-  }
-}
-function useSelected() {
-  const goal = preset(target);
-  $('dialog').close();
-  expanded = true;
-  edit(c=>{
-    if (children.some(k=>selected.has(k)) && goal.adj.on && !c.adj.on) c.adj = goal.adj;
-    for (const k of selected) {
-      if (typeof goal[k] === 'object' && !active(goal,k)) c[k].on = false;
-      else c[k] = goal[k];
-    }
-  });
 }
 function render() {
   const focus = document.activeElement;
@@ -943,7 +865,6 @@ function choose(id) {
   const commit = () => {
     if (persist({selection:id,slot})) {
       draft = null;
-      if (target===id || id==='beginner') target = id==='standard'?'advanced':'standard';
       if (id==='custom') expanded = true;
     }
     render();
@@ -1049,8 +970,6 @@ document.addEventListener('click',event=>{
     }
     case 'cancel': draft=null; render(); break;
     case 'apply': saveDraft(); break;
-    case 'compare': selected.clear(); compareDialog(); break;
-    case 'use': useSelected(); break;
     case 'close': el.closest('dialog').close(); break;
     case 'accept': $('confirm').close(); confirmAction(); break;
     case 'leave': changeScene('free'); break;
@@ -1071,32 +990,17 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('change',event=>{
   const el = event.target, value = el.value;
-  const {range,toggle,diff} = el.dataset;
+  const {range,toggle} = el.dataset;
   if (range) return render();
   if (toggle) return edit(c=>{
     if (typeof c[toggle]==='object') c[toggle].on = el.checked;
     else c[toggle]=el.checked;
   });
-  if (diff) {
-    if (el.checked) selected.add(diff);
-    else selected.delete(diff);
-    return updateSelection();
-  }
   switch (el.id) {
-    case 'all':
-      selected = new Set(el.checked?differences(target):[]);
-      updateSelection();
-      break;
-    case 'dialog-goal':
-      target = value;
-      if ($('dialog').open) { selected.clear(); compareDialog(); $('dialog-goal').focus() }
-      break;
-    case 'compare-lang':
     case 'lang':
       $('toast').textContent='';
       language = locales.indexOf(value);
       render();
-      if ($('dialog').open) { compareDialog(); $('compare-lang').focus() }
       break;
     case 'duration':
       if (value) persist({duration:Math.min(120,Math.max(1,Math.floor(Number(value))))});
