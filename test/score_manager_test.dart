@@ -183,6 +183,8 @@ QsoTableData _qso(int id) => QsoTableData(
   callsignCorrect: 'JA1XYZ',
   exchange: '$id',
   exchangeCorrect: '$id',
+
+  isMarked: false,
 );
 
 class _FakeScoreCalculator implements ScoreCalculator {

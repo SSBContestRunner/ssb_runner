@@ -1,10 +1,11 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:ssb_runner/contest_run/new/contest_timer.dart';
 import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/db/history_maintenance.dart';
+import 'package:ssb_runner/db/practice_run_settlement_store.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_run_result.dart';
@@ -30,24 +31,34 @@ class ContestRunReviewWriter {
   Future<bool> finish(
     TrainingRunMetadata run,
     ContestType contestType,
-    String endReason,
-  ) async {
-    final qsos =
-        await (database.qsoTable.select()
-              ..where((row) => row.runId.equals(run.runId)))
-            .get();
-    final review = TrainingRunReview.fromQsos(
-      metadata: run,
-      qsos: qsos,
-      score: contestType.scoreCalculator.calculateScore(qsos).score,
-      timing: TrainingRunTiming(
-        endedAt: DateTime.now().toUtc(),
-        endReason: endReason,
-        pauseCount: timer.pauseCount,
-        pausedDuration: timer.pausedDuration,
-      ),
+    String endReason, {
+    DateTime? endedAt,
+  }) async {
+    final freezeEnd = endedAt ?? DateTime.now().toUtc();
+    final timing = TrainingRunTiming(
+      endedAt: freezeEnd,
+      endReason: endReason,
+      pauseCount: timer.pauseCount,
+      pausedDuration: timer.pausedDuration,
     );
-    final firstSession = settings.sessionHistory.isEmpty;
+    final store = PracticeRunSettlementStore(database);
+    final firstSession = await store.countCompleted() == 0;
+    final review = await database.transaction(() async {
+      final qsos = await _qsosForRun(run.runId);
+      final calculated = TrainingRunReview.fromQsos(
+        metadata: run,
+        qsos: qsos,
+        score: contestType.scoreCalculator.calculateScore(qsos).score,
+        timing: timing,
+      );
+      await store.saveCompletedRun(
+        run: run,
+        review: calculated,
+        qsos: qsos,
+        endedAt: freezeEnd,
+      );
+      return calculated;
+    });
     if (!await settings.saveSessionReview(review)) {
       return false;
     }
@@ -59,4 +70,10 @@ class ContestRunReviewWriter {
     reviews.add(review);
     return true;
   }
+
+  Future<List<QsoTableData>> _qsosForRun(String runId) =>
+      (database.select(database.qsoTable)
+            ..where((row) => row.runId.equals(runId))
+            ..orderBy([(row) => OrderingTerm.asc(row.id)]))
+          .get();
 }

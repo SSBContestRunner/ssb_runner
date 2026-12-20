@@ -3,12 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
-import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/ui/main_app/app_preferences_providers.dart';
 import 'package:ssb_runner/ui/main_page/app_topbar_actions.dart';
 import 'package:ssb_runner/ui/main_page/app_topbar_leading.dart';
+import 'package:ssb_runner/ui/main_page/app_topbar_settings_button.dart';
 import 'package:ssb_runner/ui/main_page/audio_monitor_widgets.dart';
-import 'package:ssb_runner/ui/main_page/settings_sheet_launcher.dart';
+import 'package:ssb_runner/ui/main_page/listening_review_topbar_entry.dart';
 import 'package:ssb_runner/ui/main_page/update_topbar.dart';
 
 /// Fixed-height header with the brand, the active contest and the app actions.
@@ -21,20 +21,22 @@ class AppTopbar extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final compact = MediaQuery.sizeOf(context).width < 1000;
     return SizedBox(
       height: 64,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 20),
         child: Row(
           children: [
             const AppTopbarBrand(),
-            const SizedBox(width: 12),
+            SizedBox(width: compact ? 6 : 12),
             Container(width: 1, height: 28, color: scheme.outlineVariant),
-            const SizedBox(width: 12),
+            SizedBox(width: compact ? 6 : 12),
             const Expanded(child: AppTopbarTitle()),
-            const SizedBox(width: 8),
+            SizedBox(width: compact ? 4 : 8),
             const UpdateTopbarSlot(),
             const LeaderboardEntryButton(),
+            ListeningReviewTopbarEntry(compact: compact),
             IconButton(
               tooltip: l10n.challengeEntryTooltip,
               onPressed: () => showChallengeAcceptDialog(context),
@@ -62,53 +64,10 @@ class AppTopbar extends ConsumerWidget {
             const SizedBox(width: 4),
             // Settings live in a drawer now, so the entry point itself carries
             // the "something still needs attention" signal.
-            _buildSettingsButton(context, ref, l10n, scheme),
+            const AppTopbarSettingsButton(),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildSettingsButton(
-    BuildContext context,
-    WidgetRef ref,
-    AppLocalizations l10n,
-    ColorScheme scheme,
-  ) {
-    final hasIssues = ref.watch(settingsReadinessProvider).isNotEmpty;
-
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        IconButton.filledTonal(
-          tooltip: l10n.settingsTitle,
-          style: IconButton.styleFrom(
-            backgroundColor: scheme.secondaryContainer,
-            foregroundColor: scheme.onSecondaryContainer,
-            minimumSize: const Size(40, 40),
-            fixedSize: const Size(40, 40),
-            shape: const CircleBorder(),
-          ),
-          onPressed: () => showSettingsSheet(context),
-          icon: const Icon(Icons.settings_outlined, size: 20),
-        ),
-        if (hasIssues)
-          Positioned(
-            top: 2,
-            right: 2,
-            child: IgnorePointer(
-              child: Container(
-                key: const Key('settingsIssueBadge'),
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: scheme.error,
-                ),
-              ),
-            ),
-          ),
-      ],
     );
   }
 }

@@ -24,4 +24,10 @@ class QsoTable extends Table {
 
   /// Resolved phonic directory per exchange character.
   TextColumn get exchangePhonicDirs => text().nullable()();
+
+  /// Whether the operator marked this QSO for listening review.
+  BoolColumn get isMarked => boolean().withDefault(const Constant(false))();
+
+  /// The formatted exchange text that was actually spoken over the air.
+  TextColumn get exchangeReadText => text().nullable()();
 }

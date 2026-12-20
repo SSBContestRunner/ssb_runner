@@ -1,6 +1,12 @@
 part of 'app_settings.dart';
 
 extension AppSettingsReplay on AppSettings {
+  ReplayContent get lastReplayContent =>
+      ReplayContent.fromId(_prefs.getString(_settingReplayContent));
+
+  set lastReplayContent(ReplayContent value) =>
+      unawaited(_prefs.setString(_settingReplayContent, value.id));
+
   List<TrainingRunReview> get sessionHistory =>
       (_prefs.getStringList(_settingSessionHistory) ?? const [])
           .map(TrainingRunReview.decode)

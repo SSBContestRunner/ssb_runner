@@ -429,6 +429,28 @@ void main() {
     );
   });
 
+  test('the draft star follows the run and the open question', () async {
+    expect(manager.canToggleQuestionMark, isFalse);
+    expect(manager.questionMarks.marked, isFalse);
+
+    await manager.startContest();
+    expect(manager.canToggleQuestionMark, isTrue);
+
+    manager.toggleQuestionMark();
+    expect(manager.questionMarks.marked, isTrue);
+
+    // A paused run freezes the draft star.
+    manager.pauseContest();
+    expect(manager.canToggleQuestionMark, isFalse);
+    manager.toggleQuestionMark();
+    expect(manager.questionMarks.marked, isTrue);
+
+    manager
+      ..beginResume()
+      ..completeResume();
+    expect(manager.canToggleQuestionMark, isTrue);
+  });
+
   test('stopping arms the floor for the next replay seed', () async {
     await manager.startContest();
     settings.armReplay(_pendingReplay('next-run'));

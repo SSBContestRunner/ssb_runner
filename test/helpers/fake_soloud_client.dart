@@ -69,7 +69,7 @@ class FadeVolumeCall {
 }
 
 /// In-memory [SoLoudClient] fake with fault injection and call logs.
-class FakeSoLoudClient implements SoLoudClient {
+class FakeSoLoudClient implements SoLoudClient, SoLoudPositionClient {
   @override
   bool isInitialized = true;
 
@@ -85,6 +85,8 @@ class FakeSoLoudClient implements SoLoudClient {
   bool throwOnSetVolume = false;
   bool throwOnStop = false;
   bool throwOnDisposeSource = false;
+  Duration position = const Duration(seconds: 1);
+  bool throwOnGetPosition = false;
 
   Future<FakeAudioSource> Function(String path, Uint8List buffer)? onLoadMem;
 
@@ -195,6 +197,14 @@ class FakeSoLoudClient implements SoLoudClient {
   @override
   void setPause(SoundHandle handle, {required bool pause}) {
     setPauseCalls.add((handle: handle, pause: pause));
+  }
+
+  @override
+  Duration getPosition(SoundHandle handle) {
+    if (throwOnGetPosition) {
+      throw StateError('getPosition failed');
+    }
+    return position;
   }
 
   @override

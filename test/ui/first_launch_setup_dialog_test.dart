@@ -342,7 +342,12 @@ Future<AppSettings> _pumpMainPage(
             child: child!,
           ),
           home: Scaffold(
-            body: MainPage(enableFirstLaunchPrompt: enableFirstLaunchPrompt),
+            body: MainPage(
+              startup: (
+                firstLaunchPrompt: enableFirstLaunchPrompt,
+                reviewMigration: false,
+              ),
+            ),
           ),
         ),
       ),

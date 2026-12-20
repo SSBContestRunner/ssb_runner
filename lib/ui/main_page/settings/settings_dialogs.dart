@@ -5,6 +5,7 @@ import 'package:ssb_runner/l10n/domain_l10n.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/listening_review/practice_run_settings_history_providers.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_controls.dart';
@@ -202,38 +203,29 @@ class _LockSwitch extends StatelessWidget {
 }
 
 /// Completed sessions; tapping one arms its seeds as a replay.
-class SettingsSessionHistoryDialog extends StatelessWidget {
+class SettingsSessionHistoryDialog extends ConsumerWidget {
   const new({super.key, required this.settings});
 
   final AppSettings settings;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final sessions = settings.sessionHistory;
+    final history = ref.watch(practiceRunSettingsHistoryProvider);
+    final fallback = <SettingsHistoryItem>[
+      for (final review in settings.sessionHistory)
+        (entry: null, review: review),
+    ];
 
     return AlertDialog(
       title: Text(l10n.pastSessionsTitle),
       content: SizedBox(
         width: 440,
-        child: sessions.isEmpty
-            ? Text(l10n.noCompletedSessions)
-            // Keep the tiles' hover/ink feedback inside the scroll viewport;
-            // otherwise it is painted on the dialog's Material and leaks under
-            // the actions row when the last tile is partially scrolled out.
-            : Material(
-                type: MaterialType.transparency,
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: sessions.length,
-                  separatorBuilder: (_, _) => const Divider(),
-                  itemBuilder: (_, index) => _SessionTile(
-                    review: sessions[index],
-                    index: index,
-                    settings: settings,
-                  ),
-                ),
-              ),
+        child: history.when(
+          loading: () => _buildList(context, fallback, l10n),
+          error: (error, stack) => _buildList(context, fallback, l10n),
+          data: (items) => _buildList(context, items, l10n),
+        ),
       ),
       actions: [
         TextButton(
@@ -241,6 +233,30 @@ class SettingsSessionHistoryDialog extends StatelessWidget {
           child: Text(l10n.close),
         ),
       ],
+    );
+  }
+
+  Widget _buildList(
+    BuildContext context,
+    List<SettingsHistoryItem> items,
+    AppLocalizations l10n,
+  ) {
+    if (items.isEmpty) return Text(l10n.noCompletedSessions);
+    // Keep the tiles' hover/ink feedback inside the scroll viewport;
+    // otherwise it is painted on the dialog's Material and leaks under
+    // the actions row when the last tile is partially scrolled out.
+    return Material(
+      type: MaterialType.transparency,
+      child: ListView.separated(
+        shrinkWrap: true,
+        itemCount: items.length,
+        separatorBuilder: (_, _) => const Divider(),
+        itemBuilder: (_, index) => _SessionTile(
+          review: items[index].review,
+          index: index,
+          settings: settings,
+        ),
+      ),
     );
   }
 }

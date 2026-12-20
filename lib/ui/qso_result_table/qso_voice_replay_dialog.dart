@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
+import 'package:ssb_runner/training/listening_review/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_row.dart';
+import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_metrics.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_voice_replay_button.dart';
 import 'package:ssb_runner/ui/theme/app_theme.dart';
 

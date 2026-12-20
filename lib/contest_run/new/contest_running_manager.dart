@@ -9,6 +9,8 @@ import 'package:ssb_runner/contest_run/new/contest_state_change_handler.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/search_and_pounce_run_state_machine.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_state_machine.dart';
 
+part 'contest_running_manager_extras.dart';
+
 class ContestRunningManager {
   new({
     required this.spec,
@@ -84,6 +86,7 @@ class ContestRunningManager {
           runId: runId,
           dataManager: deps.dataManager,
           contestType: deps.contestType,
+          marks: callbacks.marks,
         ),
         input: deps.dataManager.inputHandler,
         onDispatch: _dispatchCommand,
@@ -104,7 +107,7 @@ class ContestRunningManager {
           dispatch: (command) => contestOperationEventHandler.dispatch(command),
         ),
         options: ContestHandlerOptions(
-          answersExhausted: callbacks.onAnswersExhausted,
+          answersExhausted: callbacks.answers.onAnswersExhausted,
           pileup: (audioSeed: spec.audioSeed, difficulty: spec.difficulty),
         ),
       );
@@ -181,6 +184,9 @@ class ContestRunningManager {
       return;
     }
     final toState = transition.to;
+    if (transition.event is EvtRoundReplaced) {
+      callbacks.marks?.reset();
+    }
     _lastEffects = transition.sideEffect ?? const <QsoEffect>[];
     _stateStreamController.add(toState);
     unawaited(_contestStateChangeHandler.runEffects(_lastEffects!));

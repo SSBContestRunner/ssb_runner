@@ -8,6 +8,7 @@ import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/state/settings_providers.dart';
 import 'package:ssb_runner/training/pending_replay.dart';
 import 'package:ssb_runner/training/session_review.dart';
+import 'package:ssb_runner/ui/listening_review/listening_review_routes.dart';
 import 'package:ssb_runner/ui/main_page/training_review_vs_card.dart';
 import 'package:ssb_runner/ui/share/share_session_dialog.dart';
 
@@ -27,13 +28,16 @@ class TrainingReviewOverlay extends ConsumerWidget {
         color: color.scrim.withAlpha(150),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 510),
+            constraints: BoxConstraints(
+              maxWidth: 510,
+              maxHeight: MediaQuery.sizeOf(context).height - 32,
+            ),
             child: Material(
               color: color.surfaceContainerHigh,
               elevation: 0,
               borderRadius: BorderRadius.circular(28),
               clipBehavior: Clip.antiAlias,
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(28),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -71,7 +75,9 @@ class TrainingReviewOverlay extends ConsumerWidget {
                       l10n.practiceSeedLine(review.metadata.questionSeed),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
+                    _ListeningReviewEntry(review: review),
+                    const SizedBox(height: 10),
                     _buildActionsRow(context, ref, l10n, review),
                   ],
                 ),
@@ -117,6 +123,7 @@ class TrainingReviewOverlay extends ConsumerWidget {
       _stat(context, l10n.scoreScore, '${review.score}'),
       _stat(context, l10n.statCallErrors, '${review.callsignErrors}'),
       _stat(context, l10n.statExchangeErrors, '${review.exchangeErrors}'),
+      _stat(context, l10n.statMarked, '${review.markedCount}'),
     ],
   );
 
@@ -204,4 +211,97 @@ class TrainingReviewOverlay extends ConsumerWidget {
       ],
     ),
   );
+}
+
+class _ListeningReviewEntry extends ConsumerWidget {
+  const new({required this.review});
+
+  final TrainingRunReview review;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final enabled = review.qsoCount > 0;
+    return Tooltip(
+      message: enabled
+          ? l10n.trainingReviewListeningCard
+          : l10n.trainingReviewListeningNoDetails,
+      child: Material(
+        color: scheme.primaryContainer.withValues(alpha: 0.42),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          key: const Key('reviewListeningReviewEntry'),
+          borderRadius: BorderRadius.circular(14),
+          onTap: enabled
+              ? () {
+                  final navigatorContext = context;
+                  ref.read(sessionReviewProvider.notifier).dismiss();
+                  openListeningReviewFromSummary(
+                    navigatorContext,
+                    runId: review.metadata.runId,
+                  );
+                }
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                _EntryIcon(scheme: scheme),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.trainingReviewListeningCard,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: scheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        enabled
+                            ? l10n.trainingReviewListeningCardBody(
+                                review.qsoCount,
+                              )
+                            : l10n.trainingReviewListeningNoDetails,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: enabled
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant.withValues(alpha: 0.4),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EntryIcon extends StatelessWidget {
+  const new({required this.scheme});
+
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
+      child: Icon(Icons.headphones_outlined, color: scheme.onPrimary, size: 20),
+    );
+  }
 }

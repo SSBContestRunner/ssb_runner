@@ -12,11 +12,11 @@ import 'package:ssb_runner/contest_run/new/contest_manager.dart';
 import 'package:ssb_runner/platform/audio/audio_bootstrap.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/training/listening_review/qso_result.dart';
+import 'package:ssb_runner/training/listening_review/qso_result_mapping.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 
 import '../helpers/qso_result_fixture.dart';
-
 import '../helpers/riverpod_test_harness.dart';
 import '../ui/qso_voice_replay_fakes.dart';
 

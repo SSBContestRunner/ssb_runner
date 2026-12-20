@@ -55,6 +55,7 @@ class _RunNote extends StatelessWidget {
       ContestSessionPhase.running => l10n.sessionRunningNote,
       ContestSessionPhase.paused ||
       ContestSessionPhase.resuming => l10n.sessionPausedNote,
+      ContestSessionPhase.settling => l10n.sessionSettlingNote,
     };
 
     return Text(

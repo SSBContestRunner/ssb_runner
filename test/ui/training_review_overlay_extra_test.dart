@@ -10,9 +10,12 @@ import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/training_run_result.dart';
 import 'package:ssb_runner/training/training_session.dart';
+import 'package:ssb_runner/ui/listening_review/listening_review_detail_page.dart';
+import 'package:ssb_runner/ui/listening_review/listening_review_history_page.dart';
 import 'package:ssb_runner/ui/main_page/training_review_overlay.dart';
 
 import '../helpers/riverpod_test_harness.dart';
+import 'listening_review/listening_review_ui_harness.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -121,6 +124,34 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     await harness.tearDown(tester);
+  });
+
+  testWidgets('the listening review card closes and opens run detail', (
+    tester,
+  ) async {
+    final harness = await ReviewHarness.create();
+    await pumpScopedApp(
+      tester,
+      const Scaffold(body: TrainingReviewOverlay()),
+      overrides: [
+        ...harness.overrides,
+        sessionReviewProvider.overrideWith(
+          () => _StubReviewNotifier(_review()),
+        ),
+      ],
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('reviewListeningReviewEntry')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ListeningReviewDetailPage), findsOneWidget);
+    expect(
+      find.byType(ListeningReviewHistoryPage, skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await harness.dispose();
   });
 }
 

@@ -100,7 +100,7 @@ List<QsoEffect> reportEffects(SendingMyReport state) {
 /// Signing off is immediate: enqueue `TU QRZ` (~1 ms), clear both fields,
 /// write the QSO and start the next question right away. Only the round
 /// replacement waits for the clip to finish (or for Esc to stop it).
-List<QsoEffect> signOffEffects(SigningOff state) {
+List<QsoEffect> signOffEffects(SigningOff state, {required bool marked}) {
   return [
     UpdateRetryTimer(RetryTimerPolicy.cancel),
     PlayMyAudio(spec: MyTu(correctedCall: state.correctedCall)),
@@ -115,6 +115,7 @@ List<QsoEffect> signOffEffects(SigningOff state) {
         exchange: state.submitExchange,
       ),
       accentDir: state.accentDir,
+      marked: marked,
     ),
     AdvanceAfterSignOff(workedCallsign: state.currentCallAnswer),
   ];

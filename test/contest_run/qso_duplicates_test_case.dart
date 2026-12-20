@@ -15,6 +15,7 @@ QsoTableData _qso({
   callsignCorrect: callsignCorrect,
   exchange: '1',
   exchangeCorrect: '1',
+  isMarked: false,
 );
 
 void main() {

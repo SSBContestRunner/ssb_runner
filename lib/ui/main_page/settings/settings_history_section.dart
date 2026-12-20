@@ -10,6 +10,7 @@ import 'package:ssb_runner/platform/database/database_status_port.dart';
 import 'package:ssb_runner/platform/export/export_port.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
+import 'package:ssb_runner/state/listening_review/listening_review_restore.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_arming.dart';
 import 'package:ssb_runner/ui/main_page/settings/settings_storage_row.dart';
 import 'package:toastification/toastification.dart';
@@ -90,12 +91,10 @@ class _SettingsHistorySectionState
   Future<void> _backupHistory() async {
     final l10n = AppLocalizations.of(context);
     final database = ref.read(appDatabaseProvider);
-    final settings = ref.read(appSettingsProvider);
 
     try {
       final backup = await createHistoryBackup(
         database,
-        sessionReviews: settings.sessionHistory,
         appVersion: AppInfo.version ?? '',
         buildNumber: AppInfo.buildNumber ?? '',
       );
@@ -198,14 +197,14 @@ class _SettingsHistorySectionState
   Future<void> _applyHistoryRestore(HistoryBackup backup) async {
     final singleInstance = ref.read(singleInstanceStateTrackerProvider)
       ..markImporting();
+    final settings = ref.read(appSettingsProvider);
     try {
       await restoreHistoryBackup(
         ref.read(appDatabaseProvider),
         backup,
-        replaceSessionHistory: ref
-            .read(appSettingsProvider)
-            .replaceSessionHistory,
+        replaceSessionHistory: settings.replaceSessionHistory,
       );
+      refreshListeningReviewAfterRestore(ref, settings);
     } finally {
       singleInstance.markImportFinished();
     }

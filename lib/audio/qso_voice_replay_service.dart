@@ -6,6 +6,7 @@ import 'package:ssb_runner/audio/audio_player.dart';
 import 'package:ssb_runner/audio/noise_bed_prewarmer.dart';
 import 'package:ssb_runner/common/concat_bytes.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
+import 'package:ssb_runner/training/listening_review/replay_content.dart';
 import 'package:ssb_runner/training/training_profile.dart';
 import 'package:ssb_runner/training/training_session.dart';
 
@@ -35,6 +36,14 @@ class QsoVoiceReplayRequest {
   final PhonicType phonicType;
   final QsoVoiceReplayClip call;
   final QsoVoiceReplayClip exchange;
+}
+
+/// A request plus which pieces should be synthesized.
+class QsoVoiceReplayPlan {
+  const new({required this.request, this.content = ReplayContent.both});
+
+  final QsoVoiceReplayRequest request;
+  final ReplayContent content;
 }
 
 /// Builds and plays the QSO voice replay.
@@ -67,22 +76,37 @@ class QsoVoiceReplayService {
   void preArmNoiseBed() => _audioPlayer.preArmPreparedNoiseBed();
 
   /// Callsign → `59` → serial, with the RST fallback chain of D-04.
+  ///
+  /// An empty call clip yields only `59` + exchange; an empty exchange clip
+  /// yields only the callsign, so the same API serves every replay content.
   Future<Uint8List> compose(QsoVoiceReplayRequest request) async {
-    final pieces = await Future.wait(<Future<Uint8List>>[
-      _audioLoader.loadCallsignWithDirs(
-        request.accentDir,
-        request.call.text,
-        request.call.phonicDirs,
-      ),
-      _audioLoader.loadReplayRstAudio(request.accentDir),
-      _audioLoader.loadCallsignWithDirs(
-        request.accentDir,
-        request.exchange.text,
-        request.exchange.phonicDirs,
-      ),
-    ]);
-
-    return concatUint8ListSync(pieces);
+    final pieces = <Future<Uint8List>>[];
+    final hasCall =
+        request.call.text.isNotEmpty && request.call.phonicDirs.isNotEmpty;
+    final hasExchange =
+        request.exchange.text.isNotEmpty &&
+        request.exchange.phonicDirs.isNotEmpty;
+    if (hasCall) {
+      pieces.add(
+        _audioLoader.loadCallsignWithDirs(
+          request.accentDir,
+          request.call.text,
+          request.call.phonicDirs,
+        ),
+      );
+    }
+    if (hasExchange) {
+      pieces
+        ..add(_audioLoader.loadReplayRstAudio(request.accentDir))
+        ..add(
+          _audioLoader.loadCallsignWithDirs(
+            request.accentDir,
+            request.exchange.text,
+            request.exchange.phonicDirs,
+          ),
+        );
+    }
+    return concatUint8ListSync(await Future.wait(pieces));
   }
 
   /// Installs the replay audio environment (noise bed + QSB, volume from the

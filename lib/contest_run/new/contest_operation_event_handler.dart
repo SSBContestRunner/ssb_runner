@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:drift/drift.dart';
 import 'package:ssb_runner/contest_run/key_event_handler.dart';
-import 'package:ssb_runner/contest_run/new/contest_data_manager.dart';
 import 'package:ssb_runner/contest_run/new/contest_input_handler.dart';
+import 'package:ssb_runner/contest_run/new/contest_operation_context.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/qso_effect.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/qso_types.dart';
 import 'package:ssb_runner/contest_run/state_machine/single_call/single_call_run_event.dart';
@@ -11,18 +11,9 @@ import 'package:ssb_runner/contest_type/contest_type.dart';
 import 'package:ssb_runner/db/app_database.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
 
-/// Who the operator is operating: the run id, its data ports and the rules.
-class ContestOperationContext {
-  const new({
-    required this.runId,
-    required this.dataManager,
-    required this.contestType,
-  });
+export 'package:ssb_runner/contest_run/new/contest_operation_context.dart';
 
-  final String runId;
-  final ContestDataManager dataManager;
-  final ContestType contestType;
-}
+part 'contest_operation_event_handler_flush.dart';
 
 /// Entry point for operator input.
 ///
@@ -30,6 +21,7 @@ class ContestOperationContext {
 /// it to the pure state machine strictly in arrival order. All side effects
 /// come back from the transition as [QsoEffect]s and are executed by the effect
 /// runner; nothing here touches audio, focus or timers.
+
 class ContestOperationEventHandler {
   new({required this.context, required this.input, required this.onDispatch});
 
@@ -121,6 +113,7 @@ class ContestOperationEventHandler {
     call: input.hisCall,
     exchange: input.exchange,
     editRevision: input.editRevision,
+    marked: context.marks?.marked ?? false,
   );
 
   /// Converts a shortcut into the command the state machine expects.

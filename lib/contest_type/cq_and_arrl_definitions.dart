@@ -23,6 +23,10 @@ class CqWpxDefinition extends ContestDefinition {
   }) => const MyExchangePlan(fields: [], sendsSerial: true);
 
   @override
+  String formatReceivedExchangeForAudio(String exchange) =>
+      formatExchangeForAudioDigits(exchange, 3);
+
+  @override
   ContestType create({
     required String stationCallsign,
     required DxccManager dxccManager,

@@ -137,7 +137,10 @@ class _BootStateView extends ConsumerWidget {
         return const _BootSplash();
       case AppBootReady():
         return Scaffold(
-          body: MainPage(enableFirstLaunchPrompt: true, onHandover: onHandover),
+          body: MainPage(
+            startup: (firstLaunchPrompt: true, reviewMigration: true),
+            onHandover: onHandover,
+          ),
         );
       case AppBootFailed(:final message, :final retryable, :final storage):
         return _StartupFailure(

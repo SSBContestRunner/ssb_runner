@@ -93,7 +93,7 @@ class LoopSourceSlot<T extends Object> {
   }
 }
 
-class _SoLoudAudioSegment implements AudioSegment {
+class _SoLoudAudioSegment implements AudioSegment, AudioSegmentPosition {
   new(this._client, this._source);
 
   final SoLoudClient _client;
@@ -105,6 +105,19 @@ class _SoLoudAudioSegment implements AudioSegment {
 
   @override
   bool get hasVoice => _source.handles.isNotEmpty;
+
+  @override
+  Duration? get playbackPosition {
+    final handle = _handle;
+    final client = _client;
+    if (handle == null || client is! SoLoudPositionClient) return null;
+    if (!client.isInitialized) return null;
+    try {
+      return (client as SoLoudPositionClient).getPosition(handle);
+    } on Object {
+      return null;
+    }
+  }
 
   @override
   void start() {

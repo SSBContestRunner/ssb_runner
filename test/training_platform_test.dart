@@ -77,6 +77,8 @@ void main() {
         callsignCorrect: 'JA1XYZ',
         exchange: '12',
         exchangeCorrect: '12',
+
+        isMarked: false,
       ),
       const QsoTableData(
         id: 2,
@@ -87,6 +89,8 @@ void main() {
         callsignCorrect: 'K1ABD',
         exchange: '13',
         exchangeCorrect: '14',
+
+        isMarked: false,
       ),
     ];
     final review = TrainingRunReview.fromQsos(

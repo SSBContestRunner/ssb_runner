@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
+import 'package:ssb_runner/training/listening_review/qso_result.dart';
+import 'package:ssb_runner/training/listening_review/qso_result_mapping.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_log_providers.dart';
-import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result.dart';
 import 'package:ssb_runner/ui/qso_result_table/qso_result_list/qso_result_list.dart';
 
 import '../helpers/riverpod_test_harness.dart';
@@ -150,6 +152,66 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+  testWidgets('blind and failed notices use generic copy', (tester) async {
+    final harness = await _Harness.create();
+    final noticeNotifier = _NoticeNotifier();
+
+    await harness.pump(
+      tester,
+      _mixedRows(),
+      extraOverrides: [
+        qsoVoiceReplayProvider.overrideWith(() => noticeNotifier),
+      ],
+    );
+
+    noticeNotifier.emit(
+      const QsoVoiceReplayNotice(
+        seq: 1,
+        kind: QsoVoiceReplayNoticeKind.interrupted,
+        calls: QsoVoiceReplayCalls(fromCall: 'K1ABC', toCall: 'JA1XYZ'),
+        blind: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(find.text('Interrupted previous clip'), findsOneWidget);
+
+    noticeNotifier.emit(
+      const QsoVoiceReplayNotice(
+        seq: 2,
+        kind: QsoVoiceReplayNoticeKind.stopped,
+        calls: QsoVoiceReplayCalls(fromCall: 'K1ABC'),
+        blind: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(find.text('Replay stopped'), findsOneWidget);
+
+    noticeNotifier.emit(
+      const QsoVoiceReplayNotice(
+        seq: 3,
+        kind: QsoVoiceReplayNoticeKind.failed,
+        calls: QsoVoiceReplayCalls(fromCall: 'K1ABC'),
+      ),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(find.text('Replay failed'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _NoticeNotifier extends QsoVoiceReplayNotifier {
+  @override
+  QsoVoiceReplayState build() => const QsoVoiceReplayState();
+
+  void emit(QsoVoiceReplayNotice notice) {
+    state = QsoVoiceReplayState(notice: notice);
+  }
 }
 
 /// One corrected row followed by a clean one, so the placeholder and the
@@ -214,7 +276,11 @@ class _Harness {
   QsoVoiceReplayNotifier notifier(WidgetTester tester) =>
       _container(tester).read(qsoVoiceReplayProvider.notifier);
 
-  Future<void> pump(WidgetTester tester, List<QsoResult> rows) async {
+  Future<void> pump(
+    WidgetTester tester,
+    List<QsoResult> rows, {
+    List<Override> extraOverrides = const [],
+  }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(900, 700);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -232,6 +298,7 @@ class _Harness {
         qsoRecordListProvider.overrideWith(
           () => FakeQsoRecordListNotifier(rows),
         ),
+        ...extraOverrides,
       ],
     );
     await tester.pump();

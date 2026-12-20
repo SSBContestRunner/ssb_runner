@@ -534,6 +534,32 @@ class $QsoTableTable extends QsoTable
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _isMarkedMeta = const VerificationMeta(
+    'isMarked',
+  );
+  @override
+  late final GeneratedColumn<bool> isMarked = GeneratedColumn<bool>(
+    'is_marked',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_marked" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _exchangeReadTextMeta = const VerificationMeta(
+    'exchangeReadText',
+  );
+  @override
+  late final GeneratedColumn<String> exchangeReadText = GeneratedColumn<String>(
+    'exchange_read_text',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -548,6 +574,8 @@ class $QsoTableTable extends QsoTable
     phonicType,
     callPhonicDirs,
     exchangePhonicDirs,
+    isMarked,
+    exchangeReadText,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -662,6 +690,21 @@ class $QsoTableTable extends QsoTable
         ),
       );
     }
+    if (data.containsKey('is_marked')) {
+      context.handle(
+        _isMarkedMeta,
+        isMarked.isAcceptableOrUnknown(data['is_marked']!, _isMarkedMeta),
+      );
+    }
+    if (data.containsKey('exchange_read_text')) {
+      context.handle(
+        _exchangeReadTextMeta,
+        exchangeReadText.isAcceptableOrUnknown(
+          data['exchange_read_text']!,
+          _exchangeReadTextMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -719,6 +762,14 @@ class $QsoTableTable extends QsoTable
         DriftSqlType.string,
         data['${effectivePrefix}exchange_phonic_dirs'],
       ),
+      isMarked: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_marked'],
+      )!,
+      exchangeReadText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exchange_read_text'],
+      ),
     );
   }
 
@@ -751,6 +802,12 @@ class QsoTableData extends DataClass implements Insertable<QsoTableData> {
 
   /// Resolved phonic directory per exchange character.
   final String? exchangePhonicDirs;
+
+  /// Whether the operator marked this QSO for listening review.
+  final bool isMarked;
+
+  /// The formatted exchange text that was actually spoken over the air.
+  final String? exchangeReadText;
   const QsoTableData({
     required this.id,
     required this.utcInSeconds,
@@ -764,6 +821,8 @@ class QsoTableData extends DataClass implements Insertable<QsoTableData> {
     this.phonicType,
     this.callPhonicDirs,
     this.exchangePhonicDirs,
+    required this.isMarked,
+    this.exchangeReadText,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -787,6 +846,10 @@ class QsoTableData extends DataClass implements Insertable<QsoTableData> {
     }
     if (!nullToAbsent || exchangePhonicDirs != null) {
       map['exchange_phonic_dirs'] = Variable<String>(exchangePhonicDirs);
+    }
+    map['is_marked'] = Variable<bool>(isMarked);
+    if (!nullToAbsent || exchangeReadText != null) {
+      map['exchange_read_text'] = Variable<String>(exchangeReadText);
     }
     return map;
   }
@@ -813,6 +876,10 @@ class QsoTableData extends DataClass implements Insertable<QsoTableData> {
       exchangePhonicDirs: exchangePhonicDirs == null && nullToAbsent
           ? const Value.absent()
           : Value(exchangePhonicDirs),
+      isMarked: Value(isMarked),
+      exchangeReadText: exchangeReadText == null && nullToAbsent
+          ? const Value.absent()
+          : Value(exchangeReadText),
     );
   }
 
@@ -836,6 +903,8 @@ class QsoTableData extends DataClass implements Insertable<QsoTableData> {
       exchangePhonicDirs: serializer.fromJson<String?>(
         json['exchangePhonicDirs'],
       ),
+      isMarked: serializer.fromJson<bool>(json['isMarked']),
+      exchangeReadText: serializer.fromJson<String?>(json['exchangeReadText']),
     );
   }
   @override
@@ -854,6 +923,8 @@ class QsoTableData extends DataClass implements Insertable<QsoTableData> {
       'phonicType': serializer.toJson<String?>(phonicType),
       'callPhonicDirs': serializer.toJson<String?>(callPhonicDirs),
       'exchangePhonicDirs': serializer.toJson<String?>(exchangePhonicDirs),
+      'isMarked': serializer.toJson<bool>(isMarked),
+      'exchangeReadText': serializer.toJson<String?>(exchangeReadText),
     };
   }
 
@@ -870,6 +941,8 @@ class QsoTableData extends DataClass implements Insertable<QsoTableData> {
     Value<String?> phonicType = const Value.absent(),
     Value<String?> callPhonicDirs = const Value.absent(),
     Value<String?> exchangePhonicDirs = const Value.absent(),
+    bool? isMarked,
+    Value<String?> exchangeReadText = const Value.absent(),
   }) => QsoTableData(
     id: id ?? this.id,
     utcInSeconds: utcInSeconds ?? this.utcInSeconds,
@@ -887,6 +960,10 @@ class QsoTableData extends DataClass implements Insertable<QsoTableData> {
     exchangePhonicDirs: exchangePhonicDirs.present
         ? exchangePhonicDirs.value
         : this.exchangePhonicDirs,
+    isMarked: isMarked ?? this.isMarked,
+    exchangeReadText: exchangeReadText.present
+        ? exchangeReadText.value
+        : this.exchangeReadText,
   );
   QsoTableData copyWithCompanion(QsoTableCompanion data) {
     return QsoTableData(
@@ -916,6 +993,10 @@ class QsoTableData extends DataClass implements Insertable<QsoTableData> {
       exchangePhonicDirs: data.exchangePhonicDirs.present
           ? data.exchangePhonicDirs.value
           : this.exchangePhonicDirs,
+      isMarked: data.isMarked.present ? data.isMarked.value : this.isMarked,
+      exchangeReadText: data.exchangeReadText.present
+          ? data.exchangeReadText.value
+          : this.exchangeReadText,
     );
   }
 
@@ -933,7 +1014,9 @@ class QsoTableData extends DataClass implements Insertable<QsoTableData> {
           ..write('accentDir: $accentDir, ')
           ..write('phonicType: $phonicType, ')
           ..write('callPhonicDirs: $callPhonicDirs, ')
-          ..write('exchangePhonicDirs: $exchangePhonicDirs')
+          ..write('exchangePhonicDirs: $exchangePhonicDirs, ')
+          ..write('isMarked: $isMarked, ')
+          ..write('exchangeReadText: $exchangeReadText')
           ..write(')'))
         .toString();
   }
@@ -952,6 +1035,8 @@ class QsoTableData extends DataClass implements Insertable<QsoTableData> {
     phonicType,
     callPhonicDirs,
     exchangePhonicDirs,
+    isMarked,
+    exchangeReadText,
   );
   @override
   bool operator ==(Object other) =>
@@ -968,7 +1053,9 @@ class QsoTableData extends DataClass implements Insertable<QsoTableData> {
           other.accentDir == this.accentDir &&
           other.phonicType == this.phonicType &&
           other.callPhonicDirs == this.callPhonicDirs &&
-          other.exchangePhonicDirs == this.exchangePhonicDirs);
+          other.exchangePhonicDirs == this.exchangePhonicDirs &&
+          other.isMarked == this.isMarked &&
+          other.exchangeReadText == this.exchangeReadText);
 }
 
 class QsoTableCompanion extends UpdateCompanion<QsoTableData> {
@@ -984,6 +1071,8 @@ class QsoTableCompanion extends UpdateCompanion<QsoTableData> {
   final Value<String?> phonicType;
   final Value<String?> callPhonicDirs;
   final Value<String?> exchangePhonicDirs;
+  final Value<bool> isMarked;
+  final Value<String?> exchangeReadText;
   const QsoTableCompanion({
     this.id = const Value.absent(),
     this.utcInSeconds = const Value.absent(),
@@ -997,6 +1086,8 @@ class QsoTableCompanion extends UpdateCompanion<QsoTableData> {
     this.phonicType = const Value.absent(),
     this.callPhonicDirs = const Value.absent(),
     this.exchangePhonicDirs = const Value.absent(),
+    this.isMarked = const Value.absent(),
+    this.exchangeReadText = const Value.absent(),
   });
   QsoTableCompanion.insert({
     this.id = const Value.absent(),
@@ -1011,6 +1102,8 @@ class QsoTableCompanion extends UpdateCompanion<QsoTableData> {
     this.phonicType = const Value.absent(),
     this.callPhonicDirs = const Value.absent(),
     this.exchangePhonicDirs = const Value.absent(),
+    this.isMarked = const Value.absent(),
+    this.exchangeReadText = const Value.absent(),
   }) : utcInSeconds = Value(utcInSeconds),
        runId = Value(runId),
        stationCallsign = Value(stationCallsign),
@@ -1031,6 +1124,8 @@ class QsoTableCompanion extends UpdateCompanion<QsoTableData> {
     Expression<String>? phonicType,
     Expression<String>? callPhonicDirs,
     Expression<String>? exchangePhonicDirs,
+    Expression<bool>? isMarked,
+    Expression<String>? exchangeReadText,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1046,6 +1141,8 @@ class QsoTableCompanion extends UpdateCompanion<QsoTableData> {
       if (callPhonicDirs != null) 'call_phonic_dirs': callPhonicDirs,
       if (exchangePhonicDirs != null)
         'exchange_phonic_dirs': exchangePhonicDirs,
+      if (isMarked != null) 'is_marked': isMarked,
+      if (exchangeReadText != null) 'exchange_read_text': exchangeReadText,
     });
   }
 
@@ -1062,6 +1159,8 @@ class QsoTableCompanion extends UpdateCompanion<QsoTableData> {
     Value<String?>? phonicType,
     Value<String?>? callPhonicDirs,
     Value<String?>? exchangePhonicDirs,
+    Value<bool>? isMarked,
+    Value<String?>? exchangeReadText,
   }) {
     return QsoTableCompanion(
       id: id ?? this.id,
@@ -1076,6 +1175,8 @@ class QsoTableCompanion extends UpdateCompanion<QsoTableData> {
       phonicType: phonicType ?? this.phonicType,
       callPhonicDirs: callPhonicDirs ?? this.callPhonicDirs,
       exchangePhonicDirs: exchangePhonicDirs ?? this.exchangePhonicDirs,
+      isMarked: isMarked ?? this.isMarked,
+      exchangeReadText: exchangeReadText ?? this.exchangeReadText,
     );
   }
 
@@ -1118,6 +1219,12 @@ class QsoTableCompanion extends UpdateCompanion<QsoTableData> {
     if (exchangePhonicDirs.present) {
       map['exchange_phonic_dirs'] = Variable<String>(exchangePhonicDirs.value);
     }
+    if (isMarked.present) {
+      map['is_marked'] = Variable<bool>(isMarked.value);
+    }
+    if (exchangeReadText.present) {
+      map['exchange_read_text'] = Variable<String>(exchangeReadText.value);
+    }
     return map;
   }
 
@@ -1135,7 +1242,9 @@ class QsoTableCompanion extends UpdateCompanion<QsoTableData> {
           ..write('accentDir: $accentDir, ')
           ..write('phonicType: $phonicType, ')
           ..write('callPhonicDirs: $callPhonicDirs, ')
-          ..write('exchangePhonicDirs: $exchangePhonicDirs')
+          ..write('exchangePhonicDirs: $exchangePhonicDirs, ')
+          ..write('isMarked: $isMarked, ')
+          ..write('exchangeReadText: $exchangeReadText')
           ..write(')'))
         .toString();
   }
@@ -1801,6 +1910,8 @@ typedef $$QsoTableTableCreateCompanionBuilder = QsoTableCompanion Function({
   Value<String?> phonicType,
   Value<String?> callPhonicDirs,
   Value<String?> exchangePhonicDirs,
+  Value<bool> isMarked,
+  Value<String?> exchangeReadText,
 });
 typedef $$QsoTableTableUpdateCompanionBuilder = QsoTableCompanion Function({
   Value<int> id,
@@ -1815,6 +1926,8 @@ typedef $$QsoTableTableUpdateCompanionBuilder = QsoTableCompanion Function({
   Value<String?> phonicType,
   Value<String?> callPhonicDirs,
   Value<String?> exchangePhonicDirs,
+  Value<bool> isMarked,
+  Value<String?> exchangeReadText,
 });
 
 class $$QsoTableTableFilterComposer
@@ -1883,6 +1996,16 @@ class $$QsoTableTableFilterComposer
 
   ColumnFilters<String> get exchangePhonicDirs => $composableBuilder(
     column: $table.exchangePhonicDirs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isMarked => $composableBuilder(
+    column: $table.isMarked,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get exchangeReadText => $composableBuilder(
+    column: $table.exchangeReadText,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -1955,6 +2078,16 @@ class $$QsoTableTableOrderingComposer
     column: $table.exchangePhonicDirs,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get isMarked => $composableBuilder(
+    column: $table.isMarked,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exchangeReadText => $composableBuilder(
+    column: $table.exchangeReadText,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$QsoTableTableAnnotationComposer
@@ -2015,6 +2148,14 @@ class $$QsoTableTableAnnotationComposer
     column: $table.exchangePhonicDirs,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get isMarked =>
+      $composableBuilder(column: $table.isMarked, builder: (column) => column);
+
+  GeneratedColumn<String> get exchangeReadText => $composableBuilder(
+    column: $table.exchangeReadText,
+    builder: (column) => column,
+  );
 }
 
 class $$QsoTableTableTableManager
@@ -2060,6 +2201,8 @@ class $$QsoTableTableTableManager
                 Value<String?> phonicType = const Value.absent(),
                 Value<String?> callPhonicDirs = const Value.absent(),
                 Value<String?> exchangePhonicDirs = const Value.absent(),
+                Value<bool> isMarked = const Value.absent(),
+                Value<String?> exchangeReadText = const Value.absent(),
               }) => QsoTableCompanion(
                 id: id,
                 utcInSeconds: utcInSeconds,
@@ -2073,6 +2216,8 @@ class $$QsoTableTableTableManager
                 phonicType: phonicType,
                 callPhonicDirs: callPhonicDirs,
                 exchangePhonicDirs: exchangePhonicDirs,
+                isMarked: isMarked,
+                exchangeReadText: exchangeReadText,
               ),
           createCompanionCallback:
               ({
@@ -2088,6 +2233,8 @@ class $$QsoTableTableTableManager
                 Value<String?> phonicType = const Value.absent(),
                 Value<String?> callPhonicDirs = const Value.absent(),
                 Value<String?> exchangePhonicDirs = const Value.absent(),
+                Value<bool> isMarked = const Value.absent(),
+                Value<String?> exchangeReadText = const Value.absent(),
               }) => QsoTableCompanion.insert(
                 id: id,
                 utcInSeconds: utcInSeconds,
@@ -2101,6 +2248,8 @@ class $$QsoTableTableTableManager
                 phonicType: phonicType,
                 callPhonicDirs: callPhonicDirs,
                 exchangePhonicDirs: exchangePhonicDirs,
+                isMarked: isMarked,
+                exchangeReadText: exchangeReadText,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -2374,4 +2523,1384 @@ class $AppDatabaseManager {
       $$QsoTableTableTableManager(_db, _db.qsoTable);
   $$EventLogTableTableTableManager get eventLogTable =>
       $$EventLogTableTableTableManager(_db, _db.eventLogTable);
+}
+
+class $PracticeRunTableTable extends PracticeRunTable
+    with TableInfo<$PracticeRunTableTable, PracticeRunTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PracticeRunTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _runIdMeta = const VerificationMeta('runId');
+  @override
+  late final GeneratedColumn<String> runId = GeneratedColumn<String>(
+    'run_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _startedAtUtcMeta = const VerificationMeta(
+    'startedAtUtc',
+  );
+  @override
+  late final GeneratedColumn<int> startedAtUtc = GeneratedColumn<int>(
+    'started_at_utc',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _startedAtEstimatedMeta =
+      const VerificationMeta('startedAtEstimated');
+  @override
+  late final GeneratedColumn<bool> startedAtEstimated = GeneratedColumn<bool>(
+    'started_at_estimated',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("started_at_estimated" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _endedAtUtcMeta = const VerificationMeta(
+    'endedAtUtc',
+  );
+  @override
+  late final GeneratedColumn<int> endedAtUtc = GeneratedColumn<int>(
+    'ended_at_utc',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _contestIdMeta = const VerificationMeta(
+    'contestId',
+  );
+  @override
+  late final GeneratedColumn<String> contestId = GeneratedColumn<String>(
+    'contest_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _contestNameMeta = const VerificationMeta(
+    'contestName',
+  );
+  @override
+  late final GeneratedColumn<String> contestName = GeneratedColumn<String>(
+    'contest_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modeIdMeta = const VerificationMeta('modeId');
+  @override
+  late final GeneratedColumn<String> modeId = GeneratedColumn<String>(
+    'mode_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _difficultyIdMeta = const VerificationMeta(
+    'difficultyId',
+  );
+  @override
+  late final GeneratedColumn<String> difficultyId = GeneratedColumn<String>(
+    'difficulty_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _reviewJsonMeta = const VerificationMeta(
+    'reviewJson',
+  );
+  @override
+  late final GeneratedColumn<String> reviewJson = GeneratedColumn<String>(
+    'review_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _summarySourceMeta = const VerificationMeta(
+    'summarySource',
+  );
+  @override
+  late final GeneratedColumn<String> summarySource = GeneratedColumn<String>(
+    'summary_source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _effectiveQsoCountMeta = const VerificationMeta(
+    'effectiveQsoCount',
+  );
+  @override
+  late final GeneratedColumn<int> effectiveQsoCount = GeneratedColumn<int>(
+    'effective_qso_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _correctQsoCountMeta = const VerificationMeta(
+    'correctQsoCount',
+  );
+  @override
+  late final GeneratedColumn<int> correctQsoCount = GeneratedColumn<int>(
+    'correct_qso_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _totalRecordCountMeta = const VerificationMeta(
+    'totalRecordCount',
+  );
+  @override
+  late final GeneratedColumn<int> totalRecordCount = GeneratedColumn<int>(
+    'total_record_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _errorRecordCountMeta = const VerificationMeta(
+    'errorRecordCount',
+  );
+  @override
+  late final GeneratedColumn<int> errorRecordCount = GeneratedColumn<int>(
+    'error_record_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _markedRecordCountMeta = const VerificationMeta(
+    'markedRecordCount',
+  );
+  @override
+  late final GeneratedColumn<int> markedRecordCount = GeneratedColumn<int>(
+    'marked_record_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    runId,
+    startedAtUtc,
+    startedAtEstimated,
+    endedAtUtc,
+    contestId,
+    contestName,
+    modeId,
+    difficultyId,
+    reviewJson,
+    summarySource,
+    effectiveQsoCount,
+    correctQsoCount,
+    totalRecordCount,
+    errorRecordCount,
+    markedRecordCount,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'practice_run_table';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PracticeRunTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('run_id')) {
+      context.handle(
+        _runIdMeta,
+        runId.isAcceptableOrUnknown(data['run_id']!, _runIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_runIdMeta);
+    }
+    if (data.containsKey('started_at_utc')) {
+      context.handle(
+        _startedAtUtcMeta,
+        startedAtUtc.isAcceptableOrUnknown(
+          data['started_at_utc']!,
+          _startedAtUtcMeta,
+        ),
+      );
+    }
+    if (data.containsKey('started_at_estimated')) {
+      context.handle(
+        _startedAtEstimatedMeta,
+        startedAtEstimated.isAcceptableOrUnknown(
+          data['started_at_estimated']!,
+          _startedAtEstimatedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('ended_at_utc')) {
+      context.handle(
+        _endedAtUtcMeta,
+        endedAtUtc.isAcceptableOrUnknown(
+          data['ended_at_utc']!,
+          _endedAtUtcMeta,
+        ),
+      );
+    }
+    if (data.containsKey('contest_id')) {
+      context.handle(
+        _contestIdMeta,
+        contestId.isAcceptableOrUnknown(data['contest_id']!, _contestIdMeta),
+      );
+    }
+    if (data.containsKey('contest_name')) {
+      context.handle(
+        _contestNameMeta,
+        contestName.isAcceptableOrUnknown(
+          data['contest_name']!,
+          _contestNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('mode_id')) {
+      context.handle(
+        _modeIdMeta,
+        modeId.isAcceptableOrUnknown(data['mode_id']!, _modeIdMeta),
+      );
+    }
+    if (data.containsKey('difficulty_id')) {
+      context.handle(
+        _difficultyIdMeta,
+        difficultyId.isAcceptableOrUnknown(
+          data['difficulty_id']!,
+          _difficultyIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('review_json')) {
+      context.handle(
+        _reviewJsonMeta,
+        reviewJson.isAcceptableOrUnknown(data['review_json']!, _reviewJsonMeta),
+      );
+    }
+    if (data.containsKey('summary_source')) {
+      context.handle(
+        _summarySourceMeta,
+        summarySource.isAcceptableOrUnknown(
+          data['summary_source']!,
+          _summarySourceMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_summarySourceMeta);
+    }
+    if (data.containsKey('effective_qso_count')) {
+      context.handle(
+        _effectiveQsoCountMeta,
+        effectiveQsoCount.isAcceptableOrUnknown(
+          data['effective_qso_count']!,
+          _effectiveQsoCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('correct_qso_count')) {
+      context.handle(
+        _correctQsoCountMeta,
+        correctQsoCount.isAcceptableOrUnknown(
+          data['correct_qso_count']!,
+          _correctQsoCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_record_count')) {
+      context.handle(
+        _totalRecordCountMeta,
+        totalRecordCount.isAcceptableOrUnknown(
+          data['total_record_count']!,
+          _totalRecordCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('error_record_count')) {
+      context.handle(
+        _errorRecordCountMeta,
+        errorRecordCount.isAcceptableOrUnknown(
+          data['error_record_count']!,
+          _errorRecordCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('marked_record_count')) {
+      context.handle(
+        _markedRecordCountMeta,
+        markedRecordCount.isAcceptableOrUnknown(
+          data['marked_record_count']!,
+          _markedRecordCountMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {runId};
+  @override
+  PracticeRunTableData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PracticeRunTableData(
+      runId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}run_id'],
+      )!,
+      startedAtUtc: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}started_at_utc'],
+      ),
+      startedAtEstimated: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}started_at_estimated'],
+      )!,
+      endedAtUtc: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}ended_at_utc'],
+      ),
+      contestId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}contest_id'],
+      ),
+      contestName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}contest_name'],
+      ),
+      modeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mode_id'],
+      ),
+      difficultyId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}difficulty_id'],
+      ),
+      reviewJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}review_json'],
+      ),
+      summarySource: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary_source'],
+      )!,
+      effectiveQsoCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}effective_qso_count'],
+      )!,
+      correctQsoCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}correct_qso_count'],
+      )!,
+      totalRecordCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_record_count'],
+      )!,
+      errorRecordCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}error_record_count'],
+      )!,
+      markedRecordCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}marked_record_count'],
+      )!,
+    );
+  }
+
+  @override
+  $PracticeRunTableTable createAlias(String alias) {
+    return $PracticeRunTableTable(attachedDatabase, alias);
+  }
+}
+
+class PracticeRunTableData extends DataClass
+    implements Insertable<PracticeRunTableData> {
+  final String runId;
+
+  /// Start time in milliseconds since the Unix epoch (UTC), when known.
+  final int? startedAtUtc;
+
+  /// True when [startedAtUtc] is derived from the run-start event write time
+  /// rather than the run snapshot.
+  final bool startedAtEstimated;
+  final int? endedAtUtc;
+  final String? contestId;
+  final String? contestName;
+  final String? modeId;
+  final String? difficultyId;
+
+  /// Encoded `TrainingRunReview` snapshot, or null for a partial recovery.
+  final String? reviewJson;
+
+  /// `review` / `header` / `qso` — where the catalogue row came from.
+  final String summarySource;
+
+  /// Effective QSO count (deduplicated, matching the review score line).
+  final int effectiveQsoCount;
+
+  /// Correct effective QSOs, matching the review score line.
+  final int correctQsoCount;
+
+  /// Every QSO row actually stored for the run, including duplicates.
+  final int totalRecordCount;
+
+  /// Actual QSO records with a callsign or exchange error.
+  final int errorRecordCount;
+
+  /// Actual QSO records currently marked for review.
+  final int markedRecordCount;
+  const PracticeRunTableData({
+    required this.runId,
+    this.startedAtUtc,
+    required this.startedAtEstimated,
+    this.endedAtUtc,
+    this.contestId,
+    this.contestName,
+    this.modeId,
+    this.difficultyId,
+    this.reviewJson,
+    required this.summarySource,
+    required this.effectiveQsoCount,
+    required this.correctQsoCount,
+    required this.totalRecordCount,
+    required this.errorRecordCount,
+    required this.markedRecordCount,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['run_id'] = Variable<String>(runId);
+    if (!nullToAbsent || startedAtUtc != null) {
+      map['started_at_utc'] = Variable<int>(startedAtUtc);
+    }
+    map['started_at_estimated'] = Variable<bool>(startedAtEstimated);
+    if (!nullToAbsent || endedAtUtc != null) {
+      map['ended_at_utc'] = Variable<int>(endedAtUtc);
+    }
+    if (!nullToAbsent || contestId != null) {
+      map['contest_id'] = Variable<String>(contestId);
+    }
+    if (!nullToAbsent || contestName != null) {
+      map['contest_name'] = Variable<String>(contestName);
+    }
+    if (!nullToAbsent || modeId != null) {
+      map['mode_id'] = Variable<String>(modeId);
+    }
+    if (!nullToAbsent || difficultyId != null) {
+      map['difficulty_id'] = Variable<String>(difficultyId);
+    }
+    if (!nullToAbsent || reviewJson != null) {
+      map['review_json'] = Variable<String>(reviewJson);
+    }
+    map['summary_source'] = Variable<String>(summarySource);
+    map['effective_qso_count'] = Variable<int>(effectiveQsoCount);
+    map['correct_qso_count'] = Variable<int>(correctQsoCount);
+    map['total_record_count'] = Variable<int>(totalRecordCount);
+    map['error_record_count'] = Variable<int>(errorRecordCount);
+    map['marked_record_count'] = Variable<int>(markedRecordCount);
+    return map;
+  }
+
+  PracticeRunTableCompanion toCompanion(bool nullToAbsent) {
+    return PracticeRunTableCompanion(
+      runId: Value(runId),
+      startedAtUtc: startedAtUtc == null && nullToAbsent
+          ? const Value.absent()
+          : Value(startedAtUtc),
+      startedAtEstimated: Value(startedAtEstimated),
+      endedAtUtc: endedAtUtc == null && nullToAbsent
+          ? const Value.absent()
+          : Value(endedAtUtc),
+      contestId: contestId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(contestId),
+      contestName: contestName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(contestName),
+      modeId: modeId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modeId),
+      difficultyId: difficultyId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(difficultyId),
+      reviewJson: reviewJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reviewJson),
+      summarySource: Value(summarySource),
+      effectiveQsoCount: Value(effectiveQsoCount),
+      correctQsoCount: Value(correctQsoCount),
+      totalRecordCount: Value(totalRecordCount),
+      errorRecordCount: Value(errorRecordCount),
+      markedRecordCount: Value(markedRecordCount),
+    );
+  }
+
+  factory PracticeRunTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PracticeRunTableData(
+      runId: serializer.fromJson<String>(json['runId']),
+      startedAtUtc: serializer.fromJson<int?>(json['startedAtUtc']),
+      startedAtEstimated: serializer.fromJson<bool>(json['startedAtEstimated']),
+      endedAtUtc: serializer.fromJson<int?>(json['endedAtUtc']),
+      contestId: serializer.fromJson<String?>(json['contestId']),
+      contestName: serializer.fromJson<String?>(json['contestName']),
+      modeId: serializer.fromJson<String?>(json['modeId']),
+      difficultyId: serializer.fromJson<String?>(json['difficultyId']),
+      reviewJson: serializer.fromJson<String?>(json['reviewJson']),
+      summarySource: serializer.fromJson<String>(json['summarySource']),
+      effectiveQsoCount: serializer.fromJson<int>(json['effectiveQsoCount']),
+      correctQsoCount: serializer.fromJson<int>(json['correctQsoCount']),
+      totalRecordCount: serializer.fromJson<int>(json['totalRecordCount']),
+      errorRecordCount: serializer.fromJson<int>(json['errorRecordCount']),
+      markedRecordCount: serializer.fromJson<int>(json['markedRecordCount']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'runId': serializer.toJson<String>(runId),
+      'startedAtUtc': serializer.toJson<int?>(startedAtUtc),
+      'startedAtEstimated': serializer.toJson<bool>(startedAtEstimated),
+      'endedAtUtc': serializer.toJson<int?>(endedAtUtc),
+      'contestId': serializer.toJson<String?>(contestId),
+      'contestName': serializer.toJson<String?>(contestName),
+      'modeId': serializer.toJson<String?>(modeId),
+      'difficultyId': serializer.toJson<String?>(difficultyId),
+      'reviewJson': serializer.toJson<String?>(reviewJson),
+      'summarySource': serializer.toJson<String>(summarySource),
+      'effectiveQsoCount': serializer.toJson<int>(effectiveQsoCount),
+      'correctQsoCount': serializer.toJson<int>(correctQsoCount),
+      'totalRecordCount': serializer.toJson<int>(totalRecordCount),
+      'errorRecordCount': serializer.toJson<int>(errorRecordCount),
+      'markedRecordCount': serializer.toJson<int>(markedRecordCount),
+    };
+  }
+
+  PracticeRunTableData copyWith({
+    String? runId,
+    Value<int?> startedAtUtc = const Value.absent(),
+    bool? startedAtEstimated,
+    Value<int?> endedAtUtc = const Value.absent(),
+    Value<String?> contestId = const Value.absent(),
+    Value<String?> contestName = const Value.absent(),
+    Value<String?> modeId = const Value.absent(),
+    Value<String?> difficultyId = const Value.absent(),
+    Value<String?> reviewJson = const Value.absent(),
+    String? summarySource,
+    int? effectiveQsoCount,
+    int? correctQsoCount,
+    int? totalRecordCount,
+    int? errorRecordCount,
+    int? markedRecordCount,
+  }) => PracticeRunTableData(
+    runId: runId ?? this.runId,
+    startedAtUtc: startedAtUtc.present ? startedAtUtc.value : this.startedAtUtc,
+    startedAtEstimated: startedAtEstimated ?? this.startedAtEstimated,
+    endedAtUtc: endedAtUtc.present ? endedAtUtc.value : this.endedAtUtc,
+    contestId: contestId.present ? contestId.value : this.contestId,
+    contestName: contestName.present ? contestName.value : this.contestName,
+    modeId: modeId.present ? modeId.value : this.modeId,
+    difficultyId: difficultyId.present ? difficultyId.value : this.difficultyId,
+    reviewJson: reviewJson.present ? reviewJson.value : this.reviewJson,
+    summarySource: summarySource ?? this.summarySource,
+    effectiveQsoCount: effectiveQsoCount ?? this.effectiveQsoCount,
+    correctQsoCount: correctQsoCount ?? this.correctQsoCount,
+    totalRecordCount: totalRecordCount ?? this.totalRecordCount,
+    errorRecordCount: errorRecordCount ?? this.errorRecordCount,
+    markedRecordCount: markedRecordCount ?? this.markedRecordCount,
+  );
+  PracticeRunTableData copyWithCompanion(PracticeRunTableCompanion data) {
+    return PracticeRunTableData(
+      runId: data.runId.present ? data.runId.value : this.runId,
+      startedAtUtc: data.startedAtUtc.present
+          ? data.startedAtUtc.value
+          : this.startedAtUtc,
+      startedAtEstimated: data.startedAtEstimated.present
+          ? data.startedAtEstimated.value
+          : this.startedAtEstimated,
+      endedAtUtc: data.endedAtUtc.present
+          ? data.endedAtUtc.value
+          : this.endedAtUtc,
+      contestId: data.contestId.present ? data.contestId.value : this.contestId,
+      contestName: data.contestName.present
+          ? data.contestName.value
+          : this.contestName,
+      modeId: data.modeId.present ? data.modeId.value : this.modeId,
+      difficultyId: data.difficultyId.present
+          ? data.difficultyId.value
+          : this.difficultyId,
+      reviewJson: data.reviewJson.present
+          ? data.reviewJson.value
+          : this.reviewJson,
+      summarySource: data.summarySource.present
+          ? data.summarySource.value
+          : this.summarySource,
+      effectiveQsoCount: data.effectiveQsoCount.present
+          ? data.effectiveQsoCount.value
+          : this.effectiveQsoCount,
+      correctQsoCount: data.correctQsoCount.present
+          ? data.correctQsoCount.value
+          : this.correctQsoCount,
+      totalRecordCount: data.totalRecordCount.present
+          ? data.totalRecordCount.value
+          : this.totalRecordCount,
+      errorRecordCount: data.errorRecordCount.present
+          ? data.errorRecordCount.value
+          : this.errorRecordCount,
+      markedRecordCount: data.markedRecordCount.present
+          ? data.markedRecordCount.value
+          : this.markedRecordCount,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PracticeRunTableData(')
+          ..write('runId: $runId, ')
+          ..write('startedAtUtc: $startedAtUtc, ')
+          ..write('startedAtEstimated: $startedAtEstimated, ')
+          ..write('endedAtUtc: $endedAtUtc, ')
+          ..write('contestId: $contestId, ')
+          ..write('contestName: $contestName, ')
+          ..write('modeId: $modeId, ')
+          ..write('difficultyId: $difficultyId, ')
+          ..write('reviewJson: $reviewJson, ')
+          ..write('summarySource: $summarySource, ')
+          ..write('effectiveQsoCount: $effectiveQsoCount, ')
+          ..write('correctQsoCount: $correctQsoCount, ')
+          ..write('totalRecordCount: $totalRecordCount, ')
+          ..write('errorRecordCount: $errorRecordCount, ')
+          ..write('markedRecordCount: $markedRecordCount')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    runId,
+    startedAtUtc,
+    startedAtEstimated,
+    endedAtUtc,
+    contestId,
+    contestName,
+    modeId,
+    difficultyId,
+    reviewJson,
+    summarySource,
+    effectiveQsoCount,
+    correctQsoCount,
+    totalRecordCount,
+    errorRecordCount,
+    markedRecordCount,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PracticeRunTableData &&
+          other.runId == this.runId &&
+          other.startedAtUtc == this.startedAtUtc &&
+          other.startedAtEstimated == this.startedAtEstimated &&
+          other.endedAtUtc == this.endedAtUtc &&
+          other.contestId == this.contestId &&
+          other.contestName == this.contestName &&
+          other.modeId == this.modeId &&
+          other.difficultyId == this.difficultyId &&
+          other.reviewJson == this.reviewJson &&
+          other.summarySource == this.summarySource &&
+          other.effectiveQsoCount == this.effectiveQsoCount &&
+          other.correctQsoCount == this.correctQsoCount &&
+          other.totalRecordCount == this.totalRecordCount &&
+          other.errorRecordCount == this.errorRecordCount &&
+          other.markedRecordCount == this.markedRecordCount);
+}
+
+class PracticeRunTableCompanion extends UpdateCompanion<PracticeRunTableData> {
+  final Value<String> runId;
+  final Value<int?> startedAtUtc;
+  final Value<bool> startedAtEstimated;
+  final Value<int?> endedAtUtc;
+  final Value<String?> contestId;
+  final Value<String?> contestName;
+  final Value<String?> modeId;
+  final Value<String?> difficultyId;
+  final Value<String?> reviewJson;
+  final Value<String> summarySource;
+  final Value<int> effectiveQsoCount;
+  final Value<int> correctQsoCount;
+  final Value<int> totalRecordCount;
+  final Value<int> errorRecordCount;
+  final Value<int> markedRecordCount;
+  final Value<int> rowid;
+  const PracticeRunTableCompanion({
+    this.runId = const Value.absent(),
+    this.startedAtUtc = const Value.absent(),
+    this.startedAtEstimated = const Value.absent(),
+    this.endedAtUtc = const Value.absent(),
+    this.contestId = const Value.absent(),
+    this.contestName = const Value.absent(),
+    this.modeId = const Value.absent(),
+    this.difficultyId = const Value.absent(),
+    this.reviewJson = const Value.absent(),
+    this.summarySource = const Value.absent(),
+    this.effectiveQsoCount = const Value.absent(),
+    this.correctQsoCount = const Value.absent(),
+    this.totalRecordCount = const Value.absent(),
+    this.errorRecordCount = const Value.absent(),
+    this.markedRecordCount = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PracticeRunTableCompanion.insert({
+    required String runId,
+    this.startedAtUtc = const Value.absent(),
+    this.startedAtEstimated = const Value.absent(),
+    this.endedAtUtc = const Value.absent(),
+    this.contestId = const Value.absent(),
+    this.contestName = const Value.absent(),
+    this.modeId = const Value.absent(),
+    this.difficultyId = const Value.absent(),
+    this.reviewJson = const Value.absent(),
+    required String summarySource,
+    this.effectiveQsoCount = const Value.absent(),
+    this.correctQsoCount = const Value.absent(),
+    this.totalRecordCount = const Value.absent(),
+    this.errorRecordCount = const Value.absent(),
+    this.markedRecordCount = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : runId = Value(runId),
+       summarySource = Value(summarySource);
+  static Insertable<PracticeRunTableData> custom({
+    Expression<String>? runId,
+    Expression<int>? startedAtUtc,
+    Expression<bool>? startedAtEstimated,
+    Expression<int>? endedAtUtc,
+    Expression<String>? contestId,
+    Expression<String>? contestName,
+    Expression<String>? modeId,
+    Expression<String>? difficultyId,
+    Expression<String>? reviewJson,
+    Expression<String>? summarySource,
+    Expression<int>? effectiveQsoCount,
+    Expression<int>? correctQsoCount,
+    Expression<int>? totalRecordCount,
+    Expression<int>? errorRecordCount,
+    Expression<int>? markedRecordCount,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (runId != null) 'run_id': runId,
+      if (startedAtUtc != null) 'started_at_utc': startedAtUtc,
+      if (startedAtEstimated != null)
+        'started_at_estimated': startedAtEstimated,
+      if (endedAtUtc != null) 'ended_at_utc': endedAtUtc,
+      if (contestId != null) 'contest_id': contestId,
+      if (contestName != null) 'contest_name': contestName,
+      if (modeId != null) 'mode_id': modeId,
+      if (difficultyId != null) 'difficulty_id': difficultyId,
+      if (reviewJson != null) 'review_json': reviewJson,
+      if (summarySource != null) 'summary_source': summarySource,
+      if (effectiveQsoCount != null) 'effective_qso_count': effectiveQsoCount,
+      if (correctQsoCount != null) 'correct_qso_count': correctQsoCount,
+      if (totalRecordCount != null) 'total_record_count': totalRecordCount,
+      if (errorRecordCount != null) 'error_record_count': errorRecordCount,
+      if (markedRecordCount != null) 'marked_record_count': markedRecordCount,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PracticeRunTableCompanion copyWith({
+    Value<String>? runId,
+    Value<int?>? startedAtUtc,
+    Value<bool>? startedAtEstimated,
+    Value<int?>? endedAtUtc,
+    Value<String?>? contestId,
+    Value<String?>? contestName,
+    Value<String?>? modeId,
+    Value<String?>? difficultyId,
+    Value<String?>? reviewJson,
+    Value<String>? summarySource,
+    Value<int>? effectiveQsoCount,
+    Value<int>? correctQsoCount,
+    Value<int>? totalRecordCount,
+    Value<int>? errorRecordCount,
+    Value<int>? markedRecordCount,
+    Value<int>? rowid,
+  }) {
+    return PracticeRunTableCompanion(
+      runId: runId ?? this.runId,
+      startedAtUtc: startedAtUtc ?? this.startedAtUtc,
+      startedAtEstimated: startedAtEstimated ?? this.startedAtEstimated,
+      endedAtUtc: endedAtUtc ?? this.endedAtUtc,
+      contestId: contestId ?? this.contestId,
+      contestName: contestName ?? this.contestName,
+      modeId: modeId ?? this.modeId,
+      difficultyId: difficultyId ?? this.difficultyId,
+      reviewJson: reviewJson ?? this.reviewJson,
+      summarySource: summarySource ?? this.summarySource,
+      effectiveQsoCount: effectiveQsoCount ?? this.effectiveQsoCount,
+      correctQsoCount: correctQsoCount ?? this.correctQsoCount,
+      totalRecordCount: totalRecordCount ?? this.totalRecordCount,
+      errorRecordCount: errorRecordCount ?? this.errorRecordCount,
+      markedRecordCount: markedRecordCount ?? this.markedRecordCount,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (runId.present) {
+      map['run_id'] = Variable<String>(runId.value);
+    }
+    if (startedAtUtc.present) {
+      map['started_at_utc'] = Variable<int>(startedAtUtc.value);
+    }
+    if (startedAtEstimated.present) {
+      map['started_at_estimated'] = Variable<bool>(startedAtEstimated.value);
+    }
+    if (endedAtUtc.present) {
+      map['ended_at_utc'] = Variable<int>(endedAtUtc.value);
+    }
+    if (contestId.present) {
+      map['contest_id'] = Variable<String>(contestId.value);
+    }
+    if (contestName.present) {
+      map['contest_name'] = Variable<String>(contestName.value);
+    }
+    if (modeId.present) {
+      map['mode_id'] = Variable<String>(modeId.value);
+    }
+    if (difficultyId.present) {
+      map['difficulty_id'] = Variable<String>(difficultyId.value);
+    }
+    if (reviewJson.present) {
+      map['review_json'] = Variable<String>(reviewJson.value);
+    }
+    if (summarySource.present) {
+      map['summary_source'] = Variable<String>(summarySource.value);
+    }
+    if (effectiveQsoCount.present) {
+      map['effective_qso_count'] = Variable<int>(effectiveQsoCount.value);
+    }
+    if (correctQsoCount.present) {
+      map['correct_qso_count'] = Variable<int>(correctQsoCount.value);
+    }
+    if (totalRecordCount.present) {
+      map['total_record_count'] = Variable<int>(totalRecordCount.value);
+    }
+    if (errorRecordCount.present) {
+      map['error_record_count'] = Variable<int>(errorRecordCount.value);
+    }
+    if (markedRecordCount.present) {
+      map['marked_record_count'] = Variable<int>(markedRecordCount.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PracticeRunTableCompanion(')
+          ..write('runId: $runId, ')
+          ..write('startedAtUtc: $startedAtUtc, ')
+          ..write('startedAtEstimated: $startedAtEstimated, ')
+          ..write('endedAtUtc: $endedAtUtc, ')
+          ..write('contestId: $contestId, ')
+          ..write('contestName: $contestName, ')
+          ..write('modeId: $modeId, ')
+          ..write('difficultyId: $difficultyId, ')
+          ..write('reviewJson: $reviewJson, ')
+          ..write('summarySource: $summarySource, ')
+          ..write('effectiveQsoCount: $effectiveQsoCount, ')
+          ..write('correctQsoCount: $correctQsoCount, ')
+          ..write('totalRecordCount: $totalRecordCount, ')
+          ..write('errorRecordCount: $errorRecordCount, ')
+          ..write('markedRecordCount: $markedRecordCount, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+abstract class _$PracticeRunSchema extends GeneratedDatabase {
+  _$PracticeRunSchema(QueryExecutor e) : super(e);
+  $PracticeRunSchemaManager get managers => $PracticeRunSchemaManager(this);
+  late final $PracticeRunTableTable practiceRunTable = $PracticeRunTableTable(
+    this,
+  );
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables =>
+      allSchemaEntities.whereType<TableInfo<Table, Object?>>();
+  @override
+  List<DatabaseSchemaEntity> get allSchemaEntities => [practiceRunTable];
+}
+
+typedef $$PracticeRunTableTableCreateCompanionBuilder =
+    PracticeRunTableCompanion Function({
+      required String runId,
+      Value<int?> startedAtUtc,
+      Value<bool> startedAtEstimated,
+      Value<int?> endedAtUtc,
+      Value<String?> contestId,
+      Value<String?> contestName,
+      Value<String?> modeId,
+      Value<String?> difficultyId,
+      Value<String?> reviewJson,
+      required String summarySource,
+      Value<int> effectiveQsoCount,
+      Value<int> correctQsoCount,
+      Value<int> totalRecordCount,
+      Value<int> errorRecordCount,
+      Value<int> markedRecordCount,
+      Value<int> rowid,
+    });
+typedef $$PracticeRunTableTableUpdateCompanionBuilder =
+    PracticeRunTableCompanion Function({
+      Value<String> runId,
+      Value<int?> startedAtUtc,
+      Value<bool> startedAtEstimated,
+      Value<int?> endedAtUtc,
+      Value<String?> contestId,
+      Value<String?> contestName,
+      Value<String?> modeId,
+      Value<String?> difficultyId,
+      Value<String?> reviewJson,
+      Value<String> summarySource,
+      Value<int> effectiveQsoCount,
+      Value<int> correctQsoCount,
+      Value<int> totalRecordCount,
+      Value<int> errorRecordCount,
+      Value<int> markedRecordCount,
+      Value<int> rowid,
+    });
+
+class $$PracticeRunTableTableFilterComposer
+    extends Composer<_$PracticeRunSchema, $PracticeRunTableTable> {
+  $$PracticeRunTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get runId => $composableBuilder(
+    column: $table.runId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get startedAtUtc => $composableBuilder(
+    column: $table.startedAtUtc,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get startedAtEstimated => $composableBuilder(
+    column: $table.startedAtEstimated,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get endedAtUtc => $composableBuilder(
+    column: $table.endedAtUtc,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contestId => $composableBuilder(
+    column: $table.contestId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contestName => $composableBuilder(
+    column: $table.contestName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modeId => $composableBuilder(
+    column: $table.modeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get difficultyId => $composableBuilder(
+    column: $table.difficultyId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reviewJson => $composableBuilder(
+    column: $table.reviewJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get summarySource => $composableBuilder(
+    column: $table.summarySource,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get effectiveQsoCount => $composableBuilder(
+    column: $table.effectiveQsoCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get correctQsoCount => $composableBuilder(
+    column: $table.correctQsoCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalRecordCount => $composableBuilder(
+    column: $table.totalRecordCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get errorRecordCount => $composableBuilder(
+    column: $table.errorRecordCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get markedRecordCount => $composableBuilder(
+    column: $table.markedRecordCount,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PracticeRunTableTableOrderingComposer
+    extends Composer<_$PracticeRunSchema, $PracticeRunTableTable> {
+  $$PracticeRunTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get runId => $composableBuilder(
+    column: $table.runId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get startedAtUtc => $composableBuilder(
+    column: $table.startedAtUtc,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get startedAtEstimated => $composableBuilder(
+    column: $table.startedAtEstimated,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get endedAtUtc => $composableBuilder(
+    column: $table.endedAtUtc,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get contestId => $composableBuilder(
+    column: $table.contestId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get contestName => $composableBuilder(
+    column: $table.contestName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modeId => $composableBuilder(
+    column: $table.modeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get difficultyId => $composableBuilder(
+    column: $table.difficultyId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reviewJson => $composableBuilder(
+    column: $table.reviewJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get summarySource => $composableBuilder(
+    column: $table.summarySource,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get effectiveQsoCount => $composableBuilder(
+    column: $table.effectiveQsoCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get correctQsoCount => $composableBuilder(
+    column: $table.correctQsoCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalRecordCount => $composableBuilder(
+    column: $table.totalRecordCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get errorRecordCount => $composableBuilder(
+    column: $table.errorRecordCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get markedRecordCount => $composableBuilder(
+    column: $table.markedRecordCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PracticeRunTableTableAnnotationComposer
+    extends Composer<_$PracticeRunSchema, $PracticeRunTableTable> {
+  $$PracticeRunTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get runId =>
+      $composableBuilder(column: $table.runId, builder: (column) => column);
+
+  GeneratedColumn<int> get startedAtUtc => $composableBuilder(
+    column: $table.startedAtUtc,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get startedAtEstimated => $composableBuilder(
+    column: $table.startedAtEstimated,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get endedAtUtc => $composableBuilder(
+    column: $table.endedAtUtc,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get contestId =>
+      $composableBuilder(column: $table.contestId, builder: (column) => column);
+
+  GeneratedColumn<String> get contestName => $composableBuilder(
+    column: $table.contestName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get modeId =>
+      $composableBuilder(column: $table.modeId, builder: (column) => column);
+
+  GeneratedColumn<String> get difficultyId => $composableBuilder(
+    column: $table.difficultyId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get reviewJson => $composableBuilder(
+    column: $table.reviewJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get summarySource => $composableBuilder(
+    column: $table.summarySource,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get effectiveQsoCount => $composableBuilder(
+    column: $table.effectiveQsoCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get correctQsoCount => $composableBuilder(
+    column: $table.correctQsoCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalRecordCount => $composableBuilder(
+    column: $table.totalRecordCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get errorRecordCount => $composableBuilder(
+    column: $table.errorRecordCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get markedRecordCount => $composableBuilder(
+    column: $table.markedRecordCount,
+    builder: (column) => column,
+  );
+}
+
+class $$PracticeRunTableTableTableManager
+    extends
+        RootTableManager<
+          _$PracticeRunSchema,
+          $PracticeRunTableTable,
+          PracticeRunTableData,
+          $$PracticeRunTableTableFilterComposer,
+          $$PracticeRunTableTableOrderingComposer,
+          $$PracticeRunTableTableAnnotationComposer,
+          $$PracticeRunTableTableCreateCompanionBuilder,
+          $$PracticeRunTableTableUpdateCompanionBuilder,
+          (
+            PracticeRunTableData,
+            BaseReferences<
+              _$PracticeRunSchema,
+              $PracticeRunTableTable,
+              PracticeRunTableData
+            >,
+          ),
+          PracticeRunTableData,
+          PrefetchHooks Function()
+        > {
+  $$PracticeRunTableTableTableManager(
+    _$PracticeRunSchema db,
+    $PracticeRunTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PracticeRunTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PracticeRunTableTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PracticeRunTableTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> runId = const Value.absent(),
+                Value<int?> startedAtUtc = const Value.absent(),
+                Value<bool> startedAtEstimated = const Value.absent(),
+                Value<int?> endedAtUtc = const Value.absent(),
+                Value<String?> contestId = const Value.absent(),
+                Value<String?> contestName = const Value.absent(),
+                Value<String?> modeId = const Value.absent(),
+                Value<String?> difficultyId = const Value.absent(),
+                Value<String?> reviewJson = const Value.absent(),
+                Value<String> summarySource = const Value.absent(),
+                Value<int> effectiveQsoCount = const Value.absent(),
+                Value<int> correctQsoCount = const Value.absent(),
+                Value<int> totalRecordCount = const Value.absent(),
+                Value<int> errorRecordCount = const Value.absent(),
+                Value<int> markedRecordCount = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PracticeRunTableCompanion(
+                runId: runId,
+                startedAtUtc: startedAtUtc,
+                startedAtEstimated: startedAtEstimated,
+                endedAtUtc: endedAtUtc,
+                contestId: contestId,
+                contestName: contestName,
+                modeId: modeId,
+                difficultyId: difficultyId,
+                reviewJson: reviewJson,
+                summarySource: summarySource,
+                effectiveQsoCount: effectiveQsoCount,
+                correctQsoCount: correctQsoCount,
+                totalRecordCount: totalRecordCount,
+                errorRecordCount: errorRecordCount,
+                markedRecordCount: markedRecordCount,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String runId,
+                Value<int?> startedAtUtc = const Value.absent(),
+                Value<bool> startedAtEstimated = const Value.absent(),
+                Value<int?> endedAtUtc = const Value.absent(),
+                Value<String?> contestId = const Value.absent(),
+                Value<String?> contestName = const Value.absent(),
+                Value<String?> modeId = const Value.absent(),
+                Value<String?> difficultyId = const Value.absent(),
+                Value<String?> reviewJson = const Value.absent(),
+                required String summarySource,
+                Value<int> effectiveQsoCount = const Value.absent(),
+                Value<int> correctQsoCount = const Value.absent(),
+                Value<int> totalRecordCount = const Value.absent(),
+                Value<int> errorRecordCount = const Value.absent(),
+                Value<int> markedRecordCount = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PracticeRunTableCompanion.insert(
+                runId: runId,
+                startedAtUtc: startedAtUtc,
+                startedAtEstimated: startedAtEstimated,
+                endedAtUtc: endedAtUtc,
+                contestId: contestId,
+                contestName: contestName,
+                modeId: modeId,
+                difficultyId: difficultyId,
+                reviewJson: reviewJson,
+                summarySource: summarySource,
+                effectiveQsoCount: effectiveQsoCount,
+                correctQsoCount: correctQsoCount,
+                totalRecordCount: totalRecordCount,
+                errorRecordCount: errorRecordCount,
+                markedRecordCount: markedRecordCount,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PracticeRunTableTable, PracticeRunTableData>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$PracticeRunSchema,
+                    $PracticeRunTableTable,
+                    PracticeRunTableData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PracticeRunTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PracticeRunSchema,
+      $PracticeRunTableTable,
+      PracticeRunTableData,
+      $$PracticeRunTableTableFilterComposer,
+      $$PracticeRunTableTableOrderingComposer,
+      $$PracticeRunTableTableAnnotationComposer,
+      $$PracticeRunTableTableCreateCompanionBuilder,
+      $$PracticeRunTableTableUpdateCompanionBuilder,
+      (
+        PracticeRunTableData,
+        BaseReferences<
+          _$PracticeRunSchema,
+          $PracticeRunTableTable,
+          PracticeRunTableData
+        >,
+      ),
+      PracticeRunTableData,
+      PrefetchHooks Function()
+    >;
+
+class $PracticeRunSchemaManager {
+  final _$PracticeRunSchema _db;
+  $PracticeRunSchemaManager(this._db);
+  $$PracticeRunTableTableTableManager get practiceRunTable =>
+      $$PracticeRunTableTableTableManager(_db, _db.practiceRunTable);
 }

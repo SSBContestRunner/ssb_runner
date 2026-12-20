@@ -46,9 +46,12 @@ mixin _RoundRunner on ContestHandlerBase {
       effect.correctCall,
       phonicType,
     );
+    final spokenExchange = _contestType.formatExchangeForAudio(
+      effect.correctExchange,
+    );
     final exchangePhonicDirs = _audioLoader.resolvePhonicDirs(
       accentDir,
-      _contestType.formatExchangeForAudio(effect.correctExchange),
+      spokenExchange,
       phonicType,
     );
 
@@ -67,6 +70,8 @@ mixin _RoundRunner on ContestHandlerBase {
         phonicType: Value(phonicType.name),
         callPhonicDirs: Value(callPhonicDirs.join(',')),
         exchangePhonicDirs: Value(exchangePhonicDirs.join(',')),
+        isMarked: Value(effect.marked),
+        exchangeReadText: Value(spokenExchange),
       ),
     );
   }

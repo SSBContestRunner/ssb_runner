@@ -53,8 +53,9 @@ class MainPageSingleInstance {
     switch (phase) {
       case ContestSessionPhase.running:
         tracker.markTraining();
-      case ContestSessionPhase.paused:
-      case ContestSessionPhase.resuming:
+      case ContestSessionPhase.paused ||
+          ContestSessionPhase.resuming ||
+          ContestSessionPhase.settling:
         tracker.markPaused();
       case ContestSessionPhase.idle:
         // The event log and the review are written after the phase changes.

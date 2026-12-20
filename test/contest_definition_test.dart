@@ -80,6 +80,8 @@ void main() {
       callsignCorrect: 'JA1ABC',
       exchange: '2500',
       exchangeCorrect: '2500',
+
+      isMarked: false,
     );
     final duplicate = first.copyWith(
       id: 2,
@@ -117,6 +119,8 @@ void main() {
         callsignCorrect: 'JA1ABC',
         exchange: '24',
         exchangeCorrect: '24',
+
+        isMarked: false,
       );
       final bustedCall = base.copyWith(callsign: 'JA1ABX');
       final bustedBoth = base.copyWith(callsign: 'JA1ABX', exchange: '25');
@@ -163,6 +167,8 @@ void main() {
       callsignCorrect: 'JA1ABC',
       exchange: '24',
       exchangeCorrect: '24',
+
+      isMarked: false,
     );
 
     final wpx = _type('CQ-WPX').scoreCalculator;
@@ -292,6 +298,10 @@ void main() {
   test('received exchange audio padding follows the contest', () {
     expect(_type('CQ-WPX').formatExchangeForAudio('7'), '007');
     expect(_type('CQ-WW-SSB').formatExchangeForAudio('5'), '05');
+    expect(
+      ContestRegistry.byId('CQ-WW-SSB').formatReceivedExchangeForAudio('5'),
+      '05',
+    );
     expect(_type('IARU-HF').formatExchangeForAudio('5'), '05');
     expect(_type('JIDX-SSB').formatExchangeForAudio('5'), '05');
     expect(_type('ARRL-DX').formatExchangeForAudio('100'), '100');
