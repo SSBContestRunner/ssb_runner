@@ -117,7 +117,7 @@ dialog:focus { outline:none }
 #tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-bottom:1px solid var(--line) }
 #tabs button { min-height:47px; font-weight:400; color:var(--sub); border-radius:0; padding:4px 2px; overflow-wrap:anywhere }
 #tabs [aria-selected=true] { color:var(--blue); box-shadow:inset 0 -3px var(--blue); font-weight:500 }
-#settings { flex:1; overflow:auto; overscroll-behavior:contain; padding:8px 24px 24px; scrollbar-width:thin; scroll-padding-block:14px }
+#settings { flex:1; overflow:auto; scrollbar-gutter:stable; overscroll-behavior:contain; padding:8px 24px 24px; scrollbar-width:thin; scroll-padding-block:14px }
 .segment { display:flex; background:var(--container); border-radius:12px; border:1px solid var(--line); min-height:40px }
 .segment button { flex:1; color:var(--sub); padding:6px; border-radius:0; overflow-wrap:anywhere }
 .segment button:first-child { border-radius:11px 0 0 11px }
@@ -126,7 +126,7 @@ dialog:focus { outline:none }
 .segment button[aria-pressed=true] { color:var(--on-tint); background:var(--tint) }
 #modes { margin:14px 0 12px }
 #mode-desc { margin-bottom:16px }
-.fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start }
+.fields { display:grid; grid-template-columns:2fr 3fr; gap:16px; align-items:center }
 .field { white-space:nowrap; position:relative; display:flex; align-items:center; min-width:0; color:var(--sub); background:var(--field); border:1px solid var(--edge); min-height:54px; border-radius:12px; padding:0 17px; font-size:12px }
 .field>span { position:absolute; top:-8px; left:13px; padding:0 4px; background:var(--field); font:500 10px/15px Iosevka,RunnerSC,sans-serif; color:var(--blue); max-width:95%; white-space:nowrap }
 .field select,.field input { width:100%; color:var(--ink); background:none; border:0; outline:none; font-size:16px; padding:14px 0; line-height:22px }
@@ -141,17 +141,18 @@ input::-webkit-inner-spin-button { appearance:none }
 .list-row small { display:block; margin-top:1px; font-weight:400 }
 .list-row>span:first-child { display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:var(--tint); color:var(--on-tint) }
 .list-row>svg { color:var(--sub) }
-#seed { margin-top:16px }
+#seed { grid-template-columns:36px minmax(0,1fr) 20px; gap:10px }
+#seed small { overflow-wrap:anywhere }
 .rule { margin:20px 0; border-top:1px solid var(--line) }
 .note { padding:10px; display:flex; gap:8px; align-items:start; color:var(--sub); background:var(--container); border-radius:12px; font-size:12px; line-height:17px }
 .note svg { width:16px; height:16px }
 .note .text { margin-left:auto; padding:0; min-height:20px }
 
 /* Reuse the tinted preview treatment from SettingsStationSentPreview. */
-.env { margin:12px 0 0 }
+.env { margin-top:20px; padding-top:22px; border-top:1px solid var(--line) }
+.env .summary { margin-top:12px }
 .summary { background:color-mix(in srgb,var(--tint) 42%,var(--page)); border:1px solid color-mix(in srgb,var(--blue) 26%,var(--line)); padding:14px 16px; border-radius:13px }
-.summary h3 { display:flex; gap:6px; align-items:center; flex-wrap:wrap }
-.summary .metrics { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; margin:5px 0 6px }
+.summary .metrics { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 20px; margin:0 0 6px }
 .metrics strong { font-size:22px; line-height:28px; color:var(--blue); font-weight:400; letter-spacing:.5px }
 .metrics small { font-size:12px }
 .metrics span { display:inline-flex; gap:7px; align-items:baseline; flex-wrap:wrap }
@@ -172,13 +173,12 @@ input::-webkit-inner-spin-button { appearance:none }
   .metrics span { gap:4px }
   .metrics strong { font-size:18px }
   .metrics small { font-size:11px }
-  #settings .fields { grid-template-columns: .8fr 1.2fr; gap:9px }
   #tabs button { font-size:11px }
 }
 
 .summary p { line-height:19px; font-size:12px; color:var(--sub); overflow-wrap:anywhere }
-.summary .spread { flex-wrap:wrap; gap:4px }
-.summary .actions { margin:8px -8px -8px }
+.summary .spread { flex-wrap:wrap; gap:4px; margin-top:8px }
+.env .summary .spread { margin:6px -8px -8px 0 }
 .summary button { padding:6px 8px }
 #editor { padding:8px 0 }
 #editor small { display:block; margin:4px 0 }
@@ -221,6 +221,8 @@ dialog footer { padding:16px 24px 24px }
 #toast:not(:empty) { padding:10px 18px }
 @media (max-width:440px) {
   #settings { padding-inline:16px }
+  .fields { grid-template-columns:minmax(0,1fr); gap:8px }
+  .env { margin-top:10px }
   .sheet-head { padding-inline:16px 10px }
   .field { padding:0 12px }
   .field:has(select)::after { right:12px }
@@ -303,7 +305,7 @@ sessionRunningNote|计时中 · 随时可停止|計時中 · 隨時可停止|Tim
 sessionIdleNote|已停止 · 数据会保留|已停止 · 資料會保留|Stopped · data is kept|停止中 · データは保持されます
 contestRulesTooltip|比赛规则|比賽規則|Contest rules|コンテストルール
 contestRulesCqWpx|我方发送：59 + 序号~对方发送：呼号 + 序号~录入：呼号 + 序号，全部正确才计分|我方發送：59 + 序號~對方發送：呼號 + 序號~錄入：呼號 + 序號，全部正確才計分|You send: 59 + serial number~They send: callsign + serial number~Log: callsign + serial number; both must be correct to score|当局送信：59 + シリアル番号~相手送信：コールサイン + シリアル~入力：コールサイン + シリアル、両方正解で得点
-practiceSeedWithSummary|练习种子：%|練習種子：%|Practice seed: %|練習シード：%
+randomSeed|每局随机|每局隨機|Random each session|毎回ランダム
 questionSeedHelper|呼号、交换信息、叠呼、音标|呼號、交換資訊、疊呼、音標|Callsigns, exchanges, pile-up, phonic|コールサイン、交換情報、パイルアップ、フォネティック
 audioSeedHelper|底噪、信号内噪声、QSB 相位|底噪、訊號內雜訊、QSB 相位|Noise bed, in-signal noise, QSB phase|ノイズベッド、信号内ノイズ、QSB 位相
 lockQuestionSeed|锁定题目种子|鎖定題目種子|Lock question seed|問題シードを固定
@@ -627,18 +629,22 @@ function listRow(id,symbol,title,sub,inactive=false) {
   return `<button class="list-row" id="${id}" data-action="${id}"${disabled(inactive)}>
     <span>${icon(symbol)}</span><span><b>${title}</b><small>${sub}</small></span>${icon('right')}</button>`;
 }
-function summary(c) {
+function summary(c,editable=false) {
   const items = ['bed','clip',...effects.filter(k=>!children.includes(k))].filter(k=>switches.includes(k)?c[k]:active(c,k));
   const separator = language===2?', ':'、';
   const names = items.map(k=>['qsb','qrn','cw','rtty'].includes(k)?k.toUpperCase():t(k));
-  return `<div class="spread"><h3>${identity()}${draft?`<small>· ${t('dirty')}</small>`:''}</h3>
-      <small>${t('hints')} · ${display(c,'hints')}</small></div>
-    <div class="metrics">
+  return `<div class="metrics">
       <span><small>${t('speed')}</small> <strong>${display(c,'speed')}</strong></span>
       <span><small>${t('snr')}</small> <strong>${hasNoise(c)?display(c,'snr'):t('off')}</strong></span>
     </div>
     <p>${items.length ? names.map((n,i)=>'<span>'+n+(i<names.length-1?separator:'')+'</span>').join('') : t('none')}</p>
-    ${isPile()?`<p>${t('count')} ${c.count} · ${t('gap')} ${gaps[c.overlap-1]} ms</p>`:''}`;
+    ${isPile()?`<p>${t('count')} ${c.count} · ${t('gap')} ${gaps[c.overlap-1]} ms</p>`:''}
+    <div class="spread">
+      <small>${t('hints')} · ${display(c,'hints')}</small>
+      ${editable?`<button class="text" data-action="expand" aria-expanded="${expanded}">
+        ${t(expanded?'fold':snapshot?'details':'open')}${icon(expanded?'up':'down')}
+      </button>`:''}
+    </div>`;
 }
 function seedValues() {
   const s = state();
@@ -648,8 +654,8 @@ function seedValues() {
 }
 function seedRow() {
   const {question,audio} = seedValues();
-  const summary = audio && audio!==question ? 'q'+question+' / a'+audio : question;
-  return listRow('seed','dice',t('seed'),question?t('practiceSeedWithSummary',summary):t('seed'),!!snapshot);
+  const values = [question && 'q'+question, audio && 'a'+audio].filter(Boolean);
+  return listRow('seed','dice',t('seed'),values.join(' / ') || t('randomSeed'),!!snapshot);
 }
 function seedsDialog() {
   const values = seedValues();
@@ -779,8 +785,10 @@ function editor(c) {
 }
 function environmentSelect() {
   const s = state();
+  const custom = isCustom() ? nameOf() : s.slot ? nameOf(s.slot) : t('custom');
+  const labels = [...presets.map(id=>t(id)),custom];
   return field('environment','env',select('environment',[...presets,'custom'],isCustom()?'custom':s.selection,
-    'env',undefined,!!snapshot));
+    'env',labels,!!snapshot));
 }
 function renderSettings() {
   const c = current(), s = state(), locked = !!snapshot;
@@ -793,20 +801,13 @@ function renderSettings() {
     <p id="mode-desc" class="muted">${t(s.mode+'Help')}</p>
     <div class="fields">
       ${field('duration','duration',`<input id="duration" type="number" min="1" max="120" value="${s.duration}"${disabled(locked)}>${t('minutes')}`)}
-      <div id="selector">${environmentSelect()}</div>
+      ${seedRow()}
     </div>
     <section class="env" aria-label="${t('env')}">
-      <div class="summary">
-        <div id="summary" aria-live="polite">${summary(c)}</div>
-        <div class="actions">
-          <button class="text" data-action="expand" aria-expanded="${expanded}">
-            ${t(expanded?'fold':locked?'details':'open')}${icon(expanded?'up':'down')}
-          </button>
-        </div>
-      </div>
+      <div id="selector">${environmentSelect()}</div>
+      <div class="summary" id="summary" aria-live="polite">${summary(c,true)}</div>
       ${expanded?editor(c):''}
-    </section>
-    ${seedRow()}`;
+    </section>`;
 }
 
 function modal(id,title,content,footer) {
@@ -836,7 +837,7 @@ function edit(update,sliding=false) {
   if (!sliding) return render();
   renderNav();
   $('selector').innerHTML = environmentSelect();
-  $('summary').innerHTML = summary(draft);
+  $('summary').innerHTML = summary(draft,true);
 }
 function saveDraft() {
   const save = () => {
@@ -854,11 +855,6 @@ function guard(next,message='') {
   const detail = [draft ? t('discardHelp') : '', message].filter(Boolean).join(' ');
   ask(t(draft?'dirty':'count'),detail,t(draft?'discard':'continue'),next);
 }
-function revealEnvironment() {
-  const body = $('settings');
-  const y = body.querySelector('.fields').getBoundingClientRect().top - body.getBoundingClientRect().top;
-  if (y>0 && body.clientHeight<700) body.scrollTop += y-12;
-}
 function choose(id) {
   const slot = id==='custom' ? saved.slot || preset(saved.selection) : saved.slot;
   const next = id==='custom'?slot:preset(id);
@@ -868,7 +864,6 @@ function choose(id) {
       if (id==='custom') expanded = true;
     }
     render();
-    if (id==='custom' && expanded) revealEnvironment();
   };
   guard(commit,isPile() && next.count!==current().count ? t('warning') : '');
 }
@@ -955,7 +950,6 @@ document.addEventListener('click',event=>{
     case 'expand':
       expanded=!expanded;
       render();
-      if (expanded) revealEnvironment();
       break;
     case 'clear': edit(c=>{
       c.bed = c.clip = false;
