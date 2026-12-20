@@ -1,9 +1,11 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/common/constants.dart';
 import 'package:ssb_runner/contest_type/contest_definition.dart';
+import 'package:ssb_runner/logging/app_logger.dart';
 import 'package:ssb_runner/training/session_review.dart';
 import 'package:ssb_runner/training/share_payload.dart';
 import 'package:ssb_runner/ui/share/share_poster_formatters.dart';
@@ -12,6 +14,62 @@ import 'package:ssb_runner/ui/share/share_poster_strings.dart';
 part 'share_poster_details.dart';
 part 'share_poster_sections.dart';
 part 'share_poster_text.dart';
+
+/// The bundled monochrome brand mark painted on the poster top bar.
+const String _sharePosterLogoAsset = 'assets/logo/logo_mark.png';
+
+/// A loaded [SharePosterPainter.logo] value shared with the dialog.
+class SharePosterLogo {
+  const new(this.image);
+
+  final ui.Image image;
+}
+
+/// Asset loader seam tests use to exercise missing or unreadable logo marks.
+@visibleForTesting
+Future<ByteData> Function(String key)? debugSharePosterLogoLoader;
+
+Future<ui.Image>? _posterLogoFuture;
+
+/// Loads and caches the bundled brand mark for the preview and PNG export.
+Future<ui.Image> loadSharePosterLogo() {
+  return _posterLogoFuture ??= _loadSharePosterLogo();
+}
+
+Future<ui.Image> _loadSharePosterLogo() async {
+  final loadAsset = debugSharePosterLogoLoader ?? rootBundle.load;
+  final data = await loadAsset(_sharePosterLogoAsset);
+  final codec = await ui.instantiateImageCodec(
+    data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+  );
+  try {
+    final frame = await codec.getNextFrame();
+    return frame.image;
+  } finally {
+    codec.dispose();
+  }
+}
+
+/// Loads the brand mark for the dialog, logging instead of throwing on failure.
+Future<SharePosterLogo?> tryLoadSharePosterLogo() async {
+  try {
+    return SharePosterLogo(await loadSharePosterLogo());
+  } on Object catch (error, stackTrace) {
+    log.warn(
+      'Share poster logo failed to load',
+      tag: 'ui',
+      error: CaughtError(error, stackTrace),
+    );
+    return null;
+  }
+}
+
+/// Clears the cached brand mark so tests can exercise a fresh load.
+@visibleForTesting
+void resetSharePosterLogoForTesting() {
+  _posterLogoFuture = null;
+  debugSharePosterLogoLoader = null;
+}
 
 /// Which poster skin to render. Independent of the app theme so the light
 /// variant keeps its contrast in the dark UI (and vice versa).
@@ -54,7 +112,7 @@ class SharePosterStyle {
 /// at 3x (1080 x 1440) so the same numbers can be mirrored by the landing page
 /// canvas renderer. Colours follow the Clear Sky palette.
 class SharePosterPainter extends CustomPainter {
-  new({required this.model, required this.style});
+  new({required this.model, required this.style, this.logo});
 
   /// Logical layout size, shared with the landing page renderer.
   static const double logicalWidth = 360;
@@ -70,6 +128,9 @@ class SharePosterPainter extends CustomPainter {
 
   final SharePosterModel model;
   final SharePosterStyle style;
+
+  /// The decoded bundled brand mark; null until the asynchronous load lands.
+  final ui.Image? logo;
 
   SharePayload get payload => model.payload;
   SharePosterStrings get strings => model.strings;
@@ -91,6 +152,8 @@ class SharePosterPainter extends CustomPainter {
       _dark ? const Color(0xFFA7CCFF) : const Color(0xFF0059BA);
   Color get _accentCool =>
       _dark ? const Color(0xFF6FD3ED) : const Color(0xFF0059BA);
+  Color get _onAccent =>
+      _dark ? const Color(0xFF00315E) : const Color(0xFFFFFFFF);
   Color get _success =>
       _dark ? const Color(0xFF6FDFAC) : const Color(0xFF177D4B);
   Color get _error => _dark ? const Color(0xFFFFB4AB) : const Color(0xFFBA1A1A);
@@ -129,9 +192,16 @@ class SharePosterPainter extends CustomPainter {
 
   /// Renders the poster to PNG bytes (1080 x 1440).
   Future<Uint8List> renderPng() async {
+    final source = logo == null
+        ? SharePosterPainter(
+            model: model,
+            style: style,
+            logo: await loadSharePosterLogo(),
+          )
+        : this;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
-    paint(canvas, const Size(posterWidth, posterHeight));
+    source.paint(canvas, const Size(posterWidth, posterHeight));
     final picture = recorder.endRecording();
     final image = await picture.toImage(
       posterWidth.toInt(),
@@ -145,5 +215,7 @@ class SharePosterPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant SharePosterPainter old) =>
-      old.model.differsFrom(model) || old.style.differsFrom(style);
+      old.model.differsFrom(model) ||
+      old.style.differsFrom(style) ||
+      old.logo != logo;
 }
