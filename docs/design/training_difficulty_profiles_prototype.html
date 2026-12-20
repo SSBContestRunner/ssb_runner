@@ -500,7 +500,8 @@ assist|操作辅助|操作輔助|Operating aids|操作補助
 const locales = ['zh-CN','zh-TW','en','ja'];
 const languages = ['简体中文','繁體中文','English','日本語'];
 let language = 0;
-const t = (key, value) => copy[key][language].replace('%', () => value);
+// Replace every placeholder: `%%` renders the value plus a literal percent sign.
+const t = (key, value) => copy[key][language].replace(/%%|%/g, token => token === '%%' ? value + '%' : value);
 const modes = ['run','search','pile'];
 const scenes = ['free','intro','running','replay','challenge','review','poster'];
 const presets = ['beginner','standard','advanced'];
@@ -641,7 +642,7 @@ function renderNav() {
   const keys = actions.map((key,i)=>`<span><kbd>F${i===8?12:i+1}</kbd>${key}</span>`).join('');
   $('app').innerHTML = `
     <header>
-      <div class="row brand"><img src="${logo}" alt=""><div><strong>SSB Runner</strong><small>v0.4.1 · ${t('prototype')}</small></div></div>
+      <div class="row brand"><img id="brand-logo" alt=""><div><strong>SSB Runner</strong><small>v0.4.1 · ${t('prototype')}</small></div></div>
       <div class="sep"></div>
       <div class="contest"><strong>CQ WPX</strong><small>${t(s.mode)} · ${identity()} · ${station}</small></div>
       <div class="tools">
@@ -677,6 +678,7 @@ function renderNav() {
         <section class="panel rules"><b>${icon('info')} ${t('contestRulesTooltip')}</b>${rules()}</section>
       </div>
     </div></div>`;
+  $('brand-logo').src = logo;
 }
 function rules() {
   return t('contestRulesCqWpx').split('~').map(line=>'<p>'+line+'</p>').join('');
