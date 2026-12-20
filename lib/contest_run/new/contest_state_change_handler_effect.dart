@@ -176,7 +176,7 @@ mixin _EffectRunner on ContestHandlerBase {
   @override
   void _armRetryTimer() {
     _retryTimer?.cancel();
-    _retryTimer = Timer(_retryTimeout, () {
+    _retryTimer = _retryTimerFactory(_retryTimeout, () {
       _retryTimer = null;
       if (_disposed || _isPaused) {
         return;

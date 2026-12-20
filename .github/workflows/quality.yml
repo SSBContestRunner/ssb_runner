@@ -72,6 +72,10 @@ jobs:
     timeout-minutes: 25
     container:
       image: ghcr.io/ssbcontestrunner/ci-linux:22.04
+    # GitHub Actions does not expose the container image reference to steps
+    # inside it; keep this copy aligned with the image above for timing identity.
+    env:
+      TEST_TIMING_CONTAINER_IMAGE: ghcr.io/ssbcontestrunner/ci-linux:22.04
     permissions:
       contents: read
       # Only the sticky PR comment needs write access; everything else stays

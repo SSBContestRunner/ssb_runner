@@ -60,22 +60,39 @@ class ContestHandlerPorts {
   final Future<void> Function(QsoCommand command) dispatch;
 }
 
+/// Injectable timer seams for the runner's delayed transitions.
+///
+/// - `replayTimerFactory` creates the one pending no-match replay timer;
+/// - `retryTimerFactory` creates the listening-timeout timer;
+/// - `postReportDelay` waits out the pause after our report playback before
+///   routing the completion event.
+///
+/// Tests inject these to verify the 500 ms and idle-timeout boundaries without
+/// waiting on wall-clock time; production uses [Timer.new] and a real delay.
+typedef ContestHandlerTiming = ({
+  Timer Function(Duration delay, void Function() callback)? replayTimerFactory,
+  Timer Function(Duration delay, void Function() callback)? retryTimerFactory,
+  Future<void> Function(Duration delay)? postReportDelay,
+});
+
 /// Run-specific options of one runner.
 class ContestHandlerOptions {
   const new({
     this.answersExhausted,
     this.retryDelay = _defaultTimeoutDuration,
-    this.replayTimerFactory,
+    this.timing = const (
+      replayTimerFactory: null,
+      retryTimerFactory: null,
+      postReportDelay: null,
+    ),
     this.pileup,
   });
 
   final void Function(String reason)? answersExhausted;
   final Duration retryDelay;
 
-  /// Creates the one pending no-match replay timer. Injectable so tests can
-  /// verify the 500 ms boundary without waiting on wall-clock time.
-  final Timer Function(Duration delay, void Function() callback)?
-  replayTimerFactory;
+  /// Timer seams for deterministic boundary tests; defaults use [Timer.new].
+  final ContestHandlerTiming timing;
 
   /// Frozen audio seed and difficulty used for reproducible pile-up timing.
   final ({int audioSeed, TrainingDifficulty? difficulty})? pileup;
@@ -101,7 +118,11 @@ abstract class ContestHandlerBase {
        _dispatch = ports.dispatch,
        _onAnswersExhausted = options.answersExhausted,
        _retryTimeout = options.retryDelay,
-       _delayedReplayTimerFactory = options.replayTimerFactory ?? Timer.new,
+       _delayedReplayTimerFactory =
+           options.timing.replayTimerFactory ?? Timer.new,
+       _retryTimerFactory = options.timing.retryTimerFactory ?? Timer.new,
+       _postReportDelay =
+           options.timing.postReportDelay ?? Future<void>.delayed,
        _audioSeed = options.pileup?.audioSeed ?? 0,
        _difficulty = options.pileup?.difficulty;
 
@@ -119,6 +140,9 @@ abstract class ContestHandlerBase {
   /// Creates the one pending no-match replay timer.
   final Timer Function(Duration delay, void Function() callback)
   _delayedReplayTimerFactory;
+  final Timer Function(Duration delay, void Function() callback)
+  _retryTimerFactory;
+  final Future<void> Function(Duration delay) _postReportDelay;
 
   /// Feeds internal completion events back into the coordinator.
   final Future<void> Function(QsoCommand command) _dispatch;

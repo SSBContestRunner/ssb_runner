@@ -97,16 +97,29 @@ void main() {
 
     for (final locale in locales) {
       for (final scale in const [1.0, 1.3]) {
-        for (final state in const ['running', 'armed', 'paused', 'resuming']) {
+        final manager = await _pumpMainPage(
+          tester,
+          size,
+          locale: locale,
+          textScale: scale,
+        );
+        for (final state in const ['running', 'paused', 'resuming', 'armed']) {
+          switch (state) {
+            case 'paused':
+              manager.setPhase(ContestSessionPhase.paused);
+              await tester.pump();
+              await tester.pump();
+            case 'resuming':
+              manager.setPhase(ContestSessionPhase.resuming);
+              await tester.pump();
+              await tester.pump();
+            case 'armed':
+              manager.setPhase(ContestSessionPhase.idle);
+              manager.appSettings.armReplay(_armedReplay());
+              await tester.pump();
+              await tester.pump();
+          }
           final context = '${locale.toLanguageTag()} x$scale $state';
-          final manager = await _pumpMainPage(
-            tester,
-            size,
-            locale: locale,
-            textScale: scale,
-            phase: _phaseFor(state),
-            armed: state == 'armed',
-          );
 
           expect(
             tester.takeException(),
@@ -154,9 +167,8 @@ void main() {
           } else {
             expect(strip, findsNothing);
           }
-
-          await _tearDown(tester, manager);
         }
+        await _tearDown(tester, manager);
       }
     }
   });
@@ -386,13 +398,6 @@ _FieldMetrics _fieldMetrics(WidgetTester tester, Key fieldKey) {
     ),
   );
 }
-
-ContestSessionPhase _phaseFor(String state) => switch (state) {
-  'running' => ContestSessionPhase.running,
-  'paused' => ContestSessionPhase.paused,
-  'resuming' => ContestSessionPhase.resuming,
-  _ => ContestSessionPhase.idle,
-};
 
 PendingReplay _armedReplay() => PendingReplay(
   runId: 'run-1',

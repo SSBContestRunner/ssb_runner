@@ -1,6 +1,6 @@
 # Merge Queue 与 PR 的统一 CI 调度设计
 
-> **状态**　提案，尚未实施。本文只记录设计，现有工作流与 GitHub 规则保持不变。
+> **状态**　2026-12-19 已完成第 4 阶段。[文档候选 #207](https://github.com/SSBContestRunner/ssb_runner/actions/runs/50496688511) 跳过重任务，[代码候选 #208](https://github.com/SSBContestRunner/ssb_runner/actions/runs/50549370603) 的 10 项实际检查和 Gate 均通过。规则集 6116566 现仅要求 GitHub Actions（15368）的 `CI Gate`。第 5 阶段沿用 #204 已拆分的子工作流，移除 10 个转发 Gate 结论的兼容任务。下文现状描述以设计基线为准。
 >
 > **基线**　2026-12-19，`origin/main` 的 [3b51d1b](https://github.com/SSBContestRunner/ssb_runner/commit/3b51d1b65625fb2dc3a186cc1c2b0aaa751b1aeb)。
 >

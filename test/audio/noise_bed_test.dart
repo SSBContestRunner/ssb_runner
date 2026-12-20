@@ -27,7 +27,7 @@ void main() {
   });
 
   test('noise bed sits in the bright SSB audio passband', () {
-    final pcm = generateNoiseBedPcm(
+    final pcm = _noiseBed(
       seed: 7,
       layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
     );
@@ -56,10 +56,7 @@ void main() {
   });
 
   test('noise bed loop seam is continuous', () {
-    final pcm = generateNoiseBedPcm(
-      seed: 5,
-      duration: const Duration(seconds: 2),
-    );
+    final pcm = _noiseBed(seed: 5, duration: const Duration(seconds: 2));
     final data = ByteData.sublistView(pcm);
     final count = pcm.length ~/ 2;
     var meanStep = 0.0;
@@ -78,12 +75,12 @@ void main() {
   });
 
   test('QRN raises the crash peaks above the steady hiss', () {
-    final quiet = generateNoiseBedPcm(
+    final quiet = _noiseBed(
       seed: 11,
       duration: const Duration(seconds: 4),
       layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
     );
-    final stormy = generateNoiseBedPcm(
+    final stormy = _noiseBed(
       seed: 11,
       duration: const Duration(seconds: 4),
       layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 2, peakDb: 24)),
@@ -99,13 +96,13 @@ void main() {
 
   test('difficulty events keep the steady floor within a few dB', () {
     final quietFloor = _medianWindowRmsDb(
-      generateNoiseBedPcm(
+      _noiseBed(
         seed: 41,
         layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
       ),
     );
     for (final difficulty in TrainingDifficulty.values) {
-      final bed = generateNoiseBedPcm(
+      final bed = _noiseBed(
         seed: 41,
         layers: NoiseBedLayers(
           qrn: NoiseBedQrn(
@@ -129,11 +126,11 @@ void main() {
   });
 
   test('adjacent-channel babble adds a controlled layer', () {
-    final quiet = generateNoiseBedPcm(
+    final quiet = _noiseBed(
       seed: 71,
       layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
     );
-    final babbled = generateNoiseBedPcm(
+    final babbled = _noiseBed(
       seed: 71,
       layers: const NoiseBedLayers(
         qrn: NoiseBedQrn(perSecond: 0),
@@ -160,7 +157,7 @@ void main() {
     // the production level. The low-side formants moved to 450–900 Hz, away
     // from the old 250–500 Hz engine-rumble region, and 1200–1900 Hz stays
     // much quieter than that edge.
-    final loudBabbled = generateNoiseBedPcm(
+    final loudBabbled = _noiseBed(
       seed: 71,
       layers: const NoiseBedLayers(
         qrn: NoiseBedQrn(perSecond: 0),
@@ -193,7 +190,7 @@ void main() {
   });
 
   test('adjacent-channel babble keeps the loop seam continuous', () {
-    final pcm = generateNoiseBedPcm(
+    final pcm = _noiseBed(
       seed: 5,
       duration: const Duration(seconds: 2),
       layers: const NoiseBedLayers(
@@ -222,7 +219,7 @@ void main() {
   test('the generated hiss matches the level reference', () {
     // The difficulty bed gain is derived from this reference, so the quiet
     // floor must actually measure it.
-    final pcm = generateNoiseBedPcm(
+    final pcm = _noiseBed(
       seed: 31,
       duration: const Duration(seconds: 4),
       layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
@@ -234,12 +231,12 @@ void main() {
   test('the hiss floor does not drop when QRN gets stronger', () {
     // The generator normalises the hiss before adding events, so a storm must
     // not be cancelled by turning the hiss down (the old bug).
-    final quiet = generateNoiseBedPcm(
+    final quiet = _noiseBed(
       seed: 21,
       duration: const Duration(seconds: 4),
       layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
     );
-    final stormy = generateNoiseBedPcm(
+    final stormy = _noiseBed(
       seed: 21,
       duration: const Duration(seconds: 4),
       layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 3, peakDb: 24)),
@@ -251,7 +248,7 @@ void main() {
   });
 
   test('the hiss stays steady with organic drift and no rhythmic chugging', () {
-    final pcm = generateNoiseBedPcm(
+    final pcm = _noiseBed(
       seed: 7,
       layers: const NoiseBedLayers(qrn: NoiseBedQrn(perSecond: 0)),
     );
@@ -275,7 +272,7 @@ void main() {
   test(
     'heterodyne carriers are audible and pitch-stable without whistling',
     () {
-      final pcm = generateNoiseBedPcm(
+      final pcm = _noiseBed(
         seed: 7,
         layers: const NoiseBedLayers(
           qrn: NoiseBedQrn(perSecond: 0),
@@ -307,7 +304,7 @@ void main() {
   );
 
   test('adjacent-channel babble has no narrowband whistling peaks', () {
-    final pcm = generateNoiseBedPcm(
+    final pcm = _noiseBed(
       seed: 7,
       layers: const NoiseBedLayers(
         qrn: NoiseBedQrn(perSecond: 0),
@@ -319,7 +316,7 @@ void main() {
   });
 
   test('electrical hum has no stable narrowband pitch', () {
-    final pcm = generateNoiseBedPcm(
+    final pcm = _noiseBed(
       seed: 7,
       layers: const NoiseBedLayers(
         qrn: NoiseBedQrn(perSecond: 0),
@@ -333,7 +330,7 @@ void main() {
   });
 
   test('QRN events arrive irregularly', () {
-    final pcm = generateNoiseBedPcm(
+    final pcm = _noiseBed(
       seed: 7,
       duration: const Duration(seconds: 48),
       layers: const NoiseBedLayers(
@@ -481,6 +478,36 @@ void main() {
   });
 }
 
+/// Deterministic, read-only noise beds, shared across assertions.
+///
+/// Identical seed, duration, sample rate and layer inputs may be generated
+/// once because every assertion only reads the PCM. The determinism, seed
+/// comparison, 48 s distribution and generation-budget checks call
+/// [generateNoiseBedPcm] directly so they always generate fresh data.
+final Map<String, Uint8List> _noiseBedCache = <String, Uint8List>{};
+
+Uint8List _noiseBed({
+  required int seed,
+  Duration duration = const Duration(seconds: 24),
+  NoiseBedLayers layers = const NoiseBedLayers(),
+}) {
+  final interference = layers.interference.map((layer) => layer.name).toList()
+    ..sort();
+  final key = <Object?>[
+    seed,
+    duration.inMicroseconds,
+    layers.sampleRate,
+    layers.qrn.perSecond,
+    layers.qrn.peakDb,
+    interference.join(','),
+    layers.adjacentBabbleDb,
+  ].join('|');
+  return _noiseBedCache.putIfAbsent(
+    key,
+    () => generateNoiseBedPcm(seed: seed, duration: duration, layers: layers),
+  );
+}
+
 List<double> _windowRmsDb(Uint8List pcm, {int windowMs = 100}) {
   final count = pcm.length ~/ 2;
   final window = _sampleRate * windowMs ~/ 1000;
@@ -515,14 +542,38 @@ double _peak(Uint8List pcm) {
 
 /// Average Goertzel power across several frequencies inside a band, which is
 /// enough to compare the shaped noise spectrum without pulling in an FFT.
+///
+/// Every band runs all 24 frequencies in one pass over the samples:
+/// each sample is read once and the independent recurrences advance
+/// side by side. The previous version walked the whole PCM once per
+/// frequency (24x the reads and a serial dependency chain); the arithmetic
+/// and the returned value are the same.
 double _bandPower(Uint8List pcm, double lowHz, double highHz) {
   const steps = 24;
-  final data = ByteData.sublistView(pcm);
-  final count = pcm.length ~/ 2;
-  var total = 0.0;
+  final samples = Int16List.sublistView(pcm);
+  final coefficients = Float64List(steps);
   for (var step = 0; step < steps; step++) {
     final frequency = lowHz + (highHz - lowHz) * step / (steps - 1);
-    total += _goertzel(data, count, frequency / _sampleRate);
+    final normalized = frequency / _sampleRate;
+    coefficients[step] = 2 * cos(2 * pi * normalized);
+  }
+  final s1 = Float64List(steps);
+  final s2 = Float64List(steps);
+  for (var index = 0; index < samples.length; index++) {
+    final sample = samples[index].toDouble();
+    for (var step = 0; step < steps; step++) {
+      final coefficient = coefficients[step];
+      final next = sample + coefficient * s1[step] - s2[step];
+      s2[step] = s1[step];
+      s1[step] = next;
+    }
+  }
+  var total = 0.0;
+  for (var step = 0; step < steps; step++) {
+    total +=
+        s1[step] * s1[step] +
+        s2[step] * s2[step] -
+        coefficients[step] * s1[step] * s2[step];
   }
   return total / steps;
 }

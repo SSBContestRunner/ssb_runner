@@ -502,7 +502,11 @@ Future<QsoTestRig> createQsoTestRig({
     ),
     options: ContestHandlerOptions(
       retryDelay: retryTimeout ?? const Duration(seconds: 10),
-      replayTimerFactory: delayedReplayTimerFactory,
+      timing: (
+        replayTimerFactory: delayedReplayTimerFactory,
+        retryTimerFactory: null,
+        postReportDelay: null,
+      ),
       pileup: (audioSeed: audioSeed, difficulty: difficulty),
     ),
   );

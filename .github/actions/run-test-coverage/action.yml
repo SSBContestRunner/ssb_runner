@@ -67,6 +67,7 @@ runs:
         gate_init "$COVERAGE_GATE_DIR"
         rm -rf coverage/lcov.info coverage/lcov.filtered.info coverage/report coverage/html
         rm -f test/.coverage_all_files_test.dart
+        rm -f coverage/test-timing-summary.json coverage/test-timing-summary.md
 
     - name: Compute cache keys
       id: cache-keys
@@ -131,7 +132,7 @@ runs:
         source tool/ci/gate_stage.sh
         start=$(date +%s)
         set +e
-        flutter test --no-pub -j 1 test/common/app_info_test.dart
+        flutter test --no-pub -j 1 test/common/app_info_test_case.dart
         code=$?
         set -e
         end=$(date +%s)
@@ -231,6 +232,8 @@ runs:
       continue-on-error: true
       env:
         NATIVE_READY: ${{ steps.native-verify.outcome == 'success' }}
+        DEPS_CACHE_HIT: ${{ steps.restore-deps.outputs.cache-hit }}
+        NATIVE_CACHE_HIT: ${{ steps.restore-native.outputs.cache-hit }}
       run: |
         set -euo pipefail
         # shellcheck source=tool/ci/gate_stage.sh
@@ -253,7 +256,7 @@ runs:
         cores=$(nproc)
         echo "### Test runners: ${cores} on ${cores} cores" >> "$GITHUB_STEP_SUMMARY"
         set +e
-        (cd tool/ci && dart run bin/coverage.dart run-full-suite --repo ../.. --result "$COVERAGE_GATE_DIR/full-suite.json" --concurrency "$cores" --budget-seconds 300)
+        (cd tool/ci && dart run bin/coverage.dart run-full-suite --repo ../.. --result "$COVERAGE_GATE_DIR/full-suite.json" --timing-summary coverage/test-timing-summary.json --timing-markdown coverage/test-timing-summary.md --concurrency "$cores" --budget-seconds 300)
         code=$?
         set -e
         rm -f test/.coverage_all_files_test.dart
@@ -381,10 +384,13 @@ runs:
         if [ "${EVENT_NAME}" = "pull_request" ]; then
           args+=(--base-ref "$BASE_SHA")
         fi
+        analysis_start=$(date +%s%3N)
         set +e
         (cd tool/ci && dart run bin/coverage.dart report "${args[@]}")
         code=$?
         set -e
+        analysis_end=$(date +%s%3N)
+        echo "$((analysis_end - analysis_start))" > "$COVERAGE_GATE_DIR/report-analysis-ms.txt"
         manifest="coverage/report/manifest.json"
         status="missing"
         valid="false"
@@ -408,6 +414,56 @@ runs:
         fi
         gate_record coverage-analysis fail "Coverage analysis exited with code ${code}"
         exit "$code"
+
+    - name: Record the report analysis timing
+      id: timing-analysis
+      if: always() && !cancelled()
+      shell: bash
+      continue-on-error: true
+      run: |
+        set -euo pipefail
+        summary="coverage/test-timing-summary.json"
+        if [ ! -f "$summary" ]; then
+          echo "::warning::Test timing summary is missing; report analysis time was not recorded"
+          exit 0
+        fi
+        timing_file="$COVERAGE_GATE_DIR/report-analysis-ms.txt"
+        if [ ! -f "$timing_file" ]; then
+          echo "::warning::Coverage report analysis did not run; report analysis time was not recorded"
+          exit 0
+        fi
+        analysis_ms=$(cat "$timing_file")
+        set +e
+        (cd tool/ci && dart run bin/coverage.dart timing-record-analysis --repo ../.. --summary "$summary" --markdown coverage/test-timing-summary.md --duration-ms "$analysis_ms")
+        code=$?
+        set -e
+        if [ "$code" -ne 0 ]; then
+          echo "::warning::Could not record the report analysis timing (exit ${code})"
+        fi
+
+    - name: Append the test timing summary
+      id: timing-summary
+      if: always() && !cancelled()
+      shell: bash
+      continue-on-error: true
+      run: |
+        set -euo pipefail
+        if [ -f coverage/test-timing-summary.md ]; then
+          cat coverage/test-timing-summary.md >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "::warning::Test timing summary markdown is missing; job summary was not updated"
+        fi
+
+    - name: Upload the test timing summary
+      id: timing-upload
+      if: always() && !cancelled()
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-timing-${{ github.run_id }}-${{ github.run_attempt }}
+        path: coverage/test-timing-summary.json
+        if-no-files-found: warn
+        retention-days: 7
 
     - name: Re-run changed tests for flake detection
       id: changed-tests
