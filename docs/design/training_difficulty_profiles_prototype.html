@@ -5,256 +5,353 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>训练设置 · SSB Runner</title>
 <style>
+/* Clear Sky theme, from lib/ui/theme. Use the same subsets as the app when available. */
+@font-face { font-family:Iosevka; src:url("../../fonts/Iosevka-Regular-sub.ttf") }
+@font-face { font-family:Iosevka; font-weight:600 900; src:url("../../fonts/Iosevka-Bold-sub.ttf") }
+@font-face { font-family:RunnerSC; src:url("../../fonts/NotoSansSC-Regular-sub.otf") }
+@font-face { font-family:RunnerSC; font-weight:500; src:url("../../fonts/NotoSansSC-Medium-sub.otf") }
+@font-face { font-family:RunnerSC; font-weight:600 900; src:url("../../fonts/NotoSansSC-Bold-sub.otf") }
 :root {
-  color-scheme: light;
-  --page:#f1f5fb; --paper:#fff; --ink:#162740; --sub:#52667f; --line:#d9e3ef;
-  --edge:#bacbdf; --pale:#f5f9ff; --blue:#005bbb; --tint:#e1efff; --green:#137555;
-  --warn:#965305; --warm:#fff1d8; --mono:"SF Mono",Menlo,Consolas,monospace;
-  --shadow:0 4px 16px #15396906,0 1px 3px #15396905;
+  color-scheme:light;
+  --page:#f4f8fe; --paper:#fbfdff; --field:#fff; --ink:#182030; --sub:#4d5e73;
+  --container:#eaf1fa; --high:#e1eaf6; --highest:#d5e2f1; --line:#c3d2e2; --edge:#6c7e93;
+  --blue:#0059ba; --on-blue:#fff; --tint:#d5e6ff; --on-tint:#002a56;
+  --cyan:#c6eaf5; --on-cyan:#003441; --scrim:#040c1a52; --shadow:#0d2a52;
 }
 :root.dark {
   color-scheme:dark;
-  --page:#0a1425; --paper:#132238; --ink:#e6efff; --sub:#b3c6df; --line:#2c415c;
-  --edge:#4f6787; --pale:#192c46; --blue:#9ccaff; --tint:#203e65; --green:#73dfba;
-  --warn:#ffcf7d; --warm:#493515;
+  --page:#0b1526; --paper:#111e32; --field:#070f1c; --ink:#e4ecf9; --sub:#b6c7dd;
+  --container:#16253c; --high:#1e304a; --highest:#273b58; --line:#394c66; --edge:#8497ae;
+  --blue:#a7ccff; --on-blue:#00315e; --tint:#00498c; --on-tint:#d6e7ff;
+  --cyan:#00515f; --on-cyan:#bfedf7; --scrim:#0009; --shadow:#000;
 }
 * { box-sizing:border-box }
-body { margin:0; color:var(--ink); background:var(--page); font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif }
-button,select,input { font:inherit; color:inherit; margin:0; min-width:0; accent-color:#0063c8 }
+body { -webkit-font-smoothing:antialiased; margin:0; color:var(--ink); background:var(--page); font:14px/20px Iosevka,RunnerSC,"PingFang SC","Microsoft YaHei",sans-serif; overflow:hidden }
+:lang(ja) body { font-family:Iosevka,"Hiragino Sans","Yu Gothic",sans-serif }
+:lang(zh-TW) body { font-family:Iosevka,"PingFang TC","Microsoft JhengHei",sans-serif }
+button,select,input { font:inherit; color:inherit; margin:0; min-width:0; accent-color:var(--blue) }
 button,select,input[type=checkbox],input[type=range] { cursor:pointer }
-button { border:none; padding:0; background:none; font-weight:550; display:inline-flex; align-items:center; justify-content:center; gap:7px; border-radius:9px }
-button:hover:not(:disabled) { background-color:var(--tint); color:var(--blue) }
-button:active:not(:disabled) { transform:translateY(1px) }
-:disabled { cursor:default; opacity:.52 }
-:focus-visible { outline:3px solid #449fff; outline-offset:3px }
+button { border:none; padding:0; background:none;  font-family:inherit; font-size:13px; font-weight:500; line-height:18px; display:inline-flex; align-items:center; justify-content:center; gap:8px; border-radius:12px }
+button:hover:not(:disabled) { background:color-mix(in srgb,var(--blue) 8%,transparent) }
+:disabled { cursor:default; opacity:.45 }
+:focus-visible { outline:3px solid var(--blue); outline-offset:2px }
 h1,h2,h3,p { margin:0 }
-h1 { font-size:24px; letter-spacing:.02em }
-h2 { font-weight:650; font-size:17px }
-h3 { font-size:14px }
-small,.muted { color:var(--sub); font-size:13px }
-b,h1,h2,h3,strong { font-weight:650 }
-svg { flex:none; width:19px; height:19px; vertical-align:middle }
-.row,.spread,.actions,h2,.tools { display:flex; align-items:center; gap:9px }
+h1 { font-size:24px; line-height:32px; font-weight:400 }
+h2 { font:inherit; font-size:20px; line-height:26px; font-weight:600 }
+h3,b,strong { font-size:14px; line-height:20px; font-weight:600 }
+small,.muted,.rail { color:var(--sub); font-size:12px; line-height:17px; letter-spacing:.2px }
+svg { flex:none; width:20px; height:20px; vertical-align:middle }
+.row,.spread,.actions,.tools,.check,.setting label { display:flex; align-items:center; gap:8px }
 .spread { justify-content:space-between }
 .actions { justify-content:flex-end; flex-wrap:wrap }
 .stack { display:grid; gap:16px; min-width:0 }
-.mono,output { font-family:var(--mono); font-variant-numeric:tabular-nums }
-header { background:var(--paper); border-bottom:1px solid var(--line) }
-nav,main { width:min(900px,94%); margin:auto }
-nav { min-height:76px; padding:12px 0 }
-.brand { gap:12px }
-.brand img { width:40px; border-radius:12px }
-.brand strong { font:700 17px var(--mono); letter-spacing:-.5px }
-.brand small { display:block; font-size:12px; margin-top:2px }
-.tag,.chip,.status { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:550 }
-.tag { border-radius:6px; color:var(--blue); background:var(--tint); padding:3px 9px }
-.status { color:var(--green) }
-.status::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor }
-.pending { color:var(--warn) }
-.tools { gap:14px }
-.picker { display:inline-flex; align-items:center; position:relative; color:var(--sub); gap:7px; font-weight:500 }
-.picker select { position:absolute; inset:0; width:100%; height:100%; opacity:0 }
-.picker:focus-within { outline:2px solid var(--blue); outline-offset:2px }
-.picker svg:last-of-type { width:15px }
-.tools .picker:first-child { background:var(--pale); border:1px solid var(--line); padding:8px 12px; border-radius:9px }
-.icon { width:36px; height:36px; color:var(--sub) }
-main { padding:28px 0 60px }
-.card,dialog { background:var(--paper); border:1px solid var(--line); box-shadow:var(--shadow); border-radius:18px; min-width:0 }
-.main-card { padding:24px 28px 0 }
-.heading { margin-bottom:22px; padding-bottom:17px; border-bottom:1px solid var(--line) }
-.section-name { font-size:14px; font-weight:600 }
-.segment { display:flex; background:var(--pale); border-radius:10px; border:1px solid var(--line); padding:3px; gap:3px }
-.segment button { flex:1; color:var(--sub); padding:6px 10px; border-radius:7px; line-height:1.35 }
-.segment button[aria-pressed=true] { color:var(--blue); background:var(--tint); font-weight:650 }
-#modes button { min-height:42px; font-size:15px }
-#modes button[aria-pressed=true] { background:#005bbb; color:white }
-#mode-desc { margin:0; min-height:20px }
-.fields { display:grid; grid-template-columns:minmax(0,3fr) minmax(145px,1fr); gap:22px; margin:0 0 23px }
-.fields>div { display:grid; gap:8px; align-content:start }
-.field { display:flex; position:relative; align-items:center; border:1px solid var(--edge); border-radius:10px; min-width:0; min-height:52px; padding:0 14px; gap:10px; color:var(--sub) }
-.field>span { position:absolute; top:-11px; left:10px; padding:0 5px; background:var(--paper); font-size:13px; font-weight:500 }
-.field select,.field input { width:100%; flex:1; border:0; background:none; outline:none; color:var(--ink); font-size:15px; font-weight:550; padding:10px 0 }
-.field select { appearance:none; padding:12px 35px 12px 0; margin-right:-30px }
-.field svg { pointer-events:none }
-.field:focus-within { border-color:var(--blue); box-shadow:0 0 0 1px var(--blue); color:var(--blue) }
-option { background:var(--paper); color:var(--ink) }
-.env { background:var(--pale); border:1px solid var(--line); border-radius:13px; padding:18px 20px }
-.env h2 svg,.blue,.text { color:var(--blue) }
-.env-heading { flex-wrap:wrap; margin-bottom:12px }
-.env-heading button { min-height:32px; padding:4px 8px; font-size:13px }
-.environments { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px }
-.environment { display:grid; text-align:left; justify-content:stretch; gap:12px; padding:14px; background:var(--paper); border:1px solid var(--edge); border-radius:11px; font-weight:500 }
-.environment strong { font-size:16px; overflow-wrap:anywhere }
-.environment .spread { gap:5px }
-.environment[aria-pressed=true] { border-color:var(--blue); box-shadow:inset 0 0 0 1px var(--blue); color:var(--blue); background:var(--tint); opacity:1 }
-.environment[aria-pressed=true] small { color:var(--blue) }
-.mark { display:grid; place-items:center; width:18px; height:18px; border-radius:50%; flex:none; border:1px solid var(--edge) }
-[aria-pressed=true] .mark { background:#005bbb; border-color:#005bbb; color:white }
-.mark svg { width:14px; height:14px; stroke-width:3 }
-.metrics { display:flex; align-items:center; flex-wrap:wrap; gap:4px 7px; font-size:12px; font-variant-numeric:tabular-nums; line-height:1.4 }
-.metrics span { white-space:nowrap }
-.metrics span+span { border-left:1px solid var(--edge); padding-left:7px }
-#summary { margin-top:17px }
-.summary-heading { flex-wrap:wrap; font-size:13px; color:var(--sub); margin-bottom:9px }
-.summary-heading b { color:var(--ink) }
-.env-footer { display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:15px; border-top:1px solid var(--line); padding-top:13px }
-.env-footer button { margin-left:auto; min-height:35px; padding:7px 12px }
-.stats { display:flex; gap:22px; margin:17px 0 15px }
-.stat { display:grid; gap:3px; min-width:0 }
-.stat+.stat { padding-left:22px; border-left:1px solid var(--line) }
-.stat b { font-size:19px; line-height:1.4; font-variant-numeric:tabular-nums }
-.stat small { font-size:12px }
-.chips { display:flex; flex-wrap:wrap; gap:6px }
-.chip { color:var(--sub); background:var(--paper); border:1px solid var(--line); padding:3px 7px; border-radius:6px; font-weight:500 }
-.seed { padding:21px 0 24px; gap:16px }
-.seed small,.editor small { display:block; margin-top:3px }
-.switch { appearance:none; flex:none; width:42px; height:24px; background:var(--edge); padding:3px; border-radius:20px }
-.switch::after { content:""; display:block; width:18px; height:18px; border-radius:50%; background:white; transition:transform .16s }
-.switch:checked { background:#0065c9 }
-.switch:checked::after { transform:translateX(18px) }
-.poster { border-radius:16px; color:white; background:#102d51; padding:20px }
-.poster .mono { color:#76eee3 }
-.poster>.spread small { color:#b9cce3 }
-.mini { margin:15px 0 0 }
-.primary,.secondary,.text { min-height:40px; padding:8px 15px; font-size:14px }
-.primary { color:white; background:#005bbb }
-.primary:hover:not(:disabled) { color:white; background:#004b9d }
+.icon { flex:none; width:40px; height:40px; border-radius:50%; color:var(--sub) }
+.icon svg { width:22px; height:22px }
+.primary,.secondary,.text { min-width:64px; min-height:40px; padding:6px 20px; border-radius:16px }
+.primary { color:var(--on-blue); background:var(--blue) }
+.primary:hover:not(:disabled) { background:color-mix(in srgb,var(--blue) 90%,var(--on-blue)) }
 .secondary { border:1px solid var(--edge); color:var(--blue) }
+.text { color:var(--blue); min-height:36px; min-width:40px; padding:6px 12px; border-radius:12px }
+.text svg { width:18px; height:18px }
 .wide { width:100% }
-.editor { margin-top:12px; border-top:1px solid var(--line); padding:12px 3px 0 }
-.editor-group:last-child { border-bottom:0 }
-.editor-group { padding:16px 0 12px; border-bottom:1px solid var(--line) }
-.editor-group h3 { color:var(--blue); margin-bottom:8px }
-.setting { padding:7px 0; min-height:40px }
-.changed { position:relative }
-.changed::before { content:""; position:absolute; left:-9px; top:9px; bottom:9px; width:3px; border-radius:3px; background:var(--blue) }
-.setting .segment { min-width:158px }
-.setting label,.check { display:inline-flex; align-items:center; gap:9px }
-input[type=checkbox]:not(.switch) { width:17px; height:17px; flex:none }
-.child { padding-left:22px; border-left:2px solid var(--line); margin-left:8px }
-.slider { padding:5px 0 8px }
-output { font-size:16px; color:var(--blue); font-weight:600 }
-input[type=range] { width:100%; height:24px; display:block; margin-top:5px }
-.rail { font:12px var(--mono); color:var(--sub) }
-.bar { position:sticky; z-index:2; bottom:0; background:var(--paper); border-top:1px solid var(--line); margin:0 -12px; padding:12px; flex-wrap:wrap; border-radius:0 0 14px 14px }
-.editor .text { padding:6px }
-.bar .actions { margin-left:auto }
-.note { font-size:13px; padding:10px 14px; background:var(--warm); color:var(--warn); border-radius:9px; margin-bottom:14px }
-.editor>.spread { flex-wrap:wrap }
-.editor input,.editor button { scroll-margin-block:90px }
-#dependency:empty { display:none }
-.diff .check { min-width:0 }
-.diff { overflow-wrap:anywhere }
-#dialog .head { flex-wrap:wrap }
-#dialog .head h2 { margin-right:auto }
-#dialog .head .picker { font-size:13px }
-dialog { color:var(--ink); padding:0; width:min(550px,94vw); max-height:90dvh; overflow:hidden }
+.tag { padding:4px 10px; border-radius:8px; background:var(--tint); color:var(--blue); font-size:12px; line-height:18px; display:inline-flex; align-items:center; gap:6px }
+.tag svg { width:14px; height:14px }
+
+/* MainPageLayout and QsoConsole provide the context behind the settings sheet. */
+#app { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:64px minmax(0,1fr); height:100dvh }
+header { display:flex; align-items:center; gap:12px; padding:0 20px }
+.brand { gap:10px }
+.brand img { width:38px; height:38px; border-radius:12px }
+header strong,.log-head strong,.side strong { font-size:15px; letter-spacing:.1px }
+header small,.log-head small { display:block; margin-top:1px }
+header .sep { width:1px; height:28px; background:var(--line) }
+.contest { flex:1; overflow:hidden; white-space:nowrap }
+.contest small { overflow:hidden; text-overflow:ellipsis }
+.tools { color:var(--sub) }
+.tools>svg { margin:0 10px }
+#gear { background:var(--cyan); color:var(--on-cyan); margin:0 4px }
+#gear:hover { background:var(--tint) }
+.viewport { overflow:auto; padding:4px 16px 16px }
+.grid { display:grid; grid-template-columns:1fr 396px; gap:14px; min-width:1000px; height:100%; min-height:560px }
+.track { display:flex; flex-direction:column; gap:12px }
+.panel { background:var(--paper); border:1px solid color-mix(in srgb,var(--line) 60%,transparent); border-radius:16px; overflow:hidden }
+.log,.side { flex:1 }
+.log-head { padding:9px 18px 10px; border-bottom:1px solid var(--line) }
+.log-count { background:var(--cyan); color:var(--on-cyan); font-size:13px }
+.columns { display:grid; grid-template-columns:84px 1fr 52px 1fr .64fr; padding:7px 22px; border-bottom:1px solid var(--highest); color:var(--sub); font-size:13px; line-height:19px }
+.console { background:var(--container); border-radius:16px; padding:12px 16px 14px }
+.entry { display:grid; grid-template-columns:1fr 9.5% 14.8% 1fr; gap:10px }
+.entry>div { display:flex; align-items:center; justify-content:space-between; position:relative; background:var(--field); color:var(--sub); border:1px solid var(--line); border-radius:12px; height:61px; padding:0 16px }
+.entry .fixed { background:repeating-linear-gradient(45deg,transparent 0 6px,#4167970b 6px 7px),var(--highest); padding:0 13px; font-size:23px; box-shadow:0 3px var(--highest) }
+.fixed small { position:absolute; top:-10px; font-size:10px }
+.fixed svg { width:14px }
+.keys { display:grid; grid-template-columns:repeat(5,1fr); margin:15px 80px 0 0; gap:8px; position:relative }
+.keys>span { height:44px; background:var(--highest); border-radius:12px; display:flex; align-items:center; justify-content:center; gap:6px; font-size:13px; font-weight:600 }
+.keys svg { position:absolute; right:-72px; top:7px; color:var(--sub); width:17px }
+kbd { font:400 10px/18px Iosevka,monospace; border:1px solid var(--line); border-radius:4px; color:var(--sub); background:var(--field); padding:0 5px }
+.side { display:flex; flex-direction:column; padding:12px 20px 18px; gap:8px }
+.timer { font-size:42px; line-height:46px }
+.progress { height:6px; background:var(--highest); border-radius:4px }
+.score { padding:5px 0 10px; border-bottom:1px solid var(--line) }
+.rate { padding:4px 0; font-size:24px }
+.rate small { display:block; margin-bottom:7px }
+.side .primary { margin-top:auto; min-height:52px; font-size:15px; font-weight:600 }
+.side>small:last-child { text-align:center }
+.rules { padding:14px 18px; font-size:13px }
+.rules svg { width:16px; color:var(--sub) }
+.rules p { border-top:1px solid var(--highest); margin-top:7px; padding-top:7px }
+@media(max-width:1180px) { .grid { grid-template-columns:1fr 384px } }
+@media(max-width:1060px) { .grid { grid-template-columns:1fr 372px } }
+@media(max-width:600px) { header { padding:0 10px; gap:6px } .tools>svg,.brand>div,header .sep { display:none } }
+
+/* SettingsSheet keeps its header and four tabs outside the scrolling page. */
+dialog { padding:0; color:var(--ink); background:var(--high); border:0; border-radius:28px; width:min(496px,calc(100vw - 48px)); max-width:none; max-height:calc(100dvh - 48px); overflow:hidden }
 dialog[open] { display:flex; flex-direction:column }
-dialog::backdrop { background:#06193164; backdrop-filter:blur(3px) }
-dialog .head,dialog footer { padding:15px 22px; flex:none }
-dialog .head { border-bottom:1px solid var(--line) }
-dialog footer { border-top:1px solid var(--line) }
-.content { overflow:auto; padding:20px 22px }
-.diff { display:grid; grid-template-columns:1.45fr 1fr 1fr; align-items:center; gap:7px; padding:11px 0; font-size:13px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums }
-.diff span:last-child { color:var(--blue); font-weight:550 }
-.diff:first-of-type { margin-top:10px }
+dialog::backdrop { background:var(--scrim) }
+#sheet { position:fixed; inset:0 0 0 auto; margin:0; width:min(480px,94vw); height:100dvh; max-height:none; background:var(--paper); border-radius:28px 0 0 28px; box-shadow:0 2px 4px color-mix(in srgb,var(--shadow) 25%,transparent); animation:slide .24s cubic-bezier(.215,.61,.355,1) }
+@keyframes slide { from { transform:translateX(6%); opacity:0 } }
+@media(prefers-reduced-motion:reduce) { #sheet { animation:none } }
+dialog:focus { outline:none }
+.sheet-head { display:flex; justify-content:space-between; align-items:flex-start; padding:22px 16px 10px 24px }
+.sheet-head small { display:block; letter-spacing:1.2px; font-weight:500 }
+.sheet-head .icon { margin:4px }
+#tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-bottom:1px solid var(--line) }
+#tabs button { min-height:47px; font-weight:400; color:var(--sub); border-radius:0; padding:4px 2px; overflow-wrap:anywhere }
+#tabs [aria-selected=true] { color:var(--blue); box-shadow:inset 0 -3px var(--blue); font-weight:500 }
+#settings { flex:1; overflow:auto; overscroll-behavior:contain; padding:8px 24px 24px; scrollbar-width:thin; scroll-padding-block:14px }
+.segment { display:flex; background:var(--container); border-radius:12px; border:1px solid var(--line); min-height:40px }
+.segment button { flex:1; color:var(--sub); padding:6px; border-radius:0; overflow-wrap:anywhere }
+.segment button:first-child { border-radius:11px 0 0 11px }
+.segment button:last-child { border-radius:0 11px 11px 0 }
+.segment button+button { border-left:1px solid var(--line) }
+.segment button[aria-pressed=true] { color:var(--on-tint); background:var(--tint) }
+#modes { margin:14px 0 12px }
+#mode-desc { margin-bottom:16px }
+.fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start }
+.field { white-space:nowrap; position:relative; display:flex; align-items:center; min-width:0; color:var(--sub); background:var(--field); border:1px solid var(--edge); min-height:54px; border-radius:12px; padding:0 17px; font-size:12px }
+.field>span { position:absolute; top:-8px; left:13px; padding:0 4px; background:var(--field); font:500 10px/15px Iosevka,RunnerSC,sans-serif; color:var(--blue); max-width:95%; white-space:nowrap }
+.field select,.field input { width:100%; color:var(--ink); background:none; border:0; outline:none; font-size:16px; padding:14px 0; line-height:22px }
+.field select { appearance:none; font-size:14px; padding:16px 22px 16px 0; text-overflow:ellipsis }
+.field:has(select)::after { content:""; position:absolute; right:22px; border:4px solid transparent; border-top-color:var(--sub); top:48%; pointer-events:none }
+.field:focus-within { border-color:var(--blue); box-shadow:inset 0 0 0 1px var(--blue) }
+.field:has(:disabled) { border-color:var(--line) }
+option { background:var(--field); color:var(--ink) }
+input[type=number] { appearance:textfield; -moz-appearance:textfield }
+input::-webkit-inner-spin-button { appearance:none }
+.list-row { display:grid; grid-template-columns:36px 1fr 20px; gap:14px; text-align:left; width:100%; padding:8px 6px; margin:0; color:var(--ink) }
+.list-row small { display:block; margin-top:1px; font-weight:400 }
+.list-row>span:first-child { display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:var(--tint); color:var(--on-tint) }
+.list-row>svg { color:var(--sub) }
+#seed { margin-top:16px }
+.rule { margin:20px 0; border-top:1px solid var(--line) }
+.note { padding:10px; display:flex; gap:8px; align-items:start; color:var(--sub); background:var(--container); border-radius:12px; font-size:12px; line-height:17px }
+.note svg { width:16px; height:16px }
+.note .text { margin-left:auto; padding:0; min-height:20px }
+
+/* Reuse the tinted preview treatment from SettingsStationSentPreview. */
+.env { margin:12px 0 0 }
+.summary { background:color-mix(in srgb,var(--tint) 42%,var(--page)); border:1px solid color-mix(in srgb,var(--blue) 26%,var(--line)); padding:14px 16px; border-radius:13px }
+.summary h3 { display:flex; gap:6px; align-items:center; flex-wrap:wrap }
+.summary .metrics { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; margin:5px 0 6px }
+.metrics strong { font-size:22px; line-height:28px; color:var(--blue); font-weight:400; letter-spacing:.5px }
+.metrics small { font-size:12px }
+.metrics span { display:inline-flex; gap:7px; align-items:baseline; flex-wrap:wrap }
+.summary p span { display:inline-block; white-space:pre-wrap }
+.score svg { color:#8a5200; width:12px; height:12px }
+#settings>.note { margin-bottom:12px }
+#settings>.note .text { flex:none }
+#settings .note { flex-wrap:wrap }
+#settings .note>div { flex:1; min-width:125px }
+#settings .note:not(:has(div)) { flex-wrap:nowrap }
+#duration { flex:1; width:0 }
+#settings .field { gap:5px }
+#sheet .fields { margin-top:17px }
+#settings .segment button { font-weight:400 }
+:lang(en) #tabs button { line-height:15px }
+@media(max-width:380px) {
+  .summary .metrics { gap:4px 10px }
+  .metrics span { gap:4px }
+  .metrics strong { font-size:18px }
+  .metrics small { font-size:11px }
+  #settings .fields { grid-template-columns: .8fr 1.2fr; gap:9px }
+  #tabs button { font-size:11px }
+}
+
+.summary p { line-height:19px; font-size:12px; color:var(--sub); overflow-wrap:anywhere }
+.summary .spread { flex-wrap:wrap; gap:4px }
+.summary .actions { margin:8px -8px -8px; justify-content:space-between; gap:4px }
+.summary button { padding:6px 8px }
+#editor { padding:8px 0 }
+#editor small { display:block; margin:4px 0 }
+.editor-group { border-bottom:1px solid var(--line); padding:14px 0 }
+.editor-group h3 { margin-bottom:6px }
+.setting { padding:3px 0; min-height:40px; flex-wrap:wrap }
+.setting .segment { min-width:155px; margin-left:auto; min-height:34px }
+.setting label { padding:6px 0; gap:10px }
+.child { padding-left:24px }
+.changed { position:relative }
+.changed::before { content:""; position:absolute; top:8px; bottom:8px; width:3px; border-radius:2px; left:-10px; background:var(--blue) }
+input[type=checkbox]:not(.switch) { width:18px; height:18px; flex:none }
+.slider { margin:4px 0 }
+input[type=range] { width:100%; appearance:none; height:34px; display:block; margin:0; background:transparent }
+input[type=range]::-webkit-slider-runnable-track { height:5px; border-radius:4px; background:linear-gradient(to right,var(--blue) var(--pos),var(--highest) var(--pos)) }
+input[type=range]::-webkit-slider-thumb { appearance:none; border-radius:50%; width:20px; height:20px; margin-top:-7.5px; background:var(--blue); box-shadow:0 1px 2px #0002 }
+input[type=range]::-moz-range-track { height:5px; background:var(--highest) }
+input[type=range]::-moz-range-progress { height:5px; background:var(--blue) }
+output { color:var(--blue); font-size:16px }
+#bar:not(:empty) { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:10px 24px; border-top:1px solid var(--line); background:var(--container) }
+#bar small { flex:1; min-width:80px }
+.switch { appearance:none; width:52px; height:32px; padding:6px; background:var(--highest); border:2px solid var(--edge); border-radius:18px; flex:none }
+.switch::after { content:""; display:block; width:16px; height:16px; border-radius:50%; background:var(--edge) }
+.switch:checked { background:var(--blue); border-color:var(--blue); padding:2px }
+.switch:checked::after { background:var(--on-blue); width:24px; height:24px; transform:translateX(20px) }
+.head,dialog footer { padding:24px 24px 16px; flex:none; flex-wrap:wrap }
+.head h2 { margin-right:auto }
+dialog footer { padding:16px 24px 24px }
+.content { overflow:auto; padding:8px 24px; color:var(--sub) }
+#dialog[data-view=seed] .head .icon { display:none }
+#dialog[data-view=seed] .head { padding-bottom:10px }
+#dialog[data-view=seed] .field:has(:placeholder-shown:not(:focus)) span { visibility:hidden }
+#dialog[data-view=seed] input:focus::placeholder { color:transparent }
+#dialog[data-view=seed] input::placeholder { color:var(--sub); font-size:14px }
+#dialog[data-view=seed] { width:min(448px,calc(100vw - 48px)) }
+.seed-helper { display:block; padding:4px 14px 12px }
+.seed-lock { margin-bottom:24px; color:var(--ink); font-size:16px }
+.seed-lock small { display:block; color:var(--ink); font-size:14px }
+.picker { position:relative; display:inline-flex; align-items:center; gap:4px; color:var(--sub); font-size:13px }
+.picker select { position:absolute; inset:0; width:100%; height:100%; opacity:0 }
+.picker:focus-within { outline:2px solid var(--blue) }
+.mini { margin:14px 0 6px }
+.diff { display:grid; grid-template-columns:1.45fr 1fr 1fr; align-items:center; gap:7px; padding:11px 0; font-size:13px; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+.diff span:last-child { color:var(--blue); font-weight:500 }
 label.diff { cursor:pointer }
-label.diff:has(input:checked) { background:var(--pale) }
-#toast { position:fixed; z-index:5; bottom:22px; left:50%; transform:translateX(-50%); border-radius:10px; background:#122439; color:white; box-shadow:0 4px 20px #0002; max-width:94%; pointer-events:none }
+label.diff:has(input:checked) { background:var(--tint) }
+#dependency:empty { display:none }
+#toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); color:#eef2fa; background:#2c3547; max-width:92%; border-radius:12px; pointer-events:none }
 #toast:not(:empty) { padding:10px 18px }
-@media (max-width:800px) {
-  main { padding:16px 0 40px }
-  .main-card { padding:20px 18px 0 }
-  .env { padding:14px }
-  .stats { gap:14px }
-  .stat+.stat { padding-left:14px }
-  .environment { padding:12px }
-  .setting { flex-wrap:wrap }
-  nav { flex-wrap:wrap; gap:10px }
-  .brand .tag { display:none }
-  .tools { gap:9px }
-  .bar { padding:9px 6px }
-  #toast { bottom:auto; top:16px; width:max-content }
-  .bar button { font-size:13px; padding:6px 9px }
-  .brand strong { font-size:15px }
-  .brand img { width:34px }
-  h1 { font-size:21px }
-}
-@media (max-width:740px) {
-  .environments { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  .environment { gap:6px }
-  .fields { grid-template-columns:1fr }
-  .fields>div:last-child { display:flex; align-items:center; justify-content:space-between; gap:12px }
-  .fields .field { width:45%; min-height:40px }
-  .fields .field input { padding:6px 0 }
-}
-@media (max-width:550px) {
-  nav { padding:10px 6px }
-  .tools { width:100%; justify-content:space-between }
-  .tools .picker:first-child { margin-right:auto }
-  .main-card { padding:16px 14px 0 }
-  .heading { margin-bottom:14px; padding-bottom:12px }
-  #modes button { padding:6px 2px; font-size:13px; gap:4px; flex-direction:column }
-  .env { margin:0 -5px; padding:12px }
-  .env-heading { gap:4px }
-  .env-heading h2 { font-size:15px }
-  .env-heading button { font-size:12px; padding:4px }
-  .environments { gap:8px }
-  .environment { padding:10px }
-  .environment strong { font-size:14px }
-  .metrics { gap:4px }
-  .metrics span+span { padding-left:4px }
-  .env-footer small { font-size:12px }
-  .stats { gap:10px; justify-content:space-between }
-  .stat+.stat { padding-left:10px }
-  .stat b { font-size:16px }
-  .fields { gap:12px; margin-bottom:16px }
-  .field { min-height:45px }
-  .setting .segment { min-width:125px }
-  .segment button { padding:7px 6px }
-  dialog .head,dialog footer,.content { padding:13px }
-  .diff { font-size:12px; overflow-wrap:anywhere }
-  .bar .status { font-size:11px; flex:1 }
-  .bar { margin:0 }
-}
-@media (max-width:360px) {
-  .metrics { display:grid }
-  .metrics span+span { border:0; padding:0 }
+@media (max-width:440px) {
+  #settings { padding-inline:16px }
+  .sheet-head { padding-inline:16px 10px }
+  .field { padding:0 12px }
+  .field:has(select)::after { right:12px }
+  .field>span { left:8px }
+  .summary { padding:12px }
+  #tabs button { font-size:12px }
+  #bar:not(:empty),.head,dialog footer,.content { padding:12px 16px }
+  .text { padding-inline:8px }
+  .diff { font-size:12px }
+  .summary .actions { flex-wrap:wrap }
+  .setting .segment { min-width:128px }
+  .setting .segment button { padding:6px 5px }
 }
 </style>
 </head>
 <body>
-<header><nav class="spread" id="nav"></nav></header>
-<main>
-  <section class="card main-card" id="settings"></section>
-</main>
+<main id="app"></main>
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <div id="sheet-head" class="sheet-head"></div>
+  <div id="tabs" role="tablist"></div>
+  <section id="settings" role="tabpanel"></section>
+  <div id="bar"></div>
+  <div id="toast" role="status"></div>
+</dialog>
 <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 <dialog id="confirm" aria-labelledby="confirm-title"></dialog>
-<div id="toast" role="status"></div>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
 const icons = {
-  run:'M12 14v8m-3 0h6M8 6a5 5 0 0 0 0 8m8-8a5 5 0 0 1 0 8M5 3a9 9 0 0 0 0 14M19 3a9 9 0 0 1 0 14M14 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
-  search:'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M5 10h3l2-4 2 8 2-4h1',
-  pile:'M2 10v4m4-8v12m4-16v20m4-15v10m4-13v16m4-11v6',
-  settings:'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  dice:'M4 4h16v16H4zM8 8h.1M16 8h.1M12 12h.1M8 16h.1M16 16h.1',
+  right:'M9 6l6 6-6 6',
+  keyboard:'M2 5h20v14H2zM5 9h.1M8.5 9h.1M12 9h.1M15.5 9h.1M19 9h.1M5 12h.1M8.5 12h.1M12 12h.1M15.5 12h.1M19 12h.1M8 15.5h8',
+  cup:'M7 3h10v7a5 5 0 0 1-10 0zM7 5H3v2a5 5 0 0 0 4 5m10-7h4v2a5 5 0 0 1-4 5m-5 3v5m-5 1h10',
+  gear:'M10 2h4l.7 2.7 2 .9 2.5-1.1 2.1 3.8-2.1 2v3.3l2.1 2-2.1 3.8-2.5-1.1-2 .9L14 22h-4l-.7-2.8-2-.9-2.5 1.1-2.1-3.8 2.1-2v-3.3l-2.1-2 2.1-3.8 2.5 1.1 2-.9zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+  info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10h.1',
+  flag:'M5 21V4h8l1 3h5v10h-6l-1-3H5',
+  triangle:'M7 5v14l11-7z', square:'M6 6h12v12H6z',
   check:'M5 12l4 4L19 6',
   compare:'M3 7h17l-5-5M21 17H4l5 5',
   down:'M6 9l6 6 6-6', up:'M6 15l6-6 6 6',
   moon:'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',
   sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
   globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
-  scene:'M3 4h18v13H3zM8 21h8m-4-4v4',
   close:'M6 6l12 12M18 6 6 18', reset:'M3 4v6h6M3 10a9 9 0 1 1 1 7',
   lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3'
 };
 function icon(name) {
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
+  return `<svg viewBox="0 0 24 24" fill="${['triangle','square'].includes(name)?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
 }
 
 // Each row is a stable UI key followed by Simplified Chinese, Traditional Chinese, English and Japanese.
 const copy = Object.fromEntries(`
+settingsTitle|设置|設定|Settings|設定
+settingsTabContestStation|比赛与电台|比賽與電台|Contest & station|コンテストと局
+settingsTabTraining|训练|訓練|Training|トレーニング
+settingsTabAudio|音频|音訊|Audio|オーディオ
+settingsTabSystem|系统|系統|System|システム
+keyboardReference|键盘速查|鍵盤速查|Keyboard reference|キーボードリファレンス
+qsoRecordsTitle|QSO 记录|QSO 記錄|QSO Records|QSO 記録
+logSubtitle|按 UTC 顺序自动记录|按 UTC 順序自動記錄|Logged automatically in UTC order|UTC 順に自動記録
+logCount|% 条|% 條|% entries|% 件
+tableUtc|UTC|UTC|UTC|UTC
+tableCall|呼号|呼號|Call|コールサイン
+tableRst|Rst|Rst|Rst|Rst
+tableExchange|对方交换|對方交換|Rcvd|受信交換
+tableCorrections|更正|更正|Corrections|修正
+sentExchangeLabel|我方交换|我方交換|Sent|送信交換
+sessionTitle|本次练习|本次練習|This session|今回の練習
+sessionStatusRunning|进行中|進行中|Running|実行中
+sessionStatusReady|已就绪|已就緒|Ready|準備完了
+elapsedLabel|已用|已用|Elapsed|経過
+remainingLabel|剩余|剩餘|Remaining|残り
+verifiedScoreLabel|已验证总分|已驗證總分|Verified score|確定得点
+scoreUnit|分|分|pts|点
+rawScoreLabel|原始|原始|Raw|生
+correctionsLabel|处更正|處更正|corrections|件の訂正
+statRate|速率|速率|Rate|レート
+statQsos|QSO 数|QSO 數|QSOs|QSO 数
+statMultiplier|系数|係數|Mult|マルチ
+stopTraining|停止训练|停止訓練|Stop training|練習を停止
+startTraining|开始训练|開始訓練|Start training|練習を開始
+sessionRunningNote|计时中 · 随时可停止|計時中 · 隨時可停止|Timer running · stop any time|計時中 · いつでも停止できます
+sessionIdleNote|已停止 · 数据会保留|已停止 · 資料會保留|Stopped · data is kept|停止中 · データは保持されます
+contestRulesTooltip|比赛规则|比賽規則|Contest rules|コンテストルール
+contestRulesCqWpx|我方发送：59 + 序号~对方发送：呼号 + 序号~录入：呼号 + 序号，全部正确才计分|我方發送：59 + 序號~對方發送：呼號 + 序號~錄入：呼號 + 序號，全部正確才計分|You send: 59 + serial number~They send: callsign + serial number~Log: callsign + serial number; both must be correct to score|当局送信：59 + シリアル番号~相手送信：コールサイン + シリアル~入力：コールサイン + シリアル、両方正解で得点
+practiceSeedWithSummary|练习种子：%|練習種子：%|Practice seed: %|練習シード：%
+questionSeedHelper|呼号、交换信息、叠呼、音标|呼號、交換資訊、疊呼、音標|Callsigns, exchanges, pile-up, phonic|コールサイン、交換情報、パイルアップ、フォネティック
+audioSeedHelper|底噪、信号内噪声、QSB 相位|底噪、訊號內雜訊、QSB 相位|Noise bed, in-signal noise, QSB phase|ノイズベッド、信号内ノイズ、QSB 位相
+lockQuestionSeed|锁定题目种子|鎖定題目種子|Lock question seed|問題シードを固定
+lockAudioSeed|锁定音频种子|鎖定音訊種子|Lock audio seed|オーディオシードを固定
+lockQuestionSeedSubtitle|每局都复用此种子|每局都重用此種子|Reuse this seed for every session|毎回このシードを使用
+lockAudioSeedSubtitle|每局都复用此音频环境|每局都重用此音訊環境|Reuse this audio environment every session|毎回このオーディオ環境を使用
+copyQuestionSeed|复制题目种子|複製題目種子|Copy question seed|問題シードをコピー
+save|保存|儲存|Save|保存
+settingsContestSection|比赛|比賽|Contest|コンテスト
+contestNameLabel|名称|名稱|Name|名称
+contestExchangeFieldLabel|交换信息|交換資訊|Exchange|交換情報
+contestExchangeCqWpx|59 序号|59 序號|59 #|59 シリアル
+myStation|我的电台|我的電台|My station|自局
+stationCallsignLabel|呼号|呼號|Callsign|コールサイン
+stationSerialAutoHint|序号按 QSO 数量自动生成，无需设置。|序號按 QSO 數量自動產生，無需設定。|The serial is generated automatically from your completed QSOs.|シリアル番号は交信数から自動生成されます。設定は不要です。
+stationSentPreviewTitle|发射内容|發射內容|Transmitted|送信内容
+stationSentPreviewRstHint|RST 固定 59|RST 固定 59|RST fixed at 59|RST は 59 固定
+stationSentPreviewSerialHint|序号随本局 QSO 数自动递增；控制台以只读方式显示。|序號隨本局 QSO 數自動遞增；控制台以唯讀方式顯示。|The serial follows your QSO count; the console shows it read-only.|シリアルは QSO 数に追従。コンソールは読み取り専用で表示。
+volumeLabel|来台音量 %%|來台音量 %%|Incoming audio %%|受信音量 %%
+incomingAccentFieldLabel|来台口音|來台口音|Incoming accent|受信局のアクセント
+accentAuto|自动|自動|Auto|自動
+accentUs|美国|美國|US|アメリカ
+accentUk|英国|英國|UK|イギリス
+accentJapan|日本|日本|Japan|日本
+accentRussia|俄罗斯|俄羅斯|Russia|ロシア
+accentIndiaSea|印度/东南亚|印度/東南亞|India / SEA|インド・東南アジア
+accentChina|中国|中國|China|中国
+incomingAccentAutoHint|自动：按来台的 DXCC 实体选择口音。|自動：依來台的 DXCC 實體選擇口音。|Auto follows each station's DXCC entity.|自動：各局の DXCC エンティティに従います。
+phonicTypeFieldLabel|音标类型|音標類型|Phonic type|フォネティックタイプ
+phonicStandard|标准|標準|Standard|標準
+phonicLocation|地名|地名|Location|地名
+phonicMixed|混合|混合|Mixed|混合
+keyReferenceFunctions|功能键|功能鍵|Function keys|ファンクションキー
+settingsFunctionKeysRowSubtitle|查看键位 · 自定义 F1–F12|查看鍵位 · 自訂 F1–F12|View bindings · customize F1–F12|キー割り当ての表示 · F1–F12 のカスタマイズ
 title|训练设置|訓練設定|Training settings|トレーニング設定
 prototype|交互原型|互動原型|Prototype|プロトタイプ
 scene|预览场景|預覽場景|Preview scenario|プレビュー場面
@@ -277,11 +374,11 @@ mode|训练模式|訓練模式|Training mode|トレーニングモード
 run|主叫|主叫|Run|ランモード
 search|搜索应答|搜尋應答|S&P|S&P
 pile|叠呼|疊呼|Pile-up|パイルアップ
-runHelp|发出 CQ，依次抄收来台的呼号。|發出 CQ，依次抄收來台的呼號。|Call CQ and copy each caller in turn.|CQ を出し、応答する局を順番に聞き取ります。
-searchHelp|逐个寻找正在呼叫的电台并应答。|逐一尋找正在呼叫的電台並應答。|Find and work one station at a time.|呼び出している局を探し、1 局ずつ交信します。
-pileHelp|多台同时应答，可抄收任一台的完整或部分呼号。|多台同時應答，可抄收任一台的完整或部分呼號。|Copy any full or partial callsign from overlapping callers.|複数の応答から 1 局のコールサインを一部または全て聞き取ります。
+runHelp|回应 CQ|依次回應 CQ|Callers answer your CQ in sequence.|順番に応答
+searchHelp|逐个找台|逐個找台|Find and work one station at a time.|各局と交信
+pileHelp|多台叠呼：可抄收任意呼号或部分内容|多台疊呼：可抄收任一台呼號或部分內容|Multiple callers answer at once; pull any station by full or partial callsign.|複数局が応答。呼出符号で1局を選択してコピー
 minutes|分钟|分鐘|min|分
-duration|训练时长|訓練時長|Duration|練習時間
+duration|时长|時長|Duration|時間
 beginner|入门|入門|Beginner|初級
 standard|标准|標準|Standard|標準
 advanced|进阶|進階|Advanced|上級
@@ -290,17 +387,13 @@ based|自定义（基于 %）|自訂（基於 %）|Custom (from %)|カスタム�
 env|训练环境|訓練環境|Training environment|練習環境
 open|调整参数|調整參數|Adjust settings|設定を調整
 details|查看参数|檢視參數|View settings|設定を表示
-source|基于 %|基於 %|From %|% ベース
-enabled|已启用 % 项|已啟用 % 項|% enabled|% 項目が有効
-next|下一局将使用此环境。|下一局將使用此環境。|This environment will be used next session.|次の練習でこの環境を使用します。
 applyNext|应用后，下一局使用此环境。|套用後，下一局使用此環境。|Apply to use this environment next session.|適用すると次の練習でこの環境を使用します。
 fold|收起参数|收合參數|Hide settings|設定を閉じる
 speed|来台语速|來台語速|Caller speed|相手局の話速
 snr|基础 SNR|基礎 SNR|Base SNR|基本 SNR
 hints|操作阶段提示|操作階段提示|Stage hints|操作ヒント
 none|无干扰|無干擾|No interference|混信なし
-seed|同题训练|同題訓練|Repeat questions|同じ問題で練習
-seedHelp|锁定题目和音频种子，比较不同环境下的表现。|鎖定題目和音訊種子，比較不同環境下的表現。|Lock both seeds to compare performance across settings.|問題と音声のシードを固定して環境ごとの成績を比較します。
+seed|练习种子|練習種子|Practice seed|練習シード
 question|题目种子|題目種子|Question seed|問題シード
 audio|音频种子|音訊種子|Audio seed|音声シード
 now|当前|目前|Current|現在
@@ -492,7 +585,7 @@ const iconButton = (action,label,symbol) =>
 function select(id,options,value,label,labels=options.map(k=>t(k)),inactive=false) {
   return `<select id="${id}" aria-label="${t(label)}"${disabled(inactive)}>`+
     options.map((k,i)=>`<option value="${k}"${k===value?' selected':''}>${labels[i]}</option>`).join('')+
-    '</select>'+icon('down');
+    '</select>';
 }
 function field(id,label,control) {
   return `<label class="field" for="${id}"><span>${t(label)}</span>${control}</label>`;
@@ -503,44 +596,174 @@ function segments(key,labels,selectedIndex,inactive=false) {
       aria-pressed="${selectedIndex===i}"${disabled(inactive)}>${label}</button>`).join('')+'</div>';
 }
 
+const tabs = ['settingsTabContestStation','settingsTabTraining','settingsTabAudio','settingsTabSystem'];
+let tab = 1;
+let station = 'N0CALL', level = 100, accent = 'accentAuto', phonic = 'phonicStandard';
+const actions = ['CQ','EXCH','TU','&lt;my&gt;','&lt;his&gt;','B4','AGN','NIL','Wipe'];
 function renderNav() {
   document.documentElement.lang = locales[language];
   document.title = t('title')+' · SSB Runner';
-  $('nav').innerHTML = `
-    <div class="row brand"><img src="${logo}" alt="">
-      <div><strong>SSB Runner</strong><small>CQ WPX · ${t(state().mode)} · ${identity()}</small></div>
-      <span class="tag">${t('prototype')}</span>
+  const s = state();
+  const running = scene==='running';
+  const duration = s.duration+' '+t('minutes');
+  const remaining = [Math.floor(s.duration/60),s.duration%60,0].map(v=>String(v).padStart(2,'0')).join(':');
+  const keys = actions.map((key,i)=>`<span><kbd>F${i===8?12:i+1}</kbd>${key}</span>`).join('');
+  $('app').innerHTML = `
+    <header>
+      <div class="row brand"><img src="${logo}" alt=""><div><strong>SSB Runner</strong><small>v0.4.1 · ${t('prototype')}</small></div></div>
+      <div class="sep"></div>
+      <div class="contest"><strong>CQ WPX</strong><small>${t(s.mode)} · ${identity()} · ${station}</small></div>
+      <div class="tools">
+        ${iconButton('challenge','challenge','cup')}${iconButton('keyboard','keyboardReference','keyboard')}
+        ${iconButton('theme','theme',document.documentElement.classList.contains('dark')?'sun':'moon')}
+        <button class="icon" id="gear" data-action="settings" title="${t('settingsTitle')}" aria-label="${t('settingsTitle')}">${icon('gear')}</button>
+      </div>
+    </header>
+    <div class="viewport"><div class="grid">
+      <div class="track">
+        <section class="panel log">
+          <div class="spread log-head"><div><strong>${t('qsoRecordsTitle')}</strong><small>${t('logSubtitle')}</small></div>
+            <span class="tag log-count">${t('logCount',0)}</span></div>
+          <div class="columns">${['tableUtc','tableCall','tableRst','tableExchange','tableCorrections'].map(k=>'<span>'+t(k)+'</span>').join('')}</div>
+        </section>
+        <div class="console">
+          <div class="entry"><div>${t('tableCall')}</div><div class="fixed"><small>RST</small>59</div>
+            <div class="fixed"><small>${t('sentExchangeLabel')}</small>001 ${icon('lock')}</div><div>${t('tableExchange')}</div></div>
+          <div class="keys">${keys}${icon('keyboard')}</div>
+        </div>
+      </div>
+      <div class="track">
+        <section class="panel side">
+          <div class="row"><strong>${t('sessionTitle')}</strong><span class="tag">${icon('check')}${t(running?'sessionStatusRunning':'sessionStatusReady')}</span></div>
+          <small>CQ WPX · ${duration}</small>
+          <div class="spread"><span class="timer">00:00:00</span><small>${t('elapsedLabel')} 00:00:00<br>${t('remainingLabel')} ${remaining}</small></div>
+          <div class="progress"></div><div class="spread muted">0 ${t('minutes')}<span>${duration}</span></div>
+          <div class="spread score muted"><span>${icon('cup')} ${t('verifiedScoreLabel')} 0 ${t('scoreUnit')}</span><span>${t('rawScoreLabel')} 0 · 0 ${t('correctionsLabel')}</span></div>
+          <div class="spread rate"><div><small>${t('statRate')}</small>———</div><small>${t('statQsos')}　0<br>${t('statMultiplier')}　0</small></div>
+          ${button('run',icon(running?'square':'triangle')+t(running?'stopTraining':'startTraining'),'primary')}
+          <small>${t(running?'sessionRunningNote':'sessionIdleNote')}</small>
+        </section>
+        <section class="panel rules"><b>${icon('info')} ${t('contestRulesTooltip')}</b>${rules()}</section>
+      </div>
+    </div></div>`;
+}
+function rules() {
+  return t('contestRulesCqWpx').split('~').map(line=>'<p>'+line+'</p>').join('');
+}
+function listRow(id,symbol,title,sub,inactive=false) {
+  return `<button class="list-row" id="${id}" data-action="${id}"${disabled(inactive)}>
+    <span>${icon(symbol)}</span><span><b>${title}</b><small>${sub}</small></span>${icon('right')}</button>`;
+}
+function summary(c) {
+  const items = ['bed','clip',...effects.filter(k=>!children.includes(k))].filter(k=>switches.includes(k)?c[k]:active(c,k));
+  const separator = language===2?', ':'、';
+  const names = items.map(k=>['qsb','qrn','cw','rtty'].includes(k)?k.toUpperCase():t(k));
+  return `<div class="spread"><h3>${identity()}${draft?`<small>· ${t('dirty')}</small>`:''}</h3>
+      <small>${t('hints')} · ${display(c,'hints')}</small></div>
+    <div class="metrics">
+      <span><small>${t('speed')}</small> <strong>${display(c,'speed')}</strong></span>
+      <span><small>${t('snr')}</small> <strong>${hasNoise(c)?display(c,'snr'):t('off')}</strong></span>
     </div>
-    <div class="tools">
-      <label class="picker">${icon('scene')}${t(scene)}${select('scene',scenes,scene,'scene')}</label>
-      <label class="picker">${icon('globe')}${languages[language]}${select('lang',locales,locales[language],'lang',languages)}</label>
-      ${iconButton('theme','theme',document.documentElement.classList.contains('dark')?'sun':'moon')}
-    </div>`;
+    <p>${items.length ? names.map((n,i)=>'<span>'+n+(i<names.length-1?separator:'')+'</span>').join('') : t('none')}</p>
+    ${isPile()?`<p>${t('count')} ${c.count} · ${t('gap')} ${gaps[c.overlap-1]} ms</p>`:''}`;
 }
-function environmentOptions() {
-  const selectedId = isCustom() ? 'custom' : state().selection;
-  return [...presets,'custom'].map(id=>{
-    const chosen = selectedId===id;
-    const c = id==='custom' ? (chosen ? current() : state().slot) : preset(id);
-    const info = c ? `<span>${display(c,'speed')}</span><span>SNR ${hasNoise(c)?display(c,'snr'):t('off')}</span>`
-      : t('source',t(state().selection));
-    return `<button class="environment" id="env-${id}" data-action="choose" data-id="${id}" aria-pressed="${chosen}"${disabled(snapshot)}>
-      <span class="spread"><strong>${t(id)}</strong><span class="mark">${chosen?icon('check'):''}</span></span>
-      <small class="metrics">${info}</small>
-    </button>`;
+function seedValues() {
+  const s = state();
+  const stored = s.seeds;
+  if (stored && ['question','audio'].every(k=>typeof stored[k]==='string' && /^\d{0,18}$/.test(stored[k]))) return stored;
+  return {question:s.locked?'2026':'', audio:s.locked?'42':'',lockQuestion:s.locked,lockAudio:s.locked};
+}
+function seedRow() {
+  const {question,audio} = seedValues();
+  const summary = audio && audio!==question ? 'q'+question+' / a'+audio : question;
+  return listRow('seed','dice',t('seed'),question?t('practiceSeedWithSummary',summary):t('seed'),!!snapshot);
+}
+function seedsDialog() {
+  const values = seedValues();
+  const fields = ['question','audio'].map(k=>{
+    const lock = k==='question'?'lockQuestion':'lockAudio';
+    return `${field(k,k,`<input id="${k}" aria-label="${t(k)}" inputmode="numeric" maxlength="18" value="${values[k]}" placeholder="${t(k)}">`)}
+      <small class="seed-helper">${t(k+'SeedHelper')}</small>
+      <label class="spread seed-lock"><span>${t(lock+'Seed')}<small>${t(lock+'SeedSubtitle')}</small></span>
+      <input id="${lock}" type="checkbox" class="switch" role="switch"${checked(values[lock])}></label>`;
   }).join('');
+  modal('dialog',t('seed'),fields,button('copy',t('copyQuestionSeed'))+button('close',t('cancel'))+button('saveSeeds',t('save'),'primary'));
+  $('dialog').dataset.view = 'seed';
 }
-function summary(c,compact=false) {
-  const items = ['bed','clip',...effects.filter(k=>!children.includes(k))]
-    .filter(k=>switches.includes(k)?c[k]:active(c,k));
-  const stats = ['speed','snr','hints'].map(k=>
-    `<div class="stat"><small>${t(k)}</small><b>${k==='snr'&&!hasNoise(c)?t('off'):display(c,k)}</b></div>`);
-  const heading = compact ? `<div class="spread summary-heading">
-    <b>${identity()} · ${t('enabled',items.length)}</b>
-    <span>${isPile()?t('count')+' '+c.count+' · ':''}${t('hints')} ${display(c,'hints')}</span>
-  </div>` : `<div class="stats">${stats.join('')}</div>`;
-  return heading+`<div class="chips">${items.length ? items.map(k=>`<span class="chip">${t(k)}</span>`).join('') : t('none')}</div>`;
+function renderOtherTab() {
+  if (tab===0) return `<div class="stack">
+    <h3>${t('settingsContestSection')}</h3>
+    ${field('contest','contestNameLabel','<input id="contest" readonly value="CQ WPX">')}
+    ${field('exchange','contestExchangeFieldLabel',`<input id="exchange" readonly value="${t('contestExchangeCqWpx')}">`)}
+    ${listRow('rules','flag',t('contestRulesTooltip'),t('contestRulesCqWpx').split('~')[0])}
+    </div><div class="rule"></div><div class="stack"><h3>${t('myStation')}</h3>
+    ${field('station','stationCallsignLabel',`<input id="station" maxlength="14" value="${station}"${disabled(snapshot)}>`)}
+    <div class="note">${icon('info')}${t('stationSerialAutoHint')}</div>
+    <div class="summary"><small>${t('stationSentPreviewTitle')}</small><div class="metrics"><strong>59 001</strong>
+      <small>${t('stationSentPreviewRstHint')}</small></div><p>${t('stationSentPreviewSerialHint')}</p></div></div>`;
+  if (tab===2) return `<div class="stack">
+    <div><h3 id="volume-title">${t('volumeLabel',level)}</h3>
+      <input type="range" aria-labelledby="volume-title" id="volume" min="20" max="120" step="10" value="${level}"${disabled(snapshot)}></div>
+    <div>${field('accent','incomingAccentFieldLabel',select('accent',['accentAuto','accentUs','accentUk','accentJapan','accentRussia','accentIndiaSea','accentChina'],accent,'incomingAccentFieldLabel',undefined,!!snapshot))}
+      <small>${t('incomingAccentAutoHint')}</small></div>
+    ${field('phonic','phonicTypeFieldLabel',select('phonic',['phonicStandard','phonicLocation','phonicMixed'],phonic,'phonicTypeFieldLabel',undefined,!!snapshot))}
+    </div>`;
+  return `<div class="stack">
+    ${field('lang','lang',select('lang',locales,locales[language],'lang',languages))}
+    ${listRow('keyboard','keyboard',t('keyReferenceFunctions'),t('settingsFunctionKeysRowSubtitle'))}
+    <div class="rule"></div>
+    <h3>${t('prototype')}</h3>
+    ${field('scene','scene',select('scene',scenes,scene,'scene'))}
+    ${button('theme',icon('moon')+t('theme'),'secondary')}
+    ${button('training',t('settingsTabTraining'),'primary')}</div>`;
 }
+function renderSheet() {
+  $('sheet-head').innerHTML = `<div><small>SSB RUNNER</small><h1 id="sheet-title">${t('settingsTitle')}</h1></div>${iconButton('dismiss','close','close')}`;
+  $('tabs').innerHTML = tabs.map((k,i)=>`<button role="tab" id="tab-${i}" data-action="tab" data-tab="${i}" aria-controls="settings" aria-selected="${i===tab}">${t(k)}</button>`).join('');
+  $('settings').setAttribute('aria-labelledby','tab-'+tab);
+  $('bar').innerHTML = draft && tab===1 ? `<small>${nameOf()} · ${t('dirty')}<br>${t('applyNext')}</small>
+    <div class="actions">${button('cancel',t('cancel'))}${button('apply',t('apply'),'primary')}</div>` : '';
+  if (tab===1) renderSettings();
+  else $('settings').innerHTML = renderOtherTab();
+  document.querySelectorAll('input[type=range]').forEach(paintSlider);
+}
+function paintSlider(el) {
+  el.style.setProperty('--pos',(el.value-el.min)/(el.max-el.min)*100+'%');
+}
+function switchTab(next) {
+  tab = next;
+  renderSheet();
+  $('settings').scrollTop = 0;
+  $('tab-'+tab).focus({preventScroll:true});
+}
+function dismiss() {
+  guard(()=>{
+    draft=null;
+    expanded=false;
+    $('sheet').close();
+    renderNav();
+    $('gear').focus({preventScroll:true});
+  });
+}
+function openSheet() {
+  tab = 1;
+  renderSheet();
+  $('toast').textContent='';
+  $('sheet').showModal();
+  $('sheet').focus({preventScroll:true});
+  $('settings').scrollTop = 0;
+}
+$('sheet').addEventListener('cancel',event=>{ event.preventDefault(); dismiss() });
+$('sheet').addEventListener('click',event=>{
+  if (event.target===$('sheet') && event.clientX<$('sheet').getBoundingClientRect().left) dismiss();
+});
+$('tabs').addEventListener('keydown',event=>{
+  if (['ArrowLeft','ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    switchTab((tab+(event.key==='ArrowRight'?1:3))%4);
+  }
+});
+
 function setting(k,c) {
   const v = c[k], locked = !!snapshot;
   const changed = draft && effectiveValue(c,k)!==effectiveValue(base(),k) ? ' changed' : '';
@@ -582,55 +805,45 @@ function editor(c) {
         ${g==='separation'?`<small>${t('separateHelp')}</small>`:''}</section>`).join('')}
   </div>`;
 }
+function environmentSelect() {
+  const s = state();
+  return field('environment','env',select('environment',[...presets,'custom'],isCustom()?'custom':s.selection,
+    'env',undefined,!!snapshot));
+}
 function renderSettings() {
   const c = current(), s = state(), locked = !!snapshot;
-  const status = locked ? t('readonly') : draft ? t('dirty') : t('saved');
-  const modeLabels = modes.map(k=>icon(k)+t(k));
   $('settings').innerHTML = `
-    <div class="heading spread"><h1>${t('title')}</h1><span class="status ${draft?'pending':''}">${status}</span></div>
     ${loadError?`<div class="note">${t('badData')}</div>`:''}
-    ${locked?`<div class="note"><div class="spread"><b>${icon('lock')} ${t(scene)}</b>
-      ${button('leave',t(['challenge','replay'].includes(scene)?'unload':'leave'))}</div>${t('frozen')}</div>`:''}
+    ${locked?`<div class="note">${icon('lock')}<div><b>${t(scene)} · ${t('readonly')}</b><br>${t('frozen')}</div>
+      ${button('leave',t(['challenge','replay'].includes(scene)?'unload':'leave'))}</div>`:''}
+    <h3>${t('mode')}</h3>
+    ${segments('modes',modes.map(k=>t(k)),modes.indexOf(s.mode),locked)}
+    <p id="mode-desc" class="muted">${t(s.mode+'Help')}</p>
     <div class="fields">
-      <div>
-        <h3 class="section-name">${t('mode')}</h3>
-        ${segments('modes',modeLabels,modes.indexOf(s.mode),locked)}
-        <p id="mode-desc" class="muted">${t(s.mode+'Help')}</p>
-      </div>
-      <div>
-        <label for="duration" class="section-name">${t('duration')}</label>
-        <div class="field"><input id="duration" type="number" min="1" max="120" value="${s.duration}"${disabled(locked)}>${t('minutes')}</div>
-      </div>
+      ${field('duration','duration',`<input id="duration" type="number" min="1" max="120" value="${s.duration}"${disabled(locked)}>${t('minutes')}`)}
+      <div id="selector">${environmentSelect()}</div>
     </div>
-    <section class="env" aria-labelledby="env-heading">
-      <div class="spread env-heading">
-        <h2 id="env-heading">${icon('settings')}${t('env')}</h2>
-        ${button('compare',icon('compare')+t('compare'),'text')}
-      </div>
-      <div class="environments" id="environments" role="group" aria-labelledby="env-heading">${environmentOptions()}</div>
-      <div id="summary" aria-live="polite">${summary(c,true)}</div>
-      <div class="env-footer">
-        ${locked?'':`<small>${t(draft?'applyNext':'next')}</small>`}
-        <button class="${expanded?'secondary':'primary'}" data-action="expand" aria-expanded="${expanded}">
-          ${t(expanded?'fold':locked?'details':'open')}${icon(expanded?'up':'down')}
-        </button>
+    <section class="env" aria-label="${t('env')}">
+      <div class="summary">
+        <div id="summary" aria-live="polite">${summary(c)}</div>
+        <div class="actions">
+          ${button('compare',icon('compare')+t('compare'))}
+          <button class="text" data-action="expand" aria-expanded="${expanded}">
+            ${t(expanded?'fold':locked?'details':'open')}${icon(expanded?'up':'down')}
+          </button>
+        </div>
       </div>
       ${expanded?editor(c):''}
     </section>
-    <label class="spread seed">
-      <span><b>${t('seed')}</b><small>${s.locked?t('question')+' 2026 · '+t('audio')+' 42':t('seedHelp')}</small></span>
-      <input class="switch" type="checkbox" role="switch" id="seed"${checked(s.locked)}${disabled(locked)}>
-    </label>
-    ${draft?`<div class="bar spread">
-      <span class="status pending">${nameOf()} · ${t('dirty')}</span>
-      <div class="actions">${button('cancel',t('cancel'),'secondary')}${button('apply',t('apply'),'primary')}</div>
-    </div>`:''}`;
+    ${seedRow()}`;
 }
+
 function goalSelect(id) {
   return field(id,'goal',select(id,presets,target,'goal'));
 }
 function modal(id,title,content,footer,extra='') {
   const el = $(id);
+  el.dataset.view = '';
   el.innerHTML = `<div class="spread head"><h2 id="${id}-title">${title}</h2>${extra}${iconButton('close','close','close')}</div>
     <div class="content">${content}</div><footer class="actions">${footer}</footer>`;
   if (!el.open) el.showModal();
@@ -691,7 +904,7 @@ function render() {
   const restore = focus.id ? '#'+focus.id : focus.dataset.action ?
     (focus.dataset.key ? `[data-key="${focus.dataset.key}"][data-index="${focus.dataset.index}"]` : `[data-action="${focus.dataset.action}"]`) : '';
   renderNav();
-  renderSettings();
+  renderSheet();
   if (restore) document.querySelector(restore)?.focus({preventScroll:true});
 }
 function edit(update,sliding=false) {
@@ -700,8 +913,8 @@ function edit(update,sliding=false) {
   update(draft);
   if (!sliding) return render();
   renderNav();
-  $('environments').innerHTML = environmentOptions();
-  $('summary').innerHTML = summary(draft,true);
+  $('selector').innerHTML = environmentSelect();
+  $('summary').innerHTML = summary(draft);
 }
 function saveDraft() {
   const save = () => {
@@ -720,8 +933,9 @@ function guard(next,message='') {
   ask(t(draft?'dirty':'count'),detail,t(draft?'discard':'continue'),next);
 }
 function revealEnvironment() {
-  const top = document.querySelector('.env').getBoundingClientRect().top;
-  if (top > innerHeight*.35) window.scrollBy(0,top-20);
+  const body = $('settings');
+  const y = body.querySelector('.fields').getBoundingClientRect().top - body.getBoundingClientRect().top;
+  if (y>0 && body.clientHeight<700) body.scrollTop += y-12;
 }
 function choose(id) {
   const slot = id==='custom' ? saved.slot || preset(saved.selection) : saved.slot;
@@ -738,6 +952,7 @@ function choose(id) {
   guard(commit,isPile() && next.count!==current().count ? t('warning') : '');
 }
 function changeScene(next) {
+  tab = 1;
   scene = next;
   snapshot = null;
   if (['challenge','replay'].includes(scene)) {
@@ -753,7 +968,7 @@ function changeScene(next) {
       <div class="stack ${scene==='poster'?'poster':''}">
         <div class="spread"><b class="mono">SSB Runner · CQ WPX</b><small>${state().duration} ${t('minutes')}</small></div>
         <h2>${t(state().mode)} · ${identity()}</h2>
-        <div class="env" style="color:var(--ink)">${summary(c)}</div>
+        <div class="summary">${summary(c)}</div>
       </div>`,button('close',t('close'),'primary'));
   }
 }
@@ -764,13 +979,46 @@ document.addEventListener('click',event=>{
   const {action,key,index} = el.dataset;
   const i = Number(index);
   switch (action) {
+    case 'settings': openSheet(); break;
+    case 'dismiss': dismiss(); break;
+    case 'tab': switchTab(Number(el.dataset.tab)); break;
+    case 'training': switchTab(1); break;
+    case 'seed': seedsDialog(); break;
+    case 'saveSeeds': {
+      const seeds = {question:$('question').value,audio:$('audio').value,
+        lockQuestion:$('lockQuestion').checked,lockAudio:$('lockAudio').checked};
+      if (persist({seeds,locked:seeds.lockQuestion && seeds.lockAudio})) {
+        $('dialog').close();
+        render();
+      }
+      break;
+    }
+    case 'copy': {
+      const input = $('question');
+      if (input.value) {
+        input.select();
+        navigator.clipboard?.writeText(input.value).catch(()=>input.select());
+      }
+      break;
+    }
+    case 'rules':
+      modal('dialog',t('contestRulesTooltip'),rules(),button('close',t('close')));
+      break;
+    case 'keyboard':
+      modal('dialog',t('keyboardReference'),actions.map((a,i)=>`<div class="spread"><b>F${i===8?12:i+1}</b>${a}</div>`).join(''),button('close',t('close')));
+      break;
+    case 'challenge':
+      openSheet();
+      changeScene('challenge');
+      break;
+    case 'run':
+      changeScene(scene==='running'?'free':'running');
+      break;
     case 'theme':
       document.documentElement.classList.toggle('dark');
       renderNav();
       break;
-    case 'choose':
-      if (el.getAttribute('aria-pressed')!=='true') choose(el.dataset.id);
-      break;
+
     case 'segment':
       if (el.getAttribute('aria-pressed')==='true') break;
       if (key==='modes') {
@@ -810,6 +1058,12 @@ document.addEventListener('click',event=>{
 });
 document.addEventListener('input',event=>{
   const el = event.target, k = el.dataset.range;
+  if (el.id==='question' || el.id==='audio') el.value=el.value.replace(/\D/g,'');
+  if (el.type==='range') paintSlider(el);
+  if (el.id==='volume') {
+    level=Number(el.value);
+    $('volume-title').textContent=t('volumeLabel',level);
+  }
   if (!k) return;
   edit(c=>c[k]=Number(el.value),true);
   el.setAttribute('aria-valuetext',display(draft,k));
@@ -839,6 +1093,7 @@ document.addEventListener('change',event=>{
       break;
     case 'compare-lang':
     case 'lang':
+      $('toast').textContent='';
       language = locales.indexOf(value);
       render();
       if ($('dialog').open) { compareDialog(); $('compare-lang').focus() }
@@ -846,14 +1101,22 @@ document.addEventListener('change',event=>{
     case 'duration':
       if (value) persist({duration:Math.min(120,Math.max(1,Math.floor(Number(value))))});
       el.value=saved.duration;
+      renderNav();
       break;
-    case 'seed':
-      persist({locked:el.checked});
-      render();
+    case 'station':
+      station=value.toUpperCase().replace(/[^A-Z0-9/]/g,'') || 'N0CALL';
+      el.value=station;
+      renderNav();
+      break;
+    case 'accent': accent=value; break;
+    case 'phonic': phonic=value; break;
+    case 'environment':
+      el.value=isCustom()?'custom':saved.selection;
+      choose(value);
       break;
     case 'scene':
       el.value=scene;
-      guard(()=>{ draft=null; changeScene(value) });
+      guard(()=>{ draft=null; changeScene(value); $('settings').scrollTop=0 });
       break;
   }
 });
@@ -866,7 +1129,8 @@ data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAACXBIWXMAAA
 </script>
 <script>
 const logo = $('logo').textContent.trim();
-render();
+renderNav();
+openSheet();
 </script>
 </body>
 </html>
