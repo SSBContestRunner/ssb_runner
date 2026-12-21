@@ -20,7 +20,7 @@
   "scripts": [
     {
       "path": "app.js",
-      "sha256": "96faf35d1248d8084a28f2b02e387a3ccb635e7114a06ad58455164c90b14466"
+      "sha256": "30658b6be2ee213a3df084ced6c15149bdca1b6fa6456b6d37134502451700ff"
     },
     {
       "path": "i18n_shared.generated.js",
