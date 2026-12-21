@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
-import 'share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
 
 /// Computes the `difficulty-fp.1` SHA-256 fingerprint for a custom difficulty.
 abstract final class ShareDifficultyFingerprint {

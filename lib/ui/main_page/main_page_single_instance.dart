@@ -9,6 +9,8 @@ import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/share_payload.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_input.dart';
+import 'package:ssb_runner/ui/main_page/share_protocol_preview.dart';
 import 'package:toastification/toastification.dart';
 
 /// Bridges the main page to the browser single-instance coordinator.
@@ -75,7 +77,18 @@ class MainPageSingleInstance {
   bool offerChallenge(String rawPayload) {
     final payload = SharePayload.tryExtract(rawPayload);
     if (payload == null) {
-      return false;
+      final preview = ShareProtocolInputReader.readText(rawPayload);
+      if (!preview.readable) return false;
+      // Phase 2 only previews new and history messages; forwarding never
+      // arms or replaces a pending challenge.
+      ref.read(shareProtocolPreviewProvider.notifier).preview = preview;
+      toastification.show(
+        title: Text(AppL10n.current.shareWebChallengeLoaded),
+        autoCloseDuration: const Duration(seconds: 6),
+        type: ToastificationType.info,
+        style: ToastificationStyle.fillColored,
+      );
+      return true;
     }
     final settings = ref.read(appSettingsProvider);
     final manager = ref.read(contestManagerProvider);

@@ -1,8 +1,8 @@
-import 'share_json_node.dart';
-import 'share_protocol_context.dart';
-import 'share_protocol_limits.dart';
-import 'share_protocol_models.dart';
-import 'share_protocol_schema.dart';
+import 'package:ssb_runner/training/share_protocol/share_json_node.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_context.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_limits.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_schema.dart';
 
 /// Maps non-fatal lexer issues to protocol diagnostics with operation scope.
 abstract final class ShareIssueApplier {
@@ -88,10 +88,7 @@ abstract final class ShareIssueApplier {
     return ShareProtocolSchema.field(element.typeId, key);
   }
 
-  static List<String> _intMalformedOps(
-    ShareReadContext ctx,
-    String typeId,
-  ) {
+  static List<String> _intMalformedOps(ShareReadContext ctx, String typeId) {
     return switch (typeId) {
       'r' => ctx.orderedOps(<String>[
         'savePoster',

@@ -3,7 +3,7 @@ enum ShareJsonKind { object, array, string, number, boolValue, nullValue }
 
 /// One decoded JSON object member (duplicates are preserved in order).
 class ShareJsonEntry {
-  ShareJsonEntry(this.key, this.value);
+  new(this.key, this.value);
 
   /// Decoded key text.
   final String key;
@@ -14,7 +14,7 @@ class ShareJsonEntry {
 
 /// A non-fatal issue located at a JSON pointer path during lexing.
 class ShareJsonIssue {
-  ShareJsonIssue(this.path, this.reason);
+  new(this.path, this.reason);
 
   /// Pointer path of the issue.
   final String path;
@@ -25,7 +25,7 @@ class ShareJsonIssue {
 
 /// Strictly parsed JSON node with raw number text retained.
 class ShareJsonNode {
-  const ShareJsonNode._({
+  const new _({
     required this.kind,
     this.entries = const <ShareJsonEntry>[],
     this.items = const <ShareJsonNode>[],
@@ -35,19 +35,19 @@ class ShareJsonNode {
     this.boolValue,
   });
 
-  factory ShareJsonNode.object(List<ShareJsonEntry> entries) {
+  factory object(List<ShareJsonEntry> entries) {
     return ShareJsonNode._(kind: ShareJsonKind.object, entries: entries);
   }
 
-  factory ShareJsonNode.array(List<ShareJsonNode> items) {
+  factory array(List<ShareJsonNode> items) {
     return ShareJsonNode._(kind: ShareJsonKind.array, items: items);
   }
 
-  factory ShareJsonNode.string(String value) {
+  factory string(String value) {
     return ShareJsonNode._(kind: ShareJsonKind.string, stringValue: value);
   }
 
-  factory ShareJsonNode.number(String raw, int? intValue) {
+  factory number(String raw, int? intValue) {
     return ShareJsonNode._(
       kind: ShareJsonKind.number,
       rawNumber: raw,
@@ -55,11 +55,11 @@ class ShareJsonNode {
     );
   }
 
-  factory ShareJsonNode.boolValue(bool value) {
+  factory boolValue(bool value) {
     return ShareJsonNode._(kind: ShareJsonKind.boolValue, boolValue: value);
   }
 
-  factory ShareJsonNode.nullValue() {
+  factory nullValue() {
     return const ShareJsonNode._(kind: ShareJsonKind.nullValue);
   }
 

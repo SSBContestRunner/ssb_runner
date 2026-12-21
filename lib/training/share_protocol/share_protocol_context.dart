@@ -1,17 +1,16 @@
-import 'share_protocol_environment.dart';
-import 'share_protocol_limits.dart';
-import 'share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_environment.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_limits.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
 
 /// Shared state while reading one new-format message.
 class ShareReadContext {
-  ShareReadContext(this.environment);
+  new(this.environment);
 
   /// Local reader capabilities.
   final ShareProtocolEnvironment environment;
 
   /// All diagnostics in input order.
-  final List<ShareProtocolDiagnostic> diagnostics =
-      <ShareProtocolDiagnostic>[];
+  final List<ShareProtocolDiagnostic> diagnostics = <ShareProtocolDiagnostic>[];
 
   /// Ordered top-level elements.
   final List<ShareProtocolElement> topLevel = <ShareProtocolElement>[];
@@ -82,10 +81,7 @@ class ShareReadContext {
   /// Operations that require this element as necessary input.
   List<String> necessaryOps(String typeId) {
     return switch (typeId) {
-      'r' => orderedOps(<String>[
-        'savePoster',
-        if (hasChallengeElement) 'c',
-      ]),
+      'r' => orderedOps(<String>['savePoster', if (hasChallengeElement) 'c']),
       's' => <String>['s', 'c'],
       'd' => <String>['d', 's', 'c'],
       'c' => <String>['c'],

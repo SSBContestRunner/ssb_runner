@@ -3,12 +3,15 @@ import 'package:web/web.dart' as web;
 
 /// Result of consuming `?challenge=` from the browser URL.
 class WebChallengeQuery {
-  const new({required this.present, this.payload});
+  const new({required this.present, this.payload, this.raw});
 
   static const WebChallengeQuery absent = WebChallengeQuery(present: false);
 
   final bool present;
   final SharePayload? payload;
+
+  /// Original query text, preserved for read-only protocol diagnostics.
+  final String? raw;
 }
 
 /// Reads `?challenge=v1:...` once at startup and removes it from the address
@@ -33,5 +36,6 @@ WebChallengeQuery takeWebChallengeQuery() {
   return WebChallengeQuery(
     present: true,
     payload: SharePayload.tryExtract(raw),
+    raw: raw,
   );
 }

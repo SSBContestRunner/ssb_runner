@@ -1,11 +1,11 @@
 import 'dart:convert';
 
-import 'share_json_node.dart';
-import 'share_protocol_limits.dart';
+import 'package:ssb_runner/training/share_protocol/share_json_node.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_limits.dart';
 
 /// Fatal envelope failure raised by the strict JSON lexer.
 class ShareJsonFatal implements Exception {
-  ShareJsonFatal(this.reason, this.path);
+  new(this.reason, this.path);
 
   /// `envelope` or `limit`.
   final String reason;
@@ -16,7 +16,7 @@ class ShareJsonFatal implements Exception {
 
 /// Strict JSON lexer with duplicate keys, limits and canonical numbers.
 class ShareJsonLexer {
-  ShareJsonLexer(this.source);
+  new(this.source);
 
   /// UTF-8 decoded JSON text.
   final String source;
@@ -39,7 +39,9 @@ class ShareJsonLexer {
   }
 
   ShareJsonNode _parseValue(int depth, String path) {
-    if (_pos >= source.length) throw ShareJsonFatal('envelope', path.isEmpty ? '/' : path);
+    if (_pos >= source.length) {
+      throw ShareJsonFatal('envelope', path.isEmpty ? '/' : path);
+    }
     final code = source.codeUnitAt(_pos);
     if (code == 0x7B) return _parseObject(depth, path);
     if (code == 0x5B) return _parseArray(depth, path);
@@ -240,8 +242,9 @@ class ShareJsonLexer {
     if (first >= 0xD800 && first <= 0xDBFF) {
       if (_tryLowSurrogate(path)) {
         final low = _lastLow;
-        buffer.writeCharCode(first);
-        buffer.writeCharCode(low);
+        buffer
+          ..writeCharCode(first)
+          ..writeCharCode(low);
         return;
       }
       issues.add(ShareJsonIssue(_scope(path), 'malformed'));
@@ -260,7 +263,8 @@ class ShareJsonLexer {
 
   bool _tryLowSurrogate(String path) {
     if (_pos + 6 > source.length) return false;
-    if (source.codeUnitAt(_pos) != 0x5C || source.codeUnitAt(_pos + 1) != 0x75) {
+    if (source.codeUnitAt(_pos) != 0x5C ||
+        source.codeUnitAt(_pos + 1) != 0x75) {
       return false;
     }
     final saved = _pos;
@@ -275,7 +279,9 @@ class ShareJsonLexer {
   }
 
   int _readHex4(String path) {
-    if (_pos + 4 > source.length) throw ShareJsonFatal('envelope', _scope(path));
+    if (_pos + 4 > source.length) {
+      throw ShareJsonFatal('envelope', _scope(path));
+    }
     var value = 0;
     for (var i = 0; i < 4; i++) {
       final digit = _hexValue(source.codeUnitAt(_pos++));
@@ -305,7 +311,8 @@ class ShareJsonLexer {
 
   bool _isDigit(int code) => code >= 0x30 && code <= 0x39;
 
-  bool _peek(int code) => _pos < source.length && source.codeUnitAt(_pos) == code;
+  bool _peek(int code) =>
+      _pos < source.length && source.codeUnitAt(_pos) == code;
 
   void _expect(int code, String path) {
     if (!_peek(code)) throw ShareJsonFatal('envelope', _scope(path));

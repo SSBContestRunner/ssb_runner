@@ -1,7 +1,7 @@
-import 'share_json_node.dart';
-import 'share_protocol_context.dart';
-import 'share_protocol_fields.dart';
-import 'share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_json_node.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_context.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_fields.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
 
 class ShareProtocolEffectAdjReader {
   static Map<String, Object?> read(
@@ -72,4 +72,3 @@ class ShareProtocolEffectFreqReader {
     return ShareFieldReader.read(ctx, element, data);
   }
 }
-

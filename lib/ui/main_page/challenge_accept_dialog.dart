@@ -7,8 +7,11 @@ import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/share_payload.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_input.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
 import 'package:ssb_runner/ui/main_page/challenge_display_info.dart';
 import 'package:ssb_runner/ui/main_page/challenge_payload_preview.dart';
+import 'package:ssb_runner/ui/main_page/share_protocol_preview.dart';
 
 Future<void> showChallengeAcceptDialog(BuildContext context) {
   return showDialog(
@@ -28,6 +31,7 @@ class _ChallengeAcceptDialog extends StatefulWidget {
 class _ChallengeAcceptDialogState extends State<_ChallengeAcceptDialog> {
   final TextEditingController _controller = TextEditingController();
   SharePayload? _payload;
+  ShareProtocolResult? _protocolResult;
   bool _parseFailed = false;
 
   @override
@@ -40,14 +44,25 @@ class _ChallengeAcceptDialogState extends State<_ChallengeAcceptDialog> {
     if (text.trim().isEmpty) {
       setState(() {
         _payload = null;
+        _protocolResult = null;
         _parseFailed = false;
       });
       return;
     }
     final parsed = SharePayload.tryExtract(text);
+    if (parsed != null) {
+      setState(() {
+        _payload = parsed;
+        _protocolResult = null;
+        _parseFailed = false;
+      });
+      return;
+    }
+    final protocol = ShareProtocolInputReader.readPaste(text);
     setState(() {
-      _payload = parsed;
-      _parseFailed = parsed == null;
+      _payload = null;
+      _protocolResult = protocol.readable ? protocol : null;
+      _parseFailed = !protocol.readable;
     });
   }
 
@@ -116,6 +131,10 @@ class _ChallengeAcceptDialogState extends State<_ChallengeAcceptDialog> {
               if (payload != null) ...[
                 const SizedBox(height: 12),
                 ChallengePayloadPreview(payload: payload),
+              ],
+              if (_protocolResult != null) ...[
+                const SizedBox(height: 12),
+                ShareProtocolReadonlyPreview(result: _protocolResult!),
               ],
               if (versionMismatch) ...[
                 const SizedBox(height: 8),

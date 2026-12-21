@@ -1,8 +1,8 @@
-import 'share_json_node.dart';
-import 'share_protocol_context.dart';
-import 'share_protocol_models.dart';
-import 'share_protocol_owner_rules.dart';
-import 'share_protocol_schema.dart';
+import 'package:ssb_runner/training/share_protocol/share_json_node.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_context.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_owner_rules.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_schema.dart';
 
 /// Reads registered fields of one element using registry metadata.
 abstract final class ShareFieldReader {
@@ -93,14 +93,15 @@ abstract final class ShareFieldReader {
     if (value == null) return;
     final error = _rangeError(ctx, element.typeId, rangeSpec, value, out);
     if (error != null) {
-      final diag = ShareProtocolDiagnostic(
-        path,
-        'range',
-        ctx.semanticOps(element.typeId),
-      )
-        ..value = value
-        ..max = error.max
-        ..invalidates = true;
+      final diag =
+          ShareProtocolDiagnostic(
+              path,
+              'range',
+              ctx.semanticOps(element.typeId),
+            )
+            ..value = value
+            ..max = error.max
+            ..invalidates = true;
       ctx.addDiag(diag, element);
       return;
     }
@@ -119,7 +120,7 @@ abstract final class ShareFieldReader {
     if (parts.length != 2) return null;
     final min = int.tryParse(parts[0]);
     if (min == null) return null;
-    int? max = int.tryParse(parts[1]);
+    var max = int.tryParse(parts[1]);
     int? reportedMax;
     if (max == null) {
       final maxKey = parts[1];
@@ -148,14 +149,15 @@ abstract final class ShareFieldReader {
       final spec = ShareProtocolSchema.field(element.typeId, key);
       if (spec == null || spec.presence != 'required') continue;
       if (dataNode.field(key) != null) continue;
-      final diag = ShareProtocolDiagnostic(
-        element.path,
-        'missing',
-        ctx.semanticOps(element.typeId),
-      )
-        ..field = key
-        ..invalidates = true
-        ..supportImpact = !(element.typeId == 'c' && key == 'gv');
+      final diag =
+          ShareProtocolDiagnostic(
+              element.path,
+              'missing',
+              ctx.semanticOps(element.typeId),
+            )
+            ..field = key
+            ..invalidates = true
+            ..supportImpact = !(element.typeId == 'c' && key == 'gv');
       ctx.addDiag(diag, element);
     }
   }
@@ -166,14 +168,15 @@ abstract final class ShareFieldReader {
     String path,
     String key,
   ) {
-    final diag = ShareProtocolDiagnostic(
-      path,
-      'unknown_value',
-      ctx.necessaryOps(element.typeId),
-    )
-      ..key = key
-      ..invalidates = false
-      ..supportImpact = true;
+    final diag =
+        ShareProtocolDiagnostic(
+            path,
+            'unknown_value',
+            ctx.necessaryOps(element.typeId),
+          )
+          ..key = key
+          ..invalidates = false
+          ..supportImpact = true;
     ctx.addDiag(diag, element);
   }
 
@@ -183,19 +186,20 @@ abstract final class ShareFieldReader {
     String path,
     String field,
   ) {
-    final diag = ShareProtocolDiagnostic(
-      path,
-      'malformed',
-      ctx.semanticOps(element.typeId),
-    )
-      ..field = field
-      ..invalidates = true;
+    final diag =
+        ShareProtocolDiagnostic(
+            path,
+            'malformed',
+            ctx.semanticOps(element.typeId),
+          )
+          ..field = field
+          ..invalidates = true;
     ctx.addDiag(diag, element);
   }
 }
 
 class _RangeFailure {
-  const _RangeFailure(this.max);
+  const new(this.max);
 
   final int? max;
 }

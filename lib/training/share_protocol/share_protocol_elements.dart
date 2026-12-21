@@ -1,11 +1,11 @@
-import 'share_json_lexer.dart';
-import 'share_json_node.dart';
-import 'share_protocol_context.dart';
-import 'share_protocol_difficulty.dart';
-import 'share_protocol_fields.dart';
-import 'share_protocol_limits.dart';
-import 'share_protocol_models.dart';
-import 'share_protocol_schema.dart';
+import 'package:ssb_runner/training/share_protocol/share_json_lexer.dart';
+import 'package:ssb_runner/training/share_protocol/share_json_node.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_context.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_difficulty.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_fields.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_limits.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_schema.dart';
 
 final RegExp _typePattern = RegExp(r'^[a-z][a-z0-9._-]{0,31}$');
 final RegExp _capabilityPattern = RegExp(r'^[a-z][a-z0-9._-]{0,47}$');
@@ -15,19 +15,10 @@ const Set<String> _requirementOps = <String>{'d', 's', 'c'};
 /// Reads the ordered element tree from the root `e` array.
 abstract final class ShareElementReader {
   /// Reads all top-level elements.
-  static void readAll(
-    ShareReadContext ctx,
-    List<ShareJsonNode> items,
-  ) {
+  static void readAll(ShareReadContext ctx, List<ShareJsonNode> items) {
     if (items.isEmpty) throw ShareJsonFatal('envelope', '/');
     for (var index = 0; index < items.length; index++) {
-      final element = _readElement(
-        ctx,
-        items[index],
-        '/e/$index',
-        1,
-        null,
-      );
+      final element = _readElement(ctx, items[index], '/e/$index', 1, null);
       ctx.topLevel.add(element);
       if (element.typeId == 'c') ctx.hasChallengeType = true;
     }
@@ -65,16 +56,13 @@ abstract final class ShareElementReader {
       element.known = false;
       return element;
     }
-    final typedElement = ShareProtocolElement(
-      typeId,
-      path,
-      <String, Object?>{},
-    )
+    final typedElement = ShareProtocolElement(typeId, path, <String, Object?>{})
       ..depth = depth
       ..known = true;
     ctx.register(typedElement);
     _readCommonKeys(ctx, typedElement, node, parent);
-    final knownLocally = ShareProtocolSchema.isKnownType(typeId) &&
+    final knownLocally =
+        ShareProtocolSchema.isKnownType(typeId) &&
         ctx.environment.supportedTypes.contains(typeId);
     if (!knownLocally) {
       _unknownType(ctx, typedElement, parent);
@@ -94,14 +82,15 @@ abstract final class ShareElementReader {
   ) {
     for (final entry in node.entries) {
       if (_commonKeys.contains(entry.key)) continue;
-      final diag = ShareProtocolDiagnostic(
-        '${element.path}/${entry.key}',
-        'unknown_value',
-        ctx.necessaryOps(element.typeId),
-      )
-        ..key = entry.key
-        ..invalidates = false
-        ..supportImpact = true;
+      final diag =
+          ShareProtocolDiagnostic(
+              '${element.path}/${entry.key}',
+              'unknown_value',
+              ctx.necessaryOps(element.typeId),
+            )
+            ..key = entry.key
+            ..invalidates = false
+            ..supportImpact = true;
       ctx.addDiag(diag, element);
     }
   }
@@ -112,14 +101,15 @@ abstract final class ShareElementReader {
     ShareProtocolElement? parent,
   ) {
     final underDifficulty = parent != null;
-    final diag = ShareProtocolDiagnostic(
-      element.path,
-      'unknown_type',
-      underDifficulty ? <String>['d', 's', 'c'] : <String>['view'],
-    )
-      ..type = element.typeId
-      ..invalidates = false
-      ..supportImpact = true;
+    final diag =
+        ShareProtocolDiagnostic(
+            element.path,
+            'unknown_type',
+            underDifficulty ? <String>['d', 's', 'c'] : <String>['view'],
+          )
+          ..type = element.typeId
+          ..invalidates = false
+          ..supportImpact = true;
     ctx.addDiag(diag, element);
     element.known = false;
     if (underDifficulty) ctx.hasUnknownEffect = true;
@@ -132,13 +122,14 @@ abstract final class ShareElementReader {
   ) {
     final dataNode = node.field('d');
     if (dataNode == null) {
-      final diag = ShareProtocolDiagnostic(
-        element.path,
-        'missing',
-        ctx.semanticOps(element.typeId),
-      )
-        ..field = 'd'
-        ..invalidates = true;
+      final diag =
+          ShareProtocolDiagnostic(
+              element.path,
+              'missing',
+              ctx.semanticOps(element.typeId),
+            )
+            ..field = 'd'
+            ..invalidates = true;
       ctx.addDiag(diag, element);
       return;
     }
@@ -212,14 +203,15 @@ abstract final class ShareElementReader {
       );
       return;
     }
-    final diag = ShareProtocolDiagnostic(
-      element.path,
-      'unknown_value',
-      ctx.necessaryOps(element.typeId),
-    )
-      ..key = 'e'
-      ..invalidates = false
-      ..supportImpact = true;
+    final diag =
+        ShareProtocolDiagnostic(
+            element.path,
+            'unknown_value',
+            ctx.necessaryOps(element.typeId),
+          )
+          ..key = 'e'
+          ..invalidates = false
+          ..supportImpact = true;
     ctx.addDiag(diag, element);
   }
 
@@ -238,15 +230,17 @@ abstract final class ShareElementReader {
       if (count < 2) return;
       for (final child in element.children) {
         if (child.typeId != typeId) continue;
-        final diag = ShareProtocolDiagnostic(
-          child.path,
-          'duplicate',
-          <String>['d', 's', 'c'],
-        )
-          ..type = typeId
-          ..invalidates = true;
-        ctx.addDiag(diag, child);
-        ctx.addDiag(diag, element);
+        final diag =
+            ShareProtocolDiagnostic(child.path, 'duplicate', <String>[
+                'd',
+                's',
+                'c',
+              ])
+              ..type = typeId
+              ..invalidates = true;
+        ctx
+          ..addDiag(diag, child)
+          ..addDiag(diag, element);
       }
     });
   }
@@ -262,37 +256,40 @@ abstract final class ShareElementReader {
     final parentId = parent.data['id'];
     final appliesTo = spec.appliesToDifficultyId;
     if (appliesTo != null && parentId != appliesTo) {
-      final diag = ShareProtocolDiagnostic(
-        child.path,
-        'conflict',
-        <String>['d', 's', 'c'],
-      )
-        ..field = 'id'
-        ..invalidates = false
-        ..supportImpact = true;
+      final diag =
+          ShareProtocolDiagnostic(child.path, 'conflict', <String>[
+              'd',
+              's',
+              'c',
+            ])
+            ..field = 'id'
+            ..invalidates = false
+            ..supportImpact = true;
       ctx.addDiag(diag, child);
     }
     final mode = spec.requiredMode;
     if (mode != null && parent.data['m'] != mode) {
-      final diag = ShareProtocolDiagnostic(
-        child.path,
-        'conflict',
-        <String>['d', 's', 'c'],
-      )
-        ..field = 'm'
-        ..invalidates = false
-        ..supportImpact = true;
+      final diag =
+          ShareProtocolDiagnostic(child.path, 'conflict', <String>[
+              'd',
+              's',
+              'c',
+            ])
+            ..field = 'm'
+            ..invalidates = false
+            ..supportImpact = true;
       ctx.addDiag(diag, child);
     }
     if ((child.typeId == 'leak' || child.typeId == 'spl') &&
         !siblingTypes.contains('adj')) {
-      final diag = ShareProtocolDiagnostic(
-        parent.path,
-        'missing',
-        <String>['d', 's', 'c'],
-      )
-        ..field = 'adj'
-        ..invalidates = true;
+      final diag =
+          ShareProtocolDiagnostic(parent.path, 'missing', <String>[
+              'd',
+              's',
+              'c',
+            ])
+            ..field = 'adj'
+            ..invalidates = true;
       ctx.addDiag(diag, parent);
     }
   }
@@ -336,14 +333,11 @@ abstract final class ShareElementReader {
     final path = '${element.path}/req/$op';
     final allowed = _allowedRequirementOps(element.typeId);
     if (!_requirementOps.contains(op)) {
-      final diag = ShareProtocolDiagnostic(
-        path,
-        'unknown_value',
-        <String>['view'],
-      )
-        ..key = op
-        ..invalidates = false
-        ..supportImpact = true;
+      final diag =
+          ShareProtocolDiagnostic(path, 'unknown_value', <String>['view'])
+            ..key = op
+            ..invalidates = false
+            ..supportImpact = true;
       ctx.addDiag(diag, element);
       return;
     }
@@ -374,22 +368,16 @@ abstract final class ShareElementReader {
     if (ctx.totalReqCount! > ShareProtocolLimits.reqTotal) {
       if (!ctx.reqTotalReported) {
         ctx.reqTotalReported = true;
-        final diag = ShareProtocolDiagnostic(
-          '/',
-          'limit',
-          <String>[op],
-        )..invalidates = true;
+        final diag = ShareProtocolDiagnostic('/', 'limit', <String>[op])
+          ..invalidates = true;
         ctx.addDiag(diag, element);
       }
       return;
     }
     if (index >= ShareProtocolLimits.reqPerElementPerOperation) {
       if (index == ShareProtocolLimits.reqPerElementPerOperation) {
-        final diag = ShareProtocolDiagnostic(
-          path,
-          'limit',
-          <String>[op],
-        )..invalidates = true;
+        final diag = ShareProtocolDiagnostic(path, 'limit', <String>[op])
+          ..invalidates = true;
         ctx.addDiag(diag, element);
       }
       return;
@@ -400,24 +388,15 @@ abstract final class ShareElementReader {
       return;
     }
     if (!seen.add(value)) {
-      final diag = ShareProtocolDiagnostic(
-        path,
-        'duplicate',
-        <String>[op],
-      )
+      final diag = ShareProtocolDiagnostic(path, 'duplicate', <String>[op])
         ..value = value
         ..invalidates = true;
       ctx.addDiag(diag, element);
       return;
     }
-    final list = element.requirements.putIfAbsent(op, () => <String>[]);
-    list.add(value);
+    element.requirements.putIfAbsent(op, () => <String>[]).add(value);
     if (ctx.environment.supportedCapabilities.contains(value)) return;
-    final diag = ShareProtocolDiagnostic(
-      path,
-      'capability',
-      <String>[op],
-    )
+    final diag = ShareProtocolDiagnostic(path, 'capability', <String>[op])
       ..capability = value
       ..invalidates = false
       ..supportImpact = false;

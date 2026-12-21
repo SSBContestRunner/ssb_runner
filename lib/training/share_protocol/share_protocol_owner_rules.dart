@@ -1,8 +1,8 @@
-import 'share_json_node.dart';
-import 'share_protocol_context.dart';
-import 'share_protocol_difficulty.dart';
-import 'share_protocol_models.dart';
-import 'share_protocol_schema.dart';
+import 'package:ssb_runner/training/share_protocol/share_json_node.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_context.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_difficulty.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_schema.dart';
 
 List<String> _domainList(Object? raw) {
   if (raw is! List<Object?>) return <String>[];
@@ -11,7 +11,7 @@ List<String> _domainList(Object? raw) {
 
 /// Owner-specific semantic rules beyond static field metadata.
 abstract final class ShareOwnerRules {
-  /// Applies semantic validation for [element.typeId].
+  /// Applies semantic validation for `element.typeId`.
   static void apply(
     ShareReadContext ctx,
     ShareProtocolElement element,
@@ -133,11 +133,7 @@ abstract final class ShareOwnerRules {
     final theme = data['th'];
     if (theme is String && theme != 'l' && theme != 'd') data.remove('th');
     if (node.field('l') == null && node.field('th') == null) {
-      final diag = ShareProtocolDiagnostic(
-        element.path,
-        'missing',
-        _viewOps,
-      )
+      final diag = ShareProtocolDiagnostic(element.path, 'missing', _viewOps)
         ..field = 'l'
         ..invalidates = true;
       ctx.addDiag(diag, element);
@@ -162,7 +158,14 @@ abstract final class ShareOwnerRules {
     final value = data[key];
     if (value is! String) return;
     if (allowed.contains(value)) return;
-    _unknownValue(ctx, element, data, key, value, ctx.semanticOps(element.typeId));
+    _unknownValue(
+      ctx,
+      element,
+      data,
+      key,
+      value,
+      ctx.semanticOps(element.typeId),
+    );
   }
 
   static void _unknownValue(
@@ -174,14 +177,11 @@ abstract final class ShareOwnerRules {
     List<String> ops,
   ) {
     data.remove(key);
-    final diag = ShareProtocolDiagnostic(
-      '${element.path}/d/$key',
-      'unknown_value',
-      ops,
-    )
-      ..value = value
-      ..invalidates = false
-      ..supportImpact = true;
+    final diag =
+        ShareProtocolDiagnostic('${element.path}/d/$key', 'unknown_value', ops)
+          ..value = value
+          ..invalidates = false
+          ..supportImpact = true;
     ctx.addDiag(diag, element);
   }
 
@@ -194,13 +194,15 @@ abstract final class ShareOwnerRules {
   ) {
     data.remove(key);
     final known = _isRegisteredResource(id);
-    final diag = ShareProtocolDiagnostic(
-      '${element.path}/d/$key',
-      known ? 'resource' : 'unknown_value',
-      ctx.necessaryOps('c'),
-    )..value = id;
-    diag.invalidates = false;
-    diag.supportImpact = true;
+    final diag =
+        ShareProtocolDiagnostic(
+            '${element.path}/d/$key',
+            known ? 'resource' : 'unknown_value',
+            ctx.necessaryOps('c'),
+          )
+          ..value = id
+          ..invalidates = false
+          ..supportImpact = true;
     ctx.addDiag(diag, element);
   }
 
@@ -231,13 +233,10 @@ abstract final class ShareOwnerRules {
     List<String> ops,
   ) {
     data.remove(key);
-    final diag = ShareProtocolDiagnostic(
-      '${element.path}/d/$key',
-      'malformed',
-      ops,
-    )
-      ..field = key
-      ..invalidates = true;
+    final diag =
+        ShareProtocolDiagnostic('${element.path}/d/$key', 'malformed', ops)
+          ..field = key
+          ..invalidates = true;
     ctx.addDiag(diag, element);
   }
 

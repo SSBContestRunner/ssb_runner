@@ -1,6 +1,6 @@
-import 'share_json_node.dart';
-import 'share_protocol_limits.dart';
-import 'share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_json_node.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_limits.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
 
 const List<String> _retiredIds = <String>['practice/1'];
 const Map<String, String> _reasons = <String, String>{
@@ -25,14 +25,11 @@ abstract final class ShareLegacyAdapter {
     result.legacy = legacy;
     final rootVersion = raw['v'];
     final version = rootVersion is int ? rootVersion : 0;
-    legacy.version = version;
-    legacy.format = version == 2 ? 'v2' : 'v1';
+    legacy
+      ..version = version
+      ..format = version == 2 ? 'v2' : 'v1';
     final hasE = raw.containsKey('e');
-    final markerConflict = _markerConflict(
-      markerVersion,
-      rootVersion,
-      hasE,
-    );
+    final markerConflict = _markerConflict(markerVersion, rootVersion, hasE);
     if (markerConflict) {
       _fillConflict(result, legacy);
       return result;
@@ -113,30 +110,30 @@ abstract final class ShareLegacyAdapter {
     result
       ..diagnostics = <ShareProtocolDiagnostic>[diag]
       ..summary = legacy.conclusion == 'conflict' ? 'invalid' : 'supported'
-      ..validity = legacy.conclusion == 'conflict'
-          ? 'invalid'
-          : 'verified'
+      ..validity = legacy.conclusion == 'conflict' ? 'invalid' : 'verified'
       ..support = 'full'
       ..canForward = forward && legacy.readable
-      ..display = _displayFor(legacy.raw);
-    result.operations = <String, String>{
-      'view': legacy.readable
-          ? ShareProtocolLimits.available
-          : ShareProtocolLimits.dataError,
-      'forward': forward && legacy.readable
-          ? ShareProtocolLimits.available
-          : ShareProtocolLimits.notApplicable,
-      'savePoster': legacy.readable
-          ? ShareProtocolLimits.available
-          : ShareProtocolLimits.notApplicable,
-      'd': _opFor(legacy.conclusion),
-      's': _opFor(legacy.conclusion),
-      'c': _opFor(legacy.conclusion),
-    };
+      ..display = _displayFor(legacy.raw)
+      ..operations = <String, String>{
+        'view': legacy.readable
+            ? ShareProtocolLimits.available
+            : ShareProtocolLimits.dataError,
+        'forward': forward && legacy.readable
+            ? ShareProtocolLimits.available
+            : ShareProtocolLimits.notApplicable,
+        'savePoster': legacy.readable
+            ? ShareProtocolLimits.available
+            : ShareProtocolLimits.notApplicable,
+        'd': _opFor(legacy.conclusion),
+        's': _opFor(legacy.conclusion),
+        'c': _opFor(legacy.conclusion),
+      };
   }
 
   static String _opFor(String conclusion) {
-    if (conclusion == 'legacy_missing') return ShareProtocolLimits.legacyMissing;
+    if (conclusion == 'legacy_missing') {
+      return ShareProtocolLimits.legacyMissing;
+    }
     if (conclusion == 'retired') return ShareProtocolLimits.retired;
     return ShareProtocolLimits.dataError;
   }

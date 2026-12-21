@@ -1,15 +1,15 @@
-import 'share_json_lexer.dart';
-import 'share_json_node.dart';
-import 'share_protocol_codec.dart';
-import 'share_protocol_context.dart';
-import 'share_protocol_display.dart';
-import 'share_protocol_elements.dart';
-import 'share_protocol_environment.dart';
-import 'share_protocol_issues.dart';
-import 'share_protocol_legacy.dart';
-import 'share_protocol_limits.dart';
-import 'share_protocol_models.dart';
-import 'share_protocol_results.dart';
+import 'package:ssb_runner/training/share_protocol/share_json_lexer.dart';
+import 'package:ssb_runner/training/share_protocol/share_json_node.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_codec.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_context.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_display.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_elements.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_environment.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_issues.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_legacy.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_limits.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_results.dart';
 
 /// Public entry point for reading new and historical share messages.
 abstract final class ShareProtocolReader {
@@ -56,7 +56,8 @@ abstract final class ShareProtocolReader {
     final rootHasE = root.field('e') != null;
     final versionNode = root.field('v');
     final hasV = versionNode != null;
-    if (hasV && versionNode.kind == ShareJsonKind.number &&
+    if (hasV &&
+        versionNode.kind == ShareJsonKind.number &&
         versionNode.intValue == null) {
       return _fatal(token, inputKind, 'envelope', message: 'Bad v marker.');
     }
@@ -97,22 +98,17 @@ abstract final class ShareProtocolReader {
         );
       }
       final raw = shareRawFromJsonNode(root);
-      final legacy = ShareLegacyAdapter.fromRaw(
-        raw,
-        markerVersion: markerVersion,
-        behaviorId: behaviorId,
-      )..token = token
-        ..inputKind = inputKind;
+      final legacy =
+          ShareLegacyAdapter.fromRaw(
+              raw,
+              markerVersion: markerVersion,
+              behaviorId: behaviorId,
+            )
+            ..token = token
+            ..inputKind = inputKind;
       return legacy;
     }
-    return _readNew(
-      token,
-      inputKind,
-      root,
-      lexer.issues,
-      env,
-      envelope.bytes,
-    );
+    return _readNew(token, inputKind, root, lexer.issues, env, envelope.bytes);
   }
 
   static ShareProtocolResult _readNew(
@@ -176,20 +172,18 @@ abstract final class ShareProtocolReader {
       ..display = ShareProtocolDisplay.build(ctx, token);
   }
 
-  static void _readUnknownRootKeys(
-    ShareReadContext ctx,
-    ShareJsonNode root,
-  ) {
+  static void _readUnknownRootKeys(ShareReadContext ctx, ShareJsonNode root) {
     for (final entry in root.entries) {
       if (entry.key == 'e') continue;
-      final diag = ShareProtocolDiagnostic(
-        '/${entry.key}',
-        'unknown_value',
-        <String>['d', 's', 'c'],
-      )
-        ..key = entry.key
-        ..invalidates = false
-        ..supportImpact = true;
+      final diag =
+          ShareProtocolDiagnostic('/${entry.key}', 'unknown_value', <String>[
+              'd',
+              's',
+              'c',
+            ])
+            ..key = entry.key
+            ..invalidates = false
+            ..supportImpact = true;
       ctx.addDiag(diag);
     }
   }
@@ -217,20 +211,22 @@ abstract final class ShareProtocolReader {
     final grouped = <String, List<ShareProtocolElement>>{};
     for (final element in ctx.topLevel) {
       if (!element.known) continue;
-      grouped.putIfAbsent(element.typeId, () => <ShareProtocolElement>[])
+      grouped
+          .putIfAbsent(element.typeId, () => <ShareProtocolElement>[])
           .add(element);
     }
     for (final entry in grouped.entries) {
       if (entry.value.length < 2) continue;
       ctx.messageInvalid = true;
       for (final element in entry.value) {
-        final diag = ShareProtocolDiagnostic(
-          element.path,
-          'duplicate',
-          ctx.duplicateDataOps(element.typeId),
-        )
-          ..type = element.typeId
-          ..invalidates = true;
+        final diag =
+            ShareProtocolDiagnostic(
+                element.path,
+                'duplicate',
+                ctx.duplicateDataOps(element.typeId),
+              )
+              ..type = element.typeId
+              ..invalidates = true;
         ctx.addDiag(diag, element);
       }
     }
@@ -251,11 +247,11 @@ abstract final class ShareProtocolReader {
         difficulty.data['m'] != null &&
         settings.data['m'] != difficulty.data['m']) {
       ctx.addDiag(
-        ShareProtocolDiagnostic(
-          settings.path,
-          'conflict',
-          <String>['d', 's', 'c'],
-        )
+        ShareProtocolDiagnostic(settings.path, 'conflict', <String>[
+            'd',
+            's',
+            'c',
+          ])
           ..field = 'm'
           ..invalidates = false
           ..supportImpact = false,

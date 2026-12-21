@@ -1,6 +1,6 @@
-import 'share_protocol_context.dart';
-import 'share_protocol_limits.dart';
-import 'share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_context.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_limits.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
 
 /// Computes operation verdicts and parse summary dimensions.
 abstract final class ShareResultEvaluator {
@@ -47,8 +47,9 @@ abstract final class ShareResultEvaluator {
 
   static String _diagnosticResult(ShareProtocolDiagnostic diag) {
     return switch (diag.reason) {
-      'unknown_type' || 'unknown_value' || 'capability' =>
-        ShareProtocolLimits.upgradeRequired,
+      'unknown_type' ||
+      'unknown_value' ||
+      'capability' => ShareProtocolLimits.upgradeRequired,
       'resource' => ShareProtocolLimits.resourceUnavailable,
       'carrier' => ShareProtocolLimits.carrierLimit,
       'limit' => ShareProtocolLimits.upgradeRequired,
@@ -91,7 +92,8 @@ abstract final class ShareResultEvaluator {
         .toList(growable: false);
     if (invalidating.isNotEmpty) {
       final known = ctx.topLevel.where((element) => element.known).toList();
-      final allInvalid = known.isNotEmpty &&
+      final allInvalid =
+          known.isNotEmpty &&
           known.every(
             (element) =>
                 element.diagnostics.any((diag) => diag.invalidates) ||

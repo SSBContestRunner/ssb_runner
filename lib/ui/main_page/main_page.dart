@@ -11,6 +11,7 @@ import 'package:ssb_runner/ui/main_page/main_page_first_launch.dart';
 import 'package:ssb_runner/ui/main_page/main_page_layout.dart';
 import 'package:ssb_runner/ui/main_page/main_page_single_instance.dart';
 import 'package:ssb_runner/ui/main_page/main_page_update_reactions.dart';
+import 'package:ssb_runner/ui/main_page/share_protocol_preview.dart';
 
 class MainPage extends ConsumerStatefulWidget {
   const new({
@@ -105,6 +106,19 @@ class _MainPageState extends ConsumerState<MainPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(shareProtocolPreviewProvider, (previous, result) {
+      if (result == null) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (_) => ShareProtocolPreviewDialog(result: result),
+        );
+        if (mounted) {
+          ref.read(shareProtocolPreviewProvider.notifier).clear(result);
+        }
+      });
+    });
     ref.listen(sessionPhaseProvider, (previous, phase) {
       _singleInstance.trackSessionPhase(phase);
     });

@@ -1,6 +1,6 @@
 /// One diagnosed issue at a JSON pointer path.
 class ShareProtocolDiagnostic {
-  ShareProtocolDiagnostic(this.path, this.reason, this.affectedOperations);
+  new(this.path, this.reason, this.affectedOperations);
 
   /// Zero-based JSON pointer of the offending scope (`/` for the document).
   final String path;
@@ -54,7 +54,7 @@ class ShareProtocolDiagnostic {
 
 /// One validated element in the ordered tree.
 class ShareProtocolElement {
-  ShareProtocolElement(this.typeId, this.path, this.data);
+  new(this.typeId, this.path, this.data);
 
   /// Registered or unknown type ID.
   final String typeId;
@@ -128,7 +128,7 @@ class ShareProtocolResult {
   /// All diagnostics in input order.
   List<ShareProtocolDiagnostic> diagnostics = <ShareProtocolDiagnostic>[];
 
-  /// Per-operation result strings keyed by [ShareProtocolLimits.operationKeys].
+  /// Per-operation result strings keyed by `ShareProtocolLimits.operationKeys`.
   Map<String, String> operations = <String, String>{};
 
   /// Phase 1 UI projection (config operations preview only).
@@ -165,7 +165,7 @@ class ShareProtocolResult {
 
 /// Carrier capacity projection for a token of [tokenChars] characters.
 class ShareProtocolCarrierVerdict {
-  ShareProtocolCarrierVerdict(this.carrier, this.limit, this.tokenChars);
+  new(this.carrier, this.limit, this.tokenChars);
 
   /// Carrier identifier: `saveQr`, `posterQr` or `textLink`.
   final String carrier;
@@ -186,11 +186,14 @@ class ShareProtocolCarrierVerdict {
   ShareProtocolDiagnostic? get diagnostic {
     if (fits) return null;
     if (carrier == 'textLink') {
-      return ShareProtocolDiagnostic(
-        '/',
-        'limit',
-        <String>['view', 'forward', 'savePoster', 'd', 's', 'c'],
-      );
+      return ShareProtocolDiagnostic('/', 'limit', <String>[
+        'view',
+        'forward',
+        'savePoster',
+        'd',
+        's',
+        'c',
+      ]);
     }
     return ShareProtocolDiagnostic('/', 'carrier', <String>['forward']);
   }

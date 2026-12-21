@@ -1,8 +1,8 @@
-import 'share_json_node.dart';
-import 'share_protocol_context.dart';
-import 'share_protocol_fingerprint.dart';
-import 'share_protocol_models.dart';
-import 'share_protocol_schema.dart';
+import 'package:ssb_runner/training/share_protocol/share_json_node.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_context.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_fingerprint.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_schema.dart';
 
 const List<String> _officialPresets = <String>[
   'beginner',
@@ -72,7 +72,7 @@ abstract final class ShareDifficultyValidator {
 }
 
 class _DifficultyState {
-  _DifficultyState(this.ctx, this.element, this.node, this.data);
+  new(this.ctx, this.element, this.node, this.data);
 
   final ShareReadContext ctx;
   final ShareProtocolElement element;
@@ -169,14 +169,11 @@ class _DifficultyState {
       }
       final want = _id == 'custom' ? custom : official;
       if (value != want) {
-        final diag = ShareProtocolDiagnostic(
-          path,
-          'conflict',
-          <String>['d', 's', 'c'],
-        )
-          ..field = 'rng'
-          ..invalidates = false
-          ..supportImpact = true;
+        final diag =
+            ShareProtocolDiagnostic(path, 'conflict', <String>['d', 's', 'c'])
+              ..field = 'rng'
+              ..invalidates = false
+              ..supportImpact = true;
         ctx.addDiag(diag, element);
         return;
       }
@@ -222,14 +219,15 @@ class _DifficultyState {
     final letters = data['letters'];
     if (letters is! int) return;
     if (letters == 20 || letters == 30 || letters == 40) return;
-    final diag = ShareProtocolDiagnostic(
-      '${element.path}/d/letters',
-      'range',
-      <String>['d', 's', 'c'],
-    )
-      ..field = 'letters'
-      ..value = letters
-      ..invalidates = true;
+    final diag =
+        ShareProtocolDiagnostic('${element.path}/d/letters', 'range', <String>[
+            'd',
+            's',
+            'c',
+          ])
+          ..field = 'letters'
+          ..value = letters
+          ..invalidates = true;
     ctx.addDiag(diag, element);
     data.remove('letters');
   }
@@ -243,73 +241,63 @@ class _DifficultyState {
   }
 
   void _missing(String field) {
-    final diag = ShareProtocolDiagnostic(
-      element.path,
-      'missing',
-      <String>['d', 's', 'c'],
-    )
-      ..field = field
-      ..invalidates = true;
+    final diag =
+        ShareProtocolDiagnostic(element.path, 'missing', <String>[
+            'd',
+            's',
+            'c',
+          ])
+          ..field = field
+          ..invalidates = true;
     ctx.addDiag(diag, element);
   }
 
   void _conflictField(String key) {
-    final diag = ShareProtocolDiagnostic(
-      '${element.path}/d/$key',
-      'conflict',
-      <String>['d', 's', 'c'],
-    )
-      ..field = key
-      ..invalidates = false
-      ..supportImpact = true;
+    final diag =
+        ShareProtocolDiagnostic('${element.path}/d/$key', 'conflict', <String>[
+            'd',
+            's',
+            'c',
+          ])
+          ..field = key
+          ..invalidates = false
+          ..supportImpact = true;
     ctx.addDiag(diag, element);
     data.remove(key);
   }
 
   void _unknown(String key, Object value, String path) {
-    final diag = ShareProtocolDiagnostic(
-      path,
-      'unknown_value',
-      <String>['d', 's', 'c'],
-    )
-      ..value = value
-      ..invalidates = false
-      ..supportImpact = true;
+    final diag =
+        ShareProtocolDiagnostic(path, 'unknown_value', <String>['d', 's', 'c'])
+          ..value = value
+          ..invalidates = false
+          ..supportImpact = true;
     ctx.addDiag(diag, element);
   }
 
   void _unknownAt(String path, String key) {
-    final diag = ShareProtocolDiagnostic(
-      path,
-      'unknown_value',
-      <String>['d', 's', 'c'],
-    )
-      ..key = key
-      ..invalidates = false
-      ..supportImpact = true;
+    final diag =
+        ShareProtocolDiagnostic(path, 'unknown_value', <String>['d', 's', 'c'])
+          ..key = key
+          ..invalidates = false
+          ..supportImpact = true;
     ctx.addDiag(diag, element);
   }
 
   void _unknownAtValue(String path, int value) {
-    final diag = ShareProtocolDiagnostic(
-      path,
-      'unknown_value',
-      <String>['d', 's', 'c'],
-    )
-      ..value = value
-      ..invalidates = false
-      ..supportImpact = true;
+    final diag =
+        ShareProtocolDiagnostic(path, 'unknown_value', <String>['d', 's', 'c'])
+          ..value = value
+          ..invalidates = false
+          ..supportImpact = true;
     ctx.addDiag(diag, element);
   }
 
   void _malformedAt(String path, String field) {
-    final diag = ShareProtocolDiagnostic(
-      path,
-      'malformed',
-      <String>['d', 's', 'c'],
-    )
-      ..field = field
-      ..invalidates = true;
+    final diag =
+        ShareProtocolDiagnostic(path, 'malformed', <String>['d', 's', 'c'])
+          ..field = field
+          ..invalidates = true;
     ctx.addDiag(diag, element);
   }
 }

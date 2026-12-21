@@ -3,12 +3,12 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
-import 'share_protocol_limits.dart';
-import 'share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_limits.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
 
 /// Fatal envelope error produced while decoding a share token.
 class ShareProtocolEnvelopeException implements Exception {
-  ShareProtocolEnvelopeException(this.reason, [this.path = '/']);
+  new(this.reason, [this.path = '/']);
 
   /// `envelope` or `limit`.
   final String reason;
@@ -22,7 +22,7 @@ class ShareProtocolEnvelopeException implements Exception {
 
 /// Successfully inflated and UTF-8 decoded token payload.
 class ShareProtocolEnvelope {
-  ShareProtocolEnvelope(this.rawJson, this.bytes);
+  new(this.rawJson, this.bytes);
 
   /// JSON text ready for the strict lexer.
   final String rawJson;
@@ -32,11 +32,11 @@ class ShareProtocolEnvelope {
 }
 
 class _InflateTooLarge implements Exception {
-  const _InflateTooLarge();
+  const new();
 }
 
 class _BoundedOutput extends OutputMemoryStream {
-  _BoundedOutput(this.limit) : super(size: limit);
+  new(this.limit) : super(size: limit);
 
   final int limit;
 
@@ -124,11 +124,7 @@ abstract final class ShareProtocolCodec {
     final input = InputMemoryStream(bytes);
     final output = _BoundedOutput(ShareProtocolLimits.jsonUtf8Bytes);
     try {
-      final inflate = Inflate.stream(
-        input,
-        output: output,
-        throwOnError: true,
-      );
+      final inflate = Inflate.stream(input, output: output, throwOnError: true);
       if (!inflate.isFinished || !input.isEOS) {
         throw ShareProtocolEnvelopeException('envelope');
       }
@@ -136,7 +132,7 @@ abstract final class ShareProtocolCodec {
       throw ShareProtocolEnvelopeException('limit');
     } on ShareProtocolEnvelopeException {
       rethrow;
-    } catch (_) {
+    } on Object catch (_) {
       throw ShareProtocolEnvelopeException('envelope');
     }
     return output.getBytes();

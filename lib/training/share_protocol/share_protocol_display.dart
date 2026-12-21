@@ -1,14 +1,11 @@
-import 'share_protocol_context.dart';
-import 'share_protocol_limits.dart';
-import 'share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_context.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_limits.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
 
 /// Builds the safe display model from known element fields.
 abstract final class ShareProtocolDisplay {
   /// Builds display fields for a parsed new-protocol message.
-  static Map<String, Object?> build(
-    ShareReadContext ctx,
-    String? token,
-  ) {
+  static Map<String, Object?> build(ShareReadContext ctx, String? token) {
     final out = <String, Object?>{};
     final top = ctx.topLevel;
     final result = _first(top, 'r');
@@ -158,7 +155,10 @@ abstract final class ShareProtocolDisplay {
   ) {
     final score = versus.data['sc'];
     if (score is int) out['versusScore'] = score;
-    final blocked = versus.data['ok'] is! int || (versus.data['q'] is int && (versus.data['ok'] as int) > (versus.data['q'] as int));
+    final blocked =
+        versus.data['ok'] is! int ||
+        (versus.data['q'] is int &&
+            (versus.data['ok']! as int) > (versus.data['q']! as int));
     final invalid = versus.diagnostics.any((diag) => diag.invalidates);
     out['versusVisible'] = score is int && !invalid && !blocked;
   }

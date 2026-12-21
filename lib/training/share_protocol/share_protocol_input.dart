@@ -1,18 +1,18 @@
 import 'dart:convert';
 
-import 'share_protocol_environment.dart';
-import 'share_protocol_limits.dart';
-import 'share_protocol_models.dart';
-import 'share_protocol_reader.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_environment.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_limits.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_reader.dart';
 
 final RegExp _bareToken = RegExp(r'^[A-Za-z0-9_-]+$');
 final RegExp _markerPattern = RegExp(
-  r'SSB-SHARE:([A-Za-z0-9_-]+)|SSB-CHALLENGE-v([12]):([A-Za-z0-9_-]+)',
+  'SSB-SHARE:([A-Za-z0-9_-]+)|SSB-CHALLENGE-v([12]):([A-Za-z0-9_-]+)',
 );
 final RegExp _urlPattern = RegExp(r'https?://[^\s]+');
 
 class _Candidate {
-  _Candidate(this.position, this.token, this.marker, this.isUrl);
+  new(this.position, this.token, this.marker, this.isUrl);
   final int position;
   final String token;
   final String marker;
@@ -31,7 +31,9 @@ abstract final class ShareProtocolInputReader {
     final fragment = hashIndex < 0 ? '' : url.substring(hashIndex + 1);
     final beforeHash = hashIndex < 0 ? url : url.substring(0, hashIndex);
     final questionIndex = beforeHash.indexOf('?');
-    final query = questionIndex < 0 ? '' : beforeHash.substring(questionIndex + 1);
+    final query = questionIndex < 0
+        ? ''
+        : beforeHash.substring(questionIndex + 1);
     final payloads = <_UrlPayload>[];
     _collectFragmentPayloads(fragment, payloads);
     _collectQueryPayloads(query, payloads);
@@ -155,10 +157,7 @@ abstract final class ShareProtocolInputReader {
     }
   }
 
-  static void _collectQueryPayloads(
-    String query,
-    List<_UrlPayload> payloads,
-  ) {
+  static void _collectQueryPayloads(String query, List<_UrlPayload> payloads) {
     for (final part in query.split('&')) {
       if (part.isEmpty) continue;
       final eq = part.indexOf('=');
@@ -228,7 +227,7 @@ abstract final class ShareProtocolInputReader {
 }
 
 class _UrlPayload {
-  _UrlPayload(this.token, this.marker);
+  new(this.token, this.marker);
   final String token;
   final String marker;
 }

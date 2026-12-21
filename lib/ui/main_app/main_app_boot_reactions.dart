@@ -10,7 +10,9 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app/main_app_bootstrap.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
+import 'package:ssb_runner/training/share_protocol/share_protocol_input.dart';
 import 'package:ssb_runner/ui/main_app/deferred_ui_prefetch.dart';
+import 'package:ssb_runner/ui/main_page/share_protocol_preview.dart';
 import 'package:ssb_runner/ui/theme/app_fonts.dart';
 import 'package:toastification/toastification.dart';
 
@@ -92,6 +94,15 @@ class MainAppBootReactions {
     }
     final payload = query.payload;
     if (payload == null) {
+      final preview = ShareProtocolInputReader.readText(query.raw ?? '');
+      if (preview.readable) {
+        ref.read(shareProtocolPreviewProvider.notifier).preview = preview;
+        _showChallengeToast(
+          AppL10n.current.shareWebChallengeLoaded,
+          ToastificationType.info,
+        );
+        return;
+      }
       _showChallengeToast(
         AppL10n.current.shareWebChallengeFailed,
         ToastificationType.warning,
