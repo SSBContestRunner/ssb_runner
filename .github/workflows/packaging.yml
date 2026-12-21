@@ -252,6 +252,63 @@ jobs:
           path: build/packaging-dry-run/**
           if-no-files-found: ignore
 
+  # In-run fallback when macos-latest (macos-26-arm64) hits GitHub's 15-minute
+  # runner-acquisition timeout and is cancelled before CI Gate runs.
+  validate-packaging-macos-retry:
+    name: Validate packaging (macos) retry
+    needs: [packaging-contract, validate-packaging-macos]
+    if: >-
+      always() && !cancelled() &&
+      inputs.run_validate_packaging_macos &&
+      needs.packaging-contract.result == 'success' &&
+      needs.validate-packaging-macos.result == 'cancelled'
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Dart
+        uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: stable
+
+      - name: Install appdmg
+        run: npm install -g appdmg
+
+      - name: Install dry-run dependencies
+        working-directory: tool/packaging/dry_run
+        run: dart pub get
+
+      - name: Dry-run the dmg maker (appdmg + hdiutil)
+        working-directory: tool/packaging/dry_run
+        run: dart run bin/dry_run_packaging.dart --platform=macos --keep-artifact
+
+      - name: Compare the dry-run artifact size
+        shell: bash
+        run: |
+          set -euo pipefail
+          dmg=$(find build/packaging-dry-run/macos/dist -name '*.dmg' -type f -print -quit)
+          if [ -z "$dmg" ]; then
+            echo "::error::the dry run produced no dmg artifact"
+            exit 1
+          fi
+          python3 tool/ci/check_binary_size.py \
+            --artifact "macos-dry-run=$dmg" \
+            --baseline tool/ci/binary_size_baseline.json \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up the dry-run work directory
+        shell: bash
+        run: rm -rf build/packaging-dry-run
+
+      - name: Upload packaging evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packaging-dry-run-macos
+          path: build/packaging-dry-run/**
+          if-no-files-found: ignore
+
   # Always runs when the caller enters this reusable workflow, even after a
   # child failure, and returns a manifest covering every packaging task ID.
   # CI Gate validates this manifest against the trusted task list, the plan and
@@ -263,6 +320,7 @@ jobs:
       - validate-packaging-windows
       - validate-packaging-linux
       - validate-packaging-macos
+      - validate-packaging-macos-retry
     if: always()
     runs-on: ubuntu-latest
     env:
@@ -271,6 +329,7 @@ jobs:
       TASK_VALIDATE_PACKAGING_WINDOWS: ${{ needs.validate-packaging-windows.result }}
       TASK_VALIDATE_PACKAGING_LINUX: ${{ needs.validate-packaging-linux.result }}
       TASK_VALIDATE_PACKAGING_MACOS: ${{ needs.validate-packaging-macos.result }}
+      TASK_VALIDATE_PACKAGING_MACOS_RETRY: ${{ needs.validate-packaging-macos-retry.result }}
     outputs:
       results: ${{ steps.collect.outputs.results }}
     steps:
@@ -283,6 +342,7 @@ jobs:
           import json
           import os
           import sys
+          from pathlib import Path
 
           ids = os.environ["TASK_IDS"].split()
           results = {}
@@ -298,6 +358,36 @@ jobs:
                   file=sys.stderr,
               )
               raise SystemExit(1)
+
+          upload_fallback = False
+          recovered = []
+          if results.get("validate_packaging_macos") == "cancelled":
+              upload_fallback = True
+              retry = os.environ.get("TASK_VALIDATE_PACKAGING_MACOS_RETRY", "").strip()
+              if retry == "success":
+                  results["validate_packaging_macos"] = "success"
+                  recovered.append("validate_packaging_macos")
+              elif retry in {"failure", "cancelled"}:
+                  results["validate_packaging_macos"] = retry
+
+          if upload_fallback:
+              out = Path("ci-group-results/results.json")
+              out.parent.mkdir(parents=True, exist_ok=True)
+              out.write_text(
+                  json.dumps(
+                      {"tasks": results, "recovered": recovered},
+                      separators=(",", ":"),
+                  )
+                  + "\n",
+                  encoding="utf-8",
+              )
+
+          output_path = os.environ.get("GITHUB_OUTPUT", "").strip()
+          if output_path:
+              with open(output_path, "a", encoding="utf-8") as handle:
+                  handle.write(
+                      f"upload_fallback={'true' if upload_fallback else 'false'}\n"
+                  )
           print(json.dumps(results, separators=(",", ":")))
           PY
           )
@@ -315,3 +405,12 @@ jobs:
               print(f"| `{task_id}` | {result} |")
           PY
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload fallback packaging results
+        if: steps.collect.outputs.upload_fallback == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-group-packaging-${{ github.run_id }}
+          path: ci-group-results/results.json
+          overwrite: true
+          retention-days: 7

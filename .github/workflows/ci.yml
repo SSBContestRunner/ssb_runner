@@ -192,6 +192,7 @@ jobs:
       GROUP_TASKS_COMPILE: ${{ needs.compile.outputs.results }}
       GROUP_RESULT_PACKAGING: ${{ needs.packaging.result }}
       GROUP_TASKS_PACKAGING: ${{ needs.packaging.outputs.results }}
+      CI_GROUP_RESULTS_DIR: ci-group-results
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -207,6 +208,22 @@ jobs:
         with:
           name: ${{ needs.change-detection.outputs.plan_artifact }}
           path: ci-plan
+
+      - name: Download compile fallback results
+        if: always() && !cancelled() && needs.compile.result == 'abandoned'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-group-compile-${{ github.run_id }}
+          path: ci-group-results/compile
+
+      - name: Download packaging fallback results
+        if: always() && !cancelled() && needs.packaging.result == 'abandoned'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-group-packaging-${{ github.run_id }}
+          path: ci-group-results/packaging
 
       - name: Enforce CI Gate
         if: always() && !cancelled()

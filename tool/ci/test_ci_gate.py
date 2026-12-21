@@ -533,9 +533,7 @@ class GateTest(unittest.TestCase):
             evaluation["blockers"],
         )
         self.assertFalse(
-            any(
-                "unknown invocation result" in item for item in evaluation["blockers"]
-            ),
+            any("unknown invocation result" in item for item in evaluation["blockers"]),
             evaluation["blockers"],
         )
         rows = {row["id"]: row for row in evaluation["rows"]}
@@ -569,6 +567,107 @@ class GateTest(unittest.TestCase):
             "no failed or cancelled task",
             evaluation["blockers"],
         )
+
+    def test_abandoned_group_with_fallback_manifest(self) -> None:
+        plan = self.make_plan(
+            {
+                "static_analysis",
+                "test_and_coverage",
+                "compile_windows",
+                "compile_linux",
+                "compile_macos",
+            }
+        )
+        base_env = self.make_env(plan)
+        base_env["GROUP_RESULT_COMPILE"] = "abandoned"
+        base_env.pop("GROUP_TASKS_COMPILE", None)
+
+        with tempfile.TemporaryDirectory() as directory:
+            fallback_path = Path(directory) / "compile" / "results.json"
+            fallback_path.parent.mkdir(parents=True, exist_ok=True)
+            env = dict(base_env, CI_GROUP_RESULTS_DIR=directory)
+
+            # 1. Valid macOS retry recovery passes CI Gate.
+            fallback_path.write_text(
+                json.dumps(
+                    {
+                        "tasks": {
+                            "compile_windows": "success",
+                            "compile_linux": "success",
+                            "compile_macos": "success",
+                        },
+                        "recovered": ["compile_macos"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            evaluation = self.evaluate(plan, env=env)
+            self.assertEqual(evaluation["result"], "pass", evaluation["blockers"])
+            rows = {row["id"]: row for row in evaluation["rows"]}
+            self.assertEqual(rows["compile_macos"]["actual"], "success")
+
+            # 2. Failed retry keeps exact per-task statuses and blocks.
+            fallback_path.write_text(
+                json.dumps(
+                    {
+                        "tasks": {
+                            "compile_windows": "success",
+                            "compile_linux": "success",
+                            "compile_macos": "cancelled",
+                        },
+                        "recovered": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            evaluation = self.evaluate(plan, env=env)
+            self.assertEqual(evaluation["result"], "blocked")
+            rows = {row["id"]: row for row in evaluation["rows"]}
+            self.assertEqual(rows["compile_windows"]["actual"], "success")
+            self.assertEqual(rows["compile_linux"]["actual"], "success")
+            self.assertEqual(rows["compile_macos"]["actual"], "cancelled")
+
+            # 3. Non-retryable task listed in recovered blocks.
+            fallback_path.write_text(
+                json.dumps(
+                    {
+                        "tasks": {
+                            "compile_windows": "success",
+                            "compile_linux": "success",
+                            "compile_macos": "success",
+                        },
+                        "recovered": ["compile_linux"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            evaluation = self.evaluate(plan, env=env)
+            self.assertEqual(evaluation["result"], "blocked")
+            self.assertTrue(
+                any("non-retryable" in item for item in evaluation["blockers"]),
+                evaluation["blockers"],
+            )
+
+            # 4. Recovered macOS does not hide another task failure.
+            fallback_path.write_text(
+                json.dumps(
+                    {
+                        "tasks": {
+                            "compile_windows": "failure",
+                            "compile_linux": "success",
+                            "compile_macos": "success",
+                        },
+                        "recovered": ["compile_macos"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            evaluation = self.evaluate(plan, env=env)
+            self.assertEqual(evaluation["result"], "blocked")
+            self.assertTrue(
+                any("compile_windows" in item for item in evaluation["blockers"]),
+                evaluation["blockers"],
+            )
 
     def test_group_skipped_is_allowed_when_all_group_tasks_skip(self) -> None:
         plan = self.make_plan(

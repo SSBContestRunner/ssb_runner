@@ -171,12 +171,57 @@ jobs:
           path: tool/ci/binary_size_baseline.json
           if-no-files-found: error
 
+  # In-run fallback when macos-latest (macos-26-arm64) hits GitHub's 15-minute
+  # runner-acquisition timeout and is cancelled before CI Gate runs. Uses the
+  # macos-15 pool so a transient capacity crunch does not evict merge-queue PRs.
+  compile-macos-retry:
+    name: Compile (macos) retry
+    needs: [compile-macos]
+    if: >-
+      always() && !cancelled() &&
+      inputs.run_compile_macos &&
+      needs.compile-macos.result == 'cancelled'
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter
+        uses: ./.github/actions/setup-flutter
+
+      - name: Build macOS runner
+        run: flutter build macos --release
+
+      - name: Verify arm64-only slices
+        run: bash .github/scripts/verify-macos-arm64.sh
+
+      - name: Compare the macOS bundle against the size baseline
+        env:
+          INPUT_WRITE_BASELINES: ${{ inputs.write_baselines }}
+        run: |
+          flags=''
+          if [[ "$INPUT_WRITE_BASELINES" == 'true' ]]; then flags='--write-baseline'; fi
+          # shellcheck disable=SC2086 # $flags is empty or exactly one word.
+          python3 tool/ci/check_binary_size.py \
+            --artifact macos="build/macos/Build/Products/Release/SSB Runner.app" \
+            --baseline tool/ci/binary_size_baseline.json \
+            --summary "$GITHUB_STEP_SUMMARY" $flags
+
+      - name: Upload the updated size baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.write_baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-size-baseline-macos
+          path: tool/ci/binary_size_baseline.json
+          if-no-files-found: error
+
   report:
     name: Compile results report
     needs:
       - compile-windows
       - compile-linux
       - compile-macos
+      - compile-macos-retry
     if: always()
     runs-on: ubuntu-latest
     env:
@@ -184,6 +229,7 @@ jobs:
       TASK_COMPILE_WINDOWS: ${{ needs.compile-windows.result }}
       TASK_COMPILE_LINUX: ${{ needs.compile-linux.result }}
       TASK_COMPILE_MACOS: ${{ needs.compile-macos.result }}
+      TASK_COMPILE_MACOS_RETRY: ${{ needs.compile-macos-retry.result }}
     outputs:
       results: ${{ steps.collect.outputs.results }}
     steps:
@@ -196,6 +242,7 @@ jobs:
           import json
           import os
           import sys
+          from pathlib import Path
 
           ids = os.environ["TASK_IDS"].split()
           results = {}
@@ -208,6 +255,36 @@ jobs:
           if missing:
               print("missing task results: " + ", ".join(missing), file=sys.stderr)
               raise SystemExit(1)
+
+          upload_fallback = False
+          recovered = []
+          if results.get("compile_macos") == "cancelled":
+              upload_fallback = True
+              retry = os.environ.get("TASK_COMPILE_MACOS_RETRY", "").strip()
+              if retry == "success":
+                  results["compile_macos"] = "success"
+                  recovered.append("compile_macos")
+              elif retry in {"failure", "cancelled"}:
+                  results["compile_macos"] = retry
+
+          if upload_fallback:
+              out = Path("ci-group-results/results.json")
+              out.parent.mkdir(parents=True, exist_ok=True)
+              out.write_text(
+                  json.dumps(
+                      {"tasks": results, "recovered": recovered},
+                      separators=(",", ":"),
+                  )
+                  + "\n",
+                  encoding="utf-8",
+              )
+
+          output_path = os.environ.get("GITHUB_OUTPUT", "").strip()
+          if output_path:
+              with open(output_path, "a", encoding="utf-8") as handle:
+                  handle.write(
+                      f"upload_fallback={'true' if upload_fallback else 'false'}\n"
+                  )
           print(json.dumps(results, separators=(",", ":")))
           PY
           )
@@ -225,3 +302,12 @@ jobs:
               print(f"| `{task_id}` | {result} |")
           PY
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload fallback compile results
+        if: steps.collect.outputs.upload_fallback == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-group-compile-${{ github.run_id }}
+          path: ci-group-results/results.json
+          overwrite: true
+          retention-days: 7

@@ -1,0 +1,110 @@
+name: Merge Queue Cleanup
+
+# Cancels in-progress/queued merge_group CI runs whose temporary
+# gh-readonly-queue/* branch has already been deleted by GitHub Merge Queue
+# (evicted, dequeued, or rebuilt), freeing scarce hosted macOS runner slots.
+on:
+  merge_group:
+    types: [checks_requested]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-queue-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cancel-orphaned-runs:
+    name: Cancel orphaned merge-group runs
+    if: >-
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.event == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Cancel orphaned merge_group CI runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from urllib.error import HTTPError
+          from urllib.parse import quote
+          from urllib.request import Request, urlopen
+
+          token = os.environ["GH_TOKEN"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          current_run_id = int(os.environ["CURRENT_RUN_ID"])
+
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "Authorization": f"Bearer {token}",
+              "User-Agent": "ssb-runner-merge-queue-cleanup",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+
+          def api_get(path: str) -> tuple[int, dict]:
+              url = f"https://api.github.com{path}"
+              try:
+                  with urlopen(Request(url, headers=headers), timeout=30) as response:
+                      return response.status, json.loads(response.read().decode("utf-8"))
+              except HTTPError as exc:
+                  return exc.code, {}
+
+          candidates = []
+          for status in ("queued", "in_progress"):
+              code, payload = api_get(
+                  f"/repos/{repo}/actions/runs"
+                  f"?event=merge_group&status={status}&per_page=100"
+              )
+              if code == 200:
+                  candidates.extend(payload.get("workflow_runs", []))
+
+          seen: set[int] = set()
+          for run in candidates:
+              run_id = run.get("id")
+              branch = str(run.get("head_branch") or "")
+              if (
+                  not isinstance(run_id, int)
+                  or run_id == current_run_id
+                  or run_id in seen
+              ):
+                  continue
+              seen.add(run_id)
+              if not branch.startswith("gh-readonly-queue/"):
+                  continue
+              ref_code, _ = api_get(
+                  f"/repos/{repo}/git/ref/heads/{quote(branch, safe='/')}"
+              )
+              if ref_code != 404:
+                  continue
+              cancel_url = (
+                  f"https://api.github.com/repos/{repo}/actions/runs/"
+                  f"{run_id}/cancellation"
+              )
+              try:
+                  with urlopen(
+                      Request(cancel_url, headers=headers, method="POST"),
+                      timeout=30,
+                  ):
+                      print(f"Cancelled orphaned merge_group run {run_id} ({branch})")
+              except HTTPError as exc:
+                  if exc.code in {404, 409}:
+                      print(
+                          f"Run {run_id} already finished or cancelled "
+                          f"(HTTP {exc.code})"
+                      )
+                      continue
+                  raise
+          PY

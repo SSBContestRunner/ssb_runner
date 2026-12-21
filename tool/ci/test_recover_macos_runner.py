@@ -523,7 +523,9 @@ class RecoverMacosRunnerTests(unittest.TestCase):
                 conclusion="failure",
                 steps=[{"name": "Run tests"}],
             ),
-            _unacquired_job(JOB_ID, "Packaging Verification / Validate packaging (macos)"),
+            _unacquired_job(
+                JOB_ID, "Packaging Verification / Validate packaging (macos)"
+            ),
             _job(
                 JOB_ID + 1,
                 "CI Gate",
@@ -593,6 +595,32 @@ class RecoverMacosRunnerTests(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertEqual(sleeps, [])
         self.assertIn(rmr.OUTCOME_UNRECOVERABLE_EVENT, summary)
+
+    def test_ci_gate_success_after_in_run_retry_skips_rerun(self) -> None:
+        jobs = [
+            _unacquired_job(JOB_ID, "Compile / Compile (macos)"),
+            _job(
+                JOB_ID + 1,
+                "Compile / Compile (macos) retry",
+                conclusion="success",
+                steps=[{"name": "Build macOS runner"}],
+            ),
+            _job(
+                JOB_ID + 2,
+                "CI Gate",
+                conclusion="success",
+                steps=[{"name": "Enforce CI Gate"}],
+            ),
+        ]
+        api = _FakeApi(_base_routes(jobs))
+        env = self._env(WORKFLOW_CONCLUSION="cancelled")
+
+        code, _out, summary, sleeps, calls = self._invoke(api, env=env)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(sleeps, [])
+        self.assertIn(rmr.OUTCOME_ALREADY_PASSED, summary)
+        self.assertFalse(any(call[0] == "POST" for call in calls))
 
     def test_cancelled_job_after_start_blocks_rerun(self) -> None:
         cases = [

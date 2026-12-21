@@ -40,6 +40,7 @@ path_sets:
     - "assets"
     - "fonts/**"
     - ".github/workflows/ci.yml"
+    - ".github/workflows/compile.yml"
     - ".github/actions/setup-flutter/**"
     - ".github/ci/**"
     - ".github/actions/detect-changes/**"
@@ -242,6 +243,7 @@ tasks:
     path_set: macos_compile
     path_set_events:
       - pull_request
+      - merge_group
     requires_input: include_macos
     skip_on_docs: true
     depends_on:
@@ -322,6 +324,7 @@ tasks:
     path_set: macos_packaging
     path_set_events:
       - pull_request
+      - merge_group
     skip_on_docs: true
     depends_on:
       - packaging_contract

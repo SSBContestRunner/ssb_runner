@@ -20,6 +20,9 @@ VALID_RESULTS = {"success", "failure", "cancelled", "skipped"}
 # GitHub Actions reports "abandoned" for a reusable-workflow caller job when a
 # child job is dropped/cancelled without producing a workflow output manifest.
 VALID_GROUP_RESULTS = VALID_RESULTS | {"abandoned"}
+# Only macOS jobs with an explicit in-run fallback retry may explain an
+# abandoned group invocation via a fallback manifest.
+RETRYABLE_TASKS = frozenset({"compile_macos", "validate_packaging_macos"})
 
 
 def normalize_result(value: Any) -> str:
@@ -249,6 +252,29 @@ def _validate_plan(
     return blockers
 
 
+def _load_group_fallback_manifest(
+    group: str,
+) -> tuple[dict[str, Any] | None, list[str], str | None]:
+    base_dir = _env_value("CI_GROUP_RESULTS_DIR")
+    if not base_dir:
+        return None, [], None
+    path = Path(base_dir) / group / "results.json"
+    if not path.is_file():
+        return None, [], None
+    data, error = _load_json(path)
+    if error is not None or not isinstance(data, dict):
+        return None, [], "invalid fallback manifest"
+    tasks = data.get("tasks")
+    if not isinstance(tasks, dict):
+        return None, [], "invalid fallback manifest"
+    raw_recovered = data.get("recovered", [])
+    if not isinstance(raw_recovered, list) or not all(
+        isinstance(item, str) for item in raw_recovered
+    ):
+        return None, [], "invalid fallback manifest"
+    return tasks, list(raw_recovered), None
+
+
 def _group_results(
     group: str,
     group_task_ids: list[str],
@@ -258,6 +284,7 @@ def _group_results(
     invocation = normalize_result(_env_value(f"GROUP_RESULT_{group.upper()}"))
     manifest_raw = _env_value(f"GROUP_TASKS_{group.upper()}")
     actual: dict[str, str] = {}
+    recovered_tasks: set[str] = set()
     if not invocation:
         blockers.append(f"missing invocation result for group {group!r}")
         return actual
@@ -291,6 +318,24 @@ def _group_results(
             manifest = parsed if isinstance(parsed, dict) else None
             if manifest is None:
                 blockers.append(f"group {group!r} returned a non-object task manifest")
+    if manifest is None and invocation == "abandoned":
+        fallback_tasks, recovered, fallback_error = _load_group_fallback_manifest(group)
+        if fallback_error is not None:
+            blockers.append(f"group {group!r} fallback task manifest is invalid")
+        elif fallback_tasks is not None:
+            invalid_recovered = [
+                task_id
+                for task_id in recovered
+                if task_id not in group_task_ids or task_id not in RETRYABLE_TASKS
+            ]
+            if invalid_recovered:
+                blockers.append(
+                    f"group {group!r} fallback manifest listed non-retryable task(s): "
+                    + ", ".join(sorted(invalid_recovered))
+                )
+            else:
+                recovered_tasks = set(recovered)
+            manifest = fallback_tasks
     if manifest is None:
         if invocation in {"cancelled", "abandoned"}:
             blockers.append(f"group {group!r} invocation was {invocation}")
@@ -334,12 +379,18 @@ def _group_results(
         blockers.append(
             f"group {group!r} reported failure but its manifest contains no failed task"
         )
-    if invocation in {"cancelled", "abandoned"} and not statuses & {
-        "failure",
-        "cancelled",
-    }:
+    if invocation == "abandoned":
+        explained_by_retry = bool(recovered_tasks) and all(
+            actual.get(task_id) == "success" for task_id in recovered_tasks
+        )
+        if not explained_by_retry and not statuses & {"failure", "cancelled"}:
+            blockers.append(
+                f"group {group!r} reported abandoned but its manifest contains "
+                "no failed or cancelled task"
+            )
+    elif invocation == "cancelled" and not statuses & {"failure", "cancelled"}:
         blockers.append(
-            f"group {group!r} reported {invocation} but its manifest contains "
+            f"group {group!r} reported cancelled but its manifest contains "
             "no failed or cancelled task"
         )
     return actual

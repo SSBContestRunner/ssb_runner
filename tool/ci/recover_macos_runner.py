@@ -39,6 +39,7 @@ OUTCOME_RERUN_TRIGGERED = "rerun_triggered"
 OUTCOME_RERUN_REJECTED = "rerun_request_rejected"
 OUTCOME_NOT_RECOVERABLE = "not_failure_or_cancelled"
 OUTCOME_UNRECOVERABLE_EVENT = "event_not_recoverable"
+OUTCOME_ALREADY_PASSED = "gate_already_passed"
 OUTCOME_MAX_ATTEMPTS = "max_attempts_reached"
 OUTCOME_SUPERSEDED = "superseded_by_newer_run"
 OUTCOME_PR_DRIFT = "pr_closed_or_moved"
@@ -463,6 +464,18 @@ def _evaluate_jobs(
     )
     raw_jobs = _fetch_pages(api_client, jobs_path, items_key="jobs")
     jobs = [job for job in raw_jobs if isinstance(job, dict)]
+    if any(
+        _job_name(job) in CONSEQUENTIAL_GATE_JOB_NAMES
+        and job.get("conclusion") == "success"
+        for job in jobs
+    ):
+        return (
+            RecoveryDecision(
+                outcome=OUTCOME_ALREADY_PASSED,
+                detail="CI Gate already succeeded after in-run recovery",
+            ),
+            [],
+        )
     real_failures = [
         job for job in jobs if job.get("conclusion") in REAL_FAILURE_CONCLUSIONS
     ]
