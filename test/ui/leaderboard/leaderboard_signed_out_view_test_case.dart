@@ -141,4 +141,21 @@ void main() {
       },
     );
   }
+
+  testWidgets('null endpoint renders the native form without throwing', (
+    tester,
+  ) async {
+    simulateUnconfiguredNativeEndpoint();
+    final harness = await createUiHarness(unconfiguredEndpoint: true);
+    await harness.pump(
+      tester,
+      const Scaffold(body: LeaderboardSignedOutView()),
+    );
+    expect(tester.takeException(), isNull);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(l10n.leaderboardRegisterTitle), findsOneWidget);
+    expect(find.byKey(const Key('leaderboardRegisterButton')), findsOneWidget);
+    expect(find.byKey(const Key('leaderboardWebRegisterUrl')), findsNothing);
+    expect(find.byKey(const Key('leaderboardRecoverButton')), findsOneWidget);
+  });
 }

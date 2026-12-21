@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:leaderboard_core/leaderboard_core.dart';
 import 'package:ssb_runner/platform/leaderboard/leaderboard_credentials.dart';
+import 'package:ssb_runner/state/leaderboard/leaderboard_api_client.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_types.dart';
 
 import 'leaderboard_test_support.dart';
@@ -56,6 +57,60 @@ void main() {
         h.accountState.failure?.client,
         LeaderboardClientFailure.credentialStorageUnavailable,
       );
+    });
+
+    test(
+      'missing native endpoint makes refresh unavailable without store access',
+      () async {
+        simulateUnconfiguredNativeEndpoint();
+        final h = await createHarness(unconfiguredEndpoint: true);
+        addTearDown(h.dispose);
+        h.store.credentials = const LeaderboardCredentials(
+          playerId: 'pl_1',
+          publicId: 'pb_1',
+          token: 'tok_1',
+        );
+        expect(h.container.read(leaderboardEndpointProvider), isNull);
+
+        await h.account.refresh();
+
+        expect(h.accountState.status, LeaderboardAccountStatus.unavailable);
+        expect(
+          h.accountState.failure?.client,
+          LeaderboardClientFailure.endpointNotConfigured,
+        );
+        expect(h.accountState.failure?.api, isNull);
+        expect(h.accountState.snapshot.me, isNull);
+        expect(h.store.readCalls, 0);
+        expect(h.store.saveCalls, 0);
+        expect(h.store.clearCalls, 0);
+        expect(h.api.calls, isEmpty);
+      },
+    );
+
+    test('real client with a null endpoint maps account failures', () async {
+      final client = LeaderboardApiClient(
+        http: FakeTransport(),
+        endpoint: null,
+      );
+      final h = await createHarness(apiOverride: client);
+      addTearDown(h.dispose);
+      seedNativeCredentials(h.store);
+
+      await h.account.refresh();
+
+      expect(h.accountState.status, LeaderboardAccountStatus.unavailable);
+      final failure = h.accountState.failure?.api;
+      expect(failure, isNotNull);
+      expect(failure!.isEndpointNotConfigured, isTrue);
+      expect(failure.statusCode, 0);
+      expect(failure.code, LeaderboardErrorCodes.endpointNotConfigured);
+      expect(h.accountState.failure?.client, isNull);
+
+      final ok = await h.account.register(callsign: 'JA1ABC');
+      expect(ok, isFalse);
+      expect(h.accountState.failure?.api?.isEndpointNotConfigured, isTrue);
+      expect(h.store.saveCalls, 0);
     });
 
     test('native signed in loads profile, quota and ticket', () async {

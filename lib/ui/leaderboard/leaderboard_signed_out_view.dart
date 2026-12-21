@@ -57,7 +57,8 @@ class _LeaderboardSignedOutViewState
     final failure = ref.watch(
       leaderboardAccountControllerProvider.select((state) => state.failure),
     );
-    final usesCookies = ref.watch(leaderboardEndpointProvider).usesCookies;
+    final usesCookies =
+        ref.watch(leaderboardEndpointProvider)?.usesCookies ?? false;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(

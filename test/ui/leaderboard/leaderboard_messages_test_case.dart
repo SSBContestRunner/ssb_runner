@@ -115,6 +115,27 @@ void main() {
       );
     });
 
+    test('maps disabled endpoint failures to the not-configured message', () {
+      expect(
+        leaderboardFailureMessage(
+          en,
+          LeaderboardOperationFailure(
+            api: LeaderboardApiFailure.endpointNotConfigured(),
+          ),
+        ),
+        en.leaderboardFailureNotConfigured,
+      );
+      expect(
+        leaderboardFailureMessage(
+          en,
+          const LeaderboardOperationFailure(
+            client: LeaderboardClientFailure.endpointNotConfigured,
+          ),
+        ),
+        en.leaderboardFailureNotConfigured,
+      );
+    });
+
     test('maps client failures to dedicated explanations', () {
       expect(
         leaderboardFailureMessage(

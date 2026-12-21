@@ -21,6 +21,7 @@ enum LeaderboardClientFailure {
   submissionRejected,
   runVoided,
   invalidServerResult,
+  endpointNotConfigured,
 }
 
 /// Machine failure surfaced by the leaderboard controllers.

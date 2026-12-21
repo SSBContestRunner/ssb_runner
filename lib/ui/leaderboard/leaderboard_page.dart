@@ -24,6 +24,9 @@ class _LeaderboardPageState extends ConsumerState<LeaderboardPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ref.read(leaderboardEndpointProvider) == null) {
+        return;
+      }
       unawaited(
         ref.read(leaderboardAccountControllerProvider.notifier).refresh(),
       );
@@ -47,6 +50,25 @@ class _LeaderboardPageState extends ConsumerState<LeaderboardPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final endpoint = ref.watch(leaderboardEndpointProvider);
+    if (endpoint == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l10n.leaderboardTitle)),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                l10n.leaderboardFailureNotConfigured,
+                key: const Key('leaderboardNotConfigured'),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final running = ref.watch(
       rankedRunControllerProvider.select(
         (state) => state.phase == RankedRunPhase.running,

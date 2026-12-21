@@ -158,6 +158,38 @@ void main() {
       expect(fixture.transport.requests, isEmpty);
     });
 
+    test('null endpoint fails closed before any HTTP request', () async {
+      final transport = FakeTransport((_) async => jsonResponse(200, meJson()));
+      var tokenCalls = 0;
+      final client = LeaderboardApiClient(
+        http: transport,
+        endpoint: null,
+        tokenProvider: () async {
+          tokenCalls++;
+          return 'secret-token';
+        },
+      );
+
+      final failure = await _expectFailure(client.getMe());
+      expect(failure.statusCode, 0);
+      expect(failure.code, LeaderboardErrorCodes.endpointNotConfigured);
+      expect(failure.isEndpointNotConfigured, isTrue);
+      expect(failure.isTransport, isFalse);
+      expect(transport.requests, isEmpty);
+      expect(tokenCalls, 0);
+
+      final boardFailure = await _expectFailure(
+        client.fetchLeaderboard(
+          LeaderboardBoardQuery(
+            dimensions: defaultLeaderboardQueryDimensions(),
+            windowKey: 'all',
+          ),
+        ),
+      );
+      expect(boardFailure.isEndpointNotConfigured, isTrue);
+      expect(transport.requests, isEmpty);
+    });
+
     test(
       'public leaderboard works without a token and sends query params',
       () async {

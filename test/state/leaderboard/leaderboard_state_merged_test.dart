@@ -1,4 +1,5 @@
 // Grouped test entry: one loader cost for small suites that share a fixture.
+// Includes the unconfigured-endpoint fail-closed parsing and controller cases.
 import 'package:flutter_test/flutter_test.dart';
 
 import 'leaderboard_account_controller_test_case.dart' as case0;

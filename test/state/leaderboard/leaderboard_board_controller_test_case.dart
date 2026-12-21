@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:leaderboard_core/leaderboard_core.dart';
+import 'package:ssb_runner/state/leaderboard/leaderboard_api_client.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_board_controller.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_board_state.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_types.dart';
@@ -224,5 +225,49 @@ void main() {
     await pending;
     expect(completer.isCompleted, isTrue);
     await h.database.close();
+  });
+
+  test('refresh with a null endpoint records endpointNotConfigured', () async {
+    final h = await createHarness(
+      apiOverride: LeaderboardApiClient(http: FakeTransport(), endpoint: null),
+      overrides: <Override>[
+        leaderboardWallClockProvider.overrideWithValue(() => _fixedWall),
+      ],
+    );
+    addTearDown(h.dispose);
+
+    await h.board.refresh();
+
+    expect(h.boardState.status, LeaderboardBoardStatus.error);
+    expect(h.boardState.failure?.api?.isEndpointNotConfigured, isTrue);
+    expect(h.boardState.failure?.api?.statusCode, 0);
+    expect(h.boardState.entries, isEmpty);
+  });
+
+  test('loadMore with a null endpoint records endpointNotConfigured', () async {
+    final h = await createHarness(
+      apiOverride: LeaderboardApiClient(http: FakeTransport(), endpoint: null),
+      overrides: <Override>[
+        leaderboardWallClockProvider.overrideWithValue(() => _fixedWall),
+      ],
+    );
+    addTearDown(h.dispose);
+    final page = LeaderboardPage.fromJson(
+      boardPageJson(nextCursor: 'cursor-1'),
+    );
+    h.board.boardState = LeaderboardBoardState(
+      window: LeaderboardWindow.all,
+      page: page,
+      mine: null,
+      activity: const LeaderboardBoardActivity(
+        status: LeaderboardBoardStatus.loaded,
+      ),
+    );
+
+    await h.board.loadMore();
+
+    expect(h.boardState.status, LeaderboardBoardStatus.error);
+    expect(h.boardState.failure?.api?.isEndpointNotConfigured, isTrue);
+    expect(h.boardState.page, same(page));
   });
 }

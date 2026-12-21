@@ -85,6 +85,9 @@ String formatLeaderboardScore(double? value) =>
     value == null ? '-' : value.toStringAsFixed(2);
 
 String _apiFailureMessage(AppLocalizations l10n, LeaderboardApiFailure api) {
+  if (api.isEndpointNotConfigured) {
+    return l10n.leaderboardFailureNotConfigured;
+  }
   if (api.isRateLimited) {
     return l10n.leaderboardFailureRateLimited(api.retryAfterSeconds ?? 0);
   }
@@ -94,10 +97,9 @@ String _apiFailureMessage(AppLocalizations l10n, LeaderboardApiFailure api) {
   if (api.isPendingDeletion) {
     return l10n.leaderboardFailureDeletion;
   }
-  if (api.isTransport) {
-    return _transportFailureMessage(l10n, api.transportFailure!);
-  }
-  return l10n.leaderboardFailureGeneric;
+  return api.isTransport
+      ? _transportFailureMessage(l10n, api.transportFailure!)
+      : l10n.leaderboardFailureGeneric;
 }
 
 String _transportFailureMessage(
@@ -116,6 +118,8 @@ String _clientFailureMessage(
   LeaderboardClientFailure client,
 ) {
   return switch (client) {
+    LeaderboardClientFailure.endpointNotConfigured =>
+      l10n.leaderboardFailureNotConfigured,
     LeaderboardClientFailure.quotaExhausted => l10n.leaderboardFailureQuota,
     LeaderboardClientFailure.consentRequired => l10n.leaderboardFailureConsent,
     LeaderboardClientFailure.pendingDeletionRestricted =>

@@ -22,10 +22,13 @@ Future<LeaderboardHttpResponse> _send(
   _ApiCall call,
 ) async {
   final endpoint = client.endpoint;
+  if (endpoint == null) {
+    throw LeaderboardApiFailure.endpointNotConfigured();
+  }
   final uri = call.auth == _CallAuth.entry
       ? endpoint.resolveEntry(call.path)
       : endpoint.resolveApi(call.path);
-  final headers = await _headersFor(client, call);
+  final headers = await _headersFor(client, call, endpoint);
   final request = LeaderboardHttpRequest(
     method: call.method,
     uri: uri,
@@ -42,13 +45,13 @@ Future<LeaderboardHttpResponse> _send(
 Future<Map<String, String>> _headersFor(
   LeaderboardApiClient client,
   _ApiCall call,
+  LeaderboardEndpoint endpoint,
 ) async {
   final headers = <String, String>{'accept': 'application/json'};
   if (call.body != null) {
     headers['content-type'] = 'application/json; charset=utf-8';
   }
-  final needsBearer =
-      call.auth == _CallAuth.bearerApi && !client.endpoint.usesCookies;
+  final needsBearer = call.auth == _CallAuth.bearerApi && !endpoint.usesCookies;
   if (!needsBearer) {
     return headers;
   }

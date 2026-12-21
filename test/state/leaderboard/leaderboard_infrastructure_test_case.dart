@@ -340,6 +340,134 @@ void main() {
     expect(configured.entryBase.host, 'entry.example.test');
   });
 
+  test('tryForPlatform fails closed for missing or invalid native bases', () {
+    PlatformCapabilities.debugIsWebOverride = false;
+    LeaderboardEndpoint.debugApiBaseOverride = null;
+    LeaderboardEndpoint.debugEntryBaseOverride = null;
+
+    final web = LeaderboardEndpoint.tryForPlatform(isWeb: true);
+    expect(web, isNotNull);
+    expect(web!.usesCookies, isTrue);
+    expect(web.apiBase.path, LeaderboardEndpoint.kLeaderboardApiBasePath);
+
+    expect(LeaderboardEndpoint.tryForPlatform(isWeb: false), isNull);
+
+    LeaderboardEndpoint.debugApiBaseOverride = '   ';
+    LeaderboardEndpoint.debugEntryBaseOverride = '   ';
+    expect(LeaderboardEndpoint.tryForPlatform(isWeb: false), isNull);
+
+    LeaderboardEndpoint.debugApiBaseOverride = 'https://[::1';
+    LeaderboardEndpoint.debugEntryBaseOverride =
+        'https://entry.example.test/api/lb/v1/';
+    expect(LeaderboardEndpoint.tryForPlatform(isWeb: false), isNull);
+
+    LeaderboardEndpoint.debugApiBaseOverride =
+        'https://api.example.test/api/lb/v1/';
+    LeaderboardEndpoint.debugEntryBaseOverride = '/api/lb/v1/';
+    expect(LeaderboardEndpoint.tryForPlatform(isWeb: false), isNull);
+
+    LeaderboardEndpoint.debugApiBaseOverride =
+        'ftp://api.example.test/api/lb/v1/';
+    expect(LeaderboardEndpoint.tryForPlatform(isWeb: false), isNull);
+
+    LeaderboardEndpoint.debugApiBaseOverride =
+        'https://api.example.test/api/lb/v1/';
+    LeaderboardEndpoint.debugEntryBaseOverride =
+        'https://entry.example.test/api/lb/v1/';
+    expect(LeaderboardEndpoint.tryForPlatform(isWeb: false), isNotNull);
+
+    expect(
+      LeaderboardEndpoint.tryForPlatform(
+        isWeb: false,
+        apiBase: Uri.parse('/api/lb/v1/'),
+        entryBase: Uri.parse('https://entry.example.test/api/lb/v1/'),
+      ),
+      isNull,
+    );
+    expect(
+      LeaderboardEndpoint.tryForPlatform(
+        isWeb: false,
+        apiBase: Uri.parse('https://api.example.test/api/lb/v1/'),
+        entryBase: Uri.parse('ftp://entry.example.test/api/lb/v1/'),
+      ),
+      isNull,
+    );
+  });
+
+  test('tryForPlatform trims and normalizes valid native bases', () {
+    PlatformCapabilities.debugIsWebOverride = false;
+    LeaderboardEndpoint.debugApiBaseOverride =
+        ' https://api.example.test/api/lb/v1 ';
+    LeaderboardEndpoint.debugEntryBaseOverride =
+        ' http://entry.example.test/api/lb/v1 ';
+    final endpoint = LeaderboardEndpoint.tryForPlatform();
+    expect(endpoint, isNotNull);
+    expect(endpoint!.authMode, LeaderboardAuthMode.nativeBearer);
+    expect(endpoint.apiBase.scheme, 'https');
+    expect(endpoint.apiBase.host, 'api.example.test');
+    expect(endpoint.apiBase.path, '/api/lb/v1/');
+    expect(endpoint.entryBase.scheme, 'http');
+    expect(endpoint.entryBase.host, 'entry.example.test');
+    expect(endpoint.entryBase.path, '/api/lb/v1/');
+  });
+
+  test('forPlatform describes the missing or invalid endpoint fields', () {
+    PlatformCapabilities.debugIsWebOverride = false;
+    LeaderboardEndpoint.debugApiBaseOverride = null;
+    LeaderboardEndpoint.debugEntryBaseOverride = null;
+
+    expect(
+      () => LeaderboardEndpoint.forPlatform(isWeb: false),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          allOf(
+            contains('LEADERBOARD_API_BASE'),
+            contains('LEADERBOARD_ENTRY_BASE'),
+          ),
+        ),
+      ),
+    );
+    expect(
+      () => LeaderboardEndpoint.forPlatform(
+        isWeb: false,
+        apiBase: Uri.parse('https://api.example.test/api/lb/v1/'),
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          allOf(
+            contains('LEADERBOARD_ENTRY_BASE'),
+            isNot(contains('LEADERBOARD_API_BASE')),
+          ),
+        ),
+      ),
+    );
+    expect(
+      () => LeaderboardEndpoint.forPlatform(
+        isWeb: false,
+        entryBase: Uri.parse('https://entry.example.test/api/lb/v1/'),
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('LEADERBOARD_API_BASE'),
+        ),
+      ),
+    );
+    expect(
+      () => LeaderboardEndpoint.forPlatform(
+        isWeb: false,
+        apiBase: Uri.parse('ftp://api.example.test/api/lb/v1/'),
+        entryBase: Uri.parse('https://entry.example.test/api/lb/v1/'),
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('API client defaults to a system monotonic clock', () {
     final client = LeaderboardApiClient(
       http: FakeTransport(),
@@ -400,7 +528,7 @@ void main() {
     );
     addTearDown(container.dispose);
     final endpoint = container.read(leaderboardEndpointProvider);
-    expect(endpoint.usesCookies, isTrue);
+    expect(endpoint?.usesCookies, isTrue);
     final http = container.read(leaderboardHttpClientProvider);
     expect(http, isA<FakeTransport>());
     final store = container.read(leaderboardCredentialStoreProvider);
@@ -415,7 +543,7 @@ void main() {
       scheduled = true;
     });
     final client = container.read(leaderboardApiClientProvider);
-    expect(client.endpoint.usesCookies, isTrue);
+    expect(client.endpoint?.usesCookies, isTrue);
     expect(await client.tokenProvider!(), isNull);
     final api = container.read(leaderboardApiProvider);
     expect(api, isA<LeaderboardApiClient>());
@@ -423,26 +551,23 @@ void main() {
     expect(scheduled, isTrue);
   });
 
-  test(
-    'transport provider creates native defaults when web override is off',
-    () async {
-      PlatformCapabilities.debugIsWebOverride = false;
-      final container = ProviderContainer.test();
-      addTearDown(container.dispose);
-      Object? error;
-      try {
-        container.read(leaderboardEndpointProvider);
-      } on Object catch (caught) {
-        error = caught;
-      }
-      expect(error, isNotNull);
-      expect(error.toString(), contains('endpoint'));
-      final http = container.read(leaderboardHttpClientProvider);
-      expect(http, isNotNull);
-      final store = container.read(leaderboardCredentialStoreProvider);
-      expect(store, isNotNull);
-    },
-  );
+  test('transport provider reads a missing native endpoint as null', () async {
+    PlatformCapabilities.debugIsWebOverride = false;
+    LeaderboardEndpoint.debugApiBaseOverride = null;
+    LeaderboardEndpoint.debugEntryBaseOverride = null;
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    expect(container.read(leaderboardEndpointProvider), isNull);
+    final client = container.read(leaderboardApiClientProvider);
+    expect(client.endpoint, isNull);
+    final api = container.read(leaderboardApiProvider);
+    expect(api, isA<LeaderboardApiClient>());
+    expect((api as LeaderboardApiClient).endpoint, isNull);
+    final http = container.read(leaderboardHttpClientProvider);
+    expect(http, isNotNull);
+    final store = container.read(leaderboardCredentialStoreProvider);
+    expect(store, isNotNull);
+  });
 
   test('run providers expose working production defaults', () async {
     final database = AppDatabase(NativeDatabase.memory());

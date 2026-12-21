@@ -7,6 +7,7 @@ abstract final class LeaderboardErrorCodes {
   static const String notFound = 'not_found';
   static const String rateLimited = 'rate_limited';
   static const String missingCredential = 'missing_credential';
+  static const String endpointNotConfigured = 'endpoint_not_configured';
   static const String invalidResponse = 'invalid_response';
   static const String unexpectedResponse = 'unexpected_response';
   static const String invalidQuery = 'invalid_query';
@@ -58,6 +59,11 @@ class LeaderboardApiFailure implements Exception {
     code: LeaderboardErrorCodes.missingCredential,
   );
 
+  factory endpointNotConfigured() => const LeaderboardApiFailure(
+    statusCode: 0,
+    code: LeaderboardErrorCodes.endpointNotConfigured,
+  );
+
   factory transport(LeaderboardTransportFailure reason) {
     return LeaderboardApiFailure(
       statusCode: 0,
@@ -93,6 +99,8 @@ class LeaderboardApiFailure implements Exception {
       statusCode == 429 || code == LeaderboardErrorCodes.rateLimited;
   bool get isPendingDeletion =>
       code == LeaderboardErrorCodes.accountPendingDeletion;
+  bool get isEndpointNotConfigured =>
+      code == LeaderboardErrorCodes.endpointNotConfigured;
 
   @override
   String toString() => 'LeaderboardApiFailure($statusCode, $code)';
