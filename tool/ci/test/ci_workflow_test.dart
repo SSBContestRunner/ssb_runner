@@ -220,4 +220,32 @@ void main() {
       contains(contains('still contains an inline path filter')),
     );
   });
+
+  test('CI Gate using github.run_attempt or missing plan_artifact output is reported', () async {
+    final fixture = await _Fixture.create();
+    addTearDown(fixture.delete);
+    const ciPath = '.github/workflows/ci.yml';
+    final ci = fixture.read(ciPath);
+    final mutated = ci
+        .replaceFirst(
+          '      plan_artifact: \${{ steps.plan-artifact.outputs.name }}\n',
+          '',
+        )
+        .replaceFirst(
+          '          name: \${{ needs.change-detection.outputs.plan_artifact }}\n',
+          '          name: ci-plan-\${{ github.run_id }}-\${{ github.run_attempt }}\n',
+        );
+    expect(mutated, isNot(ci));
+    fixture.write(ciPath, mutated);
+    final messages = fixture.messages().join('\n');
+    expect(messages, contains('does not expose plan_artifact output'));
+    expect(
+      messages,
+      contains(
+        'does not download the plan artifact using '
+        'needs.change-detection.outputs.plan_artifact',
+      ),
+    );
+    expect(messages, contains('must not reference github.run_attempt'));
+  });
 }

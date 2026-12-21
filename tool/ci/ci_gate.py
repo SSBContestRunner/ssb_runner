@@ -17,6 +17,9 @@ from pathlib import Path
 from typing import Any
 
 VALID_RESULTS = {"success", "failure", "cancelled", "skipped"}
+# GitHub Actions reports "abandoned" for a reusable-workflow caller job when a
+# child job is dropped/cancelled without producing a workflow output manifest.
+VALID_GROUP_RESULTS = VALID_RESULTS | {"abandoned"}
 
 
 def normalize_result(value: Any) -> str:
@@ -36,6 +39,8 @@ def normalize_result(value: Any) -> str:
             return "cancelled"
         if value == "skipped":
             return "skipped"
+        if value == "abandoned":
+            return "abandoned"
         if not value.strip():
             return "missing"
     return "invalid"
@@ -256,7 +261,7 @@ def _group_results(
     if not invocation:
         blockers.append(f"missing invocation result for group {group!r}")
         return actual
-    if invocation not in VALID_RESULTS:
+    if invocation not in VALID_GROUP_RESULTS:
         blockers.append(f"group {group!r} has unknown invocation result {invocation!r}")
         return actual
     all_planned_skip = all(
@@ -287,8 +292,8 @@ def _group_results(
             if manifest is None:
                 blockers.append(f"group {group!r} returned a non-object task manifest")
     if manifest is None:
-        if invocation == "cancelled":
-            blockers.append(f"group {group!r} invocation was cancelled")
+        if invocation in {"cancelled", "abandoned"}:
+            blockers.append(f"group {group!r} invocation was {invocation}")
             for task_id in group_task_ids:
                 plan_task = plan_tasks.get(task_id)
                 planned_execute = (
@@ -329,9 +334,12 @@ def _group_results(
         blockers.append(
             f"group {group!r} reported failure but its manifest contains no failed task"
         )
-    if invocation == "cancelled" and not statuses & {"failure", "cancelled"}:
+    if invocation in {"cancelled", "abandoned"} and not statuses & {
+        "failure",
+        "cancelled",
+    }:
         blockers.append(
-            f"group {group!r} reported cancellation but its manifest contains "
+            f"group {group!r} reported {invocation} but its manifest contains "
             "no failed or cancelled task"
         )
     return actual

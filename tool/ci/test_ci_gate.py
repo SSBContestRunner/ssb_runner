@@ -509,6 +509,67 @@ class GateTest(unittest.TestCase):
             any("validate_packaging_windows" in item for item in evaluation["blockers"])
         )
 
+    def test_abandoned_group_invocation_is_normalized_and_blocked(self) -> None:
+        self.assertEqual(ci_gate.normalize_result("abandoned"), "abandoned")
+        plan = self.make_plan(
+            {
+                "static_analysis",
+                "test_and_coverage",
+                "packaging_contract",
+                "validate_packaging_windows",
+                "validate_packaging_linux",
+            }
+        )
+        env = self.make_env(plan)
+
+        # Abandoned caller without a manifest (e.g. unacquired macOS job).
+        no_manifest_env = dict(env)
+        no_manifest_env["GROUP_RESULT_PACKAGING"] = "abandoned"
+        no_manifest_env.pop("GROUP_TASKS_PACKAGING", None)
+        evaluation = self.evaluate(plan, env=no_manifest_env)
+        self.assertEqual(evaluation["result"], "blocked")
+        self.assertIn(
+            "group 'packaging' invocation was abandoned",
+            evaluation["blockers"],
+        )
+        self.assertFalse(
+            any(
+                "unknown invocation result" in item for item in evaluation["blockers"]
+            ),
+            evaluation["blockers"],
+        )
+        rows = {row["id"]: row for row in evaluation["rows"]}
+        self.assertEqual(rows["packaging_contract"]["actual"], "cancelled")
+        self.assertEqual(rows["validate_packaging_windows"]["actual"], "cancelled")
+        self.assertEqual(rows["validate_packaging_linux"]["actual"], "cancelled")
+        self.assertEqual(rows["validate_packaging_macos"]["actual"], "skipped")
+
+        # Abandoned caller with a manifest containing a cancelled blocking task.
+        cancelled_manifest = json.loads(env["GROUP_TASKS_PACKAGING"])
+        cancelled_manifest["validate_packaging_windows"] = "cancelled"
+        with_cancelled_env = dict(env)
+        with_cancelled_env["GROUP_RESULT_PACKAGING"] = "abandoned"
+        with_cancelled_env["GROUP_TASKS_PACKAGING"] = json.dumps(cancelled_manifest)
+        evaluation = self.evaluate(plan, env=with_cancelled_env)
+        self.assertEqual(evaluation["result"], "blocked")
+        self.assertTrue(
+            any(
+                "validate_packaging_windows" in item for item in evaluation["blockers"]
+            ),
+            evaluation["blockers"],
+        )
+
+        # Abandoned caller with an all-success manifest contradicts itself.
+        all_success_env = dict(env)
+        all_success_env["GROUP_RESULT_PACKAGING"] = "abandoned"
+        evaluation = self.evaluate(plan, env=all_success_env)
+        self.assertEqual(evaluation["result"], "blocked")
+        self.assertIn(
+            "group 'packaging' reported abandoned but its manifest contains "
+            "no failed or cancelled task",
+            evaluation["blockers"],
+        )
+
     def test_group_skipped_is_allowed_when_all_group_tasks_skip(self) -> None:
         plan = self.make_plan(
             {"static_analysis", "test_and_coverage"},

@@ -66,6 +66,7 @@ jobs:
       contents: read
     outputs:
       plan_valid: ${{ steps.detect.outputs.plan_valid }}
+      plan_artifact: ${{ steps.plan-artifact.outputs.name }}
       classification: ${{ steps.detect.outputs.classification }}
       fallback: ${{ steps.detect.outputs.fallback }}
       trusted_sha: ${{ steps.detect.outputs.trusted_sha }}
@@ -95,11 +96,19 @@ jobs:
         id: detect
         uses: ./.github/actions/detect-changes
 
+      - name: Record execution plan artifact name
+        id: plan-artifact
+        if: always()
+        shell: bash
+        env:
+          PLAN_ARTIFACT: ci-plan-${{ github.run_id }}-${{ github.run_attempt }}
+        run: echo "name=${PLAN_ARTIFACT}" >> "$GITHUB_OUTPUT"
+
       - name: Upload execution plan
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ steps.plan-artifact.outputs.name }}
           path: ci-plan
           if-no-files-found: ignore
           retention-days: 7
@@ -192,10 +201,11 @@ jobs:
 
       - name: Download execution plan
         id: download-plan
+        if: always() && !cancelled() && needs.change-detection.outputs.plan_artifact != ''
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ci-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.change-detection.outputs.plan_artifact }}
           path: ci-plan
 
       - name: Enforce CI Gate

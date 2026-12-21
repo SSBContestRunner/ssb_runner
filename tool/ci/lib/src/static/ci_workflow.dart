@@ -12,6 +12,8 @@ const String _releaseWorkflow = 'release.yml';
 const String _detectActionPath = '.github/actions/detect-changes/action.yml';
 const String _planArtifact =
     r'ci-plan-${{ github.run_id }}-${{ github.run_attempt }}';
+const String _planArtifactOutput =
+    'needs.change-detection.outputs.plan_artifact';
 
 const Set<String> _allowedEvents = <String>{
   'pull_request',
@@ -322,6 +324,13 @@ void _checkCiWorkflow({
         'Change Detection has no outputs mapping',
       );
     } else {
+      if (!outputs.containsKey('plan_artifact')) {
+        fail(
+          '.github/workflows/$_ciWorkflow',
+          'Change Detection does not expose plan_artifact output for '
+              'rerun-failed-jobs compatibility',
+        );
+      }
       for (final task in taskSpecs.values) {
         final key = 'run_${task.id}';
         if (!outputs.containsKey(key)) {
@@ -434,10 +443,20 @@ void _checkCiWorkflow({
       );
     }
     final gateText = _dumpYaml(gateJob);
-    if (!gateText.contains(_planArtifact)) {
+    final downloadName = _stepWithValue(gateJob, 'download-plan', 'name');
+    if (downloadName == null || !downloadName.contains(_planArtifactOutput)) {
       fail(
         '.github/workflows/$_ciWorkflow',
-        'CI Gate does not download the plan artifact',
+        'CI Gate does not download the plan artifact using '
+            '$_planArtifactOutput',
+      );
+    }
+    if (gateText.contains('github.run_attempt')) {
+      fail(
+        '.github/workflows/$_ciWorkflow',
+        'CI Gate must not reference github.run_attempt because '
+            'rerun-failed-jobs reuses Change Detection artifacts from the '
+            'original attempt',
       );
     }
     if (!gateText.contains('ci_gate.py')) {
@@ -859,6 +878,19 @@ YamlMap? _loadYamlFile(
 }
 
 YamlMap? _asMap(Object? value) => value is YamlMap ? value : null;
+
+String? _stepWithValue(YamlMap job, String stepId, String key) {
+  final steps = job['steps'];
+  if (steps is! YamlList) return null;
+  for (final item in steps) {
+    final step = _asMap(item);
+    if (step == null || step['id'] != stepId) continue;
+    final withMap = _asMap(step['with']);
+    final value = withMap?[key];
+    return value?.toString();
+  }
+  return null;
+}
 
 YamlMap? _mapAt(YamlMap root, List<String> keys) {
   YamlMap? current = root;
