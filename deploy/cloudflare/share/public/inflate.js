@@ -77,7 +77,7 @@
   FIXED_DIST_LENGTHS.fill(5);
   var FIXED_DIST_TREE = buildTree(FIXED_DIST_LENGTHS);
 
-  function inflateRaw(input, maxOutputBytes) {
+  function inflateInternal(input, maxOutputBytes, strict) {
     var limit = typeof maxOutputBytes === 'number' ? maxOutputBytes : 2048;
     var src = input instanceof Uint8Array ? input : new Uint8Array(input);
     var pos = 0;
@@ -204,8 +204,17 @@
       }
     } while (!bfinal);
 
+    if (strict && pos !== src.length) throw new Error('trailing deflate bytes');
     return new Uint8Array(out);
   }
 
-  return { inflateRaw: inflateRaw };
+  function inflateRaw(input, maxOutputBytes) {
+    return inflateInternal(input, maxOutputBytes, false);
+  }
+
+  function inflateRawStrict(input, maxOutputBytes) {
+    return inflateInternal(input, maxOutputBytes, true);
+  }
+
+  return { inflateRaw: inflateRaw, inflateRawStrict: inflateRawStrict };
 });

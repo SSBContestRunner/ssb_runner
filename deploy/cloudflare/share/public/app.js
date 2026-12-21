@@ -6,13 +6,15 @@
     module.exports = factory(
       require('./inflate.js'),
       require('./qr.js'),
-      require('./i18n_shared.generated.js')
+      require('./i18n_shared.generated.js'),
+      null
     );
   } else {
     root.SSBShareApp = factory(
       root.SSBInflate,
       root.SSBQr,
-      root.SSBShareSharedI18n
+      root.SSBShareSharedI18n,
+      root.SSBShareProtocol
     );
     if (typeof document !== 'undefined') {
       document.addEventListener('DOMContentLoaded', function () {
@@ -20,7 +22,7 @@
       });
     }
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (inflateMod, qrMod, sharedI18nMod) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (inflateMod, qrMod, sharedI18nMod, protocolMod) {
   'use strict';
 
   var MAX_TOKEN_LENGTH = 1024;
@@ -374,9 +376,21 @@
     var clean = String(hash || '').replace(/^[#?]+/, '');
     if (!clean) return { token: null, mode: 'challenge' };
     var params = new URLSearchParams(clean);
-    var token = params.get('v2') || params.get('v1');
+    var token = params.get('s') || params.get('share') || params.get('v2') || params.get('v1');
     var mode = params.get('m') === 'save' ? 'save' : 'challenge';
     return { token: token, mode: mode };
+  }
+
+  function isNewShareFragment(hash) {
+    var clean = String(hash || '').replace(/^[#?]+/, '');
+    if (!clean) return false;
+    var params = new URLSearchParams(clean);
+    return !!(params.get('s') || params.get('share'));
+  }
+
+  function readShareUrl(url, protocol) {
+    if (!protocol || typeof protocol.readUrl !== 'function') return null;
+    try { return protocol.readUrl(url); } catch (_) { return null; }
   }
 
   function resolveHosts() {
@@ -1315,7 +1329,69 @@
       updatePoster();
     }
 
+    var previewPanel = null;
+
+    function removeReadonlyPreview() {
+      if (previewPanel && previewPanel.parentNode) previewPanel.parentNode.removeChild(previewPanel);
+      previewPanel = null;
+    }
+
+    function renderReadonlyPreview(result) {
+      removeReadonlyPreview();
+      var panel = document.createElement('section');
+      panel.id = 'readonly-preview';
+      panel.className = 'readonly-preview';
+      panel.setAttribute('data-format', result.format || 'unreadable');
+      panel.setAttribute('data-can-forward', String(!!result.canForward));
+      var title = document.createElement('h1');
+      title.textContent = 'SSB Runner · 只读预览';
+      panel.appendChild(title);
+      var status = document.createElement('p');
+      status.className = 'readonly-status';
+      status.textContent = 'summary: ' + (result.summary || 'invalid') + ' · validity: ' + (result.validity || 'invalid') + ' · support: ' + (result.support || 'unknown');
+      panel.appendChild(status);
+      var forward = document.createElement('p');
+      forward.className = 'readonly-forwardable';
+      forward.textContent = result.canForward ? 'forwardable: true' : 'forwardable: false';
+      panel.appendChild(forward);
+      if (result.display && Object.keys(result.display).length) {
+        var pre = document.createElement('pre');
+        pre.className = 'readonly-display';
+        pre.textContent = JSON.stringify(result.display, null, 2);
+        panel.appendChild(pre);
+      }
+      if (result.diagnostics && result.diagnostics.length) {
+        var list = document.createElement('ul');
+        list.className = 'readonly-diagnostics';
+        result.diagnostics.forEach(function (d) {
+          var li = document.createElement('li');
+          li.textContent = (d.path || '/') + ' · ' + d.reason + ' · ' + (d.affectedOperations || []).join(',');
+          list.appendChild(li);
+        });
+        panel.appendChild(list);
+      }
+      if (result.token) {
+        var tok = document.createElement('p');
+        tok.className = 'readonly-token';
+        tok.textContent = result.token;
+        panel.appendChild(tok);
+      }
+      rootEl.appendChild(panel);
+      previewPanel = panel;
+    }
+
     function readFragment() {
+      var newFragment = isNewShareFragment(window.location.hash);
+      if (newFragment) {
+        removeReadonlyPreview();
+        var result = readShareUrl(window.location.href, protocolMod);
+        renderReadonlyPreview(result || {
+          format: 'unreadable', summary: 'invalid', validity: 'invalid', support: 'unknown',
+          canForward: false, diagnostics: [{ path: '/', reason: 'envelope', affectedOperations: [] }]
+        });
+        return;
+      }
+      removeReadonlyPreview();
       var wasValid = !!payload;
       var previousToken = parsed && parsed.token;
       parsed = parseShareFragment(window.location.hash);
@@ -1370,6 +1446,8 @@
     drawWrappedText: drawWrappedText,
     decodeShareToken: decodeShareToken,
     parseShareFragment: parseShareFragment,
+    isNewShareFragment: isNewShareFragment,
+    readShareUrl: readShareUrl,
     resolveHosts: resolveHosts,
     buildTextReport: buildTextReport,
     mount: mount

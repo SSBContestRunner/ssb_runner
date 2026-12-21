@@ -13,13 +13,38 @@ class AppProcessBootstrap {
     this.restartApplication = restart.restartApplication,
     this.initComputePool = _initComputePool,
     this.disposeComputePool = _disposeComputePool,
-    this.takeWebChallengeQuery = challenge.takeWebChallengeQuery,
+    this.web = const AppWebEntryBootstrap(),
   });
 
   final AsyncAction restartApplication;
   final AsyncAction initComputePool;
   final AsyncAction disposeComputePool;
+  final AppWebEntryBootstrap web;
+
+  /// Legacy `?challenge=` bridge consumed on the first run.
+  challenge.WebChallengeQuery Function() get takeWebChallengeQuery =>
+      web.takeWebChallengeQuery;
+
+  /// Reads the `#share=` fragment captured by the browser shell before boot.
+  challenge.WebShareFragment Function() get takeWebShareFragment =>
+      web.takeWebShareFragment;
+
+  /// Cleans the `#share=` fragment only after the preview accepted it.
+  void Function() get confirmWebShareFragment => web.confirmWebShareFragment;
+}
+
+/// Browser entry-point bridges captured before the Flutter app boots.
+@immutable
+class AppWebEntryBootstrap {
+  const new({
+    this.takeWebChallengeQuery = challenge.takeWebChallengeQuery,
+    this.takeWebShareFragment = challenge.takeWebShareFragment,
+    this.confirmWebShareFragment = challenge.confirmWebShareFragment,
+  });
+
   final challenge.WebChallengeQuery Function() takeWebChallengeQuery;
+  final challenge.WebShareFragment Function() takeWebShareFragment;
+  final void Function() confirmWebShareFragment;
 }
 
 /// Starts the shared compute pool.

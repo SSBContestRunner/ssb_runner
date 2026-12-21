@@ -153,14 +153,17 @@
     }
     #ssb-wait-primary { background: #0059BA; color: #fff; }
     #ssb-wait-primary:hover:not(:disabled) { background: #1B6FD0; }
-    #ssb-wait-secondary {
+    #ssb-wait-secondary,
+    #ssb-wait-copy {
       background: transparent; border: 1px solid rgba(255,255,255,.24);
       color: #E4ECF9;
     }
-    #ssb-wait-secondary:hover:not(:disabled) { background: rgba(255,255,255,.08); }
+    #ssb-wait-secondary:hover:not(:disabled),
+    #ssb-wait-copy:hover:not(:disabled) { background: rgba(255,255,255,.08); }
     .ssb-wait-actions button:disabled { opacity: .45; cursor: not-allowed; }
     #ssb-wait-primary:focus-visible,
     #ssb-wait-secondary:focus-visible,
+    #ssb-wait-copy:focus-visible,
     #ssb-handover-reload:focus-visible { outline: 2px solid #4C9AFF; outline-offset: 2px; }
     /* Covers the Flutter canvas after the instance was handed to another tab. */
     #ssb-handover {
@@ -231,6 +234,11 @@
           challengeLocate: 'Open the challenge in the original tab',
           challengeSent: 'Challenge sent to the original tab.',
           challengeRejected: 'The original tab is busy. Try again once it is idle, or take over here.',
+          shareLocate: 'Preview the share in the original tab',
+          shareSent: 'Share preview sent to the original tab.',
+          shareRejected: 'The original tab could not show the preview. The link is kept; try again once it is idle, or take over here.',
+          shareTimeout: 'The original tab did not confirm the preview within 5 seconds. The link is kept; try again.',
+          shareUnsupported: 'The original tab is an older version without preview handoff. Copy the link, or take over here once it is idle.',
           legacyTitle: 'An older version is open in another tab',
           legacyBody: 'Save your progress in that tab and close it, then reload this page.',
           locksTitle: 'A single instance cannot be guaranteed',
@@ -276,6 +284,11 @@
           challengeLocate: '在原标签页打开挑战',
           challengeSent: '挑战已发送到原标签页。',
           challengeRejected: '原标签页正忙，空闲后可重试，或在此标签页接管。',
+          shareLocate: '在原标签页预览分享',
+          shareSent: '分享预览已发送到原标签页。',
+          shareRejected: '原标签页当前无法显示预览，链接已保留；空闲后可重试，或在此标签页接管。',
+          shareTimeout: '原标签页在 5 秒内未确认预览，链接已保留，可重试。',
+          shareUnsupported: '原标签页是旧版本，不支持预览交接。可复制链接，或空闲后在此标签页接管。',
           legacyTitle: '另一个标签页正在运行旧版本',
           legacyBody: '请在该标签页保存进度并关闭它，然后刷新本页。',
           locksTitle: '无法保证单实例运行',
@@ -321,6 +334,11 @@
           challengeLocate: '在原分頁開啟挑戰',
           challengeSent: '挑戰已傳送到原分頁。',
           challengeRejected: '原分頁忙碌中，閒置後可重試，或在此分頁接管。',
+          shareLocate: '在原分頁預覽分享',
+          shareSent: '分享預覽已傳送到原分頁。',
+          shareRejected: '原分頁目前無法顯示預覽，連結已保留；閒置後可重試，或在此分頁接管。',
+          shareTimeout: '原分頁未在 5 秒內確認預覽，連結已保留，可重試。',
+          shareUnsupported: '原分頁是舊版本，不支援預覽交接。可複製連結，或閒置後在此分頁接管。',
           legacyTitle: '另一個分頁正在執行舊版本',
           legacyBody: '請在該分頁儲存進度並關閉它，然後重新整理本頁。',
           locksTitle: '無法保證單一執行個體',
@@ -366,6 +384,11 @@
           challengeLocate: '元のタブでチャレンジを開く',
           challengeSent: 'チャレンジを元のタブに送信しました。',
           challengeRejected: '元のタブは使用中です。アイドル状態になってから再試行するか、このタブで引き継いでください。',
+          shareLocate: '元のタブで共有をプレビュー',
+          shareSent: '共有プレビューを元のタブに送信しました。',
+          shareRejected: '元のタブは現在プレビューを表示できません。リンクは保持されています。アイドル状態になってから再試行するか、このタブで引き継いでください。',
+          shareTimeout: '元のタブが 5 秒以内にプレビューを確認しませんでした。リンクは保持されています。再試行してください。',
+          shareUnsupported: '元のタブは古いバージョンで、プレビュー交接に対応していません。リンクをコピーするか、アイドル状態になってからこのタブで引き継いでください。',
           legacyTitle: '別のタブで古いバージョンが開かれています',
           legacyBody: 'そのタブで進行状況を保存して閉じ、このページを再読み込みしてください。',
           locksTitle: '単一インスタンスを保証できません',
@@ -543,6 +566,7 @@
       <div class="ssb-wait-actions">
         <button id="ssb-wait-primary" type="button"></button>
         <button id="ssb-wait-secondary" type="button"></button>
+        <button id="ssb-wait-copy" type="button"></button>
       </div>
       <div id="ssb-wait-hint"></div>
     </div>
@@ -632,15 +656,39 @@
       // `?challenge=` of this page. A waiting tab keeps it until the running
       // page confirms it took the request (design §4.4).
       var bootChallenge = readChallengeFromLocation();
+      var bootShare = readShareFromLocation();
+      var bootEntryConflict = !!(bootShare && bootShare.conflict) ||
+        !!(bootChallenge && bootShare);
+      if (bootEntryConflict) {
+        bootChallenge = null;
+        bootShare = null;
+      }
       var pendingChallenge = bootChallenge;
+      var pendingShare = bootShare
+        ? {
+            raw: bootShare.raw,
+            hash: bootShare.hash,
+            importId: null,
+            fromLaunch: false
+          }
+        : null;
+      var deliveredShare = null;
       var challengeFromLaunch = false;
       var pendingLaunchChallenge = null;
       // The last launch target this page already accepted, so a repeated
       // `focus-existing` launch cannot consume the same request twice.
       var acceptedLaunchChallenge = bootChallenge;
+      var acceptedLaunchShare = bootShare ? bootShare.raw : null;
+      var pendingLaunchShare = null;
+      var shareInFlight = null;
+      var acceptedShareIds = Object.create(null);
+      var shareIncoming = Object.create(null);
+      var runningShareCapable = false;
+      var discoveredWaiters = Object.create(null);
 
       var dartShutdown = null;
       var dartOfferChallenge = null;
+      var dartOfferShare = null;
 
       function string(key) {
         var strings = (window.__ssb && window.__ssb.strings) || {};
@@ -710,6 +758,13 @@
           config.secondaryDisabled,
           config.secondaryHint
         );
+        setButton(
+          'ssb-wait-copy',
+          config.copy,
+          config.onCopy,
+          false,
+          ''
+        );
         wait.classList.add('ssb-visible');
       }
 
@@ -777,6 +832,89 @@
           url.searchParams.delete('challenge');
           history.replaceState(null, '', url.toString());
         } catch (_) {}
+      }
+
+      function readShareParams(urlText) {
+        try {
+          var url = new URL(urlText, location.href);
+          var rawHash = url.hash ? url.hash.slice(1) : '';
+          if (!rawHash) return null;
+          var values = [];
+          rawHash.split('&').forEach(function (part) {
+            var eq = part.indexOf('=');
+            if (eq <= 0) return;
+            if (part.slice(0, eq) === 'share') {
+              values.push(part.slice(eq + 1));
+            }
+          });
+          if (!values.length) return null;
+          return {
+            raw: values[0],
+            hash: url.hash,
+            conflict: values.length > 1
+          };
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function readShareFromLocation() {
+        try {
+          return readShareParams(location.href);
+        } catch (_) {
+          return null;
+        }
+      }
+
+      // Removes only the `share` fragment entry that belongs to this import,
+      // keeping every unrelated fragment and query parameter untouched.
+      function clearShareFromUrl(expectedRaw) {
+        try {
+          var url = new URL(location.href);
+          var rawHash = url.hash ? url.hash.slice(1) : '';
+          if (!rawHash) return false;
+          var kept = [];
+          var removed = false;
+          rawHash.split('&').forEach(function (part) {
+            var eq = part.indexOf('=');
+            if (eq > 0 && part.slice(0, eq) === 'share' &&
+              part.slice(eq + 1) === expectedRaw) {
+              removed = true;
+              return;
+            }
+            if (part) kept.push(part);
+          });
+          if (!removed) return false;
+          url.hash = kept.join('&');
+          history.replaceState(null, '', url.toString());
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function copyText(text) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {}, function () {});
+            return true;
+          }
+        } catch (_) {}
+        try {
+          var area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.style.position = 'fixed';
+          area.style.top = '-1000px';
+          area.style.opacity = '0';
+          document.body.appendChild(area);
+          area.select();
+          var ok = document.execCommand && document.execCommand('copy');
+          if (area.parentNode) area.parentNode.removeChild(area);
+          return !!ok;
+        } catch (_) {
+          return false;
+        }
       }
 
       function shortcutLabel() {
@@ -963,8 +1101,29 @@
           // consumes and removes it exactly once.
           writeChallengeToUrl(pendingChallenge);
         }
+        if (origin === 'waiting' && pendingShare && pendingShare.fromLaunch &&
+          pendingShare.hash) {
+          // Restore the launch target's original fragment before the app boots;
+          // the share token never travels through the query string.
+          try {
+            var shareUrl = new URL(location.href);
+            shareUrl.hash = pendingShare.hash;
+            history.replaceState(null, '', shareUrl.toString());
+          } catch (_) {}
+        }
         challengeFromLaunch = false;
-        pendingChallenge = readChallengeFromLocation();
+        pendingChallenge = bootEntryConflict ? null : readChallengeFromLocation();
+        if (!pendingShare && !bootEntryConflict) {
+          var entry = readShareFromLocation();
+          if (entry && !entry.conflict) {
+            pendingShare = {
+              raw: entry.raw,
+              hash: entry.hash,
+              importId: null,
+              fromLaunch: false
+            };
+          }
+        }
         if (typeof ssb.bootApp === 'function') {
           ssb.bootApp();
         } else if (typeof ssb.fail === 'function') {
@@ -977,10 +1136,22 @@
         discoverySettled = false;
         runningId = null;
         runningState = null;
+        runningShareCapable = false;
         automaticFocusDone = false;
         ensureChannel();
         installLaunchQueue();
-        pendingChallenge = readChallengeFromLocation();
+        pendingChallenge = bootEntryConflict ? null : readChallengeFromLocation();
+        if (!pendingShare && !bootEntryConflict) {
+          var entry = readShareFromLocation();
+          if (entry && !entry.conflict) {
+            pendingShare = {
+              raw: entry.raw,
+              hash: entry.hash,
+              importId: null,
+              fromLaunch: false
+            };
+          }
+        }
         renderWaiting();
         post({ type: 'discover' });
         scheduleDiscoveryTimeout();
@@ -1018,6 +1189,10 @@
         if (takeoverQueueTimer) {
           clearTimeout(takeoverQueueTimer);
           takeoverQueueTimer = null;
+        }
+        if (shareInFlight) {
+          if (shareInFlight.timer) clearTimeout(shareInFlight.timer);
+          shareInFlight = null;
         }
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }
@@ -1058,6 +1233,7 @@
             var firstDiscovery = !discoverySettled;
             runningId = data.from;
             runningState = data.state;
+            runningShareCapable = data.sharePreview === true;
             discoverySettled = true;
             if (discoveryTimer) {
               clearTimeout(discoveryTimer);
@@ -1106,6 +1282,11 @@
             if (data.to !== pageId) return;
             onChallengeResult(!!data.accepted);
             return;
+          case 'share-result':
+            if (data.to !== pageId) return;
+            if (data.from !== runningId) return;
+            onShareResult(String(data.importId || ''), !!data.accepted);
+            return;
           default:
             return;
         }
@@ -1119,12 +1300,31 @@
         var hint = waitingHint;
         var primaryLabel = '';
         var primaryAction = null;
+        var primaryDisabled = false;
         var secondaryLabel = '';
         var secondaryDisabled = true;
         var secondaryHint = '';
+        var copyLabel = '';
+        var copyAction = null;
+        if (pendingShare) {
+          copyLabel = string('copyLink');
+          copyAction = copyShareLink;
+        }
 
         if (peer) {
-          if (pendingChallenge) {
+          if (pendingShare) {
+            if (runningShareCapable) {
+              primaryLabel = string('shareLocate');
+              primaryAction = locateWithShare;
+            } else {
+              // The active tab has no preview handoff capability (old release);
+              // never call its legacy challenge-offer endpoint for a new link.
+              primaryLabel = string('shareLocate');
+              primaryAction = locateWithShare;
+              primaryDisabled = true;
+              if (!note) note = string('shareUnsupported');
+            }
+          } else if (pendingChallenge) {
             primaryLabel = string('challengeLocate');
             primaryAction = locateWithChallenge;
           } else {
@@ -1135,7 +1335,7 @@
           secondaryDisabled = runningState !== 'idle' ||
             !!takeoverRequestId;
           secondaryHint = takeoverNote(runningState);
-          if (!note) note = takeoverNote(runningState);
+          if (!note && !pendingShare) note = takeoverNote(runningState);
         } else if (discoverySettled) {
           if (!canTalk) {
             if (!note) note = string('waitChannelUnavailable');
@@ -1153,10 +1353,13 @@
           hint: hint,
           primary: primaryLabel,
           onPrimary: primaryAction,
+          primaryDisabled: primaryDisabled,
           secondary: secondaryLabel,
           onSecondary: requestTakeover,
           secondaryDisabled: secondaryDisabled,
-          secondaryHint: secondaryHint
+          secondaryHint: secondaryHint,
+          copy: copyLabel,
+          onCopy: copyAction
         });
       }
 
@@ -1184,6 +1387,30 @@
       function locateWithChallenge() {
         requestFocus();
         sendChallenge();
+      }
+
+      function locateWithShare() {
+        requestFocus();
+        sendShare();
+      }
+
+      function copyShareLink() {
+        copyText(location.href);
+        waitingNotice = string('copied');
+        renderWaiting();
+      }
+
+      function adoptPendingShare(entry) {
+        if (shareInFlight) {
+          if (shareInFlight.timer) clearTimeout(shareInFlight.timer);
+          shareInFlight = null;
+        }
+        pendingShare = {
+          raw: entry.raw,
+          hash: entry.hash || '',
+          importId: null,
+          fromLaunch: !!entry.fromLaunch
+        };
       }
 
       function requestFocus() {
@@ -1239,6 +1466,63 @@
           waitingHint = '';
         } else {
           waitingNotice = string('challengeRejected');
+        }
+        renderWaiting();
+      }
+
+      function sendShare() {
+        if (!pendingShare || !runningId) return;
+        if (!runningShareCapable) {
+          waitingNotice = string('shareUnsupported');
+          renderWaiting();
+          return;
+        }
+        if (shareInFlight) return;
+        if (!pendingShare.importId) {
+          pendingShare.importId = 's' + Date.now().toString(36) +
+            Math.random().toString(36).slice(2, 8);
+        }
+        var importId = pendingShare.importId;
+        var timer = setTimeout(function () {
+          if (!shareInFlight || shareInFlight.importId !== importId) return;
+          shareInFlight = null;
+          waitingNotice = string('shareTimeout');
+          renderWaiting();
+        }, 5000);
+        shareInFlight = { importId: importId, timer: timer };
+        waitingNotice = '';
+        waitingHint = '';
+        renderWaiting();
+        post({
+          type: 'share-offer',
+          to: runningId,
+          importId: importId,
+          marker: 'share',
+          payload: pendingShare.raw
+        });
+      }
+
+      function onShareResult(importId, accepted) {
+        if (!shareInFlight || shareInFlight.importId !== importId) return;
+        var entry = pendingShare;
+        if (shareInFlight.timer) clearTimeout(shareInFlight.timer);
+        shareInFlight = null;
+        if (accepted && entry) {
+          var cleared = clearShareFromUrl(entry.raw);
+          if (cleared) {
+            pendingShare = null;
+          } else {
+            var current = readShareFromLocation();
+            if (!current || current.raw === entry.raw) {
+              pendingShare = null;
+            } else {
+              adoptPendingShare(current);
+            }
+          }
+          waitingNotice = string('shareSent');
+          waitingHint = '';
+        } else {
+          waitingNotice = string('shareRejected');
         }
         renderWaiting();
       }
@@ -1355,15 +1639,27 @@
 
       // ------------------------------------------------------------- running
 
+      function postStatus(to) {
+        post({
+          type: 'status',
+          to: to,
+          state: state,
+          booted: !!dartOfferChallenge,
+          sharePreview: typeof dartOfferShare === 'function'
+        });
+      }
+
+      function notifyWaiters() {
+        Object.keys(discoveredWaiters).forEach(function (id) {
+          postStatus(id);
+        });
+      }
+
       function onRunningMessage(data) {
         switch (data.type) {
           case 'discover':
-            post({
-              type: 'status',
-              to: data.from,
-              state: state,
-              booted: !!dartOfferChallenge
-            });
+            if (data.from) discoveredWaiters[data.from] = true;
+            postStatus(data.from);
             return;
           case 'focus':
             if (data.to !== pageId) return;
@@ -1386,6 +1682,10 @@
           case 'challenge-offer':
             if (data.to !== pageId) return;
             forwardChallenge(data);
+            return;
+          case 'share-offer':
+            if (data.to !== pageId) return;
+            handleShareOffer(data);
             return;
           default:
             return;
@@ -1590,6 +1890,48 @@
         });
       }
 
+      // New-protocol preview handoff (design §27.3). The active page only
+      // confirms after the shared preview accepted the raw token; a repeated
+      // import ID returns the original result without opening the preview again.
+      function handleShareOffer(data) {
+        var importId = String(data.importId || '');
+        var raw = typeof data.payload === 'string' ? data.payload : '';
+        var reply = function (accepted) {
+          post({
+            type: 'share-result',
+            to: data.from,
+            importId: importId,
+            accepted: !!accepted
+          });
+        };
+        if (!importId || data.marker !== 'share' || !raw ||
+          typeof dartOfferShare !== 'function') {
+          reply(false);
+          return;
+        }
+        if (acceptedShareIds[importId]) {
+          reply(true);
+          return;
+        }
+        if (shareIncoming[importId]) {
+          shareIncoming[importId].then(reply, function () { reply(false); });
+          return;
+        }
+        var pending = Promise.resolve()
+          .then(function () { return dartOfferShare(raw); })
+          .then(function (accepted) {
+            var ok = accepted === true;
+            delete shareIncoming[importId];
+            if (ok) acceptedShareIds[importId] = true;
+            return ok;
+          }, function () {
+            delete shareIncoming[importId];
+            return false;
+          });
+        shareIncoming[importId] = pending;
+        pending.then(reply, function () { reply(false); });
+      }
+
       function showHandedOver() {
         if (byId('ssb-handover')) return;
         try {
@@ -1617,6 +1959,18 @@
 
       // -------------------------------------------------------------- launch
 
+      function shareFromUrl(url) {
+        try {
+          var parsed = new URL(url, location.href);
+          if (parsed.origin !== location.origin) return null;
+          var entry = readShareParams(parsed.href);
+          if (!entry || entry.conflict) return null;
+          return entry;
+        } catch (_) {
+          return null;
+        }
+      }
+
       // `focus-existing` replays a launch into the window the browser kept, so
       // the challenge arrives as a launch target instead of a navigation.
       function installLaunchQueue() {
@@ -1632,7 +1986,30 @@
             var target = params && params.targetURL
               ? String(params.targetURL)
               : '';
+            var shareEntry = shareFromUrl(target);
             var raw = challengeFromUrl(target);
+            // New fragment and legacy query on one target conflict: import
+            // neither of them automatically.
+            if (shareEntry && raw) return;
+            if (shareEntry) {
+              if (bootEntryConflict) return;
+              if (shareEntry.raw === acceptedLaunchShare) return;
+              if (bootShare && shareEntry.raw === bootShare.raw) return;
+              if (role === 'running') {
+                offerShareToDart(shareEntry.raw);
+              } else if (role === 'waiting') {
+                if (pendingShare && pendingShare.raw === shareEntry.raw) return;
+                adoptPendingShare({
+                  raw: shareEntry.raw,
+                  hash: shareEntry.hash,
+                  fromLaunch: true
+                });
+                waitingNotice = '';
+                waitingHint = '';
+                renderWaiting();
+              }
+              return;
+            }
             if (!raw) return;
             // The navigation that created this page already owns its own link.
             if (raw === bootChallenge || raw === acceptedLaunchChallenge) {
@@ -1670,16 +2047,65 @@
         }, function () {});
       }
 
+      function offerShareToDart(raw) {
+        if (typeof dartOfferShare !== 'function') {
+          pendingLaunchShare = raw;
+          return;
+        }
+        var pending;
+        try {
+          pending = dartOfferShare(raw);
+        } catch (_) {
+          return;
+        }
+        Promise.resolve(pending).then(function (accepted) {
+          if (accepted !== true) return;
+          acceptedLaunchShare = raw;
+          var current = readShareFromLocation();
+          if (current && current.raw === raw) {
+            clearShareFromUrl(raw);
+          }
+        }, function () {});
+      }
+
       // ---------------------------------------------------------- dart bridge
 
-      function attach(shutdown, offerChallenge) {
+      function attach(shutdown, offerChallenge, offerShare) {
         if (typeof shutdown === 'function') dartShutdown = shutdown;
         if (typeof offerChallenge === 'function') {
           dartOfferChallenge = offerChallenge;
         }
+        if (typeof offerShare === 'function') {
+          dartOfferShare = offerShare;
+          notifyWaiters();
+        }
         var raw = pendingLaunchChallenge;
         pendingLaunchChallenge = null;
         if (raw) offerChallengeToDart(raw);
+        var queuedShare = pendingLaunchShare;
+        pendingLaunchShare = null;
+        if (queuedShare) offerShareToDart(queuedShare);
+      }
+
+      // Boot-time handoff for a direct `#share=` navigation. The Dart bridge
+      // consumes the token once; the URL is only cleaned after the preview has
+      // accepted it.
+      function takeShareFragment() {
+        if (bootEntryConflict || !pendingShare) return null;
+        var entry = pendingShare;
+        pendingShare = null;
+        deliveredShare = entry;
+        return entry.raw;
+      }
+
+      function confirmShareFragment() {
+        if (!deliveredShare) return;
+        clearShareFromUrl(deliveredShare.raw);
+        deliveredShare = null;
+      }
+
+      function entryConflict() {
+        return bootEntryConflict;
       }
 
       function setState(next) {
@@ -1690,7 +2116,10 @@
       window.__ssb.singleInstance = {
         start: start,
         attach: attach,
-        setState: setState
+        setState: setState,
+        takeShareFragment: takeShareFragment,
+        confirmShareFragment: confirmShareFragment,
+        entryConflict: entryConflict
       };
     })();
   </script>
@@ -1737,6 +2166,11 @@
         challengeLocate: 'Open the challenge in the original tab',
         challengeSent: 'Challenge sent to the original tab.',
         challengeRejected: 'The original tab is busy. Try again once it is idle, or take over here.',
+        shareLocate: 'Preview the share in the original tab',
+        shareSent: 'Share preview sent to the original tab.',
+        shareRejected: 'The original tab could not show the preview. The link is kept; try again once it is idle, or take over here.',
+        shareTimeout: 'The original tab did not confirm the preview within 5 seconds. The link is kept; try again.',
+        shareUnsupported: 'The original tab is an older version without preview handoff. Copy the link, or take over here once it is idle.',
         legacyTitle: 'An older version is open in another tab',
         legacyBody: 'Save your progress in that tab and close it, then reload this page.',
         locksTitle: 'A single instance cannot be guaranteed',

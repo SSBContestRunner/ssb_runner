@@ -220,85 +220,91 @@ void main() {
     toastification.managers.clear();
   });
 
-  testWidgets('publishes state and arms challenges forwarded by another tab', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(1280, 800);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
+  testWidgets(
+    'publishes state and previews challenges forwarded by another tab',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
 
-    final wiring = await _pumpMainPage(tester);
+      final wiring = await _pumpMainPage(tester);
 
-    expect(wiring.installs, 1);
-    final shutdown = wiring.shutdown;
-    final offerChallenge = wiring.offerChallenge;
-    expect(shutdown, isNotNull);
-    expect(offerChallenge, isNotNull);
+      expect(wiring.installs, 1);
+      final shutdown = wiring.shutdown;
+      final offerChallenge = wiring.offerChallenge;
+      expect(shutdown, isNotNull);
+      expect(offerChallenge, isNotNull);
 
-    // A value that does not decode never arms anything.
-    expect(offerChallenge!('not-a-challenge'), isFalse);
+      // A value that does not decode never arms anything.
+      expect(offerChallenge!('not-a-challenge'), isFalse);
 
-    final token = 'v1:${_challengeToken()}';
-    expect(offerChallenge(token), isTrue);
-    expect(wiring.settings.pendingChallenge, isNotNull);
-    // The confirmation is a toast, so only the armed state is asserted here.
-    await tester.pump(const Duration(milliseconds: 200));
+      final token = 'v1:${_challengeToken()}';
+      expect(offerChallenge(token), isTrue);
+      expect(wiring.settings.pendingChallenge, isNull);
+      // The same request must not replace the open preview.
+      expect(offerChallenge(token), isFalse);
+      // The forwarded legacy message reaches the visible read-only preview.
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const Key('shareProtocolPreviewDialog')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('shareProtocolClose')));
+      await tester.pump();
 
-    // The same request must not replace the armed challenge.
-    expect(offerChallenge(token), isFalse);
+      // A live run always wins over a request from another tab.
+      wiring.manager.running = true;
+      expect(offerChallenge(token), isFalse);
 
-    // A live run always wins over a request from another tab.
-    wiring.settings.clearPendingChallenge();
-    wiring.manager.running = true;
-    expect(offerChallenge(token), isFalse);
+      // The page publishes what it is doing so a waiting tab can decide whether
+      // a takeover is safe.
+      expect(wiring.tracker.state, SingleInstanceState.idle);
 
-    // The page publishes what it is doing so a waiting tab can decide whether
-    // a takeover is safe.
-    expect(wiring.tracker.state, SingleInstanceState.idle);
+      // Phase and review events reach the tracker without errors.
+      wiring.manager
+        ..emitPhase(ContestSessionPhase.running)
+        ..emitPhase(ContestSessionPhase.paused)
+        ..emitPhase(ContestSessionPhase.resuming)
+        ..emitPhase(ContestSessionPhase.idle);
+      await tester.pump();
+      expect(wiring.tracker.state, SingleInstanceState.saving);
 
-    // Phase and review events reach the tracker without errors.
-    wiring.manager
-      ..emitPhase(ContestSessionPhase.running)
-      ..emitPhase(ContestSessionPhase.paused)
-      ..emitPhase(ContestSessionPhase.resuming)
-      ..emitPhase(ContestSessionPhase.idle);
-    await tester.pump();
-    expect(wiring.tracker.state, SingleInstanceState.saving);
+      wiring.manager.emitReview();
+      await tester.pump();
+      expect(
+        wiring.tracker.state,
+        SingleInstanceState.idle,
+        reason: 'the review event closes the saving window',
+      );
+      expect(wiring.published, <SingleInstanceState>[
+        SingleInstanceState.idle,
+        SingleInstanceState.training,
+        SingleInstanceState.paused,
+        SingleInstanceState.saving,
+        SingleInstanceState.idle,
+      ]);
+      expect(tester.takeException(), isNull);
 
-    wiring.manager.emitReview();
-    await tester.pump();
-    expect(
-      wiring.tracker.state,
-      SingleInstanceState.idle,
-      reason: 'the review event closes the saving window',
-    );
-    expect(wiring.published, <SingleInstanceState>[
-      SingleInstanceState.idle,
-      SingleInstanceState.training,
-      SingleInstanceState.paused,
-      SingleInstanceState.saving,
-      SingleInstanceState.idle,
-    ]);
-    expect(tester.takeException(), isNull);
+      await shutdown!();
+      expect(wiring.handovers, 1);
 
-    await shutdown!();
-    expect(wiring.handovers, 1);
+      // A run that started after the takeover was accepted cancels the handover
+      // instead of letting the cleanup close the database under it.
+      wiring.manager.phase = ContestSessionPhase.running;
+      await expectLater(shutdown(), throwsStateError);
+      expect(wiring.handovers, 1);
+      wiring.manager.phase = ContestSessionPhase.idle;
 
-    // A run that started after the takeover was accepted cancels the handover
-    // instead of letting the cleanup close the database under it.
-    wiring.manager.phase = ContestSessionPhase.running;
-    await expectLater(shutdown(), throwsStateError);
-    expect(wiring.handovers, 1);
-    wiring.manager.phase = ContestSessionPhase.idle;
-
-    // Unmounting releases the subscriptions and the saving-window timer.
-    toastification.dismissAll(delayForAnimation: false);
-    await tester.pump(const Duration(seconds: 7));
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-  });
+      // Unmounting releases the subscriptions and the saving-window timer.
+      toastification.dismissAll(delayForAnimation: false);
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('does not install the coordinator without a handover', (
     tester,

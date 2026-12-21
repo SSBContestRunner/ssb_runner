@@ -7,9 +7,11 @@ import 'package:ssb_runner/platform/single_instance/single_instance.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
-import 'package:ssb_runner/training/pending_challenge.dart';
-import 'package:ssb_runner/training/share_payload.dart';
+import 'package:ssb_runner/ui/main_page/share_protocol_preview.dart';
 import 'package:toastification/toastification.dart';
+
+export 'package:ssb_runner/platform/single_instance/single_instance.dart'
+    show SingleInstanceInstaller, installSingleInstanceHandlers;
 
 /// Bridges the main page to the browser single-instance coordinator.
 ///
@@ -68,22 +70,23 @@ class MainPageSingleInstance {
     ref.read(singleInstanceStateTrackerProvider).markReviewSaved();
   }
 
-  /// Arms a challenge another tab forwarded to this one.
+  /// Previews a challenge or share forwarded by another tab.
   ///
-  /// A run or an already armed challenge is never replaced from another tab;
-  /// the waiting page keeps its link and can retry once this page is idle.
+  /// Phase 2 never arms or replaces a pending challenge from a forwarded tab;
+  /// legacy `challenge-offer` values and new `share-offer` values both become
+  /// read-only previews. A live run, an already armed challenge or an open
+  /// preview keeps the waiting page's link intact for a later retry.
   bool offerChallenge(String rawPayload) {
-    final payload = SharePayload.tryExtract(rawPayload);
-    if (payload == null) {
-      return false;
-    }
     final settings = ref.read(appSettingsProvider);
     final manager = ref.read(contestManagerProvider);
-    if (manager.isContestRunning || settings.pendingChallenge != null) {
+    if (manager.isContestRunning ||
+        settings.pendingChallenge != null ||
+        ref.read(shareProtocolPreviewProvider) != null) {
       return false;
     }
-
-    settings.armChallenge(PendingChallenge.fromPayload(payload));
+    final preview = readForwardedSharePreview(rawPayload);
+    if (!preview.readable) return false;
+    ref.read(shareProtocolPreviewProvider.notifier).preview = preview;
     toastification.show(
       title: Text(AppL10n.current.shareWebChallengeLoaded),
       autoCloseDuration: const Duration(seconds: 6),
