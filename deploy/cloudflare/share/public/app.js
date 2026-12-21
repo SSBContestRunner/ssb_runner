@@ -514,6 +514,24 @@
     ctx.closePath();
   }
 
+  var POSTER_LOGO_URL = '/logo_mark.png';
+
+  // The bundled mark is a transparent black silhouette. Repaint it with the
+  // poster's accent text colour so it keeps the same contrast on both skins.
+  function tintPosterLogo(image, color) {
+    var width = image.naturalWidth || image.width || 512;
+    var height = image.naturalHeight || image.height || 512;
+    var canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    var ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0, width, height);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, width, height);
+    return canvas;
+  }
+
   function drawEllipsisText(ctx, text, x, y, maxWidth) {
     var s = String(text);
     if (ctx.measureText(s).width <= maxWidth) {
@@ -778,11 +796,12 @@
     ctx.fillStyle = markGrad;
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-    var barH = [6, 11.33, 8.67, 13.33];
-    for (var bi = 0; bi < 4; bi++) {
-      roundRect(ctx, 26 + bi * 4, 30 - barH[bi] / 2, 1.67, barH[bi], 0.83);
-      ctx.fill();
+    if (opts.logo) {
+      ctx.save();
+      roundRect(ctx, 21.33, 17.33, 25.33, 25.33, 6.67);
+      ctx.clip();
+      ctx.drawImage(opts.logo, 21.33, 17.33, 25.33, 25.33);
+      ctx.restore();
     }
 
     ctx.textBaseline = 'alphabetic';
@@ -1026,12 +1045,36 @@
     };
     var hasFontApi = document.fonts && typeof document.fonts.load === 'function';
     var fontState = { iosevka: false, cjk: {} };
+    var logoState = { status: 'loading', image: null, tints: {} };
     var posterCache = {};
     var renderGeneration = 0;
     var view;
 
     function isFontReadyForLang(lang) {
       return !hasFontApi || (fontState.iosevka && (lang === 'en' || fontState.cjk[lang]));
+    }
+
+    function loadPosterLogo() {
+      var image = new Image();
+      image.onload = function () {
+        logoState.status = 'ready';
+        logoState.image = image;
+        if (view && payload) updatePoster();
+      };
+      image.onerror = function () {
+        logoState.status = 'failed';
+        if (view && payload) updatePoster();
+      };
+      image.src = POSTER_LOGO_URL;
+    }
+
+    function posterLogoForTheme(theme) {
+      if (logoState.status !== 'ready') return null;
+      var color = theme === 'd' ? '#00315E' : '#FFFFFF';
+      if (!logoState.tints[color]) {
+        logoState.tints[color] = tintPosterLogo(logoState.image, color);
+      }
+      return logoState.tints[color];
     }
 
     function updatePoster() {
@@ -1069,7 +1112,8 @@
         var url = renderPosterDataUrl(payload, parsed.token, {
           lang: lang,
           theme: theme,
-          shareOrigin: hosts.shareOrigin
+          shareOrigin: hosts.shareOrigin,
+          logo: posterLogoForTheme(theme)
         });
         var probe = new Image();
         function commit() {
@@ -1104,7 +1148,7 @@
         }
       }
 
-      if (isFontReadyForLang(lang)) {
+      if (isFontReadyForLang(lang) && logoState.status !== 'loading') {
         // Allow the overlay to paint before synchronous PNG encoding.
         if (window.requestAnimationFrame) {
           window.requestAnimationFrame(function () {
@@ -1126,7 +1170,7 @@
         clearTimeout(timer);
         fontState.iosevka = true;
         if (lang !== 'en') fontState.cjk[lang] = true;
-        draw(true);
+        if (logoState.status !== 'loading') draw(true);
       }, function () {
         clearTimeout(timer);
         if (!timedOut) draw(false);
@@ -1310,6 +1354,7 @@
       refresh();
     }
 
+    loadPosterLogo();
     readFragment();
     window.addEventListener('hashchange', readFragment);
   }

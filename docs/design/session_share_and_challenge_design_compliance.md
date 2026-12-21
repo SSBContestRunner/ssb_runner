@@ -222,6 +222,7 @@ flowchart LR
 - **客户端（Flutter）**：编写纯 Canvas 绘制类 `SharePosterPainter`（基于 `dart:ui` `PictureRecorder` + `Canvas`），直接以确定性尺寸 `1080 × 1440` 离屏绘制输出 PNG 字节；预览区通过 `CustomPaint` 复用同一套绘制逻辑。
   - 好处：不依赖窗口 DPI 或当前控件布局宽度；可直接在无头 `flutter test` 中跑黄金图与像素断言；与 H5 Canvas 共享同一套坐标常量表。
 - **落地页（`s.ssbrunner.com`）**：HTML5 `<canvas width="1080" height="1440">` 按同一份坐标与色板常量绘制，通过 `canvas.toDataURL('image/png')` 赋给真实 `<img src="data:image/png;base64,...">`。
+- **顶栏品牌标识**：两端都使用 `assets/logo/logo_mark.png`（落地页同源 `/logo_mark.png`，必须与母图字节一致），按当前海报主题着色绘制在圆角强调色方块内；客户端异步解码后重绘预览与导出，落地页等 logo 就绪后再出图。加载失败时省略标识但不阻塞海报生成，不得回退到手绘柱状占位图标。
 - **字体与排版策略**（详见 [分享页文案与字体一致性设计](./share_page_copy_and_font_parity_design.md)）：
   - **统一字符归属规则与双字重**：两端一律遵循 `Iosevka`（400/700）优先负责 ASCII/数字/符号、按语言拆分的 `Noto Sans SC` 子集仅负责 CJK/假名（同时修复 Flutter 端 `SharePosterPainter` 先 CJK 后 Iosevka 导致的混排跳变，并在两端补齐 `Iosevka-Bold` 700 字重以消除 44px 主总分跨引擎伪粗体差异）；英文海报全图直接使用 `Iosevka`。
   - **落地页同源极小 WOFF2 子集（零外部 CDN）**：`deploy/cloudflare/share/public/fonts/` 同源托管 `iosevka-{regular,bold}-sub.v1.woff2`（首屏带 `crossorigin` 预加载）以及仅包含海报 92–96 个非 ASCII 字符的按语言 `noto-{zh-Hans,zh-Hant,ja}-{regular,bold}.v1.woff2`（英文加载 0 KiB CJK，中日文按当前语言按需加载约 25–35 KiB，`/fonts/*` 启用 `immutable` 长缓存）；

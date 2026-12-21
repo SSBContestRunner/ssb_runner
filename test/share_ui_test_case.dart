@@ -48,6 +48,8 @@ void main() {
         InMemorySharedPreferencesAsync.empty();
   });
 
+  tearDown(resetSharePosterLogoForTesting);
+
   group('SharePosterPainter', () {
     test('QR keeps a four-module quiet zone at low error correction', () {
       // A 17-byte URL fits a 21x21 symbol only at the low correction level.
@@ -66,6 +68,133 @@ void main() {
         modules.reduce((a, b) => a.expandToInclude(b)),
         const Rect.fromLTWH(40, 40, 210, 210),
       );
+    });
+
+    test('brand mark draws the bundled logo instead of painted bars', () async {
+      final logo = await loadSharePosterLogo();
+      expect(logo.width, 512);
+      expect(logo.height, 512);
+
+      final painter = SharePosterPainter(
+        model: SharePosterModel(
+          payload: _posterPayload(),
+          strings: SharePosterStrings(
+            l10n: lookupAppLocalizations(const Locale('en')),
+            fontScript: appFontScriptForLocale(const Locale('en')),
+          ),
+          showChallenge: false,
+        ),
+        style: const SharePosterStyle(theme: SharePosterTheme.light),
+        logo: logo,
+      );
+      final canvas = TestRecordingCanvas();
+      painter.paint(
+        canvas,
+        const Size(
+          SharePosterPainter.posterWidth,
+          SharePosterPainter.posterHeight,
+        ),
+      );
+      final draws = canvas.invocations
+          .where((call) => call.invocation.memberName == #drawImageRect)
+          .toList();
+      expect(draws, hasLength(1));
+      final arguments = draws.single.invocation.positionalArguments;
+      expect(arguments[0], same(logo));
+      expect(arguments[2], const Rect.fromLTWH(21.33, 17.33, 25.33, 25.33));
+      expect((arguments[3] as Paint).colorFilter, isNotNull);
+
+      final beforeLogoLoad = TestRecordingCanvas();
+      SharePosterPainter(model: painter.model, style: painter.style).paint(
+        beforeLogoLoad,
+        const Size(
+          SharePosterPainter.posterWidth,
+          SharePosterPainter.posterHeight,
+        ),
+      );
+      expect(
+        beforeLogoLoad.invocations.where(
+          (call) => call.invocation.memberName == #drawImageRect,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('shouldRepaint reacts to a newly loaded logo image', () async {
+      final logo = await loadSharePosterLogo();
+      final base = SharePosterPainter(
+        model: SharePosterModel(
+          payload: _posterPayload(),
+          strings: SharePosterStrings(
+            l10n: lookupAppLocalizations(const Locale('en')),
+            fontScript: appFontScriptForLocale(const Locale('en')),
+          ),
+          showChallenge: false,
+        ),
+        style: const SharePosterStyle(theme: SharePosterTheme.light),
+      );
+      final withLogo = SharePosterPainter(
+        model: base.model,
+        style: base.style,
+        logo: logo,
+      );
+      final sameLogo = SharePosterPainter(
+        model: base.model,
+        style: base.style,
+        logo: logo,
+      );
+      expect(withLogo.shouldRepaint(base), isTrue);
+      expect(base.shouldRepaint(withLogo), isTrue);
+      expect(withLogo.shouldRepaint(sameLogo), isFalse);
+    });
+
+    test('logo loading failure propagates and allows a retry', () async {
+      resetSharePosterLogoForTesting();
+      debugSharePosterLogoLoader = (_) async => throw StateError('missing');
+      await expectLater(loadSharePosterLogo(), throwsStateError);
+      debugSharePosterLogoLoader = null;
+      final logo = await loadSharePosterLogo();
+      expect(logo.width, 512);
+    });
+
+    test('concurrent logo loads share one in-flight request', () async {
+      resetSharePosterLogoForTesting();
+      var loadCount = 0;
+      debugSharePosterLogoLoader = (key) {
+        loadCount += 1;
+        return rootBundle.load(key);
+      };
+      final first = loadSharePosterLogo();
+      final second = loadSharePosterLogo();
+      expect(loadCount, 1);
+      final images = await Future.wait([first, second]);
+      expect(identical(images[0], images[1]), isTrue);
+      expect(loadCount, 1);
+    });
+
+    test('reset during an in-flight load discards the stale result', () async {
+      resetSharePosterLogoForTesting();
+      final gate = Completer<ByteData>();
+      debugSharePosterLogoLoader = (_) => gate.future;
+      final staleLoad = loadSharePosterLogo();
+      resetSharePosterLogoForTesting();
+
+      var laterLoads = 0;
+      debugSharePosterLogoLoader = (key) {
+        laterLoads += 1;
+        return rootBundle.load(key);
+      };
+      final freshLoad = loadSharePosterLogo();
+      gate.complete(await rootBundle.load('assets/logo/logo_mark.png'));
+
+      final staleImage = await staleLoad;
+      final freshImage = await freshLoad;
+      expect(laterLoads, 1);
+      expect(identical(staleImage, freshImage), isFalse);
+
+      debugSharePosterLogoLoader = (_) async =>
+          throw StateError('stale result poisoned the cache');
+      expect(await loadSharePosterLogo(), same(freshImage));
     });
 
     test('renders deterministic 1080x1440 PNGs in light and dark themes across all locales', () async {
@@ -355,6 +484,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.runAsync(loadSharePosterLogo);
+      await tester.pump();
+      final afterPump = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((widget) => widget.painter)
+          .whereType<SharePosterPainter>()
+          .single;
+      expect(afterPump.logo, isNotNull);
       expect(find.byKey(const Key('shareWeChatQrCode')), findsOneWidget);
       expect(find.byKey(const Key('shareShowChallengeSwitch')), findsOneWidget);
 
@@ -414,6 +551,52 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
+    });
+
+    testWidgets('share dialog logs a logo load failure and keeps previewing', (
+      tester,
+    ) async {
+      await _ensureFonts(tester);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      resetSharePosterLogoForTesting();
+      debugSharePosterLogoLoader = (_) async =>
+          throw StateError('missing logo');
+
+      await tester.pumpWidget(
+        ToastificationWrapper(
+          child: MaterialApp(
+            theme: AppTheme.light,
+            locale: const Locale('en'),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: ShareSessionDialog(
+                session: ShareSessionInfo(
+                  review: _sampleReview(withTarget: false),
+                ),
+                actions: ShareSessionActions(copyText: (_) async {}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final previewPainter = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((widget) => widget.painter)
+          .whereType<SharePosterPainter>()
+          .single;
+      expect(previewPainter.logo, isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      resetSharePosterLogoForTesting();
+      await tester.runAsync(loadSharePosterLogo);
     });
   });
 

@@ -56,6 +56,7 @@ class _ShareSessionDialogState extends State<ShareSessionDialog> {
   bool _showChallenge = true;
   bool _initialized = false;
   bool _exporting = false;
+  SharePosterLogo? _posterLogo;
 
   @override
   void didChangeDependencies() {
@@ -67,6 +68,14 @@ class _ShareSessionDialogState extends State<ShareSessionDialog> {
         : SharePosterTheme.light;
     _language = SharePosterLanguage.fromLocale(Localizations.localeOf(context));
     unawaited(_ensurePosterFonts(_language));
+    unawaited(_ensurePosterLogo());
+  }
+
+  Future<void> _ensurePosterLogo() async {
+    final logo = await tryLoadSharePosterLogo();
+    if (mounted && logo != null) {
+      setState(() => _posterLogo = logo);
+    }
   }
 
   Future<void> _ensurePosterFonts(SharePosterLanguage language) async {
@@ -100,6 +109,7 @@ class _ShareSessionDialogState extends State<ShareSessionDialog> {
       theme: _theme,
       shareBaseUrl: widget.session.shareBaseUrl,
     ),
+    logo: _posterLogo?.image,
   );
 
   Future<void> _copyImage(SharePayload payload) async {

@@ -40,8 +40,9 @@ void _paintTopBar(SharePosterPainter painter, Canvas canvas) {
 }
 
 void _paintBrandMark(SharePosterPainter painter, Canvas canvas) {
+  const markBounds = Rect.fromLTWH(21.33, 17.33, 25.33, 25.33);
   final markRect = RRect.fromRectAndRadius(
-    const Rect.fromLTWH(21.33, 17.33, 25.33, 25.33),
+    markBounds,
     const Radius.circular(6.67),
   );
   canvas.drawRRect(
@@ -53,17 +54,20 @@ void _paintBrandMark(SharePosterPainter painter, Canvas canvas) {
         [painter._accent, painter._accentCool],
       ),
   );
-  final barPaint = Paint()..color = Colors.white.withValues(alpha: 0.94);
-  for (var i = 0; i < 4; i++) {
-    final barHeight = [6.0, 11.33, 8.67, 13.33][i];
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(26 + i * 4.0, 30 - barHeight / 2, 1.67, barHeight),
-        const Radius.circular(0.83),
-      ),
-      barPaint,
-    );
-  }
+  final logo = painter.logo;
+  if (logo == null) return;
+  canvas
+    ..save()
+    ..clipRRect(markRect)
+    ..drawImageRect(
+      logo,
+      Rect.fromLTWH(0, 0, logo.width.toDouble(), logo.height.toDouble()),
+      markBounds,
+      Paint()
+        ..colorFilter = ColorFilter.mode(painter._onAccent, BlendMode.srcIn)
+        ..filterQuality = FilterQuality.medium,
+    )
+    ..restore();
 }
 
 void _paintTopBarLabels(SharePosterPainter painter, Canvas canvas) {

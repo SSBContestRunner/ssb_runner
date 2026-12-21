@@ -411,6 +411,14 @@ test('share landing page static assets never use innerHTML or external CDNs', ()
   }
 });
 
+test('share landing page serves the same logo mark as the app assets', () => {
+  const master = fs.readFileSync(
+    path.join(REPO_ROOT, 'assets', 'logo', 'logo_mark.png'),
+  );
+  const served = fs.readFileSync(path.join(SHARE_PUBLIC_DIR, 'logo_mark.png'));
+  assert.ok(master.equals(served));
+});
+
 test('i18n_shared.generated.js stays in sync with Dart ContestRegistry and ARB SSOT', () => {
   const disk = fs.readFileSync(
     path.join(SHARE_PUBLIC_DIR, 'i18n_shared.generated.js'),
@@ -898,21 +906,31 @@ test('runSyncShareI18n covers check-only and write CLI paths', () => {
 
 const flushPoster = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function mountPoster(legacy = false) {
+function mountPoster(legacy = false, logoMode: 'sync' | 'hold' = 'sync') {
   const vectors = loadVectors();
   const location = { hash: `#v1=${vectors[0].token}` };
   const fonts: PromiseWithResolvers<void>[] = [];
   const images: PromiseWithResolvers<void>[] = [];
+  const ctxCalls: [PropertyKey, unknown[]][] = [];
   const timers = new Map<() => void, number>();
   const copied: string[] = [];
   let hashChange: () => void;
   let draws = 0;
+  let pendingLogo: { ok: () => void; error: () => void } | null = null;
   const ctx = new Proxy(
     {
       measureText: () => ({ width: 10 }),
       createLinearGradient: () => ({ addColorStop() {} }),
     },
-    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+    {
+      get: (target, key) => {
+        const value = Reflect.get(target, key);
+        if (value !== undefined) return value;
+        return (...args: unknown[]) => {
+          ctxCalls.push([key, args]);
+        };
+      },
+    },
   );
 
   class ElementStub {
@@ -989,12 +1007,58 @@ function mountPoster(legacy = false) {
     },
     Image: legacy
       ? class {
-          onload!: () => void;
-          set src(_url: string) {
-            queueMicrotask(this.onload);
+          onload: (() => void) | null = null;
+          onerror: (() => void) | null = null;
+          naturalWidth = 0;
+          naturalHeight = 0;
+          srcValue = '';
+          get src() {
+            return this.srcValue;
+          }
+          set src(url: string) {
+            this.srcValue = url;
+            if (url === '/logo_mark.png') {
+              this.naturalWidth = 512;
+              this.naturalHeight = 512;
+              if (logoMode === 'hold') {
+                pendingLogo = {
+                  ok: () => this.onload?.(),
+                  error: () => this.onerror?.(),
+                };
+              } else {
+                this.onload?.();
+              }
+            } else if (legacy) {
+              queueMicrotask(() => this.onload?.());
+            }
           }
         }
       : class {
+          onload: (() => void) | null = null;
+          onerror: (() => void) | null = null;
+          naturalWidth = 0;
+          naturalHeight = 0;
+          srcValue = '';
+          get src() {
+            return this.srcValue;
+          }
+          set src(url: string) {
+            this.srcValue = url;
+            if (url === '/logo_mark.png') {
+              this.naturalWidth = 512;
+              this.naturalHeight = 512;
+              if (logoMode === 'hold') {
+                pendingLogo = {
+                  ok: () => this.onload?.(),
+                  error: () => this.onerror?.(),
+                };
+              } else {
+                this.onload?.();
+              }
+            } else if (legacy) {
+              queueMicrotask(() => this.onload?.());
+            }
+          }
           decode() {
             const pending = Promise.withResolvers<void>();
             images.push(pending);
@@ -1022,6 +1086,7 @@ function mountPoster(legacy = false) {
     fonts,
     images,
     copied,
+    ctxCalls,
     draws: () => draws,
     tick(ms = 0) {
       for (const [fn, delay] of timers)
@@ -1037,6 +1102,13 @@ function mountPoster(legacy = false) {
     async decode(index = images.length - 1) {
       images[index].resolve();
       await flushPoster();
+    },
+    deliverLogo(ok = true) {
+      if (!pendingLogo) return false;
+      if (ok) pendingLogo.ok();
+      else pendingLogo.error();
+      pendingLogo = null;
+      return true;
     },
     navigate(index: number, mode = 'challenge') {
       location.hash = `#v1=${vectors[index]?.token ?? 'invalid'}&m=${mode}`;
@@ -1088,6 +1160,36 @@ test('poster waits for decode, overlays old PNG and reuses cached language and t
   assert.equal(img.src, old);
   assert.ok(loading.hidden);
   assert.equal(page.draws(), 3);
+});
+
+test('poster waits for the logo mark and still draws when it cannot load', async () => {
+  const held = mountPoster(false, 'hold');
+  await held.ready();
+  assert.equal(held.draws(), 0);
+  assert.equal(held.deliverLogo(), true);
+  held.tick();
+  await held.decode();
+  assert.equal(held.draws(), 1);
+  assert.match(held.find('poster-img').src, /^data:image\/png/);
+  assert.ok(
+    held.ctxCalls.some(
+      ([name, args]) =>
+        name === 'drawImage' && args[1] === 21.33 && args[2] === 17.33,
+    ),
+  );
+
+  const failed = mountPoster(false, 'hold');
+  await failed.ready();
+  assert.equal(failed.draws(), 0);
+  assert.equal(failed.deliverLogo(false), true);
+  failed.tick();
+  await failed.decode();
+  assert.equal(failed.draws(), 1);
+  assert.match(failed.find('poster-img').src, /^data:image\/png/);
+  assert.equal(
+    failed.ctxCalls.some(([name]) => name === 'drawImage'),
+    false,
+  );
 });
 
 test('English reuses Iosevka and supersedes pending font and image callbacks', async () => {
