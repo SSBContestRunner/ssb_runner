@@ -15,10 +15,12 @@ as Steam or hosted services).
     works thereof.
 (b) Third-Party Materials: Third-party libraries, fonts (such as Iosevka and
     Noto Sans SC under the SIL Open Font License 1.1), installer translations,
-    and external reference datasets (such as cty.dat or callsign lists)
+    external reference datasets (such as cty.dat or callsign lists), and the
+    underlying voice models of third-party speech synthesis services (such as
+    TTSMaker used to synthesize voice clips in the `assets` submodule)
     included in or referenced by this repository remain governed solely by
-    their respective upstream licenses and are not relicensed under this
-    License.
+    their respective upstream licenses and are not claimed or relicensed under
+    this License.
 
 2. Strict Non-Commercial Purpose
 (a) "Non-Commercial Purpose" means strictly non-profit, non-commercial use by:
