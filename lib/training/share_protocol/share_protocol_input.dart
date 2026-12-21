@@ -91,12 +91,7 @@ abstract final class ShareProtocolInputReader {
       if (result.readable) return result;
       firstFailure ??= result;
     }
-    return firstFailure ??
-        _unreadable(
-          'envelope',
-          ShareProtocolLimits.operationKeys,
-          forward: false,
-        );
+    return firstFailure!;
   }
 
   /// Reads pasted input with size and candidate limits.

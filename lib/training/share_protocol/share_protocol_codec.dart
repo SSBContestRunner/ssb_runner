@@ -51,12 +51,6 @@ class _BoundedOutput extends OutputMemoryStream {
   }
 
   @override
-  void writeBytes(List<int> bytes, {int? length}) {
-    _check(length ?? bytes.length);
-    super.writeBytes(bytes, length: length);
-  }
-
-  @override
   void writeStream(InputStream stream) {
     _check(stream.length);
     super.writeStream(stream);
@@ -72,7 +66,6 @@ class _BoundedOutput extends OutputMemoryStream {
 /// Strict base64url + raw DEFLATE + UTF-8 token decoder.
 abstract final class ShareProtocolCodec {
   static final RegExp _tokenPattern = RegExp(r'^[A-Za-z0-9_-]+$');
-  static final RegExp _canonicalBase64 = RegExp(r'^[A-Za-z0-9_-]+$');
 
   /// Decodes one token with canonical base64url and exact deflate end.
   static ShareProtocolEnvelope decodeToken(String token) {
@@ -107,17 +100,11 @@ abstract final class ShareProtocolCodec {
       throw ShareProtocolEnvelopeException('envelope');
     }
     final padding = '=' * ((4 - token.length % 4) % 4);
-    final Uint8List bytes;
     try {
-      bytes = base64Url.decode(token + padding);
+      return base64Url.decode(token + padding);
     } on FormatException {
       throw ShareProtocolEnvelopeException('envelope');
     }
-    final canonical = base64Url.encode(bytes).replaceAll('=', '');
-    if (canonical != token || !_canonicalBase64.hasMatch(token)) {
-      throw ShareProtocolEnvelopeException('envelope');
-    }
-    return bytes;
   }
 
   static Uint8List _inflate(Uint8List bytes) {
