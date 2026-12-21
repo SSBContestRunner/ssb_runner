@@ -1,6 +1,6 @@
 # SSB Runner 应用内更新技术方案
 
-> **签名方案更新**。桌面更新采用 ML-DSA-87 和 Schema V2。客户端选定 `mldsa-native`、Dart Build Hooks 与 `@Native`，生产签名方式待定。本文保留原始设计，涉及 Ed25519、清单格式、密钥管理和发布验证的实施细节以[桌面更新签名与发布验证实施计划](desktop-update-signing-plan.md)为准。
+> **签名方案更新**。桌面更新采用 ML-DSA-87 和 Schema V2。客户端选定 `mldsa-native`、Dart Build Hooks 与 `@Native`，发布端通过 GitHub OIDC 授权 Cloudflare Workers Free 签署清单。清单格式、密钥管理和发布验证以[桌面更新签名与发布验证实施计划](desktop-update-signing-plan.md)为准。
 
 > **2026-12-16 补充**：[v0.5.0 桌面升级复核](../research/in-app-update-v0.5.0.md)记录六个真实发布包的验证结果、可复现的签名样例和分阶段验收。本文已同步顶栏更新和渠道选择的交互决定。实施前请先看复核中的版本与清单约定、Riverpod 接入、训练记录保存和平台安装限制。
 >
@@ -15,7 +15,7 @@
 
 1. **更新源按需求固定为 GitHub Releases**，但更新元数据不直接依赖 GitHub API：
    - 用 `releases.atom` 发现最新版本（不消耗 REST API 配额、体积小，实测约 59 KB）；
-   - 每个 Release 额外上传 **签名后的 `update-manifest.json`**，客户端用内置 Ed25519 公钥验签后，才信任版本号、资产名、大小和 SHA-256。
+   - 每个 Release 额外上传 **签名后的 `update-manifest.json`**，客户端用内置 ML-DSA-87 公钥验签后，才信任版本号、资产名、大小和 SHA-256。
 2. **更新渠道**默认为「正式版」，只接收正式发布。用户可在「设置 → 系统 → 更新渠道」选择「预览版」，同时接收正式版和 alpha 版。
 3. **中国网络的关键瓶颈不是 `github.com` 网页，而是 Release 资产的下载主机**：`github.com/.../releases/download/...` 会 302 到 `release-assets.githubusercontent.com`（Azure Blob 后端），该域名在境内可达性明显弱于主站。方案因此内置**多下载源探测与失败切换**（GitHub 直连 + 可配置镜像前缀），并强制校验签名与哈希，镜像只当传输通道，不建立信任。
 4. **安装一律由用户触发，不做自动安装**：安装包校验通过后，首页原位显示安装或定位文件的操作。安装需要另行确认。
@@ -53,7 +53,7 @@
 | 签名/公证 | 三平台均未签名，未有 Apple Developer Program | Windows SmartScreen、macOS Gatekeeper 仍会警告首次安装 |
 | CI | tag `v*` 触发三平台打包、冒烟测试、创建 draft Release | 需增加清单生成、签名、资产完整性校验 |
 | 官网 | `https://ssbrunner.com`，响应头 `server: cloudflare` | 可作为清单的中国可达备用源（需站点侧配合） |
-| 现有网络层 | 无 `http` 直接依赖，可用 `dart:io HttpClient`；已有 `xml` 依赖 | 不新增 HTTP 库，新增 Ed25519 校验库即可 |
+| 现有网络层 | 无 `http` 直接依赖，可用 `dart:io HttpClient`；已有 `xml` 依赖 | HTTP 沿用现有网络层，清单验签由 mldsa-native 提供 |
 
 ---
 
@@ -121,7 +121,7 @@ https://github.com/SSBContestRunner/ssb_runner/releases/download/v0.2.0/ssb_runn
 ### 4.1 信任链
 
 ```
-内置 Ed25519 公钥（随 App 编译）
+内置 ML-DSA-87 公钥（随 App 编译）
         │ 验签
         ▼
 update-manifest.json  ── 版本号/构建号/渠道/资产名/大小/SHA-256
@@ -137,66 +137,10 @@ update-manifest.json  ── 版本号/构建号/渠道/资产名/大小/SHA-256
 - 镜像只改传输路径，签名和哈希不变；任何被篡改的资产都会被拒绝。
 - 没有签名清单的 Release 不提供应用内更新，只提供“打开下载页”入口。
 
-### 4.2 清单格式（草案）
+### 4.2 清单格式（Schema V2）
 
-```json
-{
-  "schemaVersion": 1,
-  "keyId": "ssb-update-2026",
-  "tag": "v0.2.1",
-  "version": "0.2.1",
-  "buildNumber": 200007,
-  "prerelease": false,
-  "publishedAt": "2026-11-01T00:00:00Z",
-  "notesUrl": "https://github.com/SSBContestRunner/ssb_runner/releases/tag/v0.2.1",
-  "assets": {
-    "windows": [
-      {
-        "kind": "inno-installer",
-        "name": "ssb_runner-0.2.1+200007-windows-setup.exe",
-        "size": 12345678,
-        "sha256": "..."
-      },
-      {
-        "kind": "portable-zip",
-        "name": "ssb_runner-0.2.1+200007-windows.zip",
-        "size": 30564560,
-        "sha256": "..."
-      }
-    ],
-    "macos": [
-      {
-        "kind": "dmg",
-        "name": "ssb_runner-0.2.1+200007-macos.dmg",
-        "size": 98765432,
-        "sha256": "..."
-      }
-    ],
-    "linux": [
-      {
-        "kind": "appimage",
-        "name": "ssb_runner-0.2.1+200007-linux.AppImage",
-        "size": 87654321,
-        "sha256": "..."
-      },
-      {
-        "kind": "deb",
-        "name": "ssb_runner-0.2.1+200007-linux.deb",
-        "size": 65432100,
-        "sha256": "..."
-      },
-      {
-        "kind": "portable-zip",
-        "name": "ssb_runner-0.2.1+200007-linux.zip",
-        "size": 30564560,
-        "sha256": "..."
-      }
-    ]
-  }
-}
-```
+字段及六包清单以[签名实施计划](desktop-update-signing-plan.md)第 2 节为准。对紧凑 UTF-8 JSON 原始字节做 ML-DSA-87 签名，`update-manifest.json.sig` 存储标准 Base64 签名。验签前不得重新序列化清单。
 
-- 签名：对清单**原始字节**做 Ed25519 签名，`update-manifest.json.sig` 存储 base64 签名。
 - 清单内的 `name` 必须匹配白名单正则，且扩展名必须与 `kind` 一致，防止路径穿越或诱导执行任意文件。
 - 清单中的 `tag`、`version`、`buildNumber` 必须与当前 Release 的 tag 和 `pubspec.yaml` 一致，CI 校验后才会生成。
 
@@ -380,7 +324,7 @@ Filename: "{app}\ssb_runner.exe"; Flags: nowait; Check: WizardSilent
 lib/update/
   update_channel.dart        // stable / preview
   update_version.dart        // SemVer + buildNumber 比较
-  update_manifest.dart       // 清单模型、JSON 解析、Ed25519 验签
+  update_manifest.dart       // 清单模型、JSON 解析、ML-DSA-87 验签
   update_source.dart         // releases.atom 解析、候选版本选择、清单拉取
   update_downloader.dart     // 多源探测、Range 续传、SHA-256 校验
   update_installer.dart      // 抽象接口 + 平台分派
@@ -393,7 +337,7 @@ lib/update/
   trusted_keys.dart          // 内置公钥（keyId -> base64）
 ```
 
-- 依赖：`xml`（已有）解析 Atom；`crypto`（已有传递依赖，提为直接依赖）做 SHA-256；新增 `cryptography` 做 Ed25519 验签；HTTP 用 `dart:io HttpClient`，不引入新网络库。
+- 依赖：`xml`（已有）解析 Atom；`crypto`（已有传递依赖，提为直接依赖）做 SHA-256；通过 `@Native` 调用 `mldsa-native` 验签；HTTP 用 `dart:io HttpClient`，不引入新网络库。
 - 首页顶栏和设置共用同一个 Riverpod 更新状态。UI 只订阅状态并转发用户操作，检查成功回调不能调用下载器。
 
 ### 6.2 初始化位置
@@ -488,40 +432,16 @@ lib/update/
 
 - `update-manifest.json`
 - `update-manifest.json.sig`
-- （可选）`SHA256SUMS`
+- `SHA256SUMS.txt`，列出六个安装包、清单和分离签名的摘要。
 
-### 7.2 新增签名工具
+### 7.2 清单生成与签名
 
-`tool/update/generate_manifest.dart`：
-
-1. 读取 `release/` 下实际资产，计算 size 与 SHA-256；
-2. 读取 `GITHUB_REF_NAME`、`pubspec.yaml` 的 version/buildNumber；
-3. 校验必需资产（Windows setup exe、macOS dmg、Linux AppImage/deb/zip）齐全；
-4. 生成 `update-manifest.json`；
-5. 用 `UPDATE_SIGNING_KEY`（GitHub Secret，base64 Ed25519 seed）签名，输出 `.sig`；
-6. 用内置公钥自验一次，失败即中止发布。
-
-一次性密钥生成可通过 `tool/update/keygen.dart` 在本地执行，公钥写入 `lib/update/trusted_keys.dart`，私钥离线备份并只放 GitHub Secrets。建议同时保留两个 keyId，便于轮换。
+发布工具校验 Tag、`pubspec.yaml` 版本、构建号和六包集合，逐包计算大小与 SHA-256，生成并冻结 V2 清单。维护者审核后，签名 Job 使用 GitHub OIDC 令牌请求独立的 Cloudflare Worker 签署原文。CI 只接收分离签名，使用客户端内置公钥回验并再次核对六包。私钥由签名 Worker 保管，CI 无权读取私钥或部署签名服务。
 
 ### 7.3 工作流改动
 
-```yaml
-release:
-  steps:
-    - name: Generate update manifest
-      env:
-        UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-      run: dart run tool/update/generate_manifest.dart
-
-    - uses: softprops/action-gh-release@v3
-      with:
-        files: release/*
-        draft: true
-        prerelease: ${{ contains(github.ref_name, '-') }}
-        generate_release_notes: true
-```
-
-- 在 `analyze` 或 release 前增加 tag 与 `pubspec.yaml` 版本一致性校验，避免清单版本与 tag 不一致。
+- 按[签名实施计划](desktop-update-signing-plan.md)第 3 节拆分签名、来源证明和草稿上传权限。只允许受保护的 Tag 推送触发发布，手动打包仅供演练。
+- 生成并回验校验表，对全部九个文件生成并验证 GitHub Artifact Attestations，再上传同一组文件到草稿。
 - 发布仍需人工从 draft 点发布；**draft 不会被 `releases.atom`/`latest` 看到**，可避免半成品被客户端发现。
 
 ### 7.4 资产命名约束
@@ -536,12 +456,12 @@ release:
 
 | 风险 | 对策 |
 |---|---|
-| 第三方镜像篡改资产 | 清单 Ed25519 验签 + 资产 SHA-256；失败立即终止 |
+| 第三方镜像篡改资产 | 清单 ML-DSA-87 验签 + 资产 SHA-256；失败立即终止 |
 | 清单被镜像替换 | 公钥内置 App，签名不通过即拒绝；公钥不通过网络获取 |
 | 降级攻击 | 只接受 buildNumber 更大的版本；拒绝同版本重装 |
 | 路径穿越 / 任意执行 | 资产名白名单 + 扩展名与 kind 匹配；只交给预期安装器 |
 | 假更新/钓鱼 Release | 仓库固定为 `SSBContestRunner/ssb_runner`，只认该仓库的 tag 与签名 |
-| 私钥泄露 | 私钥仅存 GitHub Secrets；支持双 keyId 轮换；泄露后吊销旧 key 并发布新版 |
+| 私钥泄露 | 隔离签名 Worker 部署权限，离线加密备份。疑似泄露时冻结发布，按签名实施计划第 5 节恢复信任 |
 | 日志泄露 | 不记录带签名的资产跳转 URL、代理认证信息、私钥 |
 | 安装器被中断 | pending-install 标记 + 启动校验 + 安装日志路径提示 |
 | 比赛中执行安装 | 确认弹窗提示会中断比赛，默认取消，需二次确认 |
@@ -619,7 +539,7 @@ release:
 1. **是否将签名清单同步到 `ssbrunner.com`**：可显著降低对 GitHub 检查接口的依赖，但需要站点部署权限与 CI 上传通道。
 2. **默认镜像列表**：是否接受在客户端内置社区镜像（`gh-proxy.com`、`ghfast.top`、`gh.llkk.cc`）；镜像可能变更或下线，需可远程/手动更新。
 3. **Linux deb 是否允许 `pkexec` 自动安装**：涉及提权，建议默认关闭，只调起系统安装器。
-4. **签名密钥保管人与轮换流程**：私钥备份、Secret 权限、keyId 轮换责任人。
+4. **签名密钥保管人**。确定离线备份、签名 Worker 部署和密钥轮换的责任人。
 
 ---
 
