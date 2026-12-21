@@ -4058,6 +4058,11 @@ class _FixedAnswerSource implements AnswerSource {
 /// Returns no asset bytes: audio is presentation only, and an empty buffer is
 /// dropped by [AudioPlayer] before it reaches any engine.
 class _SilentAudioLoader extends AudioLoader {
+  new() : super(primeAssetIndex: false);
+
+  @override
+  Future<void> warmUp(AudioWarmUpRequest request) async {}
+
   @override
   Future<Uint8List> loadAudio(
     String accentDir,
@@ -4293,6 +4298,11 @@ class _CountingDxccLookup {
 }
 
 class _FixedPcmAudioLoader extends AudioLoader {
+  new() : super(primeAssetIndex: false);
+
+  @override
+  Future<void> warmUp(AudioWarmUpRequest request) async {}
+
   @override
   Future<Uint8List> loadAudio(
     String accentDir,

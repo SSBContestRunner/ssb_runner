@@ -43,7 +43,7 @@ void main() {
 
     dataManager = ContestDataManager(
       audio: ContestAudioPorts(
-        audioLoader: AudioLoader(),
+        audioLoader: _NoopAudioLoader(),
         audioPlayer: AudioPlayer(),
         appSettings: settings,
       ),
@@ -64,6 +64,7 @@ void main() {
       await done;
     }
     await Future<void>.delayed(const Duration(milliseconds: 50));
+    manager.dispose();
     await database.close();
   });
 
@@ -194,3 +195,10 @@ PendingChallenge _challenge({String contestId = 'CQ-WPX'}) => PendingChallenge(
   ),
   armedAtUtc: DateTime.utc(2026, 12, 10),
 );
+
+class _NoopAudioLoader extends AudioLoader {
+  new() : super(primeAssetIndex: false);
+
+  @override
+  Future<void> warmUp(AudioWarmUpRequest request) async {}
+}

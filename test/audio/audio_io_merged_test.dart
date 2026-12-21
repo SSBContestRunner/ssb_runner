@@ -1,6 +1,8 @@
 // Grouped audio test entry.
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:ssb_runner/audio/audio_loader.dart';
+
 import 'audio_loader_paths_test_case.dart' as case0;
 import 'audio_loader_warmup_test_case.dart' as case1;
 import 'audio_output_monitor_diagnostics_test_case.dart' as case2;
@@ -15,6 +17,10 @@ import 'mp3_to_pcm_test_case.dart' as case9;
 import 'payload_to_audio_paths_test_case.dart' as case10;
 
 void main() {
+  tearDown(() {
+    expect(AudioLoader.debugActiveWarmUpCount, 0);
+  });
+
   group('audio_loader_paths', case0.main);
   group('audio_loader_warmup', case1.main);
   group('audio_output_monitor_diagnostics', case2.main);

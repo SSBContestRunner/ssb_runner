@@ -110,6 +110,7 @@ extension ContestManagerLifecycle on ContestManager {
     contestTimer.stop();
     runningManager?.stop();
     _questionMarks.reset();
+    audioLoader.cancelWarmUp();
     _audioPlayer
       ..setTrainingProfile(null)
       ..stopPlay();

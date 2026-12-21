@@ -9,6 +9,7 @@ import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/training/session_random.dart';
 
 part 'audio_loader_phonics.dart';
+part 'audio_loader_warmup.dart';
 
 /// Accent directory the operator's own audio comes from.
 const String myAudioAccentDir = 'Global';
@@ -57,13 +58,23 @@ class AudioWarmUpRequest {
 }
 
 class AudioLoader {
-  new() {
-    // The asset index is shared with the load path; warming it at construction
-    // removes the first `AssetManifest` await from the first question.
-    unawaited(_primeAssetIndex());
+  new({bool primeAssetIndex = true}) {
+    if (primeAssetIndex) {
+      // The asset index is shared with the load path; warming it at construction
+      // removes the first `AssetManifest` await from the first question.
+      unawaited(_primeAssetIndex());
+    }
   }
 
+  static int _activeWarmUps = 0;
+
+  /// Number of [warmUp] calls currently in flight across all instances.
+  @visibleForTesting
+  static int get debugActiveWarmUpCount => _activeWarmUps;
+
   SessionRandom? _sessionRandom;
+  bool _disposed = false;
+  final Set<Future<void>> _inFlightWarmUps = <Future<void>>{};
 
   /// Alphabet clips actually present per accent, learned from the asset
   /// manifest. Used to avoid drawing a phonic that would 404 (RU has no `H`).
@@ -71,7 +82,7 @@ class AudioLoader {
 
   Future<void> _primeAssetIndex() async {
     final available = await availableVoiceAssetPaths();
-    if (available == null) {
+    if (_disposed || available == null) {
       return;
     }
     for (final path in available) {
@@ -236,125 +247,39 @@ class AudioLoader {
   /// wait for it. Decoded clips land in the shared PCM cache, so the first
   /// callsign that uses them is served without another asset read.
   Future<void> warmUp(AudioWarmUpRequest request) async {
-    final stopwatch = Stopwatch()..start();
-    final accents = request.accentDirs.toList();
+    if (_disposed) {
+      return;
+    }
     final generation = ++_warmUpGeneration;
-    // Set the chip before the manifest await: callers that observe
-    // `warmingUp` must not mistake an in-flight warm-up for an idle one.
-    _setWarmingUp(generation, request.progress, value: true);
-
-    try {
-      // The (Voice Pack or AssetManifest) index filters paths that do not
-      // exist, replacing the old per-accent burst of 17 guaranteed 404s.
-      final available = await availableVoiceAssetPaths();
-      final canonical = _warmUpCanonical(
-        accents,
-        request.phonicType,
-        available,
-      );
-      if (canonical.isEmpty) {
-        return;
-      }
-
-      final busyAtStart = request.progress.isPlaying?.call() ?? false;
-      final concurrency = _warmUpConcurrency(
-        request.concurrency,
-        busy: busyAtStart,
-      );
-      final paced = await _loadWarmUpClips(
-        canonical,
-        concurrency,
-        request.progress.isPlaying,
-      );
-
-      log.info(
-        'audio warm-up finished',
-        tag: 'audio',
-        fields: <String, Object?>{
-          'accents': accents.join(','),
-          'clips': canonical.length,
-          'durMs': stopwatch.elapsedMilliseconds,
-          'stage': request.progress.stage,
-          'concurrency': concurrency,
-          'throttled': busyAtStart || paced,
-        },
-      );
-    } finally {
-      // Clear the chip only after the finished log so observing false means
-      // the warm-up (and its observable side effects) has fully settled.
-      _setWarmingUp(generation, request.progress, value: false);
-    }
-  }
-
-  /// Effective upload concurrency: serial while a voice is audible.
-  int _warmUpConcurrency(int? requested, {required bool busy}) {
-    if (busy) {
-      return 1;
-    }
-    return requested ?? (PlatformCapabilities.isWeb ? 8 : 4);
-  }
-
-  /// Shows or clears the "loading voice pack" chip for [generation].
-  void _setWarmingUp(
-    int generation,
-    AudioWarmUpProgress progress, {
-    required bool value,
-  }) {
-    if (progress.reportProgress && _warmUpGeneration == generation) {
-      warmingUp.value = value;
-    }
-  }
-
-  /// Loads every clip in [canonical]; returns true when pacing kicked in.
-  Future<bool> _loadWarmUpClips(
-    Set<String> canonical,
-    int concurrency,
-    bool Function()? isPlaying,
-  ) async {
-    var paced = false;
-    await _forEachConcurrent(canonical.toList(), concurrency, (path) async {
-      await _loadWarmUpClip(path);
-      if (isPlaying?.call() ?? false) {
-        // Never compete with an audible segment for the audio callback.
-        paced = true;
-        await Future<void>.delayed(const Duration(milliseconds: 14));
-      }
+    late final Future<void> tracked;
+    tracked = _runWarmUp(request, generation).whenComplete(() {
+      _inFlightWarmUps.remove(tracked);
     });
-    return paced;
+    _inFlightWarmUps.add(tracked);
+    await tracked;
   }
 
-  Future<void> _loadWarmUpClip(String path) async {
-    try {
-      await loadAssetsPcmData(path);
-    } on Object catch (error, stackTrace) {
-      log.error(
-        'audio warm-up clip failed',
-        tag: 'audio',
-        fields: <String, Object?>{'path': path},
-        error: CaughtError(error, stackTrace),
-      );
+  /// Cancels any active warm-up and immediately clears [warmingUp].
+  void cancelWarmUp() {
+    _warmUpGeneration++;
+    warmingUp.value = false;
+  }
+
+  /// Waits until all warm-ups started on this loader have fully settled.
+  Future<void> waitForWarmUp() async {
+    while (_inFlightWarmUps.isNotEmpty) {
+      await Future.wait(List<Future<void>>.of(_inFlightWarmUps));
     }
   }
 
-  static Future<void> _forEachConcurrent(
-    List<String> paths,
-    int concurrency,
-    Future<void> Function(String path) action,
-  ) async {
-    var next = 0;
-    Future<void> worker() async {
-      while (true) {
-        final index = next++;
-        if (index >= paths.length) {
-          return;
-        }
-        await action(paths[index]);
-      }
-    }
-
-    final workers = min(concurrency, paths.length);
-    await Future.wait(List.generate(workers, (_) => worker()));
+  /// Cancels active warm-ups and prevents late index updates or new warm-ups.
+  void dispose() {
+    _disposed = true;
+    cancelWarmUp();
   }
+
+  bool _isWarmUpStale(int generation) =>
+      _disposed || _warmUpGeneration != generation;
 
   Uint8List _concatPieces(List<Uint8List> pieces) {
     final builder = BytesBuilder(copy: false);

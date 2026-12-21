@@ -53,6 +53,9 @@ void prepareNoiseBedForNextRun({
   );
 }
 
+/// Drops any pending standby floor render so it cannot outlive its owner.
+void cancelStandbyNoiseBedPrewarm() => noiseBedPrewarmer.cancel();
+
 /// Audio seed the standby floor is rendered for.
 int _nextFloorSeed(AppSettings settings) {
   final challenge = settings.pendingChallenge;

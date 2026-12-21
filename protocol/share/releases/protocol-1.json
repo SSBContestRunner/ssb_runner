@@ -2557,7 +2557,7 @@
       },
       {
         "path": "lib/audio/audio_loader.dart",
-        "sha256": "3f7655572a621ef30065268d3b448485daa49874c22bc4e0da91004f929a0252"
+        "sha256": "429b1ad8942189e0fc39647a92f63e57b73e0e89710cdc3b74320aeb173eae03"
       },
       {
         "path": "lib/audio/audio_loader_phonics.dart",

@@ -11,7 +11,10 @@ export 'package:ssb_runner/audio/audio_player.dart' show AudioPlayer;
 export 'package:ssb_runner/contest_run/new/contest_data_manager.dart'
     show ContestDataManager;
 export 'package:ssb_runner/contest_run/new/contest_noise_bed.dart'
-    show prepareNoiseBedForNextRun, resolveAudioSeed;
+    show
+        cancelStandbyNoiseBedPrewarm,
+        prepareNoiseBedForNextRun,
+        resolveAudioSeed;
 export 'package:ssb_runner/contest_run/new/contest_running_manager.dart'
     show ContestRunningManager, ContestRunningManagerStateQueries;
 export 'package:ssb_runner/contest_run/new/contest_timer.dart'
