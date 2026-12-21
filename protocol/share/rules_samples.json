@@ -1,0 +1,398 @@
+{
+  "schema": 1,
+  "note": "Fixed behavior samples for rules resource identities. Manual contract data: do not overwrite expectations from one runtime's output.",
+  "shared": {
+    "dedupKey": {
+      "template": "<runId>\\u0000<normalizeCallsign(callsign)>",
+      "cases": [
+        {
+          "runId": "run-1",
+          "callsigns": [
+            "JA1ABC",
+            " ja1abc ",
+            "JA1ABC"
+          ],
+          "uniqueCount": 1,
+          "id": "dedup-1"
+        },
+        {
+          "runId": "run-2",
+          "callsigns": [
+            "JA1ABC",
+            " ja1abc "
+          ],
+          "uniqueCount": 1,
+          "id": "dedup-2"
+        }
+      ]
+    },
+    "correctness": {
+      "callsignPenaltyMultiple": 2,
+      "cases": [
+        {
+          "id": "exact",
+          "callsign": "JA1ABC",
+          "callsignCorrect": "JA1ABC",
+          "exchange": "24",
+          "exchangeCorrect": "24",
+          "result": "correct"
+        },
+        {
+          "id": "wrong-call",
+          "callsign": "JA1ABX",
+          "callsignCorrect": "JA1ABC",
+          "exchange": "24",
+          "exchangeCorrect": "24",
+          "result": "penalty",
+          "penaltyMultiple": 2
+        },
+        {
+          "id": "wrong-both",
+          "callsign": "JA1ABX",
+          "callsignCorrect": "JA1ABC",
+          "exchange": "25",
+          "exchangeCorrect": "24",
+          "result": "penalty",
+          "penaltyMultiple": 2
+        },
+        {
+          "id": "wrong-exchange",
+          "callsign": "JA1ABC",
+          "callsignCorrect": "JA1ABC",
+          "exchange": "25",
+          "exchangeCorrect": "24",
+          "result": "incorrect"
+        }
+      ]
+    },
+    "duration": {
+      "field": "s.dm",
+      "unit": "minutes",
+      "range": [
+        1,
+        180
+      ],
+      "neverDerivedFromEffectiveSeconds": true
+    },
+    "ending": {
+      "field": "r.er",
+      "values": {
+        "t": "timer",
+        "s": "stopped",
+        "e": "pool_exhausted",
+        "r": "replay_complete"
+      }
+    }
+  },
+  "contests": {
+    "CQ-WPX": [
+      {
+        "id": "wpx-six-continents-full",
+        "station": {
+          "callsign": "K1AAA",
+          "dxccId": 291,
+          "continent": "NA"
+        },
+        "qsos": [
+          {
+            "id": 1,
+            "runId": "run-1",
+            "callsign": "ZS1AA",
+            "dxccId": 462,
+            "continent": "AF",
+            "exchange": "2826",
+            "exchangeCorrect": "2826"
+          },
+          {
+            "id": 2,
+            "runId": "run-1",
+            "callsign": "JA1AA",
+            "dxccId": 339,
+            "continent": "AS",
+            "exchange": "660",
+            "exchangeCorrect": "660"
+          },
+          {
+            "id": 3,
+            "runId": "run-1",
+            "callsign": "DL1AA",
+            "dxccId": 230,
+            "continent": "EU",
+            "exchange": "163",
+            "exchangeCorrect": "163"
+          },
+          {
+            "id": 4,
+            "runId": "run-1",
+            "callsign": "K2AA",
+            "dxccId": 291,
+            "continent": "NA",
+            "exchange": "1107",
+            "exchangeCorrect": "1107"
+          },
+          {
+            "id": 5,
+            "runId": "run-1",
+            "callsign": "VK2AA",
+            "dxccId": 150,
+            "continent": "OC",
+            "exchange": "142",
+            "exchangeCorrect": "142"
+          },
+          {
+            "id": 6,
+            "runId": "run-1",
+            "callsign": "PY2AA",
+            "dxccId": 108,
+            "continent": "SA",
+            "exchange": "618",
+            "exchangeCorrect": "618"
+          }
+        ],
+        "expected": {
+          "count": 6,
+          "multiple": 6,
+          "basePoints": 16,
+          "score": 96
+        }
+      },
+      {
+        "id": "wpx-single-eu-from-eu",
+        "station": {
+          "callsign": "DL1AAA",
+          "dxccId": 230,
+          "continent": "EU"
+        },
+        "qsos": [
+          {
+            "id": 1,
+            "runId": "run-1",
+            "callsign": "F1AA",
+            "dxccId": 227,
+            "continent": "EU",
+            "exchange": "59",
+            "exchangeCorrect": "59"
+          }
+        ],
+        "expected": {
+          "count": 1,
+          "multiple": 1,
+          "basePoints": 1,
+          "score": 1
+        }
+      },
+      {
+        "id": "wpx-single-eu-from-asia",
+        "station": {
+          "callsign": "JA1AAA",
+          "dxccId": 339,
+          "continent": "AS"
+        },
+        "qsos": [
+          {
+            "id": 1,
+            "runId": "run-1",
+            "callsign": "F1AA",
+            "dxccId": 227,
+            "continent": "EU",
+            "exchange": "59",
+            "exchangeCorrect": "59"
+          }
+        ],
+        "expected": {
+          "count": 1,
+          "multiple": 1,
+          "basePoints": 3,
+          "score": 3
+        }
+      },
+      {
+        "id": "wpx-duplicate-call-first-wins",
+        "station": {
+          "callsign": "K1AAA",
+          "dxccId": 291,
+          "continent": "NA"
+        },
+        "qsos": [
+          {
+            "id": 1,
+            "runId": "run-1",
+            "callsign": "K2AA",
+            "dxccId": 291,
+            "continent": "NA",
+            "exchange": "1",
+            "exchangeCorrect": "1"
+          },
+          {
+            "id": 2,
+            "runId": "run-1",
+            "callsign": " k2aa ",
+            "dxccId": 291,
+            "continent": "NA",
+            "exchange": "2",
+            "exchangeCorrect": "2"
+          }
+        ],
+        "expected": {
+          "count": 1,
+          "multiple": 1,
+          "basePoints": 1,
+          "score": 1
+        }
+      }
+    ],
+    "CQ-WW-SSB": [
+      {
+        "id": "cqww-same-dxcc-same-continent-different",
+        "station": {
+          "callsign": "K1AAA",
+          "dxccId": 291,
+          "continent": "NA"
+        },
+        "qsos": [
+          {
+            "id": 1,
+            "runId": "run-1",
+            "callsign": "W2ABC",
+            "dxccId": 291,
+            "continent": "NA",
+            "exchange": "5",
+            "exchangeCorrect": "5"
+          },
+          {
+            "id": 2,
+            "runId": "run-1",
+            "callsign": "F1ABC",
+            "dxccId": 227,
+            "continent": "EU",
+            "exchange": "14",
+            "exchangeCorrect": "14"
+          },
+          {
+            "id": 3,
+            "runId": "run-1",
+            "callsign": "DL1ABC",
+            "dxccId": 230,
+            "continent": "EU",
+            "exchange": "14",
+            "exchangeCorrect": "14"
+          }
+        ],
+        "expected": {
+          "count": 3,
+          "multiple": 5,
+          "basePoints": 4,
+          "score": 20
+        }
+      }
+    ],
+    "ARRL-DX": [
+      {
+        "id": "arrl-two-dx-stations",
+        "station": {
+          "callsign": "W1AAA",
+          "dxccId": 291,
+          "continent": "NA"
+        },
+        "qsos": [
+          {
+            "id": 1,
+            "runId": "run-1",
+            "callsign": "DL1ABC",
+            "dxccId": 230,
+            "continent": "EU",
+            "exchange": "100",
+            "exchangeCorrect": "100"
+          },
+          {
+            "id": 2,
+            "runId": "run-1",
+            "callsign": "G1ABC",
+            "dxccId": 223,
+            "continent": "EU",
+            "exchange": "50",
+            "exchangeCorrect": "50"
+          }
+        ],
+        "expected": {
+          "count": 2,
+          "multiple": 4,
+          "basePoints": 6,
+          "score": 24
+        }
+      }
+    ],
+    "IARU-HF": [
+      {
+        "id": "iaru-same-and-different-continent",
+        "station": {
+          "callsign": "K1AAA",
+          "dxccId": 291,
+          "continent": "NA"
+        },
+        "qsos": [
+          {
+            "id": 1,
+            "runId": "run-1",
+            "callsign": "DL1ABC",
+            "dxccId": 230,
+            "continent": "EU",
+            "exchange": "28",
+            "exchangeCorrect": "28"
+          },
+          {
+            "id": 2,
+            "runId": "run-1",
+            "callsign": "W2ABC",
+            "dxccId": 291,
+            "continent": "NA",
+            "exchange": "8",
+            "exchangeCorrect": "8"
+          }
+        ],
+        "expected": {
+          "count": 2,
+          "multiple": 4,
+          "basePoints": 4,
+          "score": 16
+        }
+      }
+    ],
+    "JIDX-SSB": [
+      {
+        "id": "jidx-two-japanese-stations",
+        "station": {
+          "callsign": "K1AAA",
+          "dxccId": 291,
+          "continent": "NA"
+        },
+        "qsos": [
+          {
+            "id": 1,
+            "runId": "run-1",
+            "callsign": "JA1ABC",
+            "dxccId": 339,
+            "continent": "AS",
+            "exchange": "10",
+            "exchangeCorrect": "10"
+          },
+          {
+            "id": 2,
+            "runId": "run-1",
+            "callsign": "JA2ABC",
+            "dxccId": 339,
+            "continent": "AS",
+            "exchange": "20",
+            "exchangeCorrect": "20"
+          }
+        ],
+        "expected": {
+          "count": 2,
+          "multiple": 3,
+          "basePoints": 2,
+          "score": 6
+        }
+      }
+    ]
+  }
+}

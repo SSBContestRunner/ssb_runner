@@ -164,6 +164,7 @@ jobs:
             --lockfile=tool/ci/pubspec.lock \
             --lockfile=tool/update/pubspec.lock \
             --lockfile=tool/leaderboard_packs/pubspec.lock \
+            --lockfile=tool/share_protocol/pubspec.lock \
             --lockfile=packages/leaderboard_core/pubspec.lock \
             --lockfile=tool/web/builder/pubspec.lock \
             --lockfile=tool/web/worker/pubspec.lock \
@@ -193,6 +194,7 @@ jobs:
               "tool/ci/pubspec.lock",
               "tool/update/pubspec.lock",
               "tool/leaderboard_packs/pubspec.lock",
+              "tool/share_protocol/pubspec.lock",
               "packages/leaderboard_core/pubspec.lock",
               "tool/web/builder/pubspec.lock",
               "tool/web/worker/pubspec.lock",

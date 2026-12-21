@@ -103,7 +103,7 @@ runs:
       shell: bash
       env:
         # Registry checked by tool/ci/lib/src/static/independent_packages.dart.
-        INDEPENDENT_PACKAGES: tool/packaging/dry_run tool/web/builder tool/web/worker tool/ci tool/update tool/leaderboard_packs packages/leaderboard_core
+        INDEPENDENT_PACKAGES: tool/packaging/dry_run tool/web/builder tool/web/worker tool/ci tool/update tool/leaderboard_packs tool/share_protocol packages/leaderboard_core
       run: |
         set -euo pipefail
         # shellcheck source=tool/ci/gate_stage.sh
@@ -260,6 +260,41 @@ runs:
         gate_record static-checks fail "High-level static checks failed (exit ${code})"
         exit "$code"
 
+    - name: Check share protocol artifacts and fixtures
+      id: share-protocol
+      if: always() && !cancelled()
+      continue-on-error: true
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      # Regenerates the share protocol contract in memory and verifies that
+      # checked-in Dart/JS mirrors, release manifests and fixtures have no drift.
+      # On pull requests the generator also compares registry entries, legacy
+      # vectors and rules samples against the base commit.
+      run: |
+        set -euo pipefail
+        # shellcheck source=tool/ci/gate_stage.sh
+        source tool/ci/gate_stage.sh
+        args=(--check --repo-root ../..)
+        if [ -n "${BASE_SHA:-}" ]; then
+          args+=(--base-ref "$BASE_SHA")
+        fi
+        set +e
+        (
+          set -euo pipefail
+          cd tool/share_protocol
+          dart pub get
+          dart run bin/generate_share_protocol.dart "${args[@]}"
+        )
+        code=$?
+        set -e
+        if [ "$code" -eq 0 ]; then
+          gate_record share-protocol pass "Share protocol registry, generated files and fixtures are current"
+          exit 0
+        fi
+        gate_record share-protocol fail "Share protocol drift or contract check failed (exit ${code})"
+        exit "$code"
+
     - name: Require a regression test for fix pull requests
       id: fix-regression-test
       if: always() && !cancelled()
@@ -318,11 +353,11 @@ runs:
         # shellcheck source=../../tool/ci/gate_stage.sh
         source ../../tool/ci/gate_stage.sh
         set +e
-        npm run check:share-i18n && npm run typecheck && npm run lint
+        npm run check:share-i18n && npm run typecheck && npm run lint && npm run test:share
         code=$?
         set -e
         if [ "$code" -eq 0 ]; then
-          gate_record cloudflare pass "share i18n, typecheck and lint passed"
+          gate_record cloudflare pass "share i18n, typecheck, lint and share tests passed"
           exit 0
         fi
         gate_record cloudflare fail "Cloudflare checks failed (exit ${code})"
@@ -392,6 +427,7 @@ runs:
         OUTCOME_ACTIONLINT: ${{ steps.actionlint.outcome }}
         OUTCOME_TOOL_TESTS: ${{ steps.tool-tests.outcome }}
         OUTCOME_STATIC_CHECKS: ${{ steps.static-checks.outcome }}
+        OUTCOME_SHARE_PROTOCOL: ${{ steps.share-protocol.outcome }}
         OUTCOME_FIX_REGRESSION: ${{ steps.fix-regression-test.outcome }}
         OUTCOME_CLOUDFLARE: ${{ steps.cloudflare.outcome }}
         OUTCOME_RUFF: ${{ steps.ruff.outcome }}
@@ -407,6 +443,7 @@ runs:
           printf 'actionlint\t%s\n' "${OUTCOME_ACTIONLINT:-}"
           printf 'tool-tests\t%s\n' "${OUTCOME_TOOL_TESTS:-}"
           printf 'static-checks\t%s\n' "${OUTCOME_STATIC_CHECKS:-}"
+          printf 'share-protocol\t%s\n' "${OUTCOME_SHARE_PROTOCOL:-}"
           printf 'fix-regression-test\t%s\n' "${OUTCOME_FIX_REGRESSION:-}"
           printf 'cloudflare\t%s\n' "${OUTCOME_CLOUDFLARE:-}"
           printf 'ruff\t%s\n' "${OUTCOME_RUFF:-}"

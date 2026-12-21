@@ -942,12 +942,12 @@ as 为 88，ph 为 mixed。测试固定 US 的 K 有 Alphabet，A、B、C 无。
 
 ### 27.4 生成物与 CI 接入
 
-表内新增路径均是后续交付目标。本轮只交付设计。生成工具优先复用现有 Dart 工具链，不新增独立包。
+表内新增路径均是后续交付目标。本轮只交付设计。生成工具使用纯 Dart，放入独立的 `tool/share_protocol/` 包，避免 `dart run` 在根包中加载应用原生构建钩子（`docs/design/ci_linux_deps_zero_apt_design.md`）。
 
 | 位置 | 产物或职责 |
 | --- | --- |
 | `protocol/share/registry.json`、`protocol/share/releases/` | 语义登记、按发布构建冻结的只读清单及既有 ID 对照记录 |
-| `tool/generate_share_protocol.dart` | 从领域表和登记数据导出静态描述。支持生成和只检查两种运行方式。生成结果采用固定排序、UTF-8、LF，排除本机路径和生成时间 |
+| `tool/share_protocol/bin/generate_share_protocol.dart` | 从领域表和登记数据导出静态描述。支持生成和只检查两种运行方式。生成结果采用固定排序、UTF-8、LF，排除本机路径和生成时间 |
 | `lib/training/share_protocol/registry.g.dart` | 客户端类型、字段与能力描述。业务处理器独立实现，禁止在生成物中写界面或 I/O |
 | `deploy/cloudflare/share/public/protocol.generated.js`、`protocol-manifest.json` | 静态页可读类型、资源解释和部署校验清单。清单记录协议数据及实际读取器脚本的摘要，网页不依赖远程查询执行解析 |
 | `test/fixtures/share_payload_vectors.json`、`test/fixtures/share_protocol/` | 现有 v1、v2 原文只追加保留。新目录分开保存输入字节、能力环境、预期结果、运行时轨迹和各发布读者基线 |

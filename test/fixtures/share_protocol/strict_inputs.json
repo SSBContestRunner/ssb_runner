@@ -1,0 +1,682 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "id": "escaped-duplicate-element-key",
+      "kind": "token",
+      "input": {
+        "token": "Lcs7DoAgEIThu0y9xaIJj72KWgGVhVGw2nB3N8Rmvml-RYVsig7BA0KBKFqGOML-MofV_kK4517nJFvDhPrTIN7spgvJJ46ReYxjfA",
+        "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":1,\"\\u0073c\":2,\"q\":2,\"ok\":2,\"ce\":0,\"ee\":0,\"es\":60,\"ts\":1796908800}}]}"
+      },
+      "expected": {
+        "minimalErrorScope": "/e/0/d",
+        "reason": "duplicate",
+        "forwardable": true,
+        "affectedOperations": [
+          "savePoster",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "string-inner-braces-valid",
+      "kind": "token",
+      "input": {
+        "token": "NYwxEoJAEAT_0vEGCwHCfkUMEC_SAoULrLrav7sgRF0zNdOFhF0LGWNBeGCFdcQqVeGD1cL83DHGMrp0YMWaYA5Wl67ptG1V3eXvep-uV4Q04cJ3i9Oc40_pGfo4eszuy7Cpcdxv_gM",
+        "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":100,\"q\":2,\"ok\":2,\"ce\":0,\"ee\":0,\"es\":60,\"ts\":1796908800}},{\"t\":\"p\",\"d\":{\"l\":\"en\"},\"x\":{\"note\":\"{\\\"a\\\":1}\",\"brace\":\"}\"}}]}"
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "negative-zero-integer",
+      "kind": "token",
+      "input": {
+        "token": "LcoxCoAwEADBv2wd4bSIyX1FrGIqC9GkO_J3D7EaWNao6GZ0lIfAgRqtoJMEbnQJXOdH8dFb_WlodLs7rzlmSUlkjH28",
+        "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":-0,\"q\":2,\"ok\":2,\"ce\":0,\"ee\":0,\"es\":60,\"ts\":1796908800}}]}"
+      },
+      "expected": {
+        "minimalErrorScope": "/e/0/d/sc",
+        "reason": "malformed",
+        "forwardable": true,
+        "affectedOperations": [
+          "savePoster"
+        ]
+      }
+    },
+    {
+      "id": "integer-exponent",
+      "kind": "token",
+      "input": {
+        "token": "LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GJudZo2GbsZAeQgcqNErGtsSuFHvdX5UPyXQfjqa3OHGtaQiOYvMuc8X",
+        "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":1e2,\"q\":2,\"ok\":2,\"ce\":0,\"ee\":0,\"es\":60,\"ts\":1796908800}}]}"
+      },
+      "expected": {
+        "minimalErrorScope": "/e/0/d/sc",
+        "reason": "malformed",
+        "forwardable": true,
+        "affectedOperations": [
+          "savePoster"
+        ]
+      }
+    },
+    {
+      "id": "unpaired-surrogate-string",
+      "kind": "token",
+      "input": {
+        "token": "LcwxDoAgEETRu_yaAiwQ9ipqYZTKwihoQ7i7q7F6mc3MVhIyVArCiWFFKnlBnLWGA-kM-_axaFNv6ScjXi2q66OPNoR3Mt_6abxWDbQ2tQc",
+        "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":100,\"q\":2,\"ok\":2,\"ce\":0,\"ee\":0,\"es\":60,\"ts\":1796908800,\"av\":\"\\ud800\"}}]}"
+      },
+      "expected": {
+        "minimalErrorScope": "/e/0/d/av",
+        "reason": "malformed",
+        "forwardable": true,
+        "affectedOperations": [
+          "view"
+        ]
+      }
+    },
+    {
+      "id": "noncanonical-base64url-trailing-bits",
+      "kind": "token",
+      "input": {
+        "token": "LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AR",
+        "canonicalToken": "LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ"
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "envelope",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "deflate-final-byte-padding-valid",
+      "kind": "token",
+      "input": {
+        "token": "LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ",
+        "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":100,\"q\":2,\"ok\":2,\"ce\":0,\"ee\":0,\"es\":60,\"ts\":1796908800}}]}"
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "valid-stream-plus-one-byte",
+      "kind": "token",
+      "input": {
+        "token": "LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQA",
+        "baseToken": "LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ"
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "envelope",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "two-compressed-streams",
+      "kind": "token",
+      "input": {
+        "token": "LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AS3KMQ6AIBAAwb9sTXFYINxXjBVSWRiF7sLfvRirSTZrNHQzBspD4ECNXtEoErjRJXCdH9VPb-2no8kdblxLKpKzyJz7fAE",
+        "baseToken": "LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ"
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "envelope",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "truncated-compressed-stream",
+      "kind": "token",
+      "input": {
+        "token": "LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInA",
+        "baseToken": "LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ"
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "envelope",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "container-depth-13-limit",
+      "kind": "token",
+      "input": {
+        "token": "q1ZKVbKKrlYqUbJSKlLSUUpRsqpWKk5WsjI0MNBRKlSyMtJRys8GU8lAlUCxVChVrGRlBqRLgLShuaWZpYGFBUhLBciAPEqJnNTENKC5tWggthYA",
+        "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":100,\"q\":2,\"ok\":2,\"ce\":0,\"ee\":0,\"es\":60,\"ts\":1796908800,\"x\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"leaf\":1}}}}}}}}}}}}}}}}]}"
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "limit",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "save-qr-824-max",
+      "kind": "carrier",
+      "input": {
+        "carrier": "saveQr",
+        "tokenChars": 824,
+        "limit": 824
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "save-qr-825-over",
+      "kind": "carrier",
+      "input": {
+        "carrier": "saveQr",
+        "tokenChars": 825,
+        "limit": 824
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "carrier",
+        "forwardable": true,
+        "affectedOperations": [
+          "forward"
+        ]
+      }
+    },
+    {
+      "id": "poster-qr-831-max",
+      "kind": "carrier",
+      "input": {
+        "carrier": "posterQr",
+        "tokenChars": 831,
+        "limit": 831
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "poster-qr-832-over",
+      "kind": "carrier",
+      "input": {
+        "carrier": "posterQr",
+        "tokenChars": 832,
+        "limit": 831
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "carrier",
+        "forwardable": true,
+        "affectedOperations": [
+          "forward"
+        ]
+      }
+    },
+    {
+      "id": "text-link-1024-max",
+      "kind": "carrier",
+      "input": {
+        "carrier": "textLink",
+        "tokenChars": 1024,
+        "limit": 1024
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "text-link-1025-over",
+      "kind": "carrier",
+      "input": {
+        "carrier": "textLink",
+        "tokenChars": 1025,
+        "limit": 1024
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "limit",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "json-bytes-2048-max",
+      "kind": "jsonSize",
+      "input": {
+        "jsonBytes": 2048,
+        "limit": 2048
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "json-bytes-2049-over",
+      "kind": "jsonSize",
+      "input": {
+        "jsonBytes": 2049,
+        "limit": 2048
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "limit",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "element-depth-4-max",
+      "kind": "elementDepth",
+      "input": {
+        "depth": 4,
+        "limit": 4
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "element-depth-5-over",
+      "kind": "elementDepth",
+      "input": {
+        "depth": 5,
+        "limit": 4
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "limit",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "elements-total-32-max",
+      "kind": "elements",
+      "input": {
+        "count": 32,
+        "limit": 32
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "elements-total-33-over",
+      "kind": "elements",
+      "input": {
+        "count": 33,
+        "limit": 32
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "limit",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "string-bytes-128-max",
+      "kind": "stringBytes",
+      "input": {
+        "bytes": 128,
+        "limit": 128
+      },
+      "expected": {
+        "minimalErrorScope": "/e/0/d/av",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "string-bytes-129-over",
+      "kind": "stringBytes",
+      "input": {
+        "bytes": 129,
+        "limit": 128
+      },
+      "expected": {
+        "minimalErrorScope": "/e/0/d/av",
+        "reason": "limit",
+        "forwardable": true,
+        "affectedOperations": [
+          "view"
+        ]
+      }
+    },
+    {
+      "id": "object-key-32-max",
+      "kind": "objectKeyBytes",
+      "input": {
+        "bytes": 32,
+        "limit": 32
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "object-key-33-over",
+      "kind": "objectKeyBytes",
+      "input": {
+        "bytes": 33,
+        "limit": 32
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "limit",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "req-per-op-8-max",
+      "kind": "reqPerOperation",
+      "input": {
+        "count": 8,
+        "limit": 8
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "req-per-op-9-over",
+      "kind": "reqPerOperation",
+      "input": {
+        "count": 9,
+        "limit": 8
+      },
+      "expected": {
+        "minimalErrorScope": "/e/3/req/c/8",
+        "reason": "limit",
+        "forwardable": true,
+        "affectedOperations": [
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "req-total-32-max",
+      "kind": "reqTotal",
+      "input": {
+        "count": 32,
+        "limit": 32
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "req-total-33-over",
+      "kind": "reqTotal",
+      "input": {
+        "count": 33,
+        "limit": 32
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "limit",
+        "forwardable": true,
+        "affectedOperations": [
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "paste-65536-bytes-max",
+      "kind": "paste",
+      "input": {
+        "bytes": 65536,
+        "candidates": 16,
+        "maxBytes": 65536,
+        "maxCandidates": 16
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "paste-candidates-17-over",
+      "kind": "paste",
+      "input": {
+        "bytes": 2048,
+        "candidates": 17,
+        "maxBytes": 65536,
+        "maxCandidates": 16
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "limit",
+        "forwardable": true,
+        "affectedOperations": []
+      }
+    },
+    {
+      "id": "url-multiple-payload-keys",
+      "kind": "url",
+      "input": {
+        "url": "https://s.ssbrunner.com/#s=AAA&s=BBB"
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "conflict",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "url-new-fragment-with-legacy-query",
+      "kind": "url",
+      "input": {
+        "url": "https://s.ssbrunner.com/?challenge=v2:ABC#s=AAA"
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "conflict",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "legacy-marker-mismatch",
+      "kind": "token",
+      "input": {
+        "text": "SSB-CHALLENGE-v1:LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ",
+        "marker": "v1",
+        "rootVersion": null
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "marker",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "text-first-valid-candidate",
+      "kind": "text",
+      "input": {
+        "text": "prefix SSB-SHARE:LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ middle dZDNbsMgDMffxeccSkgamleZdiBgFjYCBGh3iPLuc1JV0yQmBNi_P_7AGyCMbxsUGEFDQ3vcwNIJ6p5LWAgt5ETr8B7JiQ8YWQPT8SyrGRd5-ouM563z807-A8aW3qE-_WIXqsP2BnJSlC8X6bVMR0VDEWCQ8_526yc9XA27dB2aQclB8I4Pik-q7TvTMqY6IYWclBgEtj0X_XDpNVPqSnlyxLMYo7LZJ7LIUGGJZyOzzRnGku5I0Nn4smfrCwlGukwetVVs8AR4A-GByclnuMNSMB38Qh27ECi_oN_8Dm_N02t8jkL2vXnyYEyVP2Sq8jX5Kp9Qlqqgvqv4GIeaq5LUn1XuUH79k8vV_xDqPEdd5SV4rAom4fpXeKf1Aw suffix"
+      },
+      "expected": {
+        "minimalErrorScope": "",
+        "reason": "none",
+        "forwardable": true,
+        "affectedOperations": [],
+        "selectedCandidate": "A"
+      }
+    },
+    {
+      "id": "text-all-candidates-invalid",
+      "kind": "text",
+      "input": {
+        "text": "junk SSB-SHARE:not-a-token more"
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "envelope",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "bare-token-with-inner-marker-no-extraction",
+      "kind": "text",
+      "input": {
+        "text": "SSB-SHARE:xLcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ"
+      },
+      "expected": {
+        "minimalErrorScope": "/",
+        "reason": "envelope",
+        "forwardable": false,
+        "affectedOperations": [
+          "view",
+          "forward",
+          "savePoster",
+          "d",
+          "s",
+          "c"
+        ]
+      }
+    }
+  ]
+}

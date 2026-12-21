@@ -1,0 +1,22 @@
+name: ssb_share_protocol
+description: Generates and verifies the share protocol registry, static mirrors and contract fixtures.
+publish_to: none
+
+# Deliberately isolated from the app package. `dart run` executes the build
+# hooks of every dependency in the invoked package graph, and the app graph
+# contains cnativeapi/flutter_soloud/sqlite3, which compile Linux C++ that the
+# CI static-analysis job never links. Resolving only pure-Dart helper packages
+# keeps this generator runnable on a plain ubuntu-latest runner without GTK3,
+# X11 or Xi development packages
+# (docs/design/ci_linux_deps_zero_apt_design.md).
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  crypto: ^3.0.8
+  path: ^1.9.1
+  ssb_leaderboard_packs:
+    path: ../leaderboard_packs
+
+dev_dependencies:
+  very_good_analysis: ^11.1.0
