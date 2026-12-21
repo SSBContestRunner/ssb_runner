@@ -1,0 +1,23 @@
+# Clones the public assets submodule over HTTPS (depth 1).
+#
+# .gitmodules pins the assets submodule to an SSH URL so local pushes use the
+# developer's SSH key. Runners have no key, so rewrite it back to HTTPS before
+# the clone. Jobs that never install Flutter but read an asset (the Cloudflare
+# Workers validation and deploy jobs) call this action directly instead of
+# paying for setup-flutter.
+#
+# Requires actions/checkout to have run first: a local action cannot be
+# resolved before the repository exists on the runner.
+name: Clone assets submodule
+description: Clone the assets submodule over HTTPS (depth 1).
+
+runs:
+  using: composite
+  steps:
+    # A shallow clone keeps the cost to a single commit of the audio repository.
+    - name: Clone assets submodule over HTTPS
+      shell: bash
+      run: |
+        set -euo pipefail
+        git config --global url.https://github.com/.insteadOf git@github.com:
+        git submodule update --init --recursive --depth 1

@@ -412,9 +412,12 @@ test('share landing page static assets never use innerHTML or external CDNs', ()
 });
 
 test('share landing page serves the same logo mark as the app assets', () => {
-  const master = fs.readFileSync(
-    path.join(REPO_ROOT, 'assets', 'logo', 'logo_mark.png'),
+  const masterPath = path.join(REPO_ROOT, 'assets', 'logo', 'logo_mark.png');
+  assert.ok(
+    fs.existsSync(masterPath),
+    `Missing ${masterPath}; run git submodule update --init --depth 1 assets`,
   );
+  const master = fs.readFileSync(masterPath);
   const served = fs.readFileSync(path.join(SHARE_PUBLIC_DIR, 'logo_mark.png'));
   assert.ok(master.equals(served));
 });
