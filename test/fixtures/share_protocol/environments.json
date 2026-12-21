@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "environments": [
+    {
+      "id": "first-phase-reader",
+      "description": "First new-protocol reader: supports registered types/effects, practice/2, test resources pool1/voice1/rules1; lacks chart, echo and scoring.team.1. Phase 1 applies D/S only after preview approval in phase 2.",
+      "supportedTypeIds": [
+        "o",
+        "r",
+        "s",
+        "d",
+        "c",
+        "v",
+        "p",
+        "qsb",
+        "off",
+        "var",
+        "qrn",
+        "beat",
+        "cw",
+        "rtty",
+        "speech",
+        "adj",
+        "leak",
+        "spl",
+        "vol",
+        "spd",
+        "tone",
+        "freq"
+      ],
+      "supportedOperations": [
+        "view",
+        "forward",
+        "savePoster",
+        "d",
+        "s",
+        "c"
+      ],
+      "supportedCapabilities": [],
+      "supportedGenerators": [
+        2
+      ],
+      "supportedProfiles": [
+        "practice"
+      ],
+      "supportedModes": [
+        "run",
+        "search-and-pounce",
+        "pileup"
+      ],
+      "supportedContests": [
+        "CQ-WPX",
+        "CQ-WW-SSB",
+        "ARRL-DX",
+        "IARU-HF",
+        "JIDX-SSB"
+      ],
+      "supportedPhonics": [
+        "standard",
+        "location",
+        "mixed"
+      ],
+      "supportedResourceIds": {
+        "pool": [
+          "p1"
+        ],
+        "audio": [
+          "a1"
+        ],
+        "rules": [
+          "r1"
+        ]
+      },
+      "missingCapabilities": [
+        "chart",
+        "echo",
+        "scoring.team.1"
+      ],
+      "phase1": {
+        "d": "preview_only",
+        "s": "preview_only",
+        "configApply": "preview_only"
+      }
+    }
+  ]
+}

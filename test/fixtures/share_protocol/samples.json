@@ -1,0 +1,428 @@
+{
+  "schema": 1,
+  "environment": "first-phase-reader",
+  "samples": [
+    {
+      "id": "A",
+      "title": "Minimal training result",
+      "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":100,\"q\":2,\"ok\":2,\"ce\":0,\"ee\":0,\"es\":60,\"ts\":1796908800}}]}",
+      "token": "LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ",
+      "url": "https://s.ssbrunner.com/#s=LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ",
+      "saveUrl": "https://s.ssbrunner.com/#s=LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ&m=save",
+      "measurements": {
+        "jsonBytes": 83,
+        "rawDeflateBytes": 70,
+        "tokenChars": 94,
+        "saveLinkBytes": 128
+      },
+      "expected": {
+        "parse": {
+          "summary": "supported",
+          "validity": "verified",
+          "support": "full"
+        },
+        "diagnostics": [],
+        "operations": {
+          "view": "available",
+          "forward": "available",
+          "savePoster": "available",
+          "d": "not_applicable",
+          "s": "not_applicable",
+          "c": "not_applicable"
+        },
+        "canForward": true,
+        "phase1": {},
+        "display": {
+          "accuracy": 1.0,
+          "ratePerHour": 120,
+          "targetScore": 100,
+          "qso": 2,
+          "correct": 2,
+          "hasChallenge": false,
+          "hasVersus": false
+        }
+      }
+    },
+    {
+      "id": "B",
+      "title": "Standalone custom difficulty",
+      "rawJson": "{\"e\":[{\"t\":\"d\",\"d\":{\"id\":\"custom\",\"m\":\"pileup\",\"pv\":1,\"b\":{\"schema\":1,\"map\":1,\"dsp\":1,\"rng\":2,\"bed\":1,\"time\":1},\"src\":\"standard\",\"fp\":\"fe335995bd76f1044ef7ca783437c3bc254f211c48a8abc878e25385705d1cc6\",\"speed\":112,\"snr\":12,\"comp\":2,\"hiss\":true,\"clip\":true,\"hints\":false,\"stations\":3,\"overlap\":2,\"letters\":30,\"floor\":8},\"e\":[{\"t\":\"qsb\",\"d\":{\"l\":2}},{\"t\":\"off\",\"d\":{\"l\":2}},{\"t\":\"var\",\"d\":{\"l\":2}},{\"t\":\"qrn\",\"d\":{\"l\":2}},{\"t\":\"beat\",\"d\":{\"l\":2}},{\"t\":\"cw\",\"d\":{\"l\":2}},{\"t\":\"speech\",\"d\":{\"l\":2}},{\"t\":\"adj\",\"d\":{\"l\":2}},{\"t\":\"leak\",\"d\":{\"l\":2}},{\"t\":\"spl\",\"d\":{\"l\":2}},{\"t\":\"vol\",\"d\":{\"l\":2}},{\"t\":\"spd\",\"d\":{\"l\":2}},{\"t\":\"tone\",\"d\":{\"l\":2}},{\"t\":\"freq\",\"d\":{\"l\":2}}]}]}",
+      "token": "dZDNbsMgDMffxeccSkgamleZdiBgFjYCBGh3iPLuc1JV0yQmBNi_P_7AGyCMbxsUGEFDQ3vcwNIJ6p5LWAgt5ETr8B7JiQ8YWQPT8SyrGRd5-ouM563z807-A8aW3qE-_WIXqsP2BnJSlC8X6bVMR0VDEWCQ8_526yc9XA27dB2aQclB8I4Pik-q7TvTMqY6IYWclBgEtj0X_XDpNVPqSnlyxLMYo7LZJ7LIUGGJZyOzzRnGku5I0Nn4smfrCwlGukwetVVs8AR4A-GByclnuMNSMB38Qh27ECi_oN_8Dm_N02t8jkL2vXnyYEyVP2Sq8jX5Kp9Qlqqgvqv4GIeaq5LUn1XuUH79k8vV_xDqPEdd5SV4rAom4fpXeKf1Aw",
+      "url": "https://s.ssbrunner.com/#s=dZDNbsMgDMffxeccSkgamleZdiBgFjYCBGh3iPLuc1JV0yQmBNi_P_7AGyCMbxsUGEFDQ3vcwNIJ6p5LWAgt5ETr8B7JiQ8YWQPT8SyrGRd5-ouM563z807-A8aW3qE-_WIXqsP2BnJSlC8X6bVMR0VDEWCQ8_526yc9XA27dB2aQclB8I4Pik-q7TvTMqY6IYWclBgEtj0X_XDpNVPqSnlyxLMYo7LZJ7LIUGGJZyOzzRnGku5I0Nn4smfrCwlGukwetVVs8AR4A-GByclnuMNSMB38Qh27ECi_oN_8Dm_N02t8jkL2vXnyYEyVP2Sq8jX5Kp9Qlqqgvqv4GIeaq5LUn1XuUH79k8vV_xDqPEdd5SV4rAom4fpXeKf1Aw",
+      "saveUrl": "https://s.ssbrunner.com/#s=dZDNbsMgDMffxeccSkgamleZdiBgFjYCBGh3iPLuc1JV0yQmBNi_P_7AGyCMbxsUGEFDQ3vcwNIJ6p5LWAgt5ETr8B7JiQ8YWQPT8SyrGRd5-ouM563z807-A8aW3qE-_WIXqsP2BnJSlC8X6bVMR0VDEWCQ8_526yc9XA27dB2aQclB8I4Pik-q7TvTMqY6IYWclBgEtj0X_XDpNVPqSnlyxLMYo7LZJ7LIUGGJZyOzzRnGku5I0Nn4smfrCwlGukwetVVs8AR4A-GByclnuMNSMB38Qh27ECi_oN_8Dm_N02t8jkL2vXnyYEyVP2Sq8jX5Kp9Qlqqgvqv4GIeaq5LUn1XuUH79k8vV_xDqPEdd5SV4rAom4fpXeKf1Aw&m=save",
+      "measurements": {
+        "jsonBytes": 668,
+        "rawDeflateBytes": 286,
+        "tokenChars": 382,
+        "saveLinkBytes": 416
+      },
+      "expected": {
+        "parse": {
+          "summary": "supported",
+          "validity": "verified",
+          "support": "full"
+        },
+        "diagnostics": [],
+        "operations": {
+          "view": "available",
+          "forward": "available",
+          "savePoster": "not_applicable",
+          "d": "available",
+          "s": "not_applicable",
+          "c": "not_applicable"
+        },
+        "canForward": true,
+        "phase1": {
+          "d": "preview_only",
+          "s": "not_applicable",
+          "configApply": "preview_only"
+        },
+        "display": {
+          "hasResult": false,
+          "hasChallenge": false,
+          "hasPoster": false,
+          "difficultyId": "custom",
+          "mode": "pileup",
+          "effectCount": 14
+        }
+      }
+    },
+    {
+      "id": "C",
+      "title": "Preset challenge",
+      "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":4321,\"q\":21,\"ok\":19,\"ce\":2,\"ee\":1,\"es\":900,\"ts\":1797081600}},{\"t\":\"s\",\"d\":{\"c\":\"CQ-WPX\",\"m\":\"pileup\",\"a\":\"us\",\"ph\":\"mixed\",\"dm\":15}},{\"t\":\"d\",\"d\":{\"id\":\"standard\",\"m\":\"pileup\",\"pv\":1,\"b\":{\"schema\":1,\"map\":1,\"dsp\":1,\"rng\":1,\"bed\":1,\"time\":1}}},{\"t\":\"c\",\"d\":{\"qs\":77,\"as\":88,\"gv\":2,\"pf\":\"practice\",\"pool\":\"pool1\",\"audio\":\"voice1\",\"rules\":\"rules1\"}}]}",
+      "token": "XVBBTsMwEPzLno1kF0oSX_kAnKiEOJjYtBZx7TpOhBT578wmSg-cZme9ntnZhRzpj4UKacokyJJeaOxJPz0elKAbaYb4Q1p1gnoMHwQ5ALpuJN1JKaigUE3XyFY9S1mr2PTGXQ9y9PL28P56QieAJD-4KYEYkInn0gVV8L_O8ifMqONdx-463rJqMVdrsv0vleZ1qa8twMUFs_Jg0op23DBfz9scnBiLD5ym3t363e2GVE2DHYFtK-g8r-HTN7tm0xePc4DHOHAHoDjRZH0EnyOeuZGngQ-1oaJaP-sf",
+      "url": "https://s.ssbrunner.com/#s=XVBBTsMwEPzLno1kF0oSX_kAnKiEOJjYtBZx7TpOhBT578wmSg-cZme9ntnZhRzpj4UKacokyJJeaOxJPz0elKAbaYb4Q1p1gnoMHwQ5ALpuJN1JKaigUE3XyFY9S1mr2PTGXQ9y9PL28P56QieAJD-4KYEYkInn0gVV8L_O8ifMqONdx-463rJqMVdrsv0vleZ1qa8twMUFs_Jg0op23DBfz9scnBiLD5ym3t363e2GVE2DHYFtK-g8r-HTN7tm0xePc4DHOHAHoDjRZH0EnyOeuZGngQ-1oaJaP-sf",
+      "saveUrl": "https://s.ssbrunner.com/#s=XVBBTsMwEPzLno1kF0oSX_kAnKiEOJjYtBZx7TpOhBT578wmSg-cZme9ntnZhRzpj4UKacokyJJeaOxJPz0elKAbaYb4Q1p1gnoMHwQ5ALpuJN1JKaigUE3XyFY9S1mr2PTGXQ9y9PL28P56QieAJD-4KYEYkInn0gVV8L_O8ifMqONdx-463rJqMVdrsv0vleZ1qa8twMUFs_Jg0op23DBfz9scnBiLD5ym3t363e2GVE2DHYFtK-g8r-HTN7tm0xePc4DHOHAHoDjRZH0EnyOeuZGngQ-1oaJaP-sf&m=save",
+      "measurements": {
+        "jsonBytes": 373,
+        "rawDeflateBytes": 222,
+        "tokenChars": 296,
+        "saveLinkBytes": 330
+      },
+      "expected": {
+        "parse": {
+          "summary": "supported",
+          "validity": "verified",
+          "support": "full"
+        },
+        "diagnostics": [],
+        "operations": {
+          "view": "available",
+          "forward": "available",
+          "savePoster": "available",
+          "d": "available",
+          "s": "available",
+          "c": "available"
+        },
+        "canForward": true,
+        "phase1": {
+          "d": "preview_only",
+          "s": "preview_only",
+          "c": "available",
+          "configApply": "preview_only"
+        },
+        "display": {
+          "difficultyId": "standard",
+          "presetVersion": 1,
+          "hasChallenge": true,
+          "targetScore": 4321,
+          "hasVersus": false
+        }
+      }
+    },
+    {
+      "id": "D",
+      "title": "Custom difficulty challenge",
+      "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":4321,\"q\":21,\"ok\":19,\"ce\":2,\"ee\":1,\"es\":900,\"ts\":1797081600}},{\"t\":\"s\",\"d\":{\"c\":\"CQ-WPX\",\"m\":\"pileup\",\"a\":\"us\",\"ph\":\"mixed\",\"dm\":15}},{\"t\":\"d\",\"d\":{\"id\":\"custom\",\"m\":\"pileup\",\"pv\":1,\"b\":{\"schema\":1,\"map\":1,\"dsp\":1,\"rng\":2,\"bed\":1,\"time\":1},\"src\":\"standard\",\"fp\":\"fe335995bd76f1044ef7ca783437c3bc254f211c48a8abc878e25385705d1cc6\",\"speed\":112,\"snr\":12,\"comp\":2,\"hiss\":true,\"clip\":true,\"hints\":false,\"stations\":3,\"overlap\":2,\"letters\":30,\"floor\":8},\"e\":[{\"t\":\"qsb\",\"d\":{\"l\":2}},{\"t\":\"off\",\"d\":{\"l\":2}},{\"t\":\"var\",\"d\":{\"l\":2}},{\"t\":\"qrn\",\"d\":{\"l\":2}},{\"t\":\"beat\",\"d\":{\"l\":2}},{\"t\":\"cw\",\"d\":{\"l\":2}},{\"t\":\"speech\",\"d\":{\"l\":2}},{\"t\":\"adj\",\"d\":{\"l\":2}},{\"t\":\"leak\",\"d\":{\"l\":2}},{\"t\":\"spl\",\"d\":{\"l\":2}},{\"t\":\"vol\",\"d\":{\"l\":2}},{\"t\":\"spd\",\"d\":{\"l\":2}},{\"t\":\"tone\",\"d\":{\"l\":2}},{\"t\":\"freq\",\"d\":{\"l\":2}}]},{\"t\":\"c\",\"d\":{\"qs\":77,\"as\":88,\"gv\":2,\"pf\":\"practice\",\"pool\":\"pool1\",\"audio\":\"voice1\",\"rules\":\"rules1\"}}]}",
+      "token": "dVPLrpwwDP0Xr6lEeEwC2_5Au2qlqouQxyW9gYQkTCuN5t_rgJiqVbrB9nF8_OQBCsZvD0gwQoAKJIwPiALGrm1IBRuMWbh3GMlQgcDHTQUKBaIqwjjUdQUJFUIHWjNyq-vnszr54sWHdPDx84cvn74isqDhjVW7R4Ojsed3fkZtMb-UzEH4hvQvHnnxGPyC2GNyy79E_n6UNJ3lz2rhh71wf0gZTxnWt6ODCfNkO5kl9_KsIIZcZUx8lTzkjBojQKu27YehnyS9aVJ3ndJUcMrarqWinUTTd7ohRHSMMz4JRplq-pb1tO4lEeKGPNGrIxnBtHENqKEi3OKPQmYTcXgp7ApBa_ylz2bNU9XcRrSwrGTcikCLy7irYPkZblVKKmQc16Ctc8jPsJs_S93idI3PYshrqE7rIn7noYhvYS3ik-Kp6BA_i3Aeh5iLLi5_FHGr-Pt_uGy5B1fGo5dFPLlVFR06qO1vx_dXexe-4fQpxVNGyVgFb_djM17n8wxcJCMyuXdY1HgIkg9_l8YdpaI7A2G3-X86JYGc6Tc",
+      "url": "https://s.ssbrunner.com/#s=dVPLrpwwDP0Xr6lEeEwC2_5Au2qlqouQxyW9gYQkTCuN5t_rgJiqVbrB9nF8_OQBCsZvD0gwQoAKJIwPiALGrm1IBRuMWbh3GMlQgcDHTQUKBaIqwjjUdQUJFUIHWjNyq-vnszr54sWHdPDx84cvn74isqDhjVW7R4Ojsed3fkZtMb-UzEH4hvQvHnnxGPyC2GNyy79E_n6UNJ3lz2rhh71wf0gZTxnWt6ODCfNkO5kl9_KsIIZcZUx8lTzkjBojQKu27YehnyS9aVJ3ndJUcMrarqWinUTTd7ohRHSMMz4JRplq-pb1tO4lEeKGPNGrIxnBtHENqKEi3OKPQmYTcXgp7ApBa_ylz2bNU9XcRrSwrGTcikCLy7irYPkZblVKKmQc16Ctc8jPsJs_S93idI3PYshrqE7rIn7noYhvYS3ik-Kp6BA_i3Aeh5iLLi5_FHGr-Pt_uGy5B1fGo5dFPLlVFR06qO1vx_dXexe-4fQpxVNGyVgFb_djM17n8wxcJCMyuXdY1HgIkg9_l8YdpaI7A2G3-X86JYGc6Tc",
+      "saveUrl": "https://s.ssbrunner.com/#s=dVPLrpwwDP0Xr6lEeEwC2_5Au2qlqouQxyW9gYQkTCuN5t_rgJiqVbrB9nF8_OQBCsZvD0gwQoAKJIwPiALGrm1IBRuMWbh3GMlQgcDHTQUKBaIqwjjUdQUJFUIHWjNyq-vnszr54sWHdPDx84cvn74isqDhjVW7R4Ojsed3fkZtMb-UzEH4hvQvHnnxGPyC2GNyy79E_n6UNJ3lz2rhh71wf0gZTxnWt6ODCfNkO5kl9_KsIIZcZUx8lTzkjBojQKu27YehnyS9aVJ3ndJUcMrarqWinUTTd7ohRHSMMz4JRplq-pb1tO4lEeKGPNGrIxnBtHENqKEi3OKPQmYTcXgp7ApBa_ylz2bNU9XcRrSwrGTcikCLy7irYPkZblVKKmQc16Ctc8jPsJs_S93idI3PYshrqE7rIn7noYhvYS3ik-Kp6BA_i3Aeh5iLLi5_FHGr-Pt_uGy5B1fGo5dFPLlVFR06qO1vx_dXexe-4fQpxVNGyVgFb_djM17n8wxcJCMyuXdY1HgIkg9_l8YdpaI7A2G3-X86JYGc6Tc&m=save",
+      "measurements": {
+        "jsonBytes": 924,
+        "rawDeflateBytes": 413,
+        "tokenChars": 551,
+        "saveLinkBytes": 585
+      },
+      "expected": {
+        "parse": {
+          "summary": "supported",
+          "validity": "verified",
+          "support": "full"
+        },
+        "diagnostics": [],
+        "operations": {
+          "view": "available",
+          "forward": "available",
+          "savePoster": "available",
+          "d": "available",
+          "s": "available",
+          "c": "available"
+        },
+        "canForward": true,
+        "phase1": {
+          "d": "preview_only",
+          "s": "preview_only",
+          "c": "available",
+          "configApply": "preview_only"
+        },
+        "display": {
+          "difficultyId": "custom",
+          "fingerprintValid": true,
+          "hasChallenge": true,
+          "targetScore": 4321
+        }
+      }
+    },
+    {
+      "id": "E",
+      "title": "Full result with identity, versus and preferences",
+      "rawJson": "{\"e\":[{\"t\":\"o\",\"d\":{\"cs\":\"BA4YYY\"}},{\"t\":\"r\",\"d\":{\"sc\":4321,\"q\":21,\"ok\":19,\"ce\":2,\"ee\":1,\"es\":900,\"ts\":1797081600}},{\"t\":\"s\",\"d\":{\"c\":\"CQ-WPX\",\"m\":\"pileup\",\"a\":\"us\",\"ph\":\"mixed\",\"dm\":15}},{\"t\":\"d\",\"d\":{\"id\":\"custom\",\"m\":\"pileup\",\"pv\":1,\"b\":{\"schema\":1,\"map\":1,\"dsp\":1,\"rng\":2,\"bed\":1,\"time\":1},\"src\":\"standard\",\"fp\":\"fe335995bd76f1044ef7ca783437c3bc254f211c48a8abc878e25385705d1cc6\",\"speed\":112,\"snr\":12,\"comp\":2,\"hiss\":true,\"clip\":true,\"hints\":false,\"stations\":3,\"overlap\":2,\"letters\":30,\"floor\":8},\"e\":[{\"t\":\"qsb\",\"d\":{\"l\":2}},{\"t\":\"off\",\"d\":{\"l\":2}},{\"t\":\"var\",\"d\":{\"l\":2}},{\"t\":\"qrn\",\"d\":{\"l\":2}},{\"t\":\"beat\",\"d\":{\"l\":2}},{\"t\":\"cw\",\"d\":{\"l\":2}},{\"t\":\"speech\",\"d\":{\"l\":2}},{\"t\":\"adj\",\"d\":{\"l\":2}},{\"t\":\"leak\",\"d\":{\"l\":2}},{\"t\":\"spl\",\"d\":{\"l\":2}},{\"t\":\"vol\",\"d\":{\"l\":2}},{\"t\":\"spd\",\"d\":{\"l\":2}},{\"t\":\"tone\",\"d\":{\"l\":2}},{\"t\":\"freq\",\"d\":{\"l\":2}}]},{\"t\":\"c\",\"d\":{\"qs\":77,\"as\":88,\"gv\":2,\"pf\":\"practice\",\"pool\":\"pool1\",\"audio\":\"voice1\",\"rules\":\"rules1\"}},{\"t\":\"v\",\"d\":{\"sc\":3456,\"q\":20,\"ok\":18,\"es\":900,\"cs\":\"JA1ABC\",\"av\":\"0.4.0\"}},{\"t\":\"p\",\"d\":{\"l\":\"zh-Hans\",\"th\":\"d\"}}]}",
+      "token": "dVNNk5wgEP0vfXa3ZNQRvc3uJbWnzSmZSuWACKtZFQQ0qUzNf0-DmY9NkYvd_Vpef8A7gYD62wkc1KAggRbqE3CL0dMhPx6PcD4nW9ZcspZDnWc7ksAMtTfqHWpSJcCRapeAQIOoQJIqTRNw6JCyKlNK9ml65bPXahg8f3748voVkRED3Q9i0RgwDBb_n-7QG_tfovWH8B9SXHnaC0-PX-CLdWr8l0ivoaVma78TIwvxyHSwrd2smd7CBA3W8bHrRz_LOQFrfJfWsallxleUeAKkyLKiqoqmLfeSpHkuZMlZSbM8K3nW8F2Ryx0hPKeMsobTkopdkdGiTIuWcL5HHqtFKEawrJ0MeuhwNerQSNdbXJ4zi0Bw6PXF7_rJb1WywWKEbbleTQhkeBmrMAPbjg_COWE8jtcgB6WQn-I0tyufbXNZ34BHrktVUkbxlZkoPpspijeCuWiC_4zCfh28i6ZY-yOKD4K9_4driM-g4rjVbRR3ahLRhDRi_pj4fh3vgs-4_bLEp4yW0gTe1nAzWvrnaRh3PffkWmFTdTDEP_yl7VVoFdMeMMvg9bRZchPlei_KLC_2myjTv6KkdzIMon45kMPTs6-AfUD6mD-mNzJ9Nwz87h4-scmLz3VBZX66Pw",
+      "url": "https://s.ssbrunner.com/#s=dVNNk5wgEP0vfXa3ZNQRvc3uJbWnzSmZSuWACKtZFQQ0qUzNf0-DmY9NkYvd_Vpef8A7gYD62wkc1KAggRbqE3CL0dMhPx6PcD4nW9ZcspZDnWc7ksAMtTfqHWpSJcCRapeAQIOoQJIqTRNw6JCyKlNK9ml65bPXahg8f3748voVkRED3Q9i0RgwDBb_n-7QG_tfovWH8B9SXHnaC0-PX-CLdWr8l0ivoaVma78TIwvxyHSwrd2smd7CBA3W8bHrRz_LOQFrfJfWsallxleUeAKkyLKiqoqmLfeSpHkuZMlZSbM8K3nW8F2Ryx0hPKeMsobTkopdkdGiTIuWcL5HHqtFKEawrJ0MeuhwNerQSNdbXJ4zi0Bw6PXF7_rJb1WywWKEbbleTQhkeBmrMAPbjg_COWE8jtcgB6WQn-I0tyufbXNZ34BHrktVUkbxlZkoPpspijeCuWiC_4zCfh28i6ZY-yOKD4K9_4driM-g4rjVbRR3ahLRhDRi_pj4fh3vgs-4_bLEp4yW0gTe1nAzWvrnaRh3PffkWmFTdTDEP_yl7VVoFdMeMMvg9bRZchPlei_KLC_2myjTv6KkdzIMon45kMPTs6-AfUD6mD-mNzJ9Nwz87h4-scmLz3VBZX66Pw",
+      "saveUrl": "https://s.ssbrunner.com/#s=dVNNk5wgEP0vfXa3ZNQRvc3uJbWnzSmZSuWACKtZFQQ0qUzNf0-DmY9NkYvd_Vpef8A7gYD62wkc1KAggRbqE3CL0dMhPx6PcD4nW9ZcspZDnWc7ksAMtTfqHWpSJcCRapeAQIOoQJIqTRNw6JCyKlNK9ml65bPXahg8f3748voVkRED3Q9i0RgwDBb_n-7QG_tfovWH8B9SXHnaC0-PX-CLdWr8l0ivoaVma78TIwvxyHSwrd2smd7CBA3W8bHrRz_LOQFrfJfWsallxleUeAKkyLKiqoqmLfeSpHkuZMlZSbM8K3nW8F2Ryx0hPKeMsobTkopdkdGiTIuWcL5HHqtFKEawrJ0MeuhwNerQSNdbXJ4zi0Bw6PXF7_rJb1WywWKEbbleTQhkeBmrMAPbjg_COWE8jtcgB6WQn-I0tyufbXNZ34BHrktVUkbxlZkoPpspijeCuWiC_4zCfh28i6ZY-yOKD4K9_4driM-g4rjVbRR3ahLRhDRi_pj4fh3vgs-4_bLEp4yW0gTe1nAzWvrnaRh3PffkWmFTdTDEP_yl7VVoFdMeMMvg9bRZchPlei_KLC_2myjTv6KkdzIMon45kMPTs6-AfUD6mD-mNzJ9Nwz87h4-scmLz3VBZX66Pw&m=save",
+      "measurements": {
+        "jsonBytes": 1070,
+        "rawDeflateBytes": 481,
+        "tokenChars": 642,
+        "saveLinkBytes": 676
+      },
+      "expected": {
+        "parse": {
+          "summary": "supported",
+          "validity": "verified",
+          "support": "full"
+        },
+        "diagnostics": [],
+        "operations": {
+          "view": "available",
+          "forward": "available",
+          "savePoster": "available",
+          "d": "available",
+          "s": "available",
+          "c": "available"
+        },
+        "canForward": true,
+        "phase1": {
+          "d": "preview_only",
+          "s": "preview_only",
+          "c": "available",
+          "configApply": "preview_only"
+        },
+        "display": {
+          "hasOperator": true,
+          "operatorCallsign": "BA4YYY",
+          "hasVersus": true,
+          "versusScore": 3456,
+          "targetScore": 4321,
+          "nextChallengeTargetScore": 4321,
+          "language": "zh-Hans",
+          "theme": "d"
+        }
+      }
+    },
+    {
+      "id": "F",
+      "title": "Unknown independent chart",
+      "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":4321,\"q\":21,\"ok\":19,\"ce\":2,\"ee\":1,\"es\":900,\"ts\":1797081600}},{\"t\":\"chart\",\"d\":{\"metric\":\"rate\"}},{\"t\":\"s\",\"d\":{\"c\":\"CQ-WPX\",\"m\":\"pileup\",\"a\":\"us\",\"ph\":\"mixed\",\"dm\":15}},{\"t\":\"d\",\"d\":{\"id\":\"standard\",\"m\":\"pileup\",\"pv\":1,\"b\":{\"schema\":1,\"map\":1,\"dsp\":1,\"rng\":1,\"bed\":1,\"time\":1}}},{\"t\":\"c\",\"d\":{\"qs\":77,\"as\":88,\"gv\":2,\"pf\":\"practice\",\"pool\":\"pool1\",\"audio\":\"voice1\",\"rules\":\"rules1\"}}]}",
+      "token": "XVBBTsMwEPzLno0UF0oSX_lAOYFUcTCxaSzi2nWcCCnK35mNlSJxGs_ueHZnF7KkzgtlUpRIkCG10NiReno8SEE3Ugzhm5RsBXUQHwRZAKp2JNVWlaCMh6zbumrkc1Wtqyh-Xa9T3j29zcl1PEVnS3fNuPe59fL68HZ6R8WDRDfYKYJokIl1scfLux9r-BM08nj3MbuPM-ya9dXoZP5bxXlb_LOE7K3XG_c6bmjGgul6KTpMYszOc-L1L9k-7YbkdY0dgU0j6DJvB4pfPDXpLjucDDyEgSsAyYkm4wL4HNDmQpoGPmZBiet8rL8",
+      "url": "https://s.ssbrunner.com/#s=XVBBTsMwEPzLno0UF0oSX_lAOYFUcTCxaSzi2nWcCCnK35mNlSJxGs_ueHZnF7KkzgtlUpRIkCG10NiReno8SEE3Ugzhm5RsBXUQHwRZAKp2JNVWlaCMh6zbumrkc1Wtqyh-Xa9T3j29zcl1PEVnS3fNuPe59fL68HZ6R8WDRDfYKYJokIl1scfLux9r-BM08nj3MbuPM-ya9dXoZP5bxXlb_LOE7K3XG_c6bmjGgul6KTpMYszOc-L1L9k-7YbkdY0dgU0j6DJvB4pfPDXpLjucDDyEgSsAyYkm4wL4HNDmQpoGPmZBiet8rL8",
+      "saveUrl": "https://s.ssbrunner.com/#s=XVBBTsMwEPzLno0UF0oSX_lAOYFUcTCxaSzi2nWcCCnK35mNlSJxGs_ueHZnF7KkzgtlUpRIkCG10NiReno8SEE3Ugzhm5RsBXUQHwRZAKp2JNVWlaCMh6zbumrkc1Wtqyh-Xa9T3j29zcl1PEVnS3fNuPe59fL68HZ6R8WDRDfYKYJokIl1scfLux9r-BM08nj3MbuPM-ya9dXoZP5bxXlb_LOE7K3XG_c6bmjGgul6KTpMYszOc-L1L9k-7YbkdY0dgU0j6DJvB4pfPDXpLjucDDyEgSsAyYkm4wL4HNDmQpoGPmZBiet8rL8&m=save",
+      "measurements": {
+        "jsonBytes": 409,
+        "rawDeflateBytes": 236,
+        "tokenChars": 315,
+        "saveLinkBytes": 349
+      },
+      "expected": {
+        "parse": {
+          "summary": "partially_supported",
+          "validity": "verified",
+          "support": "partial"
+        },
+        "diagnostics": [
+          {
+            "path": "/e/1",
+            "reason": "unknown_type",
+            "affectedOperations": [
+              "view"
+            ],
+            "type": "chart"
+          }
+        ],
+        "operations": {
+          "view": "available",
+          "forward": "available",
+          "savePoster": "available",
+          "d": "available",
+          "s": "available",
+          "c": "available"
+        },
+        "canForward": true,
+        "phase1": {
+          "d": "preview_only",
+          "s": "preview_only",
+          "c": "available",
+          "configApply": "preview_only"
+        },
+        "display": {
+          "hasChartPlaceholder": true,
+          "chartUnknownType": "chart",
+          "hasChallenge": true
+        }
+      }
+    },
+    {
+      "id": "G",
+      "title": "Missing required scoring capability",
+      "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":4321,\"q\":21,\"ok\":19,\"ce\":2,\"ee\":1,\"es\":900,\"ts\":1797081600}},{\"t\":\"s\",\"d\":{\"c\":\"CQ-WPX\",\"m\":\"pileup\",\"a\":\"us\",\"ph\":\"mixed\",\"dm\":15}},{\"t\":\"d\",\"d\":{\"id\":\"standard\",\"m\":\"pileup\",\"pv\":1,\"b\":{\"schema\":1,\"map\":1,\"dsp\":1,\"rng\":1,\"bed\":1,\"time\":1}}},{\"t\":\"c\",\"d\":{\"qs\":77,\"as\":88,\"gv\":2,\"pf\":\"practice\",\"pool\":\"pool1\",\"audio\":\"voice1\",\"rules\":\"rules1\"},\"req\":{\"c\":[\"scoring.team.1\"]}}]}",
+      "token": "XVBBboMwEPzLnt0Ip2kBX_uB9pRKUQ4udokVjI0xqBLy3zuGkkNPszNez-7sQprEZaFIggIxUiQWGhsSp-cjZzSQyODuJHjNqEHzkZEGQNUjibooGEUUvKzLouKvRZES2_zG3Q929PbxdH7_hGJBvOn05EEkyJT7_A2VNT9a5U_o4S8PH7X7GJVdo-yVDOq_lZ_Xpb62ADdt5cqt9CuqccPQt1sfJmWMxuY06TGt2acNSFWW2BFYVYzaeQ3vv_PUIJtocA5w57qsAHhONCnjwGeH5yyEqcuH2pBTgqKHv6tcsKkLpm8PUUt74HRN6Zp-AQ",
+      "url": "https://s.ssbrunner.com/#s=XVBBboMwEPzLnt0Ip2kBX_uB9pRKUQ4udokVjI0xqBLy3zuGkkNPszNez-7sQprEZaFIggIxUiQWGhsSp-cjZzSQyODuJHjNqEHzkZEGQNUjibooGEUUvKzLouKvRZES2_zG3Q929PbxdH7_hGJBvOn05EEkyJT7_A2VNT9a5U_o4S8PH7X7GJVdo-yVDOq_lZ_Xpb62ADdt5cqt9CuqccPQt1sfJmWMxuY06TGt2acNSFWW2BFYVYzaeQ3vv_PUIJtocA5w57qsAHhONCnjwGeH5yyEqcuH2pBTgqKHv6tcsKkLpm8PUUt74HRN6Zp-AQ",
+      "saveUrl": "https://s.ssbrunner.com/#s=XVBBboMwEPzLnt0Ip2kBX_uB9pRKUQ4udokVjI0xqBLy3zuGkkNPszNez-7sQprEZaFIggIxUiQWGhsSp-cjZzSQyODuJHjNqEHzkZEGQNUjibooGEUUvKzLouKvRZES2_zG3Q929PbxdH7_hGJBvOn05EEkyJT7_A2VNT9a5U_o4S8PH7X7GJVdo-yVDOq_lZ_Xpb62ADdt5cqt9CuqccPQt1sfJmWMxuY06TGt2acNSFWW2BFYVYzaeQ3vv_PUIJtocA5w57qsAHhONCnjwGeH5yyEqcuH2pBTgqKHv6tcsKkLpm8PUUt74HRN6Zp-AQ&m=save",
+      "measurements": {
+        "jsonBytes": 404,
+        "rawDeflateBytes": 241,
+        "tokenChars": 322,
+        "saveLinkBytes": 356
+      },
+      "expected": {
+        "parse": {
+          "summary": "supported",
+          "validity": "verified",
+          "support": "full"
+        },
+        "diagnostics": [
+          {
+            "path": "/e/3/req/c/0",
+            "reason": "capability",
+            "affectedOperations": [
+              "c"
+            ],
+            "capability": "scoring.team.1"
+          }
+        ],
+        "operations": {
+          "view": "available",
+          "forward": "available",
+          "savePoster": "available",
+          "d": "available",
+          "s": "available",
+          "c": "upgrade_required"
+        },
+        "canForward": true,
+        "phase1": {
+          "d": "preview_only",
+          "s": "preview_only",
+          "c": "upgrade_required",
+          "configApply": "preview_only"
+        },
+        "display": {
+          "targetScore": 4321,
+          "requiresCapability": "scoring.team.1"
+        }
+      }
+    },
+    {
+      "id": "H",
+      "title": "Unknown effect blocks config operations without fingerprint error",
+      "rawJson": "{\"e\":[{\"t\":\"r\",\"d\":{\"sc\":4321,\"q\":21,\"ok\":19,\"ce\":2,\"ee\":1,\"es\":900,\"ts\":1797081600}},{\"t\":\"s\",\"d\":{\"c\":\"CQ-WPX\",\"m\":\"pileup\",\"a\":\"us\",\"ph\":\"mixed\",\"dm\":15}},{\"t\":\"d\",\"d\":{\"id\":\"custom\",\"m\":\"pileup\",\"pv\":1,\"b\":{\"schema\":1,\"map\":1,\"dsp\":1,\"rng\":2,\"bed\":1,\"time\":1},\"src\":\"standard\",\"fp\":\"fe335995bd76f1044ef7ca783437c3bc254f211c48a8abc878e25385705d1cc6\",\"speed\":112,\"snr\":12,\"comp\":2,\"hiss\":true,\"clip\":true,\"hints\":false,\"stations\":3,\"overlap\":2,\"letters\":30,\"floor\":8},\"e\":[{\"t\":\"qsb\",\"d\":{\"l\":2}},{\"t\":\"off\",\"d\":{\"l\":2}},{\"t\":\"var\",\"d\":{\"l\":2}},{\"t\":\"qrn\",\"d\":{\"l\":2}},{\"t\":\"beat\",\"d\":{\"l\":2}},{\"t\":\"cw\",\"d\":{\"l\":2}},{\"t\":\"speech\",\"d\":{\"l\":2}},{\"t\":\"adj\",\"d\":{\"l\":2}},{\"t\":\"leak\",\"d\":{\"l\":2}},{\"t\":\"spl\",\"d\":{\"l\":2}},{\"t\":\"vol\",\"d\":{\"l\":2}},{\"t\":\"spd\",\"d\":{\"l\":2}},{\"t\":\"tone\",\"d\":{\"l\":2}},{\"t\":\"freq\",\"d\":{\"l\":2}},{\"t\":\"echo\",\"d\":{\"l\":2}}]},{\"t\":\"c\",\"d\":{\"qs\":77,\"as\":88,\"gv\":2,\"pf\":\"practice\",\"pool\":\"pool1\",\"audio\":\"voice1\",\"rules\":\"rules1\"}}]}",
+      "token": "dVPLrtwgDP0Xr1Mp5DGQbPsD7aqVqi4Ijxt6SSBAppVG8-81iTJVK7rB9jE-fsEDFIzfHpBghAAVSBgfEAWMXduQCjYYs3DvMJKhAoGXmwoUCkRVhHGo6woSKoQOtGbkVtfPZ3XyxYsP6eDj5w9fPn1FZEHDG6t2jwZHY8_3_IzaYn4pmYPwDulfPPLiMXiC2GNyy79E_n6UNJ3lz2rhh71wf0gZTxnWt6ODCfNkO5kl9_KsIIZcZUx8lTzkjBojQKu27YehnyS9aVJ3ndJUcMrarqWinUTTd7ohRHSMMz4JRplq-pb1tO4lEeKGPNGrIxnBtHENqKEi3OKPQmYTcXgp7ApBa_ylz2bNU9XcRrSwrGTcikCLy7irYPkZblVKKmQc16Ctc8jPsJs_S93idI3PYshrqE7rIn7noYhvYS3ik-Kp6BA_i3Aeh5iLLi5_FHGr-Pt_uGy5B1fGo5dFPLlVFR06qK3owBbc347vr74vfMO1UIpvHCVjFbzdj5V5nd9t4CIZkbN6h9WOhyD5R-zSuKMHdGcg7DZ_tFMSyJl-Aw",
+      "url": "https://s.ssbrunner.com/#s=dVPLrtwgDP0Xr1Mp5DGQbPsD7aqVqi4Ijxt6SSBAppVG8-81iTJVK7rB9jE-fsEDFIzfHpBghAAVSBgfEAWMXduQCjYYs3DvMJKhAoGXmwoUCkRVhHGo6woSKoQOtGbkVtfPZ3XyxYsP6eDj5w9fPn1FZEHDG6t2jwZHY8_3_IzaYn4pmYPwDulfPPLiMXiC2GNyy79E_n6UNJ3lz2rhh71wf0gZTxnWt6ODCfNkO5kl9_KsIIZcZUx8lTzkjBojQKu27YehnyS9aVJ3ndJUcMrarqWinUTTd7ohRHSMMz4JRplq-pb1tO4lEeKGPNGrIxnBtHENqKEi3OKPQmYTcXgp7ApBa_ylz2bNU9XcRrSwrGTcikCLy7irYPkZblVKKmQc16Ctc8jPsJs_S93idI3PYshrqE7rIn7noYhvYS3ik-Kp6BA_i3Aeh5iLLi5_FHGr-Pt_uGy5B1fGo5dFPLlVFR06qK3owBbc347vr74vfMO1UIpvHCVjFbzdj5V5nd9t4CIZkbN6h9WOhyD5R-zSuKMHdGcg7DZ_tFMSyJl-Aw",
+      "saveUrl": "https://s.ssbrunner.com/#s=dVPLrtwgDP0Xr1Mp5DGQbPsD7aqVqi4Ijxt6SSBAppVG8-81iTJVK7rB9jE-fsEDFIzfHpBghAAVSBgfEAWMXduQCjYYs3DvMJKhAoGXmwoUCkRVhHGo6woSKoQOtGbkVtfPZ3XyxYsP6eDj5w9fPn1FZEHDG6t2jwZHY8_3_IzaYn4pmYPwDulfPPLiMXiC2GNyy79E_n6UNJ3lz2rhh71wf0gZTxnWt6ODCfNkO5kl9_KsIIZcZUx8lTzkjBojQKu27YehnyS9aVJ3ndJUcMrarqWinUTTd7ohRHSMMz4JRplq-pb1tO4lEeKGPNGrIxnBtHENqKEi3OKPQmYTcXgp7ApBa_ylz2bNU9XcRrSwrGTcikCLy7irYPkZblVKKmQc16Ctc8jPsJs_S93idI3PYshrqE7rIn7noYhvYS3ik-Kp6BA_i3Aeh5iLLi5_FHGr-Pt_uGy5B1fGo5dFPLlVFR06qK3owBbc347vr74vfMO1UIpvHCVjFbzdj5V5nd9t4CIZkbN6h9WOhyD5R-zSuKMHdGcg7DZ_tFMSyJl-Aw&m=save",
+      "measurements": {
+        "jsonBytes": 949,
+        "rawDeflateBytes": 418,
+        "tokenChars": 558,
+        "saveLinkBytes": 592
+      },
+      "expected": {
+        "parse": {
+          "summary": "partially_supported",
+          "validity": "unverifiable",
+          "support": "partial"
+        },
+        "diagnostics": [
+          {
+            "path": "/e/2/e/14",
+            "reason": "unknown_type",
+            "affectedOperations": [
+              "d",
+              "s",
+              "c"
+            ],
+            "type": "echo"
+          }
+        ],
+        "operations": {
+          "view": "available",
+          "forward": "available",
+          "savePoster": "available",
+          "d": "upgrade_required",
+          "s": "upgrade_required",
+          "c": "upgrade_required"
+        },
+        "canForward": true,
+        "phase1": {
+          "d": "preview_only",
+          "s": "preview_only",
+          "c": "upgrade_required",
+          "configApply": "preview_only"
+        },
+        "display": {
+          "fingerprintReported": false,
+          "knownEffects": 14,
+          "unknownEffects": [
+            "echo"
+          ]
+        }
+      }
+    },
+    {
+      "id": "I",
+      "title": "Capacity stress sample with all 15 effects",
+      "rawJson": "{\"e\":[{\"t\":\"o\",\"d\":{\"cs\":\"W1XYZ/VE7/3/P/Q1\"}},{\"t\":\"r\",\"d\":{\"sc\":1234567890,\"q\":453,\"ok\":376,\"ce\":47,\"ee\":35,\"du\":14,\"es\":10654,\"ts\":1797081600,\"pc\":27,\"ps\":343,\"er\":\"s\",\"av\":\"1.2.3-alpha.4+03dbf59e21\"}},{\"t\":\"s\",\"d\":{\"c\":\"CQ-WPX\",\"m\":\"pileup\",\"a\":\"us\",\"ph\":\"mixed\",\"dm\":180}},{\"t\":\"d\",\"d\":{\"id\":\"custom\",\"m\":\"pileup\",\"pv\":1,\"b\":{\"schema\":1,\"map\":1,\"dsp\":1,\"rng\":2,\"bed\":1,\"time\":1},\"src\":\"standard\",\"fp\":\"16eb21ca1c2e880f1a3e2c3c5940f135b39c1b4ab2e5bab4d159b96226c76c3f\",\"speed\":112,\"snr\":12,\"comp\":2,\"hiss\":true,\"clip\":true,\"hints\":false,\"stations\":3,\"overlap\":2,\"letters\":30,\"floor\":8},\"e\":[{\"t\":\"qsb\",\"d\":{\"l\":2}},{\"t\":\"off\",\"d\":{\"l\":2}},{\"t\":\"var\",\"d\":{\"l\":2}},{\"t\":\"qrn\",\"d\":{\"l\":2}},{\"t\":\"beat\",\"d\":{\"l\":2}},{\"t\":\"cw\",\"d\":{\"l\":2}},{\"t\":\"rtty\",\"d\":{\"l\":1}},{\"t\":\"speech\",\"d\":{\"l\":2}},{\"t\":\"adj\",\"d\":{\"l\":2}},{\"t\":\"leak\",\"d\":{\"l\":2}},{\"t\":\"spl\",\"d\":{\"l\":2}},{\"t\":\"vol\",\"d\":{\"l\":2}},{\"t\":\"spd\",\"d\":{\"l\":2}},{\"t\":\"tone\",\"d\":{\"l\":2}},{\"t\":\"freq\",\"d\":{\"l\":2}}]},{\"t\":\"c\",\"d\":{\"qs\":1872158391,\"as\":1297354812,\"gv\":2,\"pf\":\"practice\",\"pool\":\"pool1\",\"audio\":\"voice1\",\"rules\":\"rules1\"}},{\"t\":\"v\",\"d\":{\"sc\":298750300,\"q\":372,\"ok\":249,\"es\":10800,\"cs\":\"DL1ABC/JA1/7/P/4\",\"av\":\"0.4.0-test.10+18ea6d3209\"}},{\"t\":\"p\",\"d\":{\"l\":\"zh-Hans\",\"th\":\"d\"}}]}",
+      "token": "bVRJb9wgFP4vXOPxsHnBtzStVFU9JJcmTdUDxjh244UBPF1G-e992PLMtPIFeN_bN05Io-LbCXlUoBFFqELFCSkH1CN5-vq8__Ih27P9_f6BoLe3aJGzq5xTqCCU8STNcoEjdEAFT1iExldUsCyNkALjPIuQhpsloDWBAgcaHBCcJvD04ZmJDOckxWDDgE0KKgZwxsGYtuDSgUt5hAeJacx2sjONjPkNZlVZJ0LTq-jcOQsg7h52j_dPgPRAmLbTkwmWgJiCnGng1be_dBWUQIbk-GyoWg21cCI1OT_2_1syEBOJULlUo9G9nOlemvmu3HLb4QWyAjlwFGjf9lAR8hYhZ0OYzsuhkjZ4rE3IMtUlJUoSRXWe45pIpqliKhEcCJaUTChScllSnZSy5BVJRClSSlOVpYrVYMcZPTsj4NYNNjQK-jH2Zg6kaR3U19tJA9i1Zn037RAaUsvOAQVh-XYcQiegqUdtO7mod9p7bQMOHau7cQT7OWRzmaWDK9fydaByLupY15v4UdpN_GCHTbzU0m8y1M9N2Hr_-4pBLuMCdVLNpo6sfmzinZavmwxnuu3kxm3cmWoT9-OgNxm11Yd_Gd_Pea_4ISxUnlGS5EzArMlAU5GxhOdhBl6OcwtNHebYSuVbFZyZEYIs5ouEFZmqdpxDB3YA7NSFrV3uq3U7Xn8GVORZghle_gKW0eUvoFysO58H3vy_vP9Mbt_d7T_dkn0GHwxfNxzHPMY7r52PCb4huZZpxSgWF5fmqgToT7P7KIewzL6ZlzbU5C8",
+      "url": "https://s.ssbrunner.com/#s=bVRJb9wgFP4vXOPxsHnBtzStVFU9JJcmTdUDxjh244UBPF1G-e992PLMtPIFeN_bN05Io-LbCXlUoBFFqELFCSkH1CN5-vq8__Ih27P9_f6BoLe3aJGzq5xTqCCU8STNcoEjdEAFT1iExldUsCyNkALjPIuQhpsloDWBAgcaHBCcJvD04ZmJDOckxWDDgE0KKgZwxsGYtuDSgUt5hAeJacx2sjONjPkNZlVZJ0LTq-jcOQsg7h52j_dPgPRAmLbTkwmWgJiCnGng1be_dBWUQIbk-GyoWg21cCI1OT_2_1syEBOJULlUo9G9nOlemvmu3HLb4QWyAjlwFGjf9lAR8hYhZ0OYzsuhkjZ4rE3IMtUlJUoSRXWe45pIpqliKhEcCJaUTChScllSnZSy5BVJRClSSlOVpYrVYMcZPTsj4NYNNjQK-jH2Zg6kaR3U19tJA9i1Zn037RAaUsvOAQVh-XYcQiegqUdtO7mod9p7bQMOHau7cQT7OWRzmaWDK9fydaByLupY15v4UdpN_GCHTbzU0m8y1M9N2Hr_-4pBLuMCdVLNpo6sfmzinZavmwxnuu3kxm3cmWoT9-OgNxm11Yd_Gd_Pea_4ISxUnlGS5EzArMlAU5GxhOdhBl6OcwtNHebYSuVbFZyZEYIs5ouEFZmqdpxDB3YA7NSFrV3uq3U7Xn8GVORZghle_gKW0eUvoFysO58H3vy_vP9Mbt_d7T_dkn0GHwxfNxzHPMY7r52PCb4huZZpxSgWF5fmqgToT7P7KIewzL6ZlzbU5C8",
+      "saveUrl": "https://s.ssbrunner.com/#s=bVRJb9wgFP4vXOPxsHnBtzStVFU9JJcmTdUDxjh244UBPF1G-e992PLMtPIFeN_bN05Io-LbCXlUoBFFqELFCSkH1CN5-vq8__Ih27P9_f6BoLe3aJGzq5xTqCCU8STNcoEjdEAFT1iExldUsCyNkALjPIuQhpsloDWBAgcaHBCcJvD04ZmJDOckxWDDgE0KKgZwxsGYtuDSgUt5hAeJacx2sjONjPkNZlVZJ0LTq-jcOQsg7h52j_dPgPRAmLbTkwmWgJiCnGng1be_dBWUQIbk-GyoWg21cCI1OT_2_1syEBOJULlUo9G9nOlemvmu3HLb4QWyAjlwFGjf9lAR8hYhZ0OYzsuhkjZ4rE3IMtUlJUoSRXWe45pIpqliKhEcCJaUTChScllSnZSy5BVJRClSSlOVpYrVYMcZPTsj4NYNNjQK-jH2Zg6kaR3U19tJA9i1Zn037RAaUsvOAQVh-XYcQiegqUdtO7mod9p7bQMOHau7cQT7OWRzmaWDK9fydaByLupY15v4UdpN_GCHTbzU0m8y1M9N2Hr_-4pBLuMCdVLNpo6sfmzinZavmwxnuu3kxm3cmWoT9-OgNxm11Yd_Gd_Pea_4ISxUnlGS5EzArMlAU5GxhOdhBl6OcwtNHebYSuVbFZyZEYIs5ouEFZmqdpxDB3YA7NSFrV3uq3U7Xn8GVORZghle_gKW0eUvoFysO58H3vy_vP9Mbt_d7T_dkn0GHwxfNxzHPMY7r52PCb4huZZpxSgWF5fmqgToT7P7KIewzL6ZlzbU5C8&m=save",
+      "measurements": {
+        "jsonBytes": 1238,
+        "rawDeflateBytes": 590,
+        "tokenChars": 787,
+        "saveLinkBytes": 821
+      },
+      "expected": {
+        "parse": {
+          "summary": "supported",
+          "validity": "verified",
+          "support": "full"
+        },
+        "diagnostics": [],
+        "operations": {
+          "view": "available",
+          "forward": "available",
+          "savePoster": "available",
+          "d": "available",
+          "s": "available",
+          "c": "available"
+        },
+        "canForward": true,
+        "phase1": {
+          "d": "preview_only",
+          "s": "preview_only",
+          "c": "available",
+          "configApply": "preview_only"
+        },
+        "display": {
+          "targetScore": 1234567890,
+          "effectCount": 15,
+          "hasVersus": true
+        },
+        "carrier": {
+          "saveTokenMax": 824,
+          "tokenChars": 787,
+          "saveTokenHeadroom": 37
+        }
+      }
+    }
+  ]
+}

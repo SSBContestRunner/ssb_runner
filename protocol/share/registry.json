@@ -1,0 +1,5092 @@
+{
+  "schema": "ssb-share-protocol-registry",
+  "registryVersion": 1,
+  "sourceInputs": {
+    "assetsSubmoduleCommit": "c2d471739540e4df21cf96f5eb38da3b7295892d",
+    "callsignsSha256": "e80fa0b71e38a573ac30ff07107dec8837fb77b0cb9c81b5e8c0b973315e1662",
+    "dxccBundledDataVersion": 2,
+    "assetManifestRules": {
+      "voiceRoot": "voice",
+      "excludedFilePrefix": ".",
+      "commonDirs": [
+        "Common",
+        "ICAO",
+        "Number"
+      ],
+      "accentSharedDir": "Global",
+      "myAudioAccentDir": "Global"
+    }
+  },
+  "protocol": {
+    "format": {
+      "name": "new-share-envelope",
+      "rootKey": "e",
+      "forbiddenRootVersionKey": "v",
+      "elementKeys": [
+        "t",
+        "d",
+        "e",
+        "req",
+        "x"
+      ],
+      "urlFragmentKey": "s",
+      "saveViewParam": "m=save",
+      "textMarker": "SSB-SHARE:",
+      "webFragmentKey": "share",
+      "historical": {
+        "urlFragmentKeys": [
+          "v1",
+          "v2"
+        ],
+        "textMarkers": [
+          "SSB-CHALLENGE-v1:",
+          "SSB-CHALLENGE-v2:"
+        ],
+        "webQueryKey": "challenge",
+        "webQueryPrefixes": [
+          "v1:",
+          "v2:"
+        ]
+      }
+    },
+    "encoding": {
+      "charset": "UTF-8",
+      "bom": "reject",
+      "json": "single-object",
+      "whitespace": "none",
+      "compression": "raw-deflate-single-stream",
+      "recommendedLevel": 6,
+      "base64": "base64url-no-padding"
+    },
+    "identifierRules": {
+      "newKeyPattern": "^[a-z][a-z0-9._-]{0,31}$",
+      "businessIdPattern": "^[A-Za-z0-9._-]{1,32}$",
+      "capabilityIdPattern": "^[a-z][a-z0-9._-]{0,47}$",
+      "knownText": "no empty string, control characters or unpaired surrogates",
+      "unknownExtensionValues": "pass-through without numeric rewriting"
+    },
+    "valueRules": {
+      "intRangeN": "0..2147483647",
+      "intRangeP": "1..2147483647",
+      "timestampRange": "0..253402300799",
+      "knownIntegerLiteral": "decimal only; no fraction, exponent, negative zero, bool or string coercion",
+      "optionalValue": "absence only; explicit null is invalid",
+      "duplicateKey": "compare unescaped names; root duplicate rejects envelope, element duplicate invalidates that element"
+    },
+    "limits": {
+      "tokenAsciiChars": 1024,
+      "jsonUtf8Bytes": 2048,
+      "jsonContainerDepth": 12,
+      "elementDepth": 4,
+      "totalElements": 32,
+      "stringValueBytes": 128,
+      "objectKeyBytes": 32,
+      "reqPerElementPerOperation": 8,
+      "reqTotal": 32,
+      "pasteTextBytes": 65536,
+      "pasteCandidates": 16,
+      "carriers": {
+        "officialOrigin": "https://s.ssbrunner.com",
+        "newShareUrl": "https://s.ssbrunner.com/#s=",
+        "newShareUrlPrefixBytes": 27,
+        "newSaveUrlSuffix": "&m=save",
+        "newSaveUrlOverheadBytes": 34,
+        "newPosterQrTokenMax": 831,
+        "newSaveQrTokenMax": 824,
+        "legacyV1ShareUrlPrefixBytes": 28,
+        "legacyV2ShareUrlPrefixBytes": 28,
+        "legacySaveUrlOverheadBytes": 35,
+        "legacyV1QrTokenMax": 830,
+        "legacyV2QrTokenMax": 823,
+        "textLinkTokenMax": 1024,
+        "qrMaxVersion": 20,
+        "qrMaxDataCodewords": 861,
+        "qrMaxUrlBytes": 858
+      }
+    },
+    "states": {
+      "summary": [
+        "supported",
+        "partially_supported",
+        "unsupported",
+        "invalid"
+      ],
+      "validity": [
+        "verified",
+        "unverifiable",
+        "partially_invalid",
+        "invalid"
+      ],
+      "support": [
+        "full",
+        "partial",
+        "unknown"
+      ],
+      "operationResults": [
+        "not_applicable",
+        "available",
+        "upgrade_required",
+        "legacy_missing",
+        "retired",
+        "data_error",
+        "resource_unavailable",
+        "carrier_limit"
+      ],
+      "phase1ConfigConfig": "preview_only",
+      "operationPrimaryOrder": [
+        "data_error",
+        "legacy_missing",
+        "retired",
+        "upgrade_required",
+        "resource_unavailable",
+        "carrier_limit"
+      ]
+    },
+    "reasonCodes": [
+      "envelope",
+      "limit",
+      "marker",
+      "malformed",
+      "range",
+      "duplicate",
+      "missing",
+      "conflict",
+      "unknown_type",
+      "unknown_value",
+      "capability",
+      "fingerprint",
+      "legacy_missing",
+      "retired",
+      "busy",
+      "resource",
+      "carrier"
+    ],
+    "operationRequirementRules": {
+      "operationKeys": [
+        "d",
+        "s",
+        "c"
+      ],
+      "declarableOn": {
+        "d": [
+          "d",
+          "s",
+          "c"
+        ],
+        "s": [
+          "s",
+          "c"
+        ],
+        "r": [
+          "c"
+        ],
+        "c": [
+          "c"
+        ],
+        "o": [],
+        "v": [],
+        "p": []
+      },
+      "inheritance": {
+        "d": [
+          "d"
+        ],
+        "s": [
+          "d",
+          "s"
+        ],
+        "c": [
+          "d",
+          "s",
+          "c"
+        ]
+      },
+      "forbidden": [
+        "empty capability array",
+        "duplicate capability in one array",
+        "declaration on an inapplicable operation",
+        "unknown operation key interpreted as authorization"
+      ]
+    },
+    "displayAndPrivacy": {
+      "identityFields": [
+        "o.cs",
+        "v.cs"
+      ],
+      "transparentForwarding": "reuse original token byte-for-byte",
+      "rebuild": "filter privacy before encoding; never leave hidden identity in poster QR",
+      "diagnosticLogging": "never log token or callsign; only safe type names and paths"
+    },
+    "resourceCategories": {
+      "pool": "Ordered callsign pool, DXCC grouping, exchange behavior and prefix lookup",
+      "audio": "Incoming voice assets, accent resolution and phonic directory selection",
+      "rules": "Contest scoring, multipliers, penalty, dedup, duration and ending behavior"
+    },
+    "reproduction": {
+      "generator": 2,
+      "profile": "practice",
+      "selection": "continent_round_robin",
+      "skipPolicy": "requeue_after_new_draw",
+      "phonicAlgorithm": "ph1",
+      "fingerprintAlgorithm": "difficulty-fp.1",
+      "sourceTier": "sender_version_never_proves_execution"
+    }
+  },
+  "types": [
+    {
+      "parentPath": "/e",
+      "id": "o",
+      "name": "Operator",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "cs"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolOperatorReader",
+        "js": "shareProtocolReadOperator"
+      },
+      "sampleIds": [
+        "E",
+        "I"
+      ]
+    },
+    {
+      "parentPath": "/e",
+      "id": "r",
+      "name": "TrainingResult",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "sc",
+        "q",
+        "ok",
+        "ce",
+        "ee",
+        "es",
+        "ts",
+        "du",
+        "pc",
+        "ps",
+        "er",
+        "av"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolTrainingResultReader",
+        "js": "shareProtocolReadTrainingResult"
+      },
+      "sampleIds": [
+        "A",
+        "C",
+        "E",
+        "I"
+      ]
+    },
+    {
+      "parentPath": "/e",
+      "id": "s",
+      "name": "TrainingConfig",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "c",
+        "m",
+        "a",
+        "ph",
+        "dm"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolTrainingConfigReader",
+        "js": "shareProtocolReadTrainingConfig"
+      },
+      "sampleIds": [
+        "C",
+        "D",
+        "E",
+        "I"
+      ]
+    },
+    {
+      "parentPath": "/e",
+      "id": "d",
+      "name": "Difficulty",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [
+        "qsb",
+        "off",
+        "var",
+        "qrn",
+        "beat",
+        "cw",
+        "rtty",
+        "speech",
+        "adj",
+        "leak",
+        "spl",
+        "vol",
+        "spd",
+        "tone",
+        "freq"
+      ],
+      "fields": [
+        "id",
+        "m",
+        "pv",
+        "b",
+        "b.schema",
+        "b.map",
+        "b.dsp",
+        "b.rng",
+        "b.bed",
+        "b.time",
+        "src",
+        "fp",
+        "speed",
+        "snr",
+        "comp",
+        "hiss",
+        "clip",
+        "hints",
+        "stations",
+        "overlap",
+        "letters",
+        "floor"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolDifficultyReader",
+        "js": "shareProtocolReadDifficulty"
+      },
+      "sampleIds": [
+        "B",
+        "C",
+        "D",
+        "E",
+        "H",
+        "I"
+      ]
+    },
+    {
+      "parentPath": "/e",
+      "id": "c",
+      "name": "Challenge",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "qs",
+        "as",
+        "gv",
+        "pf",
+        "pool",
+        "audio",
+        "rules"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolChallengeReader",
+        "js": "shareProtocolReadChallenge"
+      },
+      "sampleIds": [
+        "C",
+        "D",
+        "G",
+        "H",
+        "I"
+      ]
+    },
+    {
+      "parentPath": "/e",
+      "id": "v",
+      "name": "VersusResult",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "sc",
+        "q",
+        "ok",
+        "es",
+        "cs",
+        "av"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolVersusResultReader",
+        "js": "shareProtocolReadVersusResult"
+      },
+      "sampleIds": [
+        "E",
+        "I"
+      ]
+    },
+    {
+      "parentPath": "/e",
+      "id": "p",
+      "name": "Presentation",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l",
+        "th"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolPresentationReader",
+        "js": "shareProtocolReadPresentation"
+      },
+      "sampleIds": [
+        "E",
+        "I"
+      ],
+      "requireAtLeastOneField": [
+        "l",
+        "th"
+      ]
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "qsb",
+      "name": "fading",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectQsbReader",
+        "js": "shareProtocolReadEffectQsb"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      }
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "off",
+      "name": "carrier_offset",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectOffReader",
+        "js": "shareProtocolReadEffectOff"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      }
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "var",
+      "name": "signal_variation",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectVarReader",
+        "js": "shareProtocolReadEffectVar"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      }
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "qrn",
+      "name": "static_noise",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectQrnReader",
+        "js": "shareProtocolReadEffectQrn"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      }
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "beat",
+      "name": "beat_whistle",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectBeatReader",
+        "js": "shareProtocolReadEffectBeat"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      }
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "cw",
+      "name": "cw_interference",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectCwReader",
+        "js": "shareProtocolReadEffectCw"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      }
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "rtty",
+      "name": "rtty_interference",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectRttyReader",
+        "js": "shareProtocolReadEffectRtty"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      }
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "speech",
+      "name": "offset_speech",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectSpeechReader",
+        "js": "shareProtocolReadEffectSpeech"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      }
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "adj",
+      "name": "adjacent_station",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectAdjReader",
+        "js": "shareProtocolReadEffectAdj"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      }
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "leak",
+      "name": "adjacent_leak",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectLeakReader",
+        "js": "shareProtocolReadEffectLeak"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      },
+      "requiresSibling": [
+        "adj"
+      ]
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "spl",
+      "name": "splatter",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectSplReader",
+        "js": "shareProtocolReadEffectSpl"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      },
+      "requiresSibling": [
+        "adj"
+      ]
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "vol",
+      "name": "pileup_volume_separation",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectVolReader",
+        "js": "shareProtocolReadEffectVol"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      },
+      "requiredMode": "pileup"
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "spd",
+      "name": "pileup_speed_separation",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectSpdReader",
+        "js": "shareProtocolReadEffectSpd"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      },
+      "requiredMode": "pileup"
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "tone",
+      "name": "pileup_timbre_separation",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectToneReader",
+        "js": "shareProtocolReadEffectTone"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      },
+      "requiredMode": "pileup"
+    },
+    {
+      "parentPath": "/e/*/e",
+      "id": "freq",
+      "name": "pileup_frequency_separation",
+      "cardinality": "0..1",
+      "maxPerParent": 1,
+      "status": "registered",
+      "allowedChildTypes": [],
+      "fields": [
+        "l"
+      ],
+      "handlers": {
+        "dart": "ShareProtocolEffectFreqReader",
+        "js": "shareProtocolReadEffectFreq"
+      },
+      "sampleIds": [
+        "I"
+      ],
+      "appliesTo": {
+        "dId": "custom"
+      },
+      "requiredMode": "pileup"
+    }
+  ],
+  "fields": [
+    {
+      "owner": "root",
+      "key": "e",
+      "type": "array",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "non_empty",
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "envelope",
+      "privacy": "payload",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": "New format root marker; root v is a conflict."
+    },
+    {
+      "owner": "root",
+      "key": "v",
+      "type": "int",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": "root.e is present",
+      "unit": null,
+      "range": null,
+      "length": null,
+      "enum": [
+        1,
+        2
+      ],
+      "default": null,
+      "unknownValueHandling": "marker",
+      "privacy": "payload",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": "Legacy-only root version; never sent by new messages."
+    },
+    {
+      "owner": "element",
+      "key": "t",
+      "type": "string",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..32 ASCII id",
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "preserve_unknown",
+      "privacy": "payload",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": "Required type ID within the current level."
+    },
+    {
+      "owner": "element",
+      "key": "d",
+      "type": "object",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "preserve_unknown",
+      "privacy": "payload",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": "Type-specific data object."
+    },
+    {
+      "owner": "element",
+      "key": "e",
+      "type": "array",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "non_empty",
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "preserve_unknown",
+      "privacy": "payload",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": "Child elements; only custom difficulty carries known children."
+    },
+    {
+      "owner": "element",
+      "key": "req",
+      "type": "object",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "payload",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": "Extra required capabilities by operation key d/s/c."
+    },
+    {
+      "owner": "element",
+      "key": "x",
+      "type": "object",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "preserve_unknown",
+      "privacy": "display",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": "Display-only metadata; never interpreted as message content."
+    },
+    {
+      "owner": "o",
+      "key": "cs",
+      "type": "string",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..16",
+      "enum": "^[A-Z0-9/-]+$",
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "identity",
+      "affectedOperations": [
+        "view",
+        "forward"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "r",
+      "key": "sc",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "points",
+      "range": "0..2147483647",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "savePoster",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "r",
+      "key": "q",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "qso",
+      "range": "1..2147483647",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "savePoster",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "r",
+      "key": "ok",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "qso",
+      "range": "0..q",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "savePoster",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "r",
+      "key": "ce",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "qso",
+      "range": "0..q",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "r",
+      "key": "ee",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "qso",
+      "range": "0..q",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "r",
+      "key": "es",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "seconds",
+      "range": "1..2147483647",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "savePoster",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "r",
+      "key": "ts",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "unix_seconds",
+      "range": "0..253402300799",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "display",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "r",
+      "key": "du",
+      "type": "int",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "qso",
+      "range": "0..2147483647",
+      "length": null,
+      "enum": null,
+      "default": 0,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view",
+        "forward"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "r",
+      "key": "pc",
+      "type": "int",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "count",
+      "range": "0..2147483647",
+      "length": null,
+      "enum": null,
+      "default": 0,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view",
+        "forward"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "r",
+      "key": "ps",
+      "type": "int",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "seconds",
+      "range": "0..2147483647",
+      "length": null,
+      "enum": null,
+      "default": 0,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view",
+        "forward"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "r",
+      "key": "er",
+      "type": "string",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": null,
+      "enum": [
+        "t",
+        "s",
+        "e",
+        "r"
+      ],
+      "default": null,
+      "unknownValueHandling": "ignore_unknown_display",
+      "privacy": "display",
+      "affectedOperations": [
+        "view",
+        "forward"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "r",
+      "key": "av",
+      "type": "string",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..24 printable ASCII",
+      "enum": "^[\\x20-\\x7e]{1,24}$",
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "source",
+      "affectedOperations": [
+        "view",
+        "forward"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "s",
+      "key": "c",
+      "type": "string",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..32",
+      "enum": [
+        "CQ-WPX",
+        "CQ-WW-SSB",
+        "ARRL-DX",
+        "IARU-HF",
+        "JIDX-SSB"
+      ],
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "s",
+      "key": "m",
+      "type": "string",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..32",
+      "enum": [
+        "run",
+        "search-and-pounce",
+        "pileup"
+      ],
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "s",
+      "key": "a",
+      "type": "string",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..32",
+      "enum": [
+        "auto",
+        "us",
+        "uk",
+        "jp",
+        "ru",
+        "in",
+        "cn"
+      ],
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "s",
+      "key": "ph",
+      "type": "string",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..32",
+      "enum": [
+        "standard",
+        "location",
+        "mixed"
+      ],
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "New message missing ph is missing; legacy formats stay readable."
+    },
+    {
+      "owner": "s",
+      "key": "dm",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "minutes",
+      "range": "1..180",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "id",
+      "type": "string",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..32",
+      "enum": [
+        "beginner",
+        "standard",
+        "advanced",
+        "custom"
+      ],
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "m",
+      "type": "string",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..32",
+      "enum": [
+        "run",
+        "search-and-pounce",
+        "pileup"
+      ],
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "pv",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "preset_version",
+      "range": "1..2147483647",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "b",
+      "type": "object",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "b.schema",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "version",
+      "range": "1..2147483647",
+      "length": null,
+      "enum": null,
+      "default": 1,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "b.map",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "version",
+      "range": "1..2147483647",
+      "length": null,
+      "enum": null,
+      "default": 1,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "b.dsp",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "version",
+      "range": "1..2147483647",
+      "length": null,
+      "enum": null,
+      "default": 1,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "b.rng",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "version",
+      "range": "1..2147483647",
+      "length": null,
+      "enum": "official=1 or custom=2",
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "b.bed",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "version",
+      "range": "1..2147483647",
+      "length": null,
+      "enum": null,
+      "default": 1,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "b.time",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": "d.m == 'pileup'",
+      "forbiddenWhen": "d.m != 'pileup'",
+      "unit": "version",
+      "range": "1..2147483647",
+      "length": null,
+      "enum": null,
+      "default": 1,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "src",
+      "type": "string",
+      "presence": "conditional",
+      "presentWhen": "d.id == 'custom'",
+      "forbiddenWhen": "d.id != 'custom'",
+      "unit": null,
+      "range": null,
+      "length": "1..32",
+      "enum": [
+        "beginner",
+        "standard",
+        "advanced"
+      ],
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "fp",
+      "type": "string",
+      "presence": "conditional",
+      "presentWhen": "d.id == 'custom'",
+      "forbiddenWhen": "d.id != 'custom'",
+      "unit": null,
+      "range": null,
+      "length": "64",
+      "enum": "^[0-9a-f]{64}$",
+      "default": null,
+      "unknownValueHandling": "fingerprint",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "speed",
+      "type": "int",
+      "presence": "conditional",
+      "presentWhen": "d.id == 'custom'",
+      "forbiddenWhen": "d.id != 'custom'",
+      "unit": "percent",
+      "range": "80..130",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "snr",
+      "type": "int",
+      "presence": "conditional",
+      "presentWhen": "d.id == 'custom'",
+      "forbiddenWhen": "d.id != 'custom'",
+      "unit": "dB",
+      "range": "0..30",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "comp",
+      "type": "int",
+      "presence": "conditional",
+      "presentWhen": "d.id == 'custom'",
+      "forbiddenWhen": "d.id != 'custom'",
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "hiss",
+      "type": "bool",
+      "presence": "conditional",
+      "presentWhen": "d.id == 'custom'",
+      "forbiddenWhen": "d.id != 'custom'",
+      "unit": null,
+      "range": null,
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "clip",
+      "type": "bool",
+      "presence": "conditional",
+      "presentWhen": "d.id == 'custom'",
+      "forbiddenWhen": "d.id != 'custom'",
+      "unit": null,
+      "range": null,
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "hints",
+      "type": "bool",
+      "presence": "conditional",
+      "presentWhen": "d.id == 'custom'",
+      "forbiddenWhen": "d.id != 'custom'",
+      "unit": null,
+      "range": null,
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "stations",
+      "type": "int",
+      "presence": "conditional",
+      "presentWhen": "d.id == 'custom' and d.m == 'pileup'",
+      "forbiddenWhen": "d.id != 'custom' or d.m != 'pileup'",
+      "unit": "stations",
+      "range": "2..4",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "overlap",
+      "type": "int",
+      "presence": "conditional",
+      "presentWhen": "d.id == 'custom' and d.m == 'pileup'",
+      "forbiddenWhen": "d.id != 'custom' or d.m != 'pileup'",
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "letters",
+      "type": "int",
+      "presence": "conditional",
+      "presentWhen": "d.id == 'custom' and d.m == 'pileup'",
+      "forbiddenWhen": "d.id != 'custom' or d.m != 'pileup'",
+      "unit": "milliseconds",
+      "range": null,
+      "length": null,
+      "enum": [
+        20,
+        30,
+        40
+      ],
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "d",
+      "key": "floor",
+      "type": "int",
+      "presence": "conditional",
+      "presentWhen": "d.id == 'custom' and d.m == 'pileup'",
+      "forbiddenWhen": "d.id != 'custom' or d.m != 'pileup'",
+      "unit": "dB",
+      "range": "6..30",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "c",
+      "key": "qs",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "seed",
+      "range": "0..2147483647",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "seed",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "c",
+      "key": "as",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "seed",
+      "range": "0..2147483647",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "seed",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "c",
+      "key": "gv",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "generator_version",
+      "range": "1..2147483647",
+      "length": null,
+      "enum": "registered generator IDs (baseline 2)",
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "c",
+      "key": "pf",
+      "type": "string",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..32",
+      "enum": [
+        "practice"
+      ],
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "c",
+      "key": "pool",
+      "type": "string",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..32",
+      "enum": "registered pool IDs",
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "c",
+      "key": "audio",
+      "type": "string",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..32",
+      "enum": "registered audio IDs",
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "c",
+      "key": "rules",
+      "type": "string",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..32",
+      "enum": "registered rules IDs",
+      "default": null,
+      "unknownValueHandling": "upgrade",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "c"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "v",
+      "key": "sc",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "points",
+      "range": "0..2147483647",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "v",
+      "key": "q",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "qso",
+      "range": "1..2147483647",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "v",
+      "key": "ok",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "qso",
+      "range": "0..q",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "v",
+      "key": "es",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "seconds",
+      "range": "1..2147483647",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "stat",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "v",
+      "key": "cs",
+      "type": "string",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "1..16",
+      "enum": "^[A-Z0-9/-]+$",
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "identity",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "v",
+      "key": "av",
+      "type": "string",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": "0..24 printable ASCII",
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "invalid_field",
+      "privacy": "source",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "p",
+      "key": "l",
+      "type": "string",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": null,
+      "enum": [
+        "zh-Hans",
+        "zh-Hant",
+        "en",
+        "ja"
+      ],
+      "default": null,
+      "unknownValueHandling": "use_local_default",
+      "privacy": "display",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "p",
+      "key": "th",
+      "type": "string",
+      "presence": "optional",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": null,
+      "range": null,
+      "length": null,
+      "enum": [
+        "l",
+        "d"
+      ],
+      "default": null,
+      "unknownValueHandling": "use_local_default",
+      "privacy": "display",
+      "affectedOperations": [
+        "view"
+      ],
+      "notes": null
+    },
+    {
+      "owner": "qsb",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "fading strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "off",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "carrier offset strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "var",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "signal variation strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "qrn",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "static noise strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "beat",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "beat whistle strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "cw",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "cw interference strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "rtty",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "rtty interference strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "speech",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "offset speech strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "adj",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "adjacent station strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "leak",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "adjacent leak strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "spl",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "splatter strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "vol",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "pileup volume separation strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "spd",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "pileup speed separation strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "tone",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "pileup timbre separation strength; 1 weak, 2 medium, 3 strong."
+    },
+    {
+      "owner": "freq",
+      "key": "l",
+      "type": "int",
+      "presence": "required",
+      "presentWhen": null,
+      "forbiddenWhen": null,
+      "unit": "tier",
+      "range": "1..3",
+      "length": null,
+      "enum": null,
+      "default": null,
+      "unknownValueHandling": "range_and_unknown_type",
+      "privacy": "semantic",
+      "affectedOperations": [
+        "view",
+        "forward",
+        "d",
+        "s",
+        "c"
+      ],
+      "notes": "pileup frequency separation strength; 1 weak, 2 medium, 3 strong."
+    }
+  ],
+  "operations": [
+    {
+      "id": "view",
+      "inherits": [],
+      "applicableWhen": "always",
+      "requiredInputs": [
+        "readable_envelope"
+      ],
+      "blockedBy": [
+        "envelope",
+        "marker",
+        "limit"
+      ]
+    },
+    {
+      "id": "forward",
+      "inherits": [
+        "view"
+      ],
+      "applicableWhen": "readable_envelope",
+      "requiredInputs": [
+        "readable_envelope",
+        "original_token_preserved"
+      ],
+      "blockedBy": [
+        "envelope",
+        "marker",
+        "limit",
+        "carrier_limit",
+        "privacy_confirmation"
+      ]
+    },
+    {
+      "id": "savePoster",
+      "inherits": [
+        "view"
+      ],
+      "applicableWhen": "unique_r",
+      "requiredInputs": [
+        "readable_envelope",
+        "unique_r",
+        "r_core_sc_q_ok_es_valid"
+      ],
+      "blockedBy": [
+        "envelope",
+        "marker",
+        "limit",
+        "missing_r",
+        "core_field_invalid"
+      ]
+    },
+    {
+      "id": "d",
+      "inherits": [
+        "view"
+      ],
+      "applicableWhen": "has_d && !has_c",
+      "requiredInputs": [
+        "valid_d_subtree",
+        "valid_mode",
+        "resolvable_preset_or_behavior"
+      ],
+      "blockedBy": [
+        "d_invalid",
+        "unknown_effect",
+        "unknown_value",
+        "fingerprint",
+        "capability",
+        "resource",
+        "busy",
+        "phase2_apply"
+      ]
+    },
+    {
+      "id": "s",
+      "inherits": [
+        "d"
+      ],
+      "applicableWhen": "has_s && has_d && !has_c",
+      "requiredInputs": [
+        "valid_d_subtree",
+        "valid_s",
+        "contest_mode_consistent"
+      ],
+      "blockedBy": [
+        "d_invalid",
+        "s_invalid",
+        "mode_conflict",
+        "capability",
+        "resource",
+        "busy",
+        "phase2_apply"
+      ]
+    },
+    {
+      "id": "c",
+      "inherits": [
+        "s"
+      ],
+      "applicableWhen": "has_c",
+      "requiredInputs": [
+        "unique_valid_r",
+        "valid_d_subtree",
+        "valid_s",
+        "valid_c",
+        "contest_mode_consistent",
+        "reproduction_contract"
+      ],
+      "blockedBy": [
+        "r_missing_or_invalid",
+        "s_d_c_invalid",
+        "conflict",
+        "fingerprint",
+        "capability",
+        "legacy_missing",
+        "retired",
+        "resource",
+        "busy"
+      ]
+    }
+  ],
+  "capabilities": [],
+  "resources": [
+    {
+      "id": "a1",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "CQ-WPX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "74e5818acda86334d601a66c26922bcf94bc7f41ac846a00ebb3e7624b0e0354",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a10",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "CQ-WPX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "014df564718b98b7fb9fb0a0aae20eafb15873b5bcfe57c27fe747cc3158a5dd",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a100",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "JIDX-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "b1ad61844ed88f8a81dcc3df21522bd1637da16cd6ee7c24969f289190ae1a1c",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a101",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "JIDX-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "0c3c8ecbcb79d29abe91c6a19338255dba244d475d47b1304a929d4368e3bec0",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a102",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "JIDX-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "416d625aee1c2fa495e8ec671f0c6ec67137f6d0d6897f21ddc0aa9bcbd2f211",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a103",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "JIDX-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "833b59b59456e3ff07b5907ba87b8a101aededf1fb7c183099045366d16b99e6",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a104",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "JIDX-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "df543ccd3b95f6e1d86df231ce712070caf4440699c8426579545781b35c3830",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a105",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "JIDX-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "8d804bc79237612f8925e28fad7dc540e3153912bf57a7d3cc76d182570e411a",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a11",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "CQ-WPX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "7b8a2b0c489534399b3ccf1713f85a4acf4819ac789863d68d7a7dac3f1d3221",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a12",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "CQ-WPX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "39f5b85ecb0ab6e6147d22bb5ddfb36111e80eee93deac40f7bee81883e84341",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a13",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "CQ-WPX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "2a3a54ce592b81fbf269fa12876248ca822a0142e333d48453801007054089b9",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a14",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "CQ-WPX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "7dc4eb818e47215844b8f81d09cdfdeaa649757d64e797cf9864a9b284377dfe",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a15",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "CQ-WPX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "327964f015333bec175cd1d9da358da040d451bace0df053d9043143f8f2f56b",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a16",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "CQ-WPX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "447959aa19f05b03c13d67bde193f1903c629ab03f558a175cdef00bac93eb68",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a17",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "CQ-WPX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "2ae2b58721e0e6b372f39c1d4686a5e5547afa0671979e8b5caa5380b9a7776f",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a18",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "CQ-WPX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "f06a7f5c92ecf01bc0c086acda8acee923b1163d5faa0e1d59a0ec95e859b8de",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a19",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "CQ-WPX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "5cd28d81f898cb8bd427ffe376d876e986c8a7970cc79afd7ab20aeef3e278cf",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a2",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "CQ-WPX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "2603509da188e33b4aedc4d552331fb61a5f321a84c22e703b3effb578f87f0e",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a20",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "CQ-WPX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "579bed729281e1cacb58b511a591986dd4273f6a90291403eeaf23761a5f7edc",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a21",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "CQ-WPX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "37f03b2462d8996ce0f6a23808de8ff697b7a448aaea95ddd2f2c73428281958",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a22",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "CQ-WW-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "4c1ab0347f193b43b4318214f7b120833bff9ad6cd8a3f9e1e91a6429b5910ea",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a23",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "CQ-WW-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "38f6b1e6746b079430d20c966c13512fb4655c7a4749c6781a722df7843f22be",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a24",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "CQ-WW-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "460362a82cba48cad9eb8698326294cb1bf45fcd7a5212d9a8cef139280ce875",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a25",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "CQ-WW-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "d7ea6fcb7edd5e86815f39331d18d8267c4419fa196505bcc841c50dc6eda848",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a26",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "CQ-WW-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "bf8c1854e5231b2cd1314a61866ff6ad74dcde48209e33023fa16751187778cd",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a27",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "CQ-WW-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "07e8160bbf47d5d2d00853361940d4d01a0aaf2a1a1537421a79119714090fa8",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a28",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "CQ-WW-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "b825f7fd69c788c3dd949c6cd87f58a6daf3795207c78f4e1737781b6a11bbde",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a29",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "CQ-WW-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "e0b6d9a99223006ac7c40169a699a20c42fc0d6c984ebc601ec40ae3994b375f",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a3",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "CQ-WPX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "c1f1c16976993dec9128177b92af6c34080ecc6868842568a18aa83a5cca0bdc",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a30",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "CQ-WW-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "65988c3c9c9e720cb667befe173e4425ffeacc11cb34645976ee378b61cff672",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a31",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "CQ-WW-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "2bd6d9e20b1e4217194481459371009e76fad3fc4ed059c9145e64c3734f6631",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a32",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "CQ-WW-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "06d7e13ea9803beea3d75c95cb1dc9ecf76be5609937a1481bc04162a453cbca",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a33",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "CQ-WW-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "78f99504bb9eb496cdb530d5b5a79e4ef4b94e474a6787d1214e14052f161349",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a34",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "CQ-WW-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "04cfd1629ba954049c841dd205c039b110b813d899d2b856e0e70564b47c738f",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a35",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "CQ-WW-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "78826af144d1bdc4ae1eb467f8a2d1905f6b8eab5449ecf003695a73b1673f58",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a36",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "CQ-WW-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "d762ce6f4d75600517fd4fae831535c0fb93c71fa085a9150d970c2e3016d89a",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a37",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "CQ-WW-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "554e60bf277454f316ba1564e461a94afa8b735d6ae57f59ed7e7530ae4ad17a",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a38",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "CQ-WW-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "2230d906579a532cb5ce028e0ed0887bc3670712805dd58e1d67a4ba717fca0d",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a39",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "CQ-WW-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "5f3429059fa2898c9646bf5d4f6831989ba179f617a0d5b54ad772c288c9de6d",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a4",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "CQ-WPX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "c4bb0f22af059541ff342ee17cf807ee5188b39d8ee9e025695f43c3784c758f",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a40",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "CQ-WW-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "d1f1fd47d684f12c9c98c0474daf29aa7efbefba0a69b58eb1742a93208a16a4",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a41",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "CQ-WW-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "059e5e5853f00ae77d2c9c89e07ed0f3a9018a720f567b4b96ee61069bc7f080",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a42",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "CQ-WW-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "db8e1b43d0c79b17ebb2cf44a6e02e68f1c89610f3775867d19b841349cb126d",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a43",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "ARRL-DX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "76dff4a00eae4e17e2c8e4fe4e5797722521e312dba51e54c5fedba37296d3f7",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a44",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "ARRL-DX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "11e6969ced695e69cc4664e5dd1e8a411c1b03279108d0c4ee552c1c75e41461",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a45",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "ARRL-DX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "3c962f957d15b6bf7a102be2510e66740d6c6862eaddcda612a5b552d4cb69a2",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a46",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "ARRL-DX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "ac21c5d1d0f18b5fab038a95686f923442269ec11847ab6fdac5ba066feb60d2",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a47",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "ARRL-DX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "9e21d01025cca52ab0e61434aea7902d03fd2d91c52657c694043d2f4a3e06ce",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a48",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "ARRL-DX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "bdab05cf5910b0f5ceebf2751baf75bf1f13c12ecc48be3d849d57a0be94ee31",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a49",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "ARRL-DX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "e08257177875aece8fab8e9021112202b03aece184e11a7ef916d7609f7a8ef8",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a5",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "CQ-WPX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "a78c28b530b144ca9ec6f88df986b8b24c9962d7928e95b87667dc88badbf5c8",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a50",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "ARRL-DX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "dcb696720cb9b11af64897719e9926e7068f51bd0a44866dad309bab95977fa4",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a51",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "ARRL-DX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "b4849e41ab652fa48f221d83d9f5a938c01ddafe6cf82b527e58859764361f52",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a52",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "ARRL-DX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "63033e66de73d8ea0b756cd12985fe6650ca429af9ccab396c832715b77546f5",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a53",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "ARRL-DX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "0839287cf6ad0a4f3aec72cbb939af284cf16f932ddf254c40f4f520437072f4",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a54",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "ARRL-DX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "c03705c58f46c92e4d37efa531a512ae0cff1a9ccb013fe5581fe68131082c4c",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a55",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "ARRL-DX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "851adaab170de5f48fd97fc3215a090b1cc37ebdc3296faa9a0eda65e938a86c",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a56",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "ARRL-DX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "2bbf92c3a03a69f9d09e7d057dfe8d0255efa2b2406510bcce2b3b7b7f6e5352",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a57",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "ARRL-DX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "0ea7c8fcb64028f74215cc81ba6c26f24e2eb074425b9e5030c61a1e1360b797",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a58",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "ARRL-DX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "0d2b17166dde6ae035e698523e0dbda16481b80fa5ce936d71c13af2e83e15ef",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a59",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "ARRL-DX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "7491877388335e2103e42702943e02a1701e8fbea9c781cf98a07bac7506e4b3",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a6",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "CQ-WPX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "a51141114a660b977e8417388e80a3e0730c2602accbab97c9829d0afd8083e8",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a60",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "ARRL-DX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "a53851951bde41904b531bdc96d020809a00cc65718ecd4bee2d94a82338902c",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a61",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "ARRL-DX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "30b444e65cd7432ba3853447842ebc83ad9b1762ce240ed2b599952869380d61",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a62",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "ARRL-DX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "911010dc2cd22284e8264622d40af0ef71e85d61ed0a62caa82f0f9cb4ecf25a",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a63",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "ARRL-DX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "2e142f940ea591800c455e074178880fcf50708e4f2d892fd7f0bdcb76fa8290",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a64",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "IARU-HF",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "3683dfdda88e7ed736c14bbc092d148db07fde6a147c9741f615b086674f1889",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a65",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "IARU-HF",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "72574bf1fec9975b58f3f47a2ba3a6de41cf38749a6642afeae7d184589c4b39",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a66",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "IARU-HF",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "2dedda666741efce7bc07306c2350b83c7210a5ad1c0fb26e28a3ada27ef18c1",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a67",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "IARU-HF",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "21140d9d8582f3f06536a52877d683742a5a8a62677a5f86a548677de5c037f9",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a68",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "IARU-HF",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "0b915907cd26fdd480d0a3dba3b10a8a142ee0b5a7cb81277356521a20b8b1e9",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a69",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "IARU-HF",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "080ae06e2c65594fbd911164794a86a64bf40c78b785dcfd7a71b036d13cd6c1",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a7",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "CQ-WPX",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "503fe599a717d96f85ac021d4270069b48a6f48537cea28bab3d0784d0235bbb",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a70",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "IARU-HF",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "8d8b77558c7d66937fff15322b2bfd6eb77a069d0803adca2ef67bae444a1ce0",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a71",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "IARU-HF",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "65f41d4d9f4fadb5c9a386769c9aadbd8d08fe9e271ed391fee8c4ab593c9ac3",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a72",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "IARU-HF",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "cb880a24f468687921de0f131f7b3981d336d7593bb26d5b3b3a23f5d79e3f0a",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a73",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "IARU-HF",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "06e9e178e19988f702182d228c8729aa67e2c426df0fe23f2bb0d98dbf97132e",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a74",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "IARU-HF",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "c3323d1e09787fa5c39c889b02981f521b97a14bca4700fd8cdee0a873d0962e",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a75",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "IARU-HF",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "455ade3bad2993a78284539f3624c19eee50159eb432eff211ea981983e6cdf9",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a76",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "IARU-HF",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "fefde98cb49e3fa12336c1e65f187155a6646ad9cd26606361ba6954b2cb5998",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a77",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "IARU-HF",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "af0454391dcf2ee52699538eb93383859875f2e110b8c6d483cf50828be3d1bc",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a78",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "IARU-HF",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "8bdbf0d08af75c2a5f8282444f3fd4546438dc1259bd6b435c5f7b828f332e88",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a79",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "IARU-HF",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "5eeb7e45e49af17400aa452e54c5f0565217c026b89421571b1520dfe8a538f7",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a8",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "CQ-WPX",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "0e4db1bf39069b1da83b36c047b3383c79e79d030ff9daafe3f2f6d7816b55c3",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a80",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "IARU-HF",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "bc86c9a34eec813bfaa07cff39e54562edc83385c54500952ebc594648a8973a",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a81",
+      "category": "audio",
+      "scope": {
+        "accent": "in",
+        "accent_dirs": "IN",
+        "contest": "IARU-HF",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "d331c527b0293e7b1b7ff1750f6bcd599b16179299114b1d53fb1fa721016b96",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a82",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "IARU-HF",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "9ad526690469514a7feb5bb3c2b51a27fd69cc4fcc3c105b4c8cadf905bb0f8f",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a83",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "IARU-HF",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "d869a72daa1c79d3b9d93454bb9d860a0b8f5093af2bca31cb7d56582a3a6488",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a84",
+      "category": "audio",
+      "scope": {
+        "accent": "cn",
+        "accent_dirs": "CN",
+        "contest": "IARU-HF",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "0b825c5fe09ef02aa500087e1048cad023808051f064587172da3c864fd1cb57",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a85",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "JIDX-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "3f7680b17230293c3d6cc52dd7bfc9e61c8bab43c9c56b1fb5a7d38f8081dda8",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a86",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "JIDX-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "331a95105523ae790d52cc93fef9a48922c375f29ac4b7ed8fae0750a13a6675",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a87",
+      "category": "audio",
+      "scope": {
+        "accent": "auto",
+        "accent_dirs": "CN,IN,JP,RU,UK,US",
+        "contest": "JIDX-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "6ce556786a46618ddad81ede5c192b1a868bb02c31383c7cc3004ebdda34b0d9",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a88",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "JIDX-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "2cbf4d3464a8a5513eaf2d69a1cccbdb4ede4e13a9b28a30199eb122ea29f3bb",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a89",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "JIDX-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "c0824d56b5652af98b4d55656860d715f0616c0fcfe85888e23da690d8406d5b",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a9",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "CQ-WPX",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "97942a764b445fce43a8d6d4482491855c56c7aece9bdc64ab4da3c9567e3355",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a90",
+      "category": "audio",
+      "scope": {
+        "accent": "us",
+        "accent_dirs": "US",
+        "contest": "JIDX-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "30a30d0919cf5e270a8f68f13a650592f9fb88c376092650d7b7caa228481c2a",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a91",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "JIDX-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "8fc9df65c53b7080dc4a1b332a2c5548dde2b06f9ccd8638e924fc7443f88a49",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a92",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "JIDX-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "2361299cafc21fd13f27b597b196714acf5ee6f63251db126ef25339a300719c",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a93",
+      "category": "audio",
+      "scope": {
+        "accent": "uk",
+        "accent_dirs": "UK",
+        "contest": "JIDX-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "58db34ddd7b0a4574d5628df679c8739729d73dd1f22340470cc60a0f3d12800",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a94",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "JIDX-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "ae28c690648a4e5b39ef9d6d2992bbdcd1b5863ba956b332e5fed8c2a889a355",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a95",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "JIDX-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "30f368093e52205e92234311c12fbffb36c6dff3c9a990d04b0b053a403bb828",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a96",
+      "category": "audio",
+      "scope": {
+        "accent": "jp",
+        "accent_dirs": "JP",
+        "contest": "JIDX-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "cc3b8e4e7aa9800b1bac9abb3e983de349b4a1ed67e83174fd6db5fab8e12e34",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a97",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "JIDX-SSB",
+        "phonics": "standard",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "5ca07a57029900550d9a4c4579d6e57a6c31b62fb7e79dbaf7578334b99f2b1e",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a98",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "JIDX-SSB",
+        "phonics": "location",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "440420d411377e95fffb6de1ae26846586705a2c5d8a4d776cccfcabf1461804",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "a99",
+      "category": "audio",
+      "scope": {
+        "accent": "ru",
+        "accent_dirs": "RU",
+        "contest": "JIDX-SSB",
+        "phonics": "mixed",
+        "phonics_algorithm": "ph1"
+      },
+      "implementation": {
+        "phonicsAlgorithm": "ph1"
+      },
+      "digest": "f04d91111d4c0f5a14f5f33b05d5eea0febf6f52824b173203cc7a76287820ec",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "p1",
+      "category": "pool",
+      "scope": {
+        "behavior": "practice2.pool.1",
+        "contest": "CQ-WPX",
+        "exchange": "CQ-WPX.exchange.1",
+        "prefix_lookup": "dxcc.prefix.2"
+      },
+      "implementation": {
+        "behavior": "practice2.pool.1",
+        "exchange": "CQ-WPX.exchange.1",
+        "prefix_lookup": "dxcc.prefix.2"
+      },
+      "digest": "a990aa480564347e6a7584b3bb1bcb76b49a67d99137a71dafa2de4a28bdc7a9",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "p2",
+      "category": "pool",
+      "scope": {
+        "behavior": "practice2.pool.1",
+        "contest": "CQ-WW-SSB",
+        "exchange": "CQ-WW-SSB.exchange.1",
+        "prefix_lookup": "dxcc.prefix.2"
+      },
+      "implementation": {
+        "behavior": "practice2.pool.1",
+        "exchange": "CQ-WW-SSB.exchange.1",
+        "prefix_lookup": "dxcc.prefix.2"
+      },
+      "digest": "e329d889f6488af0efd4cdb071b00d16eeac3470dcbe913f174bb14ba3cfd8b4",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "p3",
+      "category": "pool",
+      "scope": {
+        "behavior": "practice2.pool.1",
+        "contest": "ARRL-DX",
+        "exchange": "ARRL-DX.exchange.1",
+        "prefix_lookup": "dxcc.prefix.2"
+      },
+      "implementation": {
+        "behavior": "practice2.pool.1",
+        "exchange": "ARRL-DX.exchange.1",
+        "prefix_lookup": "dxcc.prefix.2"
+      },
+      "digest": "f28138b30b68a6899d81c47400ef6f8e570cee79f7a277b65988b5dad00021e2",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "p4",
+      "category": "pool",
+      "scope": {
+        "behavior": "practice2.pool.1",
+        "contest": "IARU-HF",
+        "exchange": "IARU-HF.exchange.1",
+        "prefix_lookup": "dxcc.prefix.2"
+      },
+      "implementation": {
+        "behavior": "practice2.pool.1",
+        "exchange": "IARU-HF.exchange.1",
+        "prefix_lookup": "dxcc.prefix.2"
+      },
+      "digest": "017a323ac7125f9393b7309927c22cf0cb0a264de759971182f10aa7e2a59e6f",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "p5",
+      "category": "pool",
+      "scope": {
+        "behavior": "practice2.pool.1",
+        "contest": "JIDX-SSB",
+        "exchange": "JIDX-SSB.exchange.1",
+        "prefix_lookup": "dxcc.prefix.2"
+      },
+      "implementation": {
+        "behavior": "practice2.pool.1",
+        "exchange": "JIDX-SSB.exchange.1",
+        "prefix_lookup": "dxcc.prefix.2"
+      },
+      "digest": "241d2bbd4cd714279a69ac0e3a8031bc315bc3be748190cb37847c3576245f9d",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "r1",
+      "category": "rules",
+      "scope": {
+        "contest": "CQ-WPX",
+        "duration": "CQ-WPX.duration.1",
+        "ending": "CQ-WPX.ending.1",
+        "rules": "CQ-WPX.rules.1"
+      },
+      "implementation": {
+        "dedup": "qso-duplicates.1",
+        "duration": "CQ-WPX.duration.1",
+        "ending": "CQ-WPX.ending.1",
+        "penalty": "CQ-WPX.penalty.1",
+        "rules": "CQ-WPX.rules.1",
+        "scoring": "CQ-WPX.scoring.1"
+      },
+      "digest": "99e3fad20941c9c7e449c16e7cf3cb24a6fa20f1c4e620ba8a735f1ccaa36730",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "r2",
+      "category": "rules",
+      "scope": {
+        "contest": "CQ-WW-SSB",
+        "duration": "CQ-WW-SSB.duration.1",
+        "ending": "CQ-WW-SSB.ending.1",
+        "rules": "CQ-WW-SSB.rules.1"
+      },
+      "implementation": {
+        "dedup": "qso-duplicates.1",
+        "duration": "CQ-WW-SSB.duration.1",
+        "ending": "CQ-WW-SSB.ending.1",
+        "penalty": "CQ-WW-SSB.penalty.1",
+        "rules": "CQ-WW-SSB.rules.1",
+        "scoring": "CQ-WW-SSB.scoring.1"
+      },
+      "digest": "75131f67a03f9409f6530e0846fa43a9c833084cbef62c847476407940539b2f",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "r3",
+      "category": "rules",
+      "scope": {
+        "contest": "ARRL-DX",
+        "duration": "ARRL-DX.duration.1",
+        "ending": "ARRL-DX.ending.1",
+        "rules": "ARRL-DX.rules.1"
+      },
+      "implementation": {
+        "dedup": "qso-duplicates.1",
+        "duration": "ARRL-DX.duration.1",
+        "ending": "ARRL-DX.ending.1",
+        "penalty": "ARRL-DX.penalty.1",
+        "rules": "ARRL-DX.rules.1",
+        "scoring": "ARRL-DX.scoring.1"
+      },
+      "digest": "d99e317a1c8f8c957e52f8f7cbad7ead2b73580e629b0f28f5ca0938317afa49",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "r4",
+      "category": "rules",
+      "scope": {
+        "contest": "IARU-HF",
+        "duration": "IARU-HF.duration.1",
+        "ending": "IARU-HF.ending.1",
+        "rules": "IARU-HF.rules.1"
+      },
+      "implementation": {
+        "dedup": "qso-duplicates.1",
+        "duration": "IARU-HF.duration.1",
+        "ending": "IARU-HF.ending.1",
+        "penalty": "IARU-HF.penalty.1",
+        "rules": "IARU-HF.rules.1",
+        "scoring": "IARU-HF.scoring.1"
+      },
+      "digest": "6753a1e53c0eac17715029c8c04fc4058e4bb82a6e0280ebf4f54866cf0995a8",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    },
+    {
+      "id": "r5",
+      "category": "rules",
+      "scope": {
+        "contest": "JIDX-SSB",
+        "duration": "JIDX-SSB.duration.1",
+        "ending": "JIDX-SSB.ending.1",
+        "rules": "JIDX-SSB.rules.1"
+      },
+      "implementation": {
+        "dedup": "qso-duplicates.1",
+        "duration": "JIDX-SSB.duration.1",
+        "ending": "JIDX-SSB.ending.1",
+        "penalty": "JIDX-SSB.penalty.1",
+        "rules": "JIDX-SSB.rules.1",
+        "scoring": "JIDX-SSB.scoring.1"
+      },
+      "digest": "e9d3c3a001cd83b58ddfcb40f1b8b19c2102457207dc73b802d3d8e8522ca6e8",
+      "status": {
+        "executable": true,
+        "readable": true
+      }
+    }
+  ],
+  "behaviorProfiles": {
+    "pool": {
+      "behavior": "practice2.pool.1",
+      "prefixLookup": "dxcc.prefix.2",
+      "exchangeByContest": {
+        "CQ-WPX": "CQ-WPX.exchange.1",
+        "CQ-WW-SSB": "CQ-WW-SSB.exchange.1",
+        "ARRL-DX": "ARRL-DX.exchange.1",
+        "IARU-HF": "IARU-HF.exchange.1",
+        "JIDX-SSB": "JIDX-SSB.exchange.1"
+      },
+      "sourceDependencies": [
+        "lib/callsign/callsign_loader.dart",
+        "lib/common/normalize_callsign.dart",
+        "lib/dxcc/prefix_data.dart",
+        "lib/dxcc/prefix_row.dart",
+        "lib/dxcc/dxcc_manager.dart",
+        "lib/contest_run/new/contest_answer_generator.dart",
+        "lib/training/session_random.dart"
+      ],
+      "callersFormat": "<call>\\t<dxcc>\\t<continent>\\t<cq|->\\t<itu|->\\n"
+    },
+    "audio": {
+      "phonicsAlgorithm": "ph1",
+      "sourceDependencies": [
+        "lib/audio/accent_policy.dart",
+        "lib/audio/audio_loader.dart",
+        "lib/audio/audio_loader_phonics.dart",
+        "lib/training/session_random.dart"
+      ]
+    },
+    "rules": {
+      "CQ-WPX": {
+        "rules": "CQ-WPX.rules.1",
+        "scoring": "CQ-WPX.scoring.1",
+        "duration": "CQ-WPX.duration.1",
+        "ending": "CQ-WPX.ending.1",
+        "penalty": "CQ-WPX.penalty.1",
+        "dedup": "qso-duplicates.1",
+        "sourceDependencies": [
+          "lib/contest_run/new/contest_run_review.dart",
+          "lib/contest_run/qso_duplicates.dart",
+          "lib/contest_type/contest_definition.dart",
+          "lib/contest_type/cq_and_arrl_definitions.dart",
+          "lib/contest_type/cq_wpx/cq_wpx.dart",
+          "lib/contest_type/cq_wpx/cq_wpx_score_calculator.dart",
+          "lib/contest_type/iaru_and_jidx_definitions.dart",
+          "lib/contest_type/numeric_contest_type.dart",
+          "lib/contest_type/score_calculator.dart"
+        ]
+      },
+      "CQ-WW-SSB": {
+        "rules": "CQ-WW-SSB.rules.1",
+        "scoring": "CQ-WW-SSB.scoring.1",
+        "duration": "CQ-WW-SSB.duration.1",
+        "ending": "CQ-WW-SSB.ending.1",
+        "penalty": "CQ-WW-SSB.penalty.1",
+        "dedup": "qso-duplicates.1",
+        "sourceDependencies": [
+          "lib/contest_run/new/contest_run_review.dart",
+          "lib/contest_run/qso_duplicates.dart",
+          "lib/contest_type/contest_definition.dart",
+          "lib/contest_type/cq_and_arrl_definitions.dart",
+          "lib/contest_type/iaru_and_jidx_definitions.dart",
+          "lib/contest_type/numeric_contest_type.dart",
+          "lib/contest_type/score_calculator.dart"
+        ]
+      },
+      "ARRL-DX": {
+        "rules": "ARRL-DX.rules.1",
+        "scoring": "ARRL-DX.scoring.1",
+        "duration": "ARRL-DX.duration.1",
+        "ending": "ARRL-DX.ending.1",
+        "penalty": "ARRL-DX.penalty.1",
+        "dedup": "qso-duplicates.1",
+        "sourceDependencies": [
+          "lib/contest_run/new/contest_run_review.dart",
+          "lib/contest_run/qso_duplicates.dart",
+          "lib/contest_type/contest_definition.dart",
+          "lib/contest_type/cq_and_arrl_definitions.dart",
+          "lib/contest_type/iaru_and_jidx_definitions.dart",
+          "lib/contest_type/numeric_contest_type.dart",
+          "lib/contest_type/score_calculator.dart"
+        ]
+      },
+      "IARU-HF": {
+        "rules": "IARU-HF.rules.1",
+        "scoring": "IARU-HF.scoring.1",
+        "duration": "IARU-HF.duration.1",
+        "ending": "IARU-HF.ending.1",
+        "penalty": "IARU-HF.penalty.1",
+        "dedup": "qso-duplicates.1",
+        "sourceDependencies": [
+          "lib/contest_run/new/contest_run_review.dart",
+          "lib/contest_run/qso_duplicates.dart",
+          "lib/contest_type/contest_definition.dart",
+          "lib/contest_type/cq_and_arrl_definitions.dart",
+          "lib/contest_type/iaru_and_jidx_definitions.dart",
+          "lib/contest_type/numeric_contest_type.dart",
+          "lib/contest_type/score_calculator.dart"
+        ]
+      },
+      "JIDX-SSB": {
+        "rules": "JIDX-SSB.rules.1",
+        "scoring": "JIDX-SSB.scoring.1",
+        "duration": "JIDX-SSB.duration.1",
+        "ending": "JIDX-SSB.ending.1",
+        "penalty": "JIDX-SSB.penalty.1",
+        "dedup": "qso-duplicates.1",
+        "sourceDependencies": [
+          "lib/contest_run/new/contest_run_review.dart",
+          "lib/contest_run/qso_duplicates.dart",
+          "lib/contest_type/contest_definition.dart",
+          "lib/contest_type/cq_and_arrl_definitions.dart",
+          "lib/contest_type/iaru_and_jidx_definitions.dart",
+          "lib/contest_type/numeric_contest_type.dart",
+          "lib/contest_type/score_calculator.dart"
+        ]
+      }
+    },
+    "difficulty": {
+      "fingerprintAlgorithm": "difficulty-fp.1",
+      "versions": {
+        "schema": 1,
+        "map": 1,
+        "dsp": 1,
+        "rngOfficial": 1,
+        "rngCustom": 2,
+        "bed": 1,
+        "time": 1
+      },
+      "officialRandomStreams": 1,
+      "customRandomStreams": 2,
+      "sourceDependencies": [
+        "lib/training/difficulty/difficulty_presets.dart",
+        "lib/training/difficulty/difficulty_versions.dart",
+        "lib/training/difficulty/difficulty_fingerprint.dart",
+        "lib/training/difficulty/difficulty_resolver.dart",
+        "lib/training/difficulty/difficulty_config.dart",
+        "lib/training/difficulty/difficulty_effect.dart",
+        "lib/training/difficulty/difficulty_environment.dart",
+        "lib/training/difficulty/difficulty_incoming.dart",
+        "lib/training/difficulty/difficulty_pileup.dart",
+        "lib/training/difficulty/difficulty_mapping.dart"
+      ]
+    },
+    "generation": {
+      "practice2": {
+        "generator": 2,
+        "profile": "practice",
+        "poolBehavior": "practice2.pool.1",
+        "exchangeBehavior": "per-contest exchange ID",
+        "selectionStream": "practice2.region",
+        "callStream": "practice2.call",
+        "exchangeStream": "exchange",
+        "skipPolicy": "unified_requeue",
+        "randomAlgorithm": "xorshift32-unbiased-modulo",
+        "legacyGeneration": {
+          "generator": 1,
+          "profile": "practice"
+        },
+        "phonicAlgorithm": "ph1",
+        "fingerprintAlgorithm": "difficulty-fp.1"
+      }
+    }
+  },
+  "vectors": {
+    "environmentSet": "first-phase-reader",
+    "files": {
+      "environments": "test/fixtures/share_protocol/environments.json",
+      "samples": "test/fixtures/share_protocol/samples.json",
+      "mutations": "test/fixtures/share_protocol/mutations.json",
+      "strictInputs": "test/fixtures/share_protocol/strict_inputs.json",
+      "history": "test/fixtures/share_protocol/history.json",
+      "runtime": "test/fixtures/share_protocol/runtime.json",
+      "rulesSamples": "protocol/share/rules_samples.json",
+      "legacyVectors": "test/fixtures/share_payload_vectors.json"
+    },
+    "requiredSampleIds": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I"
+    ]
+  },
+  "legacy": {
+    "baselineCommit": "c3f9c09a330491a1a66c77d2bedf61db94e1cf59",
+    "executionAllowlist": [],
+    "formats": [
+      {
+        "format": "v1",
+        "rootVersion": 1,
+        "fragmentKey": "v1",
+        "textMarker": "SSB-CHALLENGE-v1:",
+        "webQueryPrefix": "v1:",
+        "reader": "legacy_v1_reader",
+        "readable": true,
+        "executable": false,
+        "defaultConclusion": "legacy_missing",
+        "missing": [
+          "ph"
+        ],
+        "notes": "Older links may omit gv/pf; absence is legacy_missing, only one of gv/pf is malformed."
+      },
+      {
+        "format": "v2",
+        "rootVersion": 2,
+        "fragmentKey": "v2",
+        "textMarker": "SSB-CHALLENGE-v2:",
+        "webQueryPrefix": "v2:",
+        "reader": "legacy_v2_reader",
+        "readable": true,
+        "executable": false,
+        "defaultConclusion": "legacy_missing",
+        "missing": [
+          "ph"
+        ],
+        "notes": "Older links may omit gv/pf; absence is legacy_missing, only one of gv/pf is malformed."
+      }
+    ]
+  },
+  "releases": [
+    {
+      "id": "protocol-1",
+      "manifest": "protocol/share/releases/protocol-1.json",
+      "dependencies": "protocol/share/releases/protocol-1-dependencies.json",
+      "readOnly": true
+    }
+  ]
+}
