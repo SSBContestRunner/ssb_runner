@@ -1,29 +1,25 @@
-# Read by fastforge's deb maker from linux/packaging/deb/make_config.yaml.
-# package_name, maintainer and installed_size are required by MakeDebConfig.
+# Debian package configuration for fastforge (`deb` target).
+# Required fields checked by tool/packaging/packaging_contract.dart:
+# package_name, maintainer.{name,email}, installed_size, dependencies, icon, categories.
 display_name: SSB Runner
 package_name: ssb-runner
+
 maintainer:
   name: BI1QJQ
   email: bi1qjq@ssbrunner.com
-co_authors:
-  - name: BI1QJQ
-    email: bi1qjq@ssbrunner.com
-  - name: BG7TVF
-    email: bg7tvf@ssbrunner.com
-  - name: BH8GLQ
-    email: bh8glq@ssbrunner.com
+
 priority: optional
 section: x11
 
-# Informational disk usage in KiB (see Debian policy); refresh after a real build.
+# Approximate uncompressed install size in KiB for Debian control metadata.
 installed_size: 70000
 
 essential: false
 icon: linux/runner/resources/app_icon.png
 
-# Runtime libraries; GTK/GLib pull the rest transitively. The libc6 bound encodes
-# our supported floor (Ubuntu 22.04 / Debian 12, glibc 2.35+): older systems now get
-# a clear apt error instead of a runtime "GLIBC_x.yz not found" (see issue #23).
+# Runtime shared libraries; libc6 (>= 2.35) enforces the Ubuntu 22.04 / Debian 12
+# support floor (issue #23). libegl1 and libgles2 are loaded via dlopen() by
+# libepoxy and therefore must be declared explicitly.
 dependencies:
   - libc6 (>= 2.35)
   - libgtk-3-0
@@ -32,10 +28,10 @@ dependencies:
   - libblkid1
   - libstdc++6
   - libasound2
-  # The Flutter engine reaches GL through libepoxy, which dlopen()s these at runtime, so
-  # they never show up in ldd and have to be depended on explicitly.
   - libegl1
   - libgles2
+
+generic_name: SSB Contest Training Application
 
 keywords:
   - ham radio
@@ -43,14 +39,9 @@ keywords:
   - ssb
   - hf contest
 
-generic_name: SSB Contest Training Application
-
 categories:
   - AudioVideo
   - Audio
   - HamRadio
 
 startup_notify: true
-# You can also specify [metainfo](https://freedesktop.org/software/appstream/docs/chap-Quickstart.html) file
-# which contains metadata of the app.
-# metainfo: linux/packaging/myappid.appdata.xml
