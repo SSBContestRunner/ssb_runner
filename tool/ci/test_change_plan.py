@@ -307,7 +307,15 @@ class PlannerTest(unittest.TestCase):
         self.assertFalse(queued["fallback"])
         self.assertEqual(queued["classification"], "code")
         self.assertIn("lib/base.dart", queued["blocking_paths"])
-        self.assertEqual(self.blocking_executing(queued), BLOCKING_TASKS)
+        self.assertEqual(
+            self.blocking_executing(queued),
+            BLOCKING_TASKS - {"validate_packaging_macos"},
+        )
+        self.assertTrue(queued["tasks"]["compile_macos"]["execute"])
+        self.assertEqual(
+            queued["tasks"]["validate_packaging_macos"]["reason"],
+            "path_filter_no_match",
+        )
 
     def test_many_docs_then_one_code_file_is_code(self) -> None:
         base = self.fixture.initial
@@ -439,7 +447,16 @@ class PlannerTest(unittest.TestCase):
         self.assertEqual(plan["target_sha"], code_commit)
         self.assertIn("lib/feature.dart", plan["changed_paths"])
         self.assertIn("README.md", plan["changed_paths"])
-        self.assertEqual(self.blocking_executing(plan), BLOCKING_TASKS)
+        self.assertEqual(
+            self.blocking_executing(plan),
+            BLOCKING_TASKS - {"validate_packaging_macos"},
+        )
+        self.assertTrue(plan["tasks"]["compile_macos"]["execute"])
+        self.assertFalse(plan["tasks"]["validate_packaging_macos"]["execute"])
+        self.assertEqual(
+            plan["tasks"]["validate_packaging_macos"]["reason"],
+            "path_filter_no_match",
+        )
 
     def test_merge_group_rebuilt_docs_only_candidate_skips_tasks(self) -> None:
         base = self.fixture.initial
@@ -470,10 +487,38 @@ class PlannerTest(unittest.TestCase):
             event_sha=candidate,
         )
         self.assertEqual(plan["classification"], "code")
-        self.assertEqual(self.blocking_executing(plan), BLOCKING_TASKS)
+        # Unknown paths still run all non-macOS blocking checks; the two macOS
+        # jobs stay path-filtered when nothing matching macos_compile or
+        # macos_packaging changed.
+        self.assertEqual(
+            self.blocking_executing(plan),
+            BLOCKING_TASKS - {"compile_macos", "validate_packaging_macos"},
+        )
         tasks = plan["tasks"]
+        self.assertEqual(tasks["compile_macos"]["reason"], "path_filter_no_match")
+        self.assertEqual(
+            tasks["validate_packaging_macos"]["reason"], "path_filter_no_match"
+        )
         self.assertFalse(tasks["code_quality"]["execute"])
         self.assertEqual(tasks["code_quality"]["reason"], "event_not_applicable")
+
+    def test_merge_group_macos_packaging_change_runs_all_ten_checks(self) -> None:
+        base = self.fixture.initial
+        self.fixture.push_main(base)
+        candidate = self.fixture.commit_files(
+            base,
+            {
+                "lib/x.dart": "int x() => 1;\n",
+                "macos/packaging/dmg/make_config.yaml": "title: test\n",
+            },
+        )
+        plan = self.plan(
+            "merge_group",
+            self.fixture.merge_group_event(base, candidate),
+            event_sha=candidate,
+        )
+        self.assertEqual(plan["classification"], "code")
+        self.assertEqual(self.blocking_executing(plan), BLOCKING_TASKS)
 
     def test_merge_group_unprovable_baseline_falls_back_full(self) -> None:
         candidate = self.fixture.commit_files(
@@ -521,11 +566,20 @@ class PlannerTest(unittest.TestCase):
         )
         self.assertTrue(pr_plan["tasks"]["code_quality"]["execute"])
         self.assertFalse(queue_plan["tasks"]["code_quality"]["execute"])
-        # Event-specific task differences are explicit: a PR keeps the macOS
-        # packaging path filter, while a merge-group candidate runs all ten.
+        # Both PR and merge-group apply the same macOS path policy when diffs
+        # are verified (fallback=False).
+        self.assertTrue(pr_plan["tasks"]["compile_macos"]["execute"])
+        self.assertTrue(queue_plan["tasks"]["compile_macos"]["execute"])
         self.assertFalse(pr_plan["tasks"]["validate_packaging_macos"]["execute"])
-        self.assertTrue(queue_plan["tasks"]["validate_packaging_macos"]["execute"])
-        self.assertEqual(self.blocking_executing(queue_plan), BLOCKING_TASKS)
+        self.assertFalse(queue_plan["tasks"]["validate_packaging_macos"]["execute"])
+        self.assertEqual(
+            queue_plan["tasks"]["validate_packaging_macos"]["reason"],
+            "path_filter_no_match",
+        )
+        self.assertEqual(
+            self.blocking_executing(queue_plan),
+            BLOCKING_TASKS - {"validate_packaging_macos"},
+        )
 
     def test_pr_code_keeps_macos_path_policy(self) -> None:
         base = self.fixture.initial

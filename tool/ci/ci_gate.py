@@ -17,6 +17,14 @@ from pathlib import Path
 from typing import Any
 
 VALID_RESULTS = {"success", "failure", "cancelled", "skipped"}
+# GitHub Actions reports "abandoned" for a reusable-workflow caller job or a
+# child job that fails to acquire a hosted runner and produces no logs/outputs.
+VALID_GROUP_RESULTS = VALID_RESULTS | {"abandoned"}
+VALID_TASK_RESULTS = VALID_RESULTS | {"abandoned"}
+NON_SUCCESS_RESULTS = frozenset({"failure", "cancelled", "abandoned"})
+# Only macOS jobs with an explicit in-run fallback retry may explain an
+# abandoned group invocation via a fallback manifest.
+RETRYABLE_TASKS = frozenset({"compile_macos", "validate_packaging_macos"})
 
 
 def normalize_result(value: Any) -> str:
@@ -36,6 +44,8 @@ def normalize_result(value: Any) -> str:
             return "cancelled"
         if value == "skipped":
             return "skipped"
+        if value == "abandoned":
+            return "abandoned"
         if not value.strip():
             return "missing"
     return "invalid"
@@ -244,6 +254,89 @@ def _validate_plan(
     return blockers
 
 
+def _load_group_fallback_manifest(
+    group: str,
+) -> tuple[dict[str, Any] | None, list[str], str | None]:
+    base_dir = _env_value("CI_GROUP_RESULTS_DIR")
+    if not base_dir:
+        return None, [], None
+    path = Path(base_dir) / group / "results.json"
+    if not path.is_file():
+        return None, [], None
+    data, error = _load_json(path)
+    if error is not None or not isinstance(data, dict):
+        return None, [], "invalid fallback manifest"
+    tasks = data.get("tasks")
+    if not isinstance(tasks, dict):
+        return None, [], "invalid fallback manifest"
+    raw_recovered = data.get("recovered", [])
+    if not isinstance(raw_recovered, list) or not all(
+        isinstance(item, str) for item in raw_recovered
+    ):
+        return None, [], "invalid fallback manifest"
+    return tasks, list(raw_recovered), None
+
+
+def _resolve_group_fallback(
+    group: str,
+    group_task_ids: list[str],
+    manifest: dict[str, Any] | None,
+    blockers: list[str],
+) -> tuple[dict[str, Any] | None, set[str]]:
+    fallback_tasks, recovered, fallback_error = _load_group_fallback_manifest(group)
+    if fallback_error is not None:
+        blockers.append(f"group {group!r} fallback task manifest is invalid")
+        return manifest, set()
+    if fallback_tasks is None:
+        return manifest, set()
+    invalid_recovered = [
+        task_id
+        for task_id in recovered
+        if task_id not in group_task_ids or task_id not in RETRYABLE_TASKS
+    ]
+    if invalid_recovered:
+        blockers.append(
+            f"group {group!r} fallback manifest listed non-retryable task(s): "
+            + ", ".join(sorted(invalid_recovered))
+        )
+        return (manifest if manifest is not None else fallback_tasks), set()
+    if manifest is not None and manifest != fallback_tasks:
+        blockers.append(
+            f"group {group!r} fallback task manifest disagrees with workflow outputs"
+        )
+        return manifest, set()
+    resolved_manifest = manifest if manifest is not None else fallback_tasks
+    return resolved_manifest, set(recovered)
+
+
+def _check_group_invocation_consistency(
+    group: str,
+    invocation: str,
+    actual: dict[str, str],
+    recovered_tasks: set[str],
+    blockers: list[str],
+) -> None:
+    statuses = set(actual.values())
+    if invocation == "success" and statuses & NON_SUCCESS_RESULTS:
+        blockers.append(
+            f"group {group!r} reported success but its manifest contains "
+            "failed or cancelled tasks"
+        )
+    if invocation == "failure" and "failure" not in statuses:
+        blockers.append(
+            f"group {group!r} reported failure but its manifest contains no failed task"
+        )
+    if invocation in {"abandoned", "cancelled"}:
+        explained_by_retry = bool(recovered_tasks) and all(
+            actual.get(task_id) == "success" for task_id in recovered_tasks
+        )
+        if not explained_by_retry and not statuses & NON_SUCCESS_RESULTS:
+            blockers.append(
+                f"group {group!r} reported {invocation} but its manifest contains "
+                "no failed or cancelled task"
+            )
+
+
 def _group_results(
     group: str,
     group_task_ids: list[str],
@@ -253,10 +346,11 @@ def _group_results(
     invocation = normalize_result(_env_value(f"GROUP_RESULT_{group.upper()}"))
     manifest_raw = _env_value(f"GROUP_TASKS_{group.upper()}")
     actual: dict[str, str] = {}
+    recovered_tasks: set[str] = set()
     if not invocation:
         blockers.append(f"missing invocation result for group {group!r}")
         return actual
-    if invocation not in VALID_RESULTS:
+    if invocation not in VALID_GROUP_RESULTS:
         blockers.append(f"group {group!r} has unknown invocation result {invocation!r}")
         return actual
     all_planned_skip = all(
@@ -265,13 +359,10 @@ def _group_results(
         for task_id in group_task_ids
     )
     if invocation == "skipped":
-        if all_planned_skip:
-            for task_id in group_task_ids:
-                actual[task_id] = "skipped"
-            return actual
-        blockers.append(
-            f"group {group!r} was skipped although its plan requires execution"
-        )
+        if not all_planned_skip:
+            blockers.append(
+                f"group {group!r} was skipped although its plan requires execution"
+            )
         for task_id in group_task_ids:
             actual[task_id] = "skipped"
         return actual
@@ -286,9 +377,13 @@ def _group_results(
             manifest = parsed if isinstance(parsed, dict) else None
             if manifest is None:
                 blockers.append(f"group {group!r} returned a non-object task manifest")
+    if invocation in {"abandoned", "cancelled"}:
+        manifest, recovered_tasks = _resolve_group_fallback(
+            group, group_task_ids, manifest, blockers
+        )
     if manifest is None:
-        if invocation == "cancelled":
-            blockers.append(f"group {group!r} invocation was cancelled")
+        if invocation in {"cancelled", "abandoned"}:
+            blockers.append(f"group {group!r} invocation was {invocation}")
             for task_id in group_task_ids:
                 plan_task = plan_tasks.get(task_id)
                 planned_execute = (
@@ -313,27 +408,15 @@ def _group_results(
         if task_id not in manifest:
             continue
         value = manifest[task_id]
-        if not isinstance(value, str) or value not in VALID_RESULTS:
+        if not isinstance(value, str) or value not in VALID_TASK_RESULTS:
             blockers.append(
                 f"group {group!r} reported an invalid result for {task_id!r}"
             )
             continue
         actual[task_id] = normalize_result(value)
-    statuses = set(actual.values())
-    if invocation == "success" and statuses & {"failure", "cancelled"}:
-        blockers.append(
-            f"group {group!r} reported success but its manifest contains "
-            "failed or cancelled tasks"
-        )
-    if invocation == "failure" and "failure" not in statuses:
-        blockers.append(
-            f"group {group!r} reported failure but its manifest contains no failed task"
-        )
-    if invocation == "cancelled" and not statuses & {"failure", "cancelled"}:
-        blockers.append(
-            f"group {group!r} reported cancellation but its manifest contains "
-            "no failed or cancelled task"
-        )
+    _check_group_invocation_consistency(
+        group, invocation, actual, recovered_tasks, blockers
+    )
     return actual
 
 
@@ -408,7 +491,7 @@ def evaluate_gate(
                         f"required task {policy_task.get('name', task_id)!r} "
                         f"({task_id}) was skipped"
                     )
-            elif actual in {"failure", "cancelled"}:
+            elif actual in NON_SUCCESS_RESULTS:
                 if blocking:
                     verdict = "blocked"
                     blockers.append(

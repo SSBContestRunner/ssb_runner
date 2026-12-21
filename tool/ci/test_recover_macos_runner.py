@@ -465,6 +465,163 @@ class RecoverMacosRunnerTests(unittest.TestCase):
                     calls,
                 )
 
+    def test_ci_gate_failure_with_unacquired_macos_job_triggers_rerun(self) -> None:
+        jobs = [
+            _job(
+                JOB_ID - 1,
+                "Quality / Test & Coverage",
+                conclusion="success",
+                steps=[{"name": "Run tests"}],
+            ),
+            _unacquired_job(JOB_ID, "Compile / Compile (macos)"),
+            _job(
+                JOB_ID + 1,
+                "CI Gate",
+                conclusion="failure",
+                steps=[{"name": "Enforce CI Gate"}],
+            ),
+        ]
+        api = _FakeApi(
+            _base_routes(
+                jobs,
+                annotations={JOB_ID: [_fingerprint_annotation()]},
+            )
+        )
+
+        code, _out, summary, sleeps, calls = self._invoke(api)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(sleeps, [60])
+        self.assertIn(rmr.OUTCOME_RERUN_TRIGGERED, summary)
+        self.assertIn("Compile / Compile (macos)", summary)
+        self.assertIn(("POST", _rerun_path(), {}), calls)
+
+    def test_standalone_ci_gate_failure_blocks_rerun(self) -> None:
+        jobs = [
+            _job(
+                JOB_ID,
+                "CI Gate",
+                conclusion="failure",
+                steps=[{"name": "Enforce CI Gate"}],
+            ),
+        ]
+        api = _FakeApi(_base_routes(jobs))
+
+        code, _out, summary, sleeps, calls = self._invoke(api)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(sleeps, [])
+        self.assertIn(rmr.OUTCOME_REAL_FAILURE, summary)
+        self.assertIn("CI Gate", summary)
+        self.assertFalse(any(call[0] == "POST" for call in calls))
+
+    def test_real_failure_with_ci_gate_and_unacquired_macos_blocks_rerun(self) -> None:
+        jobs = [
+            _job(
+                JOB_ID - 1,
+                "Quality / Test & Coverage",
+                conclusion="failure",
+                steps=[{"name": "Run tests"}],
+            ),
+            _unacquired_job(
+                JOB_ID, "Packaging Verification / Validate packaging (macos)"
+            ),
+            _job(
+                JOB_ID + 1,
+                "CI Gate",
+                conclusion="failure",
+                steps=[{"name": "Enforce CI Gate"}],
+            ),
+        ]
+        api = _FakeApi(
+            _base_routes(
+                jobs,
+                annotations={JOB_ID: [_fingerprint_annotation()]},
+            )
+        )
+
+        code, _out, summary, sleeps, calls = self._invoke(api)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(sleeps, [])
+        self.assertIn(rmr.OUTCOME_REAL_FAILURE, summary)
+        self.assertIn("Quality / Test & Coverage", summary)
+        self.assertIn("CI Gate", summary)
+        self.assertFalse(any(call[0] == "POST" for call in calls))
+        self.assertNotIn(
+            (
+                "GET",
+                _annotations_path(JOB_ID),
+                {
+                    "per_page": "100",
+                    "page": "1",
+                },
+            ),
+            calls,
+        )
+
+    def test_ci_gate_timeout_with_unacquired_macos_blocks_rerun(self) -> None:
+        jobs = [
+            _unacquired_job(JOB_ID, "Compile / Compile (macos)"),
+            _job(
+                JOB_ID + 1,
+                "CI Gate",
+                conclusion="timed_out",
+                steps=[{"name": "Enforce CI Gate"}],
+            ),
+        ]
+        api = _FakeApi(
+            _base_routes(
+                jobs,
+                annotations={JOB_ID: [_fingerprint_annotation()]},
+            )
+        )
+
+        code, _out, summary, sleeps, calls = self._invoke(api)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(sleeps, [])
+        self.assertIn(rmr.OUTCOME_REAL_FAILURE, summary)
+        self.assertIn("CI Gate", summary)
+        self.assertFalse(any(call[0] == "POST" for call in calls))
+
+    def test_merge_group_event_is_skipped_without_api_calls(self) -> None:
+        api = _FakeApi({})
+        env = self._env(WORKFLOW_EVENT="merge_group")
+
+        code, _out, summary, sleeps, calls = self._invoke(api, env=env)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, [])
+        self.assertEqual(sleeps, [])
+        self.assertIn(rmr.OUTCOME_UNRECOVERABLE_EVENT, summary)
+
+    def test_ci_gate_success_after_in_run_retry_skips_rerun(self) -> None:
+        jobs = [
+            _unacquired_job(JOB_ID, "Compile / Compile (macos)"),
+            _job(
+                JOB_ID + 1,
+                "Compile / Compile (macos) retry",
+                conclusion="success",
+                steps=[{"name": "Build macOS runner"}],
+            ),
+            _job(
+                JOB_ID + 2,
+                "CI Gate",
+                conclusion="success",
+                steps=[{"name": "Enforce CI Gate"}],
+            ),
+        ]
+        api = _FakeApi(_base_routes(jobs))
+        env = self._env(WORKFLOW_CONCLUSION="cancelled")
+
+        code, _out, summary, sleeps, calls = self._invoke(api, env=env)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(sleeps, [])
+        self.assertIn(rmr.OUTCOME_ALREADY_PASSED, summary)
+        self.assertFalse(any(call[0] == "POST" for call in calls))
+
     def test_cancelled_job_after_start_blocks_rerun(self) -> None:
         cases = [
             (

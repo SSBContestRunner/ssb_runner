@@ -31,12 +31,15 @@ MAX_PAGES = 100
 UNACQUIRED_ANNOTATION = "The job was not acquired by Runner of type hosted"
 RECOVERABLE_CONCLUSIONS = frozenset({"failure", "cancelled"})
 REAL_FAILURE_CONCLUSIONS = frozenset({"failure", "timed_out", "action_required"})
+CONSEQUENTIAL_GATE_JOB_NAMES = frozenset({"CI Gate"})
 RERUN_REJECTED_STATUSES = frozenset({403, 409, 422})
 RERUN_CREATED_STATUS = 201
 
 OUTCOME_RERUN_TRIGGERED = "rerun_triggered"
 OUTCOME_RERUN_REJECTED = "rerun_request_rejected"
 OUTCOME_NOT_RECOVERABLE = "not_failure_or_cancelled"
+OUTCOME_UNRECOVERABLE_EVENT = "event_not_recoverable"
+OUTCOME_ALREADY_PASSED = "gate_already_passed"
 OUTCOME_MAX_ATTEMPTS = "max_attempts_reached"
 OUTCOME_SUPERSEDED = "superseded_by_newer_run"
 OUTCOME_PR_DRIFT = "pr_closed_or_moved"
@@ -461,10 +464,29 @@ def _evaluate_jobs(
     )
     raw_jobs = _fetch_pages(api_client, jobs_path, items_key="jobs")
     jobs = [job for job in raw_jobs if isinstance(job, dict)]
+    if any(
+        _job_name(job) in CONSEQUENTIAL_GATE_JOB_NAMES
+        and job.get("conclusion") == "success"
+        for job in jobs
+    ):
+        return (
+            RecoveryDecision(
+                outcome=OUTCOME_ALREADY_PASSED,
+                detail="CI Gate already succeeded after in-run recovery",
+            ),
+            [],
+        )
     real_failures = [
         job for job in jobs if job.get("conclusion") in REAL_FAILURE_CONCLUSIONS
     ]
-    if real_failures:
+    gate_failures = [
+        job
+        for job in real_failures
+        if job.get("conclusion") == "failure"
+        and _job_name(job) in CONSEQUENTIAL_GATE_JOB_NAMES
+    ]
+    blocking_failures = [job for job in real_failures if job not in gate_failures]
+    if blocking_failures:
         names = tuple(_job_name(job) for job in real_failures)
         return (
             RecoveryDecision(
@@ -498,6 +520,16 @@ def _evaluate_jobs(
         and not job.get("runner_name")
     ]
     if not candidates:
+        if gate_failures:
+            names = tuple(_job_name(job) for job in gate_failures)
+            return (
+                RecoveryDecision(
+                    outcome=OUTCOME_REAL_FAILURE,
+                    detail="non-recoverable job failed or timed out",
+                    involved_jobs=names,
+                ),
+                [],
+            )
         return (
             RecoveryDecision(
                 outcome=OUTCOME_NO_CANDIDATES,
@@ -593,6 +625,11 @@ def evaluate_recovery(
         return RecoveryDecision(
             outcome=OUTCOME_MAX_ATTEMPTS,
             detail=f"attempt {context.run_attempt} reached limit {max_attempts}",
+        )
+    if context.event == "merge_group":
+        return RecoveryDecision(
+            outcome=OUTCOME_UNRECOVERABLE_EVENT,
+            detail="merge_group runs are already evicted by the merge queue on failure",
         )
     freshness_decision = _check_freshness(context, api_client)
     if freshness_decision is not None:

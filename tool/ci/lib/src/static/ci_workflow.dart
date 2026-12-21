@@ -12,6 +12,8 @@ const String _releaseWorkflow = 'release.yml';
 const String _detectActionPath = '.github/actions/detect-changes/action.yml';
 const String _planArtifact =
     r'ci-plan-${{ github.run_id }}-${{ github.run_attempt }}';
+const String _planArtifactOutput =
+    'needs.change-detection.outputs.plan_artifact';
 
 const Set<String> _allowedEvents = <String>{
   'pull_request',
@@ -322,6 +324,13 @@ void _checkCiWorkflow({
         'Change Detection has no outputs mapping',
       );
     } else {
+      if (!outputs.containsKey('plan_artifact')) {
+        fail(
+          '.github/workflows/$_ciWorkflow',
+          'Change Detection does not expose plan_artifact output for '
+              'rerun-failed-jobs compatibility',
+        );
+      }
       for (final task in taskSpecs.values) {
         final key = 'run_${task.id}';
         if (!outputs.containsKey(key)) {
@@ -434,10 +443,20 @@ void _checkCiWorkflow({
       );
     }
     final gateText = _dumpYaml(gateJob);
-    if (!gateText.contains(_planArtifact)) {
+    final downloadName = _stepWithValue(gateJob, 'download-plan', 'name');
+    if (downloadName == null || !downloadName.contains(_planArtifactOutput)) {
       fail(
         '.github/workflows/$_ciWorkflow',
-        'CI Gate does not download the plan artifact',
+        'CI Gate does not download the plan artifact using '
+            '$_planArtifactOutput',
+      );
+    }
+    if (gateText.contains('github.run_attempt')) {
+      fail(
+        '.github/workflows/$_ciWorkflow',
+        'CI Gate must not reference github.run_attempt because '
+            'rerun-failed-jobs reuses Change Detection artifacts from the '
+            'original attempt',
       );
     }
     if (!gateText.contains('ci_gate.py')) {
@@ -445,6 +464,21 @@ void _checkCiWorkflow({
         '.github/workflows/$_ciWorkflow',
         'CI Gate does not run the trusted ci_gate.py verifier',
       );
+    }
+    for (final stepId in const <String>[
+      'download-compile-fallback',
+      'download-packaging-fallback',
+    ]) {
+      final stepIf = _stepField(gateJob, stepId, 'if');
+      if (stepIf == null ||
+          !stepIf.contains("'abandoned'") ||
+          !stepIf.contains("'cancelled'")) {
+        fail(
+          '.github/workflows/$_ciWorkflow',
+          'CI Gate step $stepId must handle both abandoned and cancelled '
+              'group results',
+        );
+      }
     }
   }
 
@@ -693,6 +727,62 @@ void _checkReusableWorkflow({
   if (_dumpYaml(workflow).contains('dorny/paths-filter')) {
     fail(path, '$workflowName still contains an inline path filter');
   }
+  _checkMacosFallbackRetry(
+    path: path,
+    workflowName: workflowName,
+    jobs: jobs,
+    report: report,
+    taskSpecs: taskSpecs,
+    fail: fail,
+  );
+}
+
+void _checkMacosFallbackRetry({
+  required String path,
+  required String workflowName,
+  required YamlMap jobs,
+  required YamlMap? report,
+  required Map<String, _TaskSpec> taskSpecs,
+  required void Function(String file, String message) fail,
+}) {
+  final reportNeeds = _stringList(report?['needs']).toSet();
+  final reportText = report == null ? '' : _dumpYaml(report);
+  for (final task in taskSpecs.values) {
+    if (task.workflow != workflowName) continue;
+    final retryJobId = '${task.job}-retry';
+    final retryJob = _asMap(jobs[retryJobId]);
+    if (retryJob == null) continue;
+    final primaryJob = _asMap(jobs[task.job]);
+    final retryIf = retryJob['if']?.toString() ?? '';
+    if (!retryIf.contains("'cancelled'") || !retryIf.contains("'abandoned'")) {
+      fail(
+        path,
+        'fallback retry job $retryJobId must trigger on both cancelled and '
+        'abandoned primary results',
+      );
+    }
+    final primaryRunner = primaryJob?['runs-on']?.toString().trim() ?? '';
+    final retryRunner = retryJob['runs-on']?.toString().trim() ?? '';
+    if (retryRunner.isEmpty || retryRunner == primaryRunner) {
+      fail(
+        path,
+        'fallback retry job $retryJobId must use a different runs-on pool '
+        'than ${task.job}',
+      );
+    }
+    if (report != null) {
+      if (!reportNeeds.contains(retryJobId)) {
+        fail(path, 'report does not depend on fallback retry job $retryJobId');
+      }
+      if (!reportText.contains('"abandoned"')) {
+        fail(
+          path,
+          'report must handle abandoned task results for fallback upload '
+          'and recovery',
+        );
+      }
+    }
+  }
 }
 
 void _checkDetectAction(
@@ -859,6 +949,30 @@ YamlMap? _loadYamlFile(
 }
 
 YamlMap? _asMap(Object? value) => value is YamlMap ? value : null;
+
+String? _stepField(YamlMap job, String stepId, String field) {
+  final steps = job['steps'];
+  if (steps is! YamlList) return null;
+  for (final item in steps) {
+    final step = _asMap(item);
+    if (step == null || step['id'] != stepId) continue;
+    return step[field]?.toString();
+  }
+  return null;
+}
+
+String? _stepWithValue(YamlMap job, String stepId, String key) {
+  final steps = job['steps'];
+  if (steps is! YamlList) return null;
+  for (final item in steps) {
+    final step = _asMap(item);
+    if (step == null || step['id'] != stepId) continue;
+    final withMap = _asMap(step['with']);
+    final value = withMap?[key];
+    return value?.toString();
+  }
+  return null;
+}
 
 YamlMap? _mapAt(YamlMap root, List<String> keys) {
   YamlMap? current = root;

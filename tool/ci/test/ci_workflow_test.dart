@@ -220,4 +220,94 @@ void main() {
       contains(contains('still contains an inline path filter')),
     );
   });
+
+  test('CI Gate using github.run_attempt or missing plan_artifact output is reported', () async {
+    final fixture = await _Fixture.create();
+    addTearDown(fixture.delete);
+    const ciPath = '.github/workflows/ci.yml';
+    final ci = fixture.read(ciPath);
+    final mutated = ci
+        .replaceFirst(
+          '      plan_artifact: \${{ steps.plan-artifact.outputs.name }}\n',
+          '',
+        )
+        .replaceFirst(
+          '          name: \${{ needs.change-detection.outputs.plan_artifact }}\n',
+          '          name: ci-plan-\${{ github.run_id }}-\${{ github.run_attempt }}\n',
+        );
+    expect(mutated, isNot(ci));
+    fixture.write(ciPath, mutated);
+    final messages = fixture.messages().join('\n');
+    expect(messages, contains('does not expose plan_artifact output'));
+    expect(
+      messages,
+      contains(
+        'does not download the plan artifact using '
+        'needs.change-detection.outputs.plan_artifact',
+      ),
+    );
+    expect(messages, contains('must not reference github.run_attempt'));
+  });
+
+  test('macOS fallback retry without abandoned or distinct runner pool is reported', () async {
+    final fixture = await _Fixture.create();
+    addTearDown(fixture.delete);
+    const packagingPath = '.github/workflows/packaging.yml';
+    final packaging = fixture.read(packagingPath);
+    final mutated = packaging.replaceFirst(
+      "      (needs.validate-packaging-macos.result == 'cancelled' ||\n"
+          "       needs.validate-packaging-macos.result == 'abandoned')\n"
+          '    runs-on: macos-latest\n',
+      "      needs.validate-packaging-macos.result == 'cancelled'\n"
+          '    runs-on: macos-15\n',
+    );
+    expect(mutated, isNot(packaging));
+    fixture.write(packagingPath, mutated);
+    final messages = fixture.messages().join('\n');
+    expect(
+      messages,
+      contains(
+        'fallback retry job validate-packaging-macos-retry must trigger on '
+        'both cancelled and abandoned primary results',
+      ),
+    );
+    expect(
+      messages,
+      contains(
+        'fallback retry job validate-packaging-macos-retry must use a '
+        'different runs-on pool than validate-packaging-macos',
+      ),
+    );
+  });
+
+  test(
+    'CI Gate fallback download step without abandoned is reported',
+    () async {
+      final fixture = await _Fixture.create();
+      addTearDown(fixture.delete);
+      const ciPath = '.github/workflows/ci.yml';
+      final ci = fixture.read(ciPath);
+      final mutated = ci.replaceFirst(
+        '      - name: Download compile fallback results\n'
+            '        id: download-compile-fallback\n'
+            '        if: >-\n'
+            '          always() && !cancelled() &&\n'
+            "          (needs.compile.result == 'abandoned' || needs.compile.result == 'cancelled')\n",
+        '      - name: Download compile fallback results\n'
+            '        id: download-compile-fallback\n'
+            "        if: always() && !cancelled() && needs.compile.result == 'cancelled'\n",
+      );
+      expect(mutated, isNot(ci));
+      fixture.write(ciPath, mutated);
+      expect(
+        fixture.messages(),
+        contains(
+          contains(
+            'CI Gate step download-compile-fallback must handle both abandoned '
+            'and cancelled group results',
+          ),
+        ),
+      );
+    },
+  );
 }
