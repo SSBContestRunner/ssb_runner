@@ -33,8 +33,6 @@ inputs:
 runs:
   using: composite
   steps:
-    # .gitmodules pins the public assets submodule to an SSH URL so local pushes use the
-    # developer's SSH key. Runners have no key, so rewrite it back to HTTPS for the clone.
     - name: Trust the container workspace
       if: inputs.trust-container == 'true'
       shell: bash
@@ -43,15 +41,10 @@ runs:
     # The assets submodule is required even though the analyzer never reads a
     # single audio file: without it `flutter analyze` reports every pubspec asset
     # entry as `asset_directory_does_not_exist`, and `--fatal-warnings` turns
-    # those into a failure. A shallow clone keeps the cost to a single commit of
-    # the audio repository.
-    - name: Clone submodules over HTTPS
+    # those into a failure.
+    - name: Clone assets submodule over HTTPS
       if: inputs.submodules == 'true'
-      shell: bash
-      run: |
-        set -euo pipefail
-        git config --global url.https://github.com/.insteadOf git@github.com:
-        git submodule update --init --recursive --depth 1
+      uses: ./.github/actions/clone-assets-submodule
 
     - name: Set up Flutter
       uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0

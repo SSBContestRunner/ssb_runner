@@ -265,6 +265,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # `npm test` chains test:share, which reads assets/logo/logo_mark.png from
+      # the assets submodule; the checkout above leaves that directory empty.
+      - name: Clone assets submodule over HTTPS
+        uses: ./.github/actions/clone-assets-submodule
+
       - name: Set up Cloudflare tooling
         uses: ./.github/actions/setup-cloudflare
 
@@ -421,6 +426,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # test:share compares the served logo_mark.png with
+      # assets/logo/logo_mark.png from the assets submodule; the checkout above
+      # leaves that directory empty.
+      - name: Clone assets submodule over HTTPS
+        uses: ./.github/actions/clone-assets-submodule
 
       - name: Set up Cloudflare tooling
         uses: ./.github/actions/setup-cloudflare
