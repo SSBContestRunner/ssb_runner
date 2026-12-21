@@ -35,8 +35,11 @@ class AppTopbar extends ConsumerWidget {
             const Expanded(child: AppTopbarTitle()),
             SizedBox(width: compact ? 4 : 8),
             const UpdateTopbarSlot(),
-            const LeaderboardEntryButton(),
+            // Material 3 top app bar: rank trailing actions from most to
+            // least used. The emphasized listening review entry leads the
+            // icon group and is the bar's only tonal action.
             ListeningReviewTopbarEntry(compact: compact),
+            const LeaderboardEntryButton(),
             IconButton(
               tooltip: l10n.challengeEntryTooltip,
               onPressed: () => showChallengeAcceptDialog(context),
