@@ -669,6 +669,185 @@ class GateTest(unittest.TestCase):
                 evaluation["blockers"],
             )
 
+    def test_abandoned_task_in_fallback_manifest_blocks_without_invalid_error(
+        self,
+    ) -> None:
+        plan = self.make_plan(
+            {
+                "packaging_contract",
+                "validate_packaging_windows",
+                "validate_packaging_linux",
+                "validate_packaging_macos",
+            }
+        )
+        base_env = self.make_env(plan)
+        base_env["GROUP_RESULT_PACKAGING"] = "abandoned"
+        base_env.pop("GROUP_TASKS_PACKAGING", None)
+
+        with tempfile.TemporaryDirectory() as directory:
+            fallback_path = Path(directory) / "packaging" / "results.json"
+            fallback_path.parent.mkdir(parents=True, exist_ok=True)
+            fallback_path.write_text(
+                json.dumps(
+                    {
+                        "tasks": {
+                            "packaging_contract": "success",
+                            "validate_packaging_windows": "success",
+                            "validate_packaging_linux": "success",
+                            "validate_packaging_macos": "abandoned",
+                        },
+                        "recovered": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            evaluation = self.evaluate(
+                plan, env=dict(base_env, CI_GROUP_RESULTS_DIR=directory)
+            )
+        self.assertEqual(evaluation["result"], "blocked")
+        rows = {row["id"]: row for row in evaluation["rows"]}
+        self.assertEqual(rows["validate_packaging_macos"]["actual"], "abandoned")
+        self.assertEqual(rows["validate_packaging_macos"]["verdict"], "blocked")
+        self.assertFalse(
+            any("invalid result" in item for item in evaluation["blockers"]),
+            evaluation["blockers"],
+        )
+
+    def test_abandoned_group_with_matching_outputs_and_fallback_passes(self) -> None:
+        plan = self.make_plan(
+            {
+                "packaging_contract",
+                "validate_packaging_windows",
+                "validate_packaging_linux",
+                "validate_packaging_macos",
+            }
+        )
+        manifest = {
+            "packaging_contract": "success",
+            "validate_packaging_windows": "success",
+            "validate_packaging_linux": "success",
+            "validate_packaging_macos": "success",
+        }
+        base_env = self.make_env(plan)
+        base_env["GROUP_RESULT_PACKAGING"] = "abandoned"
+        base_env["GROUP_TASKS_PACKAGING"] = json.dumps(manifest)
+
+        with tempfile.TemporaryDirectory() as directory:
+            fallback_path = Path(directory) / "packaging" / "results.json"
+            fallback_path.parent.mkdir(parents=True, exist_ok=True)
+            fallback_path.write_text(
+                json.dumps(
+                    {
+                        "tasks": manifest,
+                        "recovered": ["validate_packaging_macos"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            evaluation = self.evaluate(
+                plan, env=dict(base_env, CI_GROUP_RESULTS_DIR=directory)
+            )
+        self.assertEqual(evaluation["result"], "pass", evaluation["blockers"])
+        rows = {row["id"]: row for row in evaluation["rows"]}
+        self.assertEqual(rows["validate_packaging_macos"]["actual"], "success")
+
+    def test_cancelled_group_with_fallback_manifest_passes(self) -> None:
+        plan = self.make_plan(
+            {
+                "static_analysis",
+                "test_and_coverage",
+                "compile_windows",
+                "compile_linux",
+                "compile_macos",
+            }
+        )
+        base_env = self.make_env(plan)
+        base_env["GROUP_RESULT_COMPILE"] = "cancelled"
+        base_env.pop("GROUP_TASKS_COMPILE", None)
+
+        with tempfile.TemporaryDirectory() as directory:
+            fallback_path = Path(directory) / "compile" / "results.json"
+            fallback_path.parent.mkdir(parents=True, exist_ok=True)
+            fallback_path.write_text(
+                json.dumps(
+                    {
+                        "tasks": {
+                            "compile_windows": "success",
+                            "compile_linux": "success",
+                            "compile_macos": "success",
+                        },
+                        "recovered": ["compile_macos"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            evaluation = self.evaluate(
+                plan, env=dict(base_env, CI_GROUP_RESULTS_DIR=directory)
+            )
+        self.assertEqual(evaluation["result"], "pass", evaluation["blockers"])
+
+    def test_abandoned_group_with_disagreeing_fallback_manifest_blocks(self) -> None:
+        plan = self.make_plan(
+            {
+                "packaging_contract",
+                "validate_packaging_windows",
+                "validate_packaging_linux",
+                "validate_packaging_macos",
+            }
+        )
+        base_env = self.make_env(plan)
+        base_env["GROUP_RESULT_PACKAGING"] = "abandoned"
+        base_env["GROUP_TASKS_PACKAGING"] = json.dumps(
+            {
+                "packaging_contract": "success",
+                "validate_packaging_windows": "success",
+                "validate_packaging_linux": "success",
+                "validate_packaging_macos": "failure",
+            }
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            fallback_path = Path(directory) / "packaging" / "results.json"
+            fallback_path.parent.mkdir(parents=True, exist_ok=True)
+            fallback_path.write_text(
+                json.dumps(
+                    {
+                        "tasks": {
+                            "packaging_contract": "success",
+                            "validate_packaging_windows": "success",
+                            "validate_packaging_linux": "success",
+                            "validate_packaging_macos": "success",
+                        },
+                        "recovered": ["validate_packaging_macos"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            evaluation = self.evaluate(
+                plan, env=dict(base_env, CI_GROUP_RESULTS_DIR=directory)
+            )
+        self.assertEqual(evaluation["result"], "blocked")
+        self.assertIn(
+            "group 'packaging' fallback task manifest disagrees with workflow outputs",
+            evaluation["blockers"],
+        )
+
+    def test_report_only_abandoned_task_is_reported_without_blocking(self) -> None:
+        plan = self.make_plan(
+            {"static_analysis", "test_and_coverage", "code_quality"}
+        )
+        env = self.make_env(plan, {"code_quality": "abandoned"})
+        env["GROUP_RESULT_QUALITY"] = "abandoned"
+        evaluation = self.evaluate(plan, env=env)
+        self.assertEqual(evaluation["result"], "pass", evaluation["blockers"])
+        rows = {row["id"]: row for row in evaluation["rows"]}
+        self.assertEqual(rows["code_quality"]["actual"], "abandoned")
+        self.assertEqual(rows["code_quality"]["verdict"], "reported")
+        self.assertTrue(
+            any("code_quality" in item for item in evaluation["report_only_failures"]),
+            evaluation["report_only_failures"],
+        )
+
     def test_group_skipped_is_allowed_when_all_group_tasks_skip(self) -> None:
         plan = self.make_plan(
             {"static_analysis", "test_and_coverage"},

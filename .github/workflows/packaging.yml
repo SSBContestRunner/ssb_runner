@@ -203,7 +203,10 @@ jobs:
     # candidate is a code/unknown merge group; skipped runs allocate no macOS
     # runner.
     if: inputs.run_validate_packaging_macos
-    runs-on: macos-latest
+    # Primary uses macos-15 (arm64, supported until the 2027-08 deprecation
+    # window) to avoid the heavily congested macos-26-arm64 pool; the retry job
+    # falls back to macos-latest for cross-pool failover.
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -252,8 +255,9 @@ jobs:
           path: build/packaging-dry-run/**
           if-no-files-found: ignore
 
-  # In-run fallback when macos-latest (macos-26-arm64) hits GitHub's 15-minute
-  # runner-acquisition timeout and is cancelled before CI Gate runs.
+  # Cross-pool in-run failover (macos-15 -> macos-latest) when the primary job
+  # hits GitHub's 15-minute runner-acquisition timeout and reports `abandoned`
+  # (or `cancelled`) before CI Gate runs.
   validate-packaging-macos-retry:
     name: Validate packaging (macos) retry
     needs: [packaging-contract, validate-packaging-macos]
@@ -261,8 +265,9 @@ jobs:
       always() && !cancelled() &&
       inputs.run_validate_packaging_macos &&
       needs.packaging-contract.result == 'success' &&
-      needs.validate-packaging-macos.result == 'cancelled'
-    runs-on: macos-15
+      (needs.validate-packaging-macos.result == 'cancelled' ||
+       needs.validate-packaging-macos.result == 'abandoned')
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -359,15 +364,16 @@ jobs:
               )
               raise SystemExit(1)
 
-          upload_fallback = False
+          upload_fallback = any(
+              value in {"cancelled", "abandoned"} for value in results.values()
+          )
           recovered = []
-          if results.get("validate_packaging_macos") == "cancelled":
-              upload_fallback = True
+          if results.get("validate_packaging_macos") in {"cancelled", "abandoned"}:
               retry = os.environ.get("TASK_VALIDATE_PACKAGING_MACOS_RETRY", "").strip()
               if retry == "success":
                   results["validate_packaging_macos"] = "success"
                   recovered.append("validate_packaging_macos")
-              elif retry in {"failure", "cancelled"}:
+              elif retry in {"failure", "cancelled", "abandoned"}:
                   results["validate_packaging_macos"] = retry
 
           if upload_fallback:

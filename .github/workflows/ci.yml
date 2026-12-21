@@ -210,7 +210,10 @@ jobs:
           path: ci-plan
 
       - name: Download compile fallback results
-        if: always() && !cancelled() && needs.compile.result == 'abandoned'
+        id: download-compile-fallback
+        if: >-
+          always() && !cancelled() &&
+          (needs.compile.result == 'abandoned' || needs.compile.result == 'cancelled')
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -218,7 +221,10 @@ jobs:
           path: ci-group-results/compile
 
       - name: Download packaging fallback results
-        if: always() && !cancelled() && needs.packaging.result == 'abandoned'
+        id: download-packaging-fallback
+        if: >-
+          always() && !cancelled() &&
+          (needs.packaging.result == 'abandoned' || needs.packaging.result == 'cancelled')
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

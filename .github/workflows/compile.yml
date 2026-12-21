@@ -127,7 +127,10 @@ jobs:
     # includes macOS compile for code/unknown merge-group candidates, drives it
     # from the include_macos dispatch input, and keeps it out of branch pushes.
     if: inputs.run_compile_macos
-    runs-on: macos-latest
+    # Primary uses macos-15 (arm64, supported until the 2027-08 deprecation
+    # window) to avoid the heavily congested macos-26-arm64 pool; the retry job
+    # falls back to macos-latest for cross-pool failover.
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -171,17 +174,18 @@ jobs:
           path: tool/ci/binary_size_baseline.json
           if-no-files-found: error
 
-  # In-run fallback when macos-latest (macos-26-arm64) hits GitHub's 15-minute
-  # runner-acquisition timeout and is cancelled before CI Gate runs. Uses the
-  # macos-15 pool so a transient capacity crunch does not evict merge-queue PRs.
+  # Cross-pool in-run failover (macos-15 -> macos-latest) when the primary job
+  # hits GitHub's 15-minute runner-acquisition timeout and reports `abandoned`
+  # (or `cancelled`) before CI Gate runs.
   compile-macos-retry:
     name: Compile (macos) retry
     needs: [compile-macos]
     if: >-
       always() && !cancelled() &&
       inputs.run_compile_macos &&
-      needs.compile-macos.result == 'cancelled'
-    runs-on: macos-15
+      (needs.compile-macos.result == 'cancelled' ||
+       needs.compile-macos.result == 'abandoned')
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -256,15 +260,16 @@ jobs:
               print("missing task results: " + ", ".join(missing), file=sys.stderr)
               raise SystemExit(1)
 
-          upload_fallback = False
+          upload_fallback = any(
+              value in {"cancelled", "abandoned"} for value in results.values()
+          )
           recovered = []
-          if results.get("compile_macos") == "cancelled":
-              upload_fallback = True
+          if results.get("compile_macos") in {"cancelled", "abandoned"}:
               retry = os.environ.get("TASK_COMPILE_MACOS_RETRY", "").strip()
               if retry == "success":
                   results["compile_macos"] = "success"
                   recovered.append("compile_macos")
-              elif retry in {"failure", "cancelled"}:
+              elif retry in {"failure", "cancelled", "abandoned"}:
                   results["compile_macos"] = retry
 
           if upload_fallback:

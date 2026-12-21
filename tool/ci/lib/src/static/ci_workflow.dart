@@ -465,6 +465,21 @@ void _checkCiWorkflow({
         'CI Gate does not run the trusted ci_gate.py verifier',
       );
     }
+    for (final stepId in const <String>[
+      'download-compile-fallback',
+      'download-packaging-fallback',
+    ]) {
+      final stepIf = _stepField(gateJob, stepId, 'if');
+      if (stepIf == null ||
+          !stepIf.contains("'abandoned'") ||
+          !stepIf.contains("'cancelled'")) {
+        fail(
+          '.github/workflows/$_ciWorkflow',
+          'CI Gate step $stepId must handle both abandoned and cancelled '
+              'group results',
+        );
+      }
+    }
   }
 
   for (final task in taskSpecs.values) {
@@ -712,6 +727,62 @@ void _checkReusableWorkflow({
   if (_dumpYaml(workflow).contains('dorny/paths-filter')) {
     fail(path, '$workflowName still contains an inline path filter');
   }
+  _checkMacosFallbackRetry(
+    path: path,
+    workflowName: workflowName,
+    jobs: jobs,
+    report: report,
+    taskSpecs: taskSpecs,
+    fail: fail,
+  );
+}
+
+void _checkMacosFallbackRetry({
+  required String path,
+  required String workflowName,
+  required YamlMap jobs,
+  required YamlMap? report,
+  required Map<String, _TaskSpec> taskSpecs,
+  required void Function(String file, String message) fail,
+}) {
+  final reportNeeds = _stringList(report?['needs']).toSet();
+  final reportText = report == null ? '' : _dumpYaml(report);
+  for (final task in taskSpecs.values) {
+    if (task.workflow != workflowName) continue;
+    final retryJobId = '${task.job}-retry';
+    final retryJob = _asMap(jobs[retryJobId]);
+    if (retryJob == null) continue;
+    final primaryJob = _asMap(jobs[task.job]);
+    final retryIf = retryJob['if']?.toString() ?? '';
+    if (!retryIf.contains("'cancelled'") || !retryIf.contains("'abandoned'")) {
+      fail(
+        path,
+        'fallback retry job $retryJobId must trigger on both cancelled and '
+        'abandoned primary results',
+      );
+    }
+    final primaryRunner = primaryJob?['runs-on']?.toString().trim() ?? '';
+    final retryRunner = retryJob['runs-on']?.toString().trim() ?? '';
+    if (retryRunner.isEmpty || retryRunner == primaryRunner) {
+      fail(
+        path,
+        'fallback retry job $retryJobId must use a different runs-on pool '
+        'than ${task.job}',
+      );
+    }
+    if (report != null) {
+      if (!reportNeeds.contains(retryJobId)) {
+        fail(path, 'report does not depend on fallback retry job $retryJobId');
+      }
+      if (!reportText.contains('"abandoned"')) {
+        fail(
+          path,
+          'report must handle abandoned task results for fallback upload '
+          'and recovery',
+        );
+      }
+    }
+  }
 }
 
 void _checkDetectAction(
@@ -878,6 +949,17 @@ YamlMap? _loadYamlFile(
 }
 
 YamlMap? _asMap(Object? value) => value is YamlMap ? value : null;
+
+String? _stepField(YamlMap job, String stepId, String field) {
+  final steps = job['steps'];
+  if (steps is! YamlList) return null;
+  for (final item in steps) {
+    final step = _asMap(item);
+    if (step == null || step['id'] != stepId) continue;
+    return step[field]?.toString();
+  }
+  return null;
+}
 
 String? _stepWithValue(YamlMap job, String stepId, String key) {
   final steps = job['steps'];

@@ -248,4 +248,66 @@ void main() {
     );
     expect(messages, contains('must not reference github.run_attempt'));
   });
+
+  test('macOS fallback retry without abandoned or distinct runner pool is reported', () async {
+    final fixture = await _Fixture.create();
+    addTearDown(fixture.delete);
+    const packagingPath = '.github/workflows/packaging.yml';
+    final packaging = fixture.read(packagingPath);
+    final mutated = packaging.replaceFirst(
+      "      (needs.validate-packaging-macos.result == 'cancelled' ||\n"
+          "       needs.validate-packaging-macos.result == 'abandoned')\n"
+          '    runs-on: macos-latest\n',
+      "      needs.validate-packaging-macos.result == 'cancelled'\n"
+          '    runs-on: macos-15\n',
+    );
+    expect(mutated, isNot(packaging));
+    fixture.write(packagingPath, mutated);
+    final messages = fixture.messages().join('\n');
+    expect(
+      messages,
+      contains(
+        'fallback retry job validate-packaging-macos-retry must trigger on '
+        'both cancelled and abandoned primary results',
+      ),
+    );
+    expect(
+      messages,
+      contains(
+        'fallback retry job validate-packaging-macos-retry must use a '
+        'different runs-on pool than validate-packaging-macos',
+      ),
+    );
+  });
+
+  test(
+    'CI Gate fallback download step without abandoned is reported',
+    () async {
+      final fixture = await _Fixture.create();
+      addTearDown(fixture.delete);
+      const ciPath = '.github/workflows/ci.yml';
+      final ci = fixture.read(ciPath);
+      final mutated = ci.replaceFirst(
+        '      - name: Download compile fallback results\n'
+            '        id: download-compile-fallback\n'
+            '        if: >-\n'
+            '          always() && !cancelled() &&\n'
+            "          (needs.compile.result == 'abandoned' || needs.compile.result == 'cancelled')\n",
+        '      - name: Download compile fallback results\n'
+            '        id: download-compile-fallback\n'
+            "        if: always() && !cancelled() && needs.compile.result == 'cancelled'\n",
+      );
+      expect(mutated, isNot(ci));
+      fixture.write(ciPath, mutated);
+      expect(
+        fixture.messages(),
+        contains(
+          contains(
+            'CI Gate step download-compile-fallback must handle both abandoned '
+            'and cancelled group results',
+          ),
+        ),
+      );
+    },
+  );
 }
