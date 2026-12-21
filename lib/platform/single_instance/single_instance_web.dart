@@ -33,6 +33,10 @@ void installSingleInstanceHandlers({
     'attach'.toJS,
     (() => _runShutdown(shutdown).toJS).toJS,
     ((JSString payload) => _runChallenge(offerChallenge, payload).toJS).toJS,
+    // Phase 2 preview handoff calls the same read-only receiver. Old cached
+    // bundles only attach two callbacks, so the coordinator advertises no
+    // preview capability until this third callback is present.
+    ((JSString payload) => _runChallenge(offerChallenge, payload).toJS).toJS,
   );
 }
 

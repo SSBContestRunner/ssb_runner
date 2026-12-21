@@ -10,7 +10,6 @@ import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app/main_app_bootstrap.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
-import 'package:ssb_runner/training/share_protocol/share_protocol_input.dart';
 import 'package:ssb_runner/ui/main_app/deferred_ui_prefetch.dart';
 import 'package:ssb_runner/ui/main_page/share_protocol_preview.dart';
 import 'package:ssb_runner/ui/theme/app_fonts.dart';
@@ -48,7 +47,17 @@ class MainAppBootReactions {
 
     bootstrap.media.monitor.startAudioMonitor();
     final settings = state.deps.settings;
-    _applyWebChallenge(settings);
+    final shareFragment = bootstrap.host.process.takeWebShareFragment();
+    if (shareFragment.conflict) {
+      _showChallengeToast(
+        AppL10n.current.shareWebChallengeFailed,
+        ToastificationType.warning,
+      );
+    } else if (shareFragment.raw != null) {
+      _applyWebShare(shareFragment.raw!);
+    } else {
+      _applyWebChallenge(settings);
+    }
     final prefetch =
         bootstrap.ui?.prefetchDeferredUi ?? prefetchDeferredUiForSettings;
     unawaited(prefetch(settings));
@@ -83,6 +92,29 @@ class MainAppBootReactions {
   Future<void> loadFonts(Locale resolved) =>
       (bootstrap.ui?.loadFonts ?? loadAppFontsForLocale)(resolved);
 
+  /// Previews a `#share=` token captured by the browser shell before boot.
+  ///
+  /// The URL is cleaned only after the preview accepted the raw token, so a
+  /// refresh keeps an invalid or conflicting link intact.
+  void _applyWebShare(String raw) {
+    final preview = readWebSharePreview(raw);
+    if (!preview.readable) {
+      _showChallengeToast(
+        AppL10n.current.shareWebChallengeFailed,
+        ToastificationType.warning,
+      );
+      return;
+    }
+    ref.read(shareProtocolPreviewProvider.notifier).preview = preview;
+    _showChallengeToast(
+      AppL10n.current.shareWebChallengeLoaded,
+      ToastificationType.info,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      bootstrap.host.process.confirmWebShareFragment();
+    });
+  }
+
   /// Arms a challenge delivered through `?challenge=` on the web build.
   ///
   /// Native builds return absent; the query string is consumed (and removed)
@@ -94,7 +126,7 @@ class MainAppBootReactions {
     }
     final payload = query.payload;
     if (payload == null) {
-      final preview = ShareProtocolInputReader.readText(query.raw ?? '');
+      final preview = readWebChallengePreview(query.raw ?? '');
       if (preview.readable) {
         ref.read(shareProtocolPreviewProvider.notifier).preview = preview;
         _showChallengeToast(

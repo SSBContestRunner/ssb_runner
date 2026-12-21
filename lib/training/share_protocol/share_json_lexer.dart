@@ -1,18 +1,11 @@
 import 'dart:convert';
 
+import 'package:ssb_runner/training/share_protocol/share_json_fatal.dart';
 import 'package:ssb_runner/training/share_protocol/share_json_node.dart';
+import 'package:ssb_runner/training/share_protocol/share_json_number_scanner.dart';
 import 'package:ssb_runner/training/share_protocol/share_protocol_limits.dart';
 
-/// Fatal envelope failure raised by the strict JSON lexer.
-class ShareJsonFatal implements Exception {
-  new(this.reason, this.path);
-
-  /// `envelope` or `limit`.
-  final String reason;
-
-  /// Pointer path of the failure.
-  final String path;
-}
+export 'package:ssb_runner/training/share_protocol/share_json_fatal.dart';
 
 /// Strict JSON lexer with duplicate keys, limits and canonical numbers.
 class ShareJsonLexer {
@@ -40,16 +33,18 @@ class ShareJsonLexer {
 
   ShareJsonNode _parseValue(int depth, String path) {
     if (_pos >= source.length) {
-      throw ShareJsonFatal('envelope', path.isEmpty ? '/' : path);
+      throw ShareJsonFatal('envelope', _scope(path));
     }
     final code = source.codeUnitAt(_pos);
-    if (code == 0x7B) return _parseObject(depth, path);
-    if (code == 0x5B) return _parseArray(depth, path);
-    if (code == 0x22) return _parseStringNode(path);
-    if (code == 0x74 || code == 0x66) return _parseBool(path);
-    if (code == 0x6E) return _parseNull(path);
-    if (code == 0x2D || _isDigit(code)) return _parseNumber(path);
-    throw ShareJsonFatal('envelope', path.isEmpty ? '/' : path);
+    return switch (code) {
+      0x7B => _parseObject(depth, path),
+      0x5B => _parseArray(depth, path),
+      0x22 => _parseStringNode(path),
+      0x74 || 0x66 => _parseBool(path),
+      0x6E => _parseNull(path),
+      _ when code == 0x2D || _isDigit(code) => _parseNumber(path),
+      _ => throw ShareJsonFatal('envelope', _scope(path)),
+    };
   }
 
   ShareJsonNode _parseObject(int depth, String path) {
@@ -118,8 +113,8 @@ class ShareJsonLexer {
   }
 
   ShareJsonNode _parseBool(String path) {
-    if (_consumeLiteral('true')) return ShareJsonNode.boolValue(true);
-    if (_consumeLiteral('false')) return ShareJsonNode.boolValue(false);
+    if (_consumeLiteral('true')) return ShareJsonNode.boolean(value: true);
+    if (_consumeLiteral('false')) return ShareJsonNode.boolean(value: false);
     throw ShareJsonFatal('envelope', _scope(path));
   }
 
@@ -130,47 +125,12 @@ class ShareJsonLexer {
 
   ShareJsonNode _parseNumber(String path) {
     final start = _pos;
-    _scanNumber(path);
-    final raw = source.substring(start, _pos);
-    final canonical = _isCanonicalInteger(raw);
-    final parsed = canonical ? int.tryParse(raw) : null;
-    if (!canonical || parsed == null) {
+    final scan = ShareJsonNumberScanner.scan(source, start, path);
+    _pos = scan.end;
+    if (!scan.canonical || scan.value == null) {
       issues.add(ShareJsonIssue(_scope(path), 'malformed'));
     }
-    return ShareJsonNode.number(raw, parsed);
-  }
-
-  void _scanNumber(String path) {
-    if (_peek(0x2D)) _pos++;
-    if (_peek(0x30)) {
-      _pos++;
-    } else if (_pos < source.length && _isDigit(source.codeUnitAt(_pos))) {
-      _skipDigits();
-    } else {
-      throw ShareJsonFatal('envelope', _scope(path));
-    }
-    if (_peek(0x2E)) {
-      _pos++;
-      _requireDigits(path);
-    }
-    if (_peek(0x65) || _peek(0x45)) {
-      _pos++;
-      if (_peek(0x2B) || _peek(0x2D)) _pos++;
-      _requireDigits(path);
-    }
-  }
-
-  void _requireDigits(String path) {
-    if (_pos >= source.length || !_isDigit(source.codeUnitAt(_pos))) {
-      throw ShareJsonFatal('envelope', _scope(path));
-    }
-    _skipDigits();
-  }
-
-  void _skipDigits() {
-    while (_pos < source.length && _isDigit(source.codeUnitAt(_pos))) {
-      _pos++;
-    }
+    return ShareJsonNode.number(source.substring(start, _pos), scan.value);
   }
 
   String _readKey(String path) {
@@ -302,11 +262,6 @@ class ShareJsonLexer {
     if (!source.startsWith(literal, _pos)) return false;
     _pos += literal.length;
     return true;
-  }
-
-  bool _isCanonicalInteger(String raw) {
-    if (raw == '-0') return false;
-    return !raw.contains('.') && !raw.contains('e') && !raw.contains('E');
   }
 
   bool _isDigit(int code) => code >= 0x30 && code <= 0x39;

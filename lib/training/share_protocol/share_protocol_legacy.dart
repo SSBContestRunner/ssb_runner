@@ -29,47 +29,47 @@ abstract final class ShareLegacyAdapter {
       ..version = version
       ..format = version == 2 ? 'v2' : 'v1';
     final hasE = raw.containsKey('e');
-    final markerConflict = _markerConflict(markerVersion, rootVersion, hasE);
-    if (markerConflict) {
+    if (_markerConflict(markerVersion, rootVersion, hasE: hasE) || hasE) {
       _fillConflict(result, legacy);
       return result;
     }
     legacy.missing = _missingFor(raw);
+    _classifyLegacy(raw, behaviorId, legacy);
+    _finish(result, legacy, <String>['d', 's', 'c']);
+    return result;
+  }
+
+  static void _classifyLegacy(
+    Map<String, Object?> raw,
+    String? behaviorId,
+    ShareLegacyMessage legacy,
+  ) {
     final hasGv = raw.containsKey('gv');
-    final hasPf = raw.containsKey('pf');
-    if (hasE) {
-      _fillConflict(result, legacy);
-      return result;
-    }
-    if (hasGv && (!hasPf || raw['gv'] != 1)) {
+    if (hasGv && (!raw.containsKey('pf') || raw['gv'] != 1)) {
       legacy
         ..conclusion = 'malformed'
         ..readable = true
         ..executable = false;
-      _finish(result, legacy, <String>['d', 's', 'c']);
-      return result;
+      return;
     }
     if (hasGv && behaviorId != null && _retiredIds.contains(behaviorId)) {
       legacy
         ..conclusion = 'retired'
         ..readable = true
         ..executable = false;
-      _finish(result, legacy, <String>['d', 's', 'c']);
-      return result;
+      return;
     }
     legacy
       ..conclusion = 'legacy_missing'
       ..readable = true
       ..executable = false;
-    _finish(result, legacy, <String>['d', 's', 'c']);
-    return result;
   }
 
   static bool _markerConflict(
     String? markerVersion,
-    Object? rootVersion,
-    bool hasE,
-  ) {
+    Object? rootVersion, {
+    required bool hasE,
+  }) {
     if (hasE && rootVersion != null) return true;
     if (markerVersion == null) return false;
     final expected = markerVersion == 'v2' ? 2 : 1;
@@ -183,9 +183,4 @@ Object? _rawValue(ShareJsonNode node) {
     ShareJsonKind.boolValue => node.boolValue,
     ShareJsonKind.nullValue => null,
   };
-}
-
-/// Checks whether a raw legacy object references a retired behavior ID.
-bool isRetiredLegacyBehavior(String? behaviorId) {
-  return behaviorId != null && _retiredIds.contains(behaviorId);
 }

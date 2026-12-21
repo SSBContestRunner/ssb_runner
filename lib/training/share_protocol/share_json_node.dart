@@ -29,10 +29,7 @@ class ShareJsonNode {
     required this.kind,
     this.entries = const <ShareJsonEntry>[],
     this.items = const <ShareJsonNode>[],
-    this.stringValue,
-    this.rawNumber,
-    this.intValue,
-    this.boolValue,
+    this._scalar = const _JsonScalar(),
   });
 
   factory object(List<ShareJsonEntry> entries) {
@@ -44,19 +41,24 @@ class ShareJsonNode {
   }
 
   factory string(String value) {
-    return ShareJsonNode._(kind: ShareJsonKind.string, stringValue: value);
+    return ShareJsonNode._(
+      kind: ShareJsonKind.string,
+      scalar: _JsonScalar(stringValue: value),
+    );
   }
 
   factory number(String raw, int? intValue) {
     return ShareJsonNode._(
       kind: ShareJsonKind.number,
-      rawNumber: raw,
-      intValue: intValue,
+      scalar: _JsonScalar(rawNumber: raw, intValue: intValue),
     );
   }
 
-  factory boolValue(bool value) {
-    return ShareJsonNode._(kind: ShareJsonKind.boolValue, boolValue: value);
+  factory boolean({required bool value}) {
+    return ShareJsonNode._(
+      kind: ShareJsonKind.boolValue,
+      scalar: _JsonScalar(boolValue: value),
+    );
   }
 
   factory nullValue() {
@@ -72,17 +74,19 @@ class ShareJsonNode {
   /// Array items when [kind] is `array`.
   final List<ShareJsonNode> items;
 
+  final _JsonScalar _scalar;
+
   /// Decoded string when [kind] is `string`.
-  final String? stringValue;
+  String? get stringValue => _scalar.stringValue;
 
   /// Original number lexeme when [kind] is `number`.
-  final String? rawNumber;
+  String? get rawNumber => _scalar.rawNumber;
 
   /// Canonical safe integer value, or null for non-canonical numbers.
-  final int? intValue;
+  int? get intValue => _scalar.intValue;
 
   /// Boolean value when [kind] is `boolValue`.
-  final bool? boolValue;
+  bool? get boolValue => _scalar.boolValue;
 
   /// Returns the last member with [key], or null.
   ShareJsonNode? field(String key) {
@@ -95,4 +99,13 @@ class ShareJsonNode {
 
   /// Returns all member keys in source order.
   Iterable<String> get keys => entries.map((entry) => entry.key);
+}
+
+class _JsonScalar {
+  const new({this.stringValue, this.rawNumber, this.intValue, this.boolValue});
+
+  final String? stringValue;
+  final String? rawNumber;
+  final int? intValue;
+  final bool? boolValue;
 }

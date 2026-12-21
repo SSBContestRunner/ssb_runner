@@ -127,25 +127,34 @@ abstract final class ShareProtocolSchema {
       final map = _asMap(raw);
       final id = map['id'];
       if (id is! String) continue;
-      final spec = ShareProtocolTypeSpec(id)
-        ..fields = _strings(map['fields'])
-        ..allowedChildTypes = _strings(map['allowedChildTypes']);
-      final max = map['maxPerParent'];
-      if (max is int) spec.maxPerParent = max;
-      final handlers = _asMap(map['handlers']);
-      spec
-        ..dartHandler = handlers['dart'] is String
-            ? handlers['dart']! as String
-            : ''
-        ..jsHandler = handlers['js'] is String ? handlers['js']! as String : '';
-      final requiredMode = map['requiredMode'];
-      if (requiredMode is String) spec.requiredMode = requiredMode;
-      final appliesTo = _asMap(map['appliesTo']);
-      final dId = appliesTo['dId'];
-      if (dId is String) spec.appliesToDifficultyId = dId;
-      out[id] = spec;
+      out[id] = _typeSpec(id, map);
     }
     return out;
+  }
+
+  static ShareProtocolTypeSpec _typeSpec(String id, Map<String, Object?> map) {
+    final spec = ShareProtocolTypeSpec(id)
+      ..fields = _strings(map['fields'])
+      ..allowedChildTypes = _strings(map['allowedChildTypes']);
+    _applyTypeMeta(spec, map);
+    return spec;
+  }
+
+  static void _applyTypeMeta(
+    ShareProtocolTypeSpec spec,
+    Map<String, Object?> map,
+  ) {
+    final max = map['maxPerParent'];
+    if (max is int) spec.maxPerParent = max;
+    final handlers = _asMap(map['handlers']);
+    spec
+      ..dartHandler = _stringOr(handlers['dart'], '')
+      ..jsHandler = _stringOr(handlers['js'], '');
+    final requiredMode = map['requiredMode'];
+    if (requiredMode is String) spec.requiredMode = requiredMode;
+    final appliesTo = _asMap(map['appliesTo']);
+    final dId = appliesTo['dId'];
+    if (dId is String) spec.appliesToDifficultyId = dId;
   }
 
   static Map<String, ShareProtocolFieldSpec> _loadFields() {
@@ -155,21 +164,34 @@ abstract final class ShareProtocolSchema {
       final owner = map['owner'];
       final key = map['key'];
       if (owner is! String || key is! String) continue;
-      final spec = ShareProtocolFieldSpec(owner, key)
-        ..type = map['type'] is String ? map['type']! as String : ''
-        ..presence = map['presence'] is String
-            ? map['presence']! as String
-            : 'optional';
-      if (map['range'] is String) spec.range = map['range']! as String;
-      if (map['length'] is String) spec.lengthSpec = map['length']! as String;
-      if (map['enum'] is String) spec.enumSpec = map['enum']! as String;
-      spec
-        ..unknownValueHandling = map['unknownValueHandling'] is String
-            ? map['unknownValueHandling']! as String
-            : 'invalid_field'
-        ..affectedOperations = _strings(map['affectedOperations']);
-      out['$owner.$key'] = spec;
+      out['$owner.$key'] = _fieldSpec(owner, key, map);
     }
     return out;
+  }
+
+  static ShareProtocolFieldSpec _fieldSpec(
+    String owner,
+    String key,
+    Map<String, Object?> map,
+  ) {
+    final spec = ShareProtocolFieldSpec(owner, key)
+      ..type = _stringOr(map['type'], '')
+      ..presence = _stringOr(map['presence'], 'optional')
+      ..unknownValueHandling = _stringOr(
+        map['unknownValueHandling'],
+        'invalid_field',
+      )
+      ..affectedOperations = _strings(map['affectedOperations']);
+    final range = map['range'];
+    if (range is String) spec.range = range;
+    final length = map['length'];
+    if (length is String) spec.lengthSpec = length;
+    final enumSpec = map['enum'];
+    if (enumSpec is String) spec.enumSpec = enumSpec;
+    return spec;
+  }
+
+  static String _stringOr(Object? value, String fallback) {
+    return value is String ? value : fallback;
   }
 }

@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssb_runner/l10n/generated/app_localizations.dart';
 import 'package:ssb_runner/platform/exit/exit_flow.dart';
-import 'package:ssb_runner/platform/single_instance/single_instance.dart';
 import 'package:ssb_runner/settings/app_settings.dart';
 import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
@@ -44,6 +43,10 @@ class _MainPageState extends ConsumerState<MainPage> {
 
   /// Guards the one-shot coordinator wiring below the first frame.
   bool _singleInstanceStarted = false;
+
+  /// The preview result currently being presented, so a rebuild cannot open
+  /// a second dialog for the same inbox entry.
+  ShareProtocolResult? _openingPreview;
 
   late final MainPageSingleInstance _singleInstance = MainPageSingleInstance(
     ref: ref,
@@ -97,6 +100,22 @@ class _MainPageState extends ConsumerState<MainPage> {
     );
   }
 
+  void _showSharePreview(ShareProtocolResult? result) {
+    if (result == null || identical(result, _openingPreview)) return;
+    _openingPreview = result;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => ShareProtocolPreviewDialog(result: result),
+      );
+      if (mounted) {
+        ref.read(shareProtocolPreviewProvider.notifier).clear(result);
+      }
+      if (identical(_openingPreview, result)) _openingPreview = null;
+    });
+  }
+
   void _maybePromptFirstLaunch() {
     if (!widget.startup.firstLaunchPrompt || _firstLaunchPrompted) {
       return;
@@ -106,19 +125,13 @@ class _MainPageState extends ConsumerState<MainPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(shareProtocolPreviewProvider, (previous, result) {
-      if (result == null) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (!mounted) return;
-        await showDialog<void>(
-          context: context,
-          builder: (_) => ShareProtocolPreviewDialog(result: result),
-        );
-        if (mounted) {
-          ref.read(shareProtocolPreviewProvider.notifier).clear(result);
-        }
-      });
-    });
+    ref.listen(
+      shareProtocolPreviewProvider,
+      (previous, result) => _showSharePreview(result),
+    );
+    // Riverpod's listener does not replay the current value, so pick up a
+    // preview set while MainPage was still mounting (for example boot).
+    _showSharePreview(ref.read(shareProtocolPreviewProvider));
     ref.listen(sessionPhaseProvider, (previous, phase) {
       _singleInstance.trackSessionPhase(phase);
     });

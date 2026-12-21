@@ -4,6 +4,18 @@ import 'package:ssb_runner/training/share_protocol/share_protocol_difficulty.dar
 import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
 import 'package:ssb_runner/training/share_protocol/share_protocol_schema.dart';
 
+typedef _EnumCheck = ({String key, List<String> allowed});
+typedef _UnknownValueIssue = ({String key, Object value, List<String> ops});
+typedef _ResourceRef = ({String key, String id});
+typedef _PatternField = ({String key, RegExp pattern});
+typedef _DropField = ({String key, List<String> ops});
+typedef _OwnerHandler = void Function(
+  ShareReadContext ctx,
+  ShareProtocolElement element,
+  ShareJsonNode node,
+  Map<String, Object?> data,
+);
+
 List<String> _domainList(Object? raw) {
   if (raw is! List<Object?>) return <String>[];
   return raw.whereType<String>().toList(growable: false);
@@ -11,6 +23,16 @@ List<String> _domainList(Object? raw) {
 
 /// Owner-specific semantic rules beyond static field metadata.
 abstract final class ShareOwnerRules {
+  static final Map<String, _OwnerHandler> _handlers = <String, _OwnerHandler>{
+    'r': _result,
+    's': _config,
+    'c': _challenge,
+    'v': _versus,
+    'o': _operator,
+    'p': _presentation,
+    'd': ShareDifficultyValidator.apply,
+  };
+
   /// Applies semantic validation for `element.typeId`.
   static void apply(
     ShareReadContext ctx,
@@ -18,32 +40,20 @@ abstract final class ShareOwnerRules {
     ShareJsonNode node,
     Map<String, Object?> data,
   ) {
-    switch (element.typeId) {
-      case 'r':
-        _result(ctx, element, data);
-      case 's':
-        _config(ctx, element, data);
-      case 'c':
-        _challenge(ctx, element, data);
-      case 'v':
-        _versus(ctx, element, data);
-      case 'o':
-        _operator(ctx, element, data);
-      case 'p':
-        _presentation(ctx, element, node, data);
-      case 'd':
-        ShareDifficultyValidator.apply(ctx, element, node, data);
-      default:
-        _effect(ctx, element, data);
-    }
+    final handler = _handlers[element.typeId] ?? _effect;
+    handler(ctx, element, node, data);
   }
 
   static void _result(
     ShareReadContext ctx,
     ShareProtocolElement element,
+    ShareJsonNode node,
     Map<String, Object?> data,
   ) {
-    _dropInvalidString(ctx, element, data, 'av', _printablePattern);
+    _dropInvalidString(ctx, element, data, (
+      key: 'av',
+      pattern: _printablePattern,
+    ));
     final er = data['er'];
     if (er is String && !const <String>{'t', 's', 'e', 'r'}.contains(er)) {
       data.remove('er');
@@ -56,44 +66,65 @@ abstract final class ShareOwnerRules {
   static void _config(
     ShareReadContext ctx,
     ShareProtocolElement element,
+    ShareJsonNode node,
     Map<String, Object?> data,
   ) {
     final domain = ShareProtocolSchema.domain;
-    _checkEnum(ctx, element, data, 'c', _domainList(domain['contests']));
-    _checkEnum(ctx, element, data, 'm', _domainList(domain['modes']));
-    final accents = domain['accents'];
-    final accentIds = <String>[];
-    if (accents is List<Object?>) {
-      for (final item in accents) {
-        if (item is Map<String, Object?> && item['id'] is String) {
-          accentIds.add(item['id']! as String);
-        }
+    _checkEnum(ctx, element, data, (
+      key: 'c',
+      allowed: _domainList(domain['contests']),
+    ));
+    _checkEnum(ctx, element, data, (
+      key: 'm',
+      allowed: _domainList(domain['modes']),
+    ));
+    _checkEnum(ctx, element, data, (
+      key: 'a',
+      allowed: _accentIds(domain['accents']),
+    ));
+    _checkEnum(ctx, element, data, (
+      key: 'ph',
+      allowed: _domainList(domain['phonics']),
+    ));
+  }
+
+  static List<String> _accentIds(Object? raw) {
+    if (raw is! List<Object?>) return <String>[];
+    final ids = <String>[];
+    for (final item in raw) {
+      if (item is Map<String, Object?> && item['id'] is String) {
+        ids.add(item['id']! as String);
       }
     }
-    _checkEnum(ctx, element, data, 'a', accentIds);
-    _checkEnum(ctx, element, data, 'ph', _domainList(domain['phonics']));
+    return ids;
   }
 
   static void _challenge(
     ShareReadContext ctx,
     ShareProtocolElement element,
+    ShareJsonNode node,
     Map<String, Object?> data,
   ) {
     final gv = data['gv'];
     if (gv is int && !ctx.environment.supportedGenerators.contains(gv)) {
-      _unknownValue(ctx, element, data, 'gv', gv, ctx.necessaryOps('c'));
+      _unknownValue(ctx, element, data, (
+        key: 'gv',
+        value: gv,
+        ops: ctx.necessaryOps('c'),
+      ));
     }
     final pf = data['pf'];
-    if (pf is String) {
-      if (!ctx.environment.supportedProfiles.contains(pf)) {
-        _unknownValue(ctx, element, data, 'pf', pf, ctx.necessaryOps('c'));
-      }
+    if (pf is String && !ctx.environment.supportedProfiles.contains(pf)) {
+      _unknownValue(ctx, element, data, (
+        key: 'pf',
+        value: pf,
+        ops: ctx.necessaryOps('c'),
+      ));
     }
     for (final key in const <String>['pool', 'audio', 'rules']) {
       final id = data[key];
-      if (id is! String) continue;
-      if (!ctx.environment.supportsResource(key, id)) {
-        _missingResource(ctx, element, data, key, id);
+      if (id is String && !ctx.environment.supportsResource(key, id)) {
+        _missingResource(ctx, element, data, (key: key, id: id));
       }
     }
   }
@@ -101,25 +132,33 @@ abstract final class ShareOwnerRules {
   static void _versus(
     ShareReadContext ctx,
     ShareProtocolElement element,
+    ShareJsonNode node,
     Map<String, Object?> data,
   ) {
     final cs = data['cs'];
     if (cs is String && !_callsignPattern.hasMatch(cs)) {
-      _dropMalformed(ctx, element, data, 'cs', _viewOps);
+      _dropMalformed(ctx, element, data, (key: 'cs', ops: _viewOps));
     }
-    _dropInvalidString(ctx, element, data, 'av', _printablePattern);
+    _dropInvalidString(ctx, element, data, (
+      key: 'av',
+      pattern: _printablePattern,
+    ));
   }
 
   static void _operator(
     ShareReadContext ctx,
     ShareProtocolElement element,
+    ShareJsonNode node,
     Map<String, Object?> data,
   ) {
     final cs = data['cs'];
     if (cs is String && !_callsignPattern.hasMatch(cs)) {
-      _dropMalformed(ctx, element, data, 'cs', _viewOps);
+      _dropMalformed(ctx, element, data, (key: 'cs', ops: _viewOps));
     }
-    _dropInvalidString(ctx, element, data, 'av', _printablePattern);
+    _dropInvalidString(ctx, element, data, (
+      key: 'av',
+      pattern: _printablePattern,
+    ));
   }
 
   static void _presentation(
@@ -143,6 +182,7 @@ abstract final class ShareOwnerRules {
   static void _effect(
     ShareReadContext ctx,
     ShareProtocolElement element,
+    ShareJsonNode node,
     Map<String, Object?> data,
   ) {
     // Effect fields are validated by the generic field reader.
@@ -152,34 +192,32 @@ abstract final class ShareOwnerRules {
     ShareReadContext ctx,
     ShareProtocolElement element,
     Map<String, Object?> data,
-    String key,
-    List<String> allowed,
+    _EnumCheck check,
   ) {
-    final value = data[key];
+    final value = data[check.key];
     if (value is! String) return;
-    if (allowed.contains(value)) return;
-    _unknownValue(
-      ctx,
-      element,
-      data,
-      key,
-      value,
-      ctx.semanticOps(element.typeId),
-    );
+    if (check.allowed.contains(value)) return;
+    _unknownValue(ctx, element, data, (
+      key: check.key,
+      value: value,
+      ops: ctx.semanticOps(element.typeId),
+    ));
   }
 
   static void _unknownValue(
     ShareReadContext ctx,
     ShareProtocolElement element,
     Map<String, Object?> data,
-    String key,
-    Object value,
-    List<String> ops,
+    _UnknownValueIssue issue,
   ) {
-    data.remove(key);
+    data.remove(issue.key);
     final diag =
-        ShareProtocolDiagnostic('${element.path}/d/$key', 'unknown_value', ops)
-          ..value = value
+        ShareProtocolDiagnostic(
+            '${element.path}/d/${issue.key}',
+            'unknown_value',
+            issue.ops,
+          )
+          ..value = issue.value
           ..invalidates = false
           ..supportImpact = true;
     ctx.addDiag(diag, element);
@@ -189,18 +227,17 @@ abstract final class ShareOwnerRules {
     ShareReadContext ctx,
     ShareProtocolElement element,
     Map<String, Object?> data,
-    String key,
-    String id,
+    _ResourceRef resource,
   ) {
-    data.remove(key);
-    final known = _isRegisteredResource(id);
+    data.remove(resource.key);
+    final known = _isRegisteredResource(resource.id);
     final diag =
         ShareProtocolDiagnostic(
-            '${element.path}/d/$key',
+            '${element.path}/d/${resource.key}',
             known ? 'resource' : 'unknown_value',
             ctx.necessaryOps('c'),
           )
-          ..value = id
+          ..value = resource.id
           ..invalidates = false
           ..supportImpact = true;
     ctx.addDiag(diag, element);
@@ -216,26 +253,28 @@ abstract final class ShareOwnerRules {
     ShareReadContext ctx,
     ShareProtocolElement element,
     Map<String, Object?> data,
-    String key,
-    RegExp pattern,
+    _PatternField field,
   ) {
-    final value = data[key];
+    final value = data[field.key];
     if (value is! String) return;
-    if (pattern.hasMatch(value)) return;
-    _dropMalformed(ctx, element, data, key, _viewOps);
+    if (field.pattern.hasMatch(value)) return;
+    _dropMalformed(ctx, element, data, (key: field.key, ops: _viewOps));
   }
 
   static void _dropMalformed(
     ShareReadContext ctx,
     ShareProtocolElement element,
     Map<String, Object?> data,
-    String key,
-    List<String> ops,
+    _DropField field,
   ) {
-    data.remove(key);
+    data.remove(field.key);
     final diag =
-        ShareProtocolDiagnostic('${element.path}/d/$key', 'malformed', ops)
-          ..field = key
+        ShareProtocolDiagnostic(
+            '${element.path}/d/${field.key}',
+            'malformed',
+            field.ops,
+          )
+          ..field = field.key
           ..invalidates = true;
     ctx.addDiag(diag, element);
   }

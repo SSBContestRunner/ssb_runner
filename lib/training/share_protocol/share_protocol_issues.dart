@@ -9,14 +9,21 @@ abstract final class ShareIssueApplier {
   /// Applies all lexer [issues] collected while parsing one root object.
   static void apply(ShareReadContext ctx, List<ShareJsonIssue> issues) {
     for (final issue in issues) {
-      if (issue.path.contains('/x')) continue;
+      if (_insideExtension(issue.path)) continue;
       ctx.lexerPaths.add(issue.path);
       if (issue.reason != 'duplicate') continue;
     }
     for (final issue in issues) {
-      if (issue.path.contains('/x')) continue;
+      if (_insideExtension(issue.path)) continue;
       _applyOne(ctx, issue);
     }
+  }
+
+  static bool _insideExtension(String path) {
+    for (final segment in path.split('/')) {
+      if (segment == 'x') return true;
+    }
+    return false;
   }
 
   static void _applyOne(ShareReadContext ctx, ShareJsonIssue issue) {
@@ -52,30 +59,58 @@ abstract final class ShareIssueApplier {
     ShareJsonIssue issue,
   ) {
     if (issue.reason == 'duplicate') {
-      final dataPath = '${element.path}/d';
-      if (issue.path == dataPath || issue.path == element.path) {
-        return ctx.duplicateDataOps(element.typeId);
-      }
-      return ctx.necessaryOps(element.typeId);
+      return _duplicateAffected(ctx, element, issue);
     }
     final spec = _fieldSpecFor(element, issue.path);
     if (issue.reason == 'limit') {
-      if (spec != null && spec.type == 'string') {
-        return ctx.orderedOps(
-          spec.affectedOperations.where((op) => op != 'forward'),
-        );
-      }
-      return ctx.necessaryOps(element.typeId);
+      return _limitAffected(ctx, element, spec);
     }
-    if (spec != null) {
-      if (spec.type == 'int') return _intMalformedOps(ctx, element.typeId);
-      if (spec.type == 'string' || spec.type == 'bool') {
-        return ctx.orderedOps(
-          spec.affectedOperations.where((op) => op != 'forward'),
-        );
-      }
+    return _malformedAffected(ctx, element, spec);
+  }
+
+  static List<String> _duplicateAffected(
+    ShareReadContext ctx,
+    ShareProtocolElement element,
+    ShareJsonIssue issue,
+  ) {
+    final dataPath = '${element.path}/d';
+    if (issue.path == dataPath || issue.path == element.path) {
+      return ctx.duplicateDataOps(element.typeId);
     }
     return ctx.necessaryOps(element.typeId);
+  }
+
+  static List<String> _limitAffected(
+    ShareReadContext ctx,
+    ShareProtocolElement element,
+    ShareProtocolFieldSpec? spec,
+  ) {
+    if (spec?.type == 'string') {
+      return _withoutForward(ctx, spec!);
+    }
+    return ctx.necessaryOps(element.typeId);
+  }
+
+  static List<String> _malformedAffected(
+    ShareReadContext ctx,
+    ShareProtocolElement element,
+    ShareProtocolFieldSpec? spec,
+  ) {
+    final type = spec?.type;
+    if (type == 'int') return _intMalformedOps(ctx, element.typeId);
+    if (type == 'string' || type == 'bool') {
+      return _withoutForward(ctx, spec!);
+    }
+    return ctx.necessaryOps(element.typeId);
+  }
+
+  static List<String> _withoutForward(
+    ShareReadContext ctx,
+    ShareProtocolFieldSpec spec,
+  ) {
+    return ctx.orderedOps(
+      spec.affectedOperations.where((op) => op != 'forward'),
+    );
   }
 
   static ShareProtocolFieldSpec? _fieldSpecFor(

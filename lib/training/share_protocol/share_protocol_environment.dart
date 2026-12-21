@@ -5,6 +5,10 @@ List<String> _stringList(Object? value) {
   return value.whereType<String>().toList(growable: false);
 }
 
+Map<String, ShareProtocolTypeSpec> _knownTypeSpecs() {
+  return ShareProtocolSchema.types;
+}
+
 List<int> _intList(Object? value) {
   if (value is! List<Object?>) return <int>[];
   return value.whereType<int>().toList(growable: false);
@@ -17,7 +21,7 @@ class ShareProtocolEnvironment {
   /// Builds the fixture first-phase reader environment.
   factory firstPhaseReader() {
     final env = ShareProtocolEnvironment()
-      ..supportedTypes = ShareProtocolSchema.types.keys.toSet()
+      ..supportedTypes = _knownTypeSpecs().keys.toSet()
       ..supportedOperations = <String>{
         'view',
         'forward',

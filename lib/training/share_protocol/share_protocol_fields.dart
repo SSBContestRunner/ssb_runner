@@ -4,6 +4,12 @@ import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
 import 'package:ssb_runner/training/share_protocol/share_protocol_owner_rules.dart';
 import 'package:ssb_runner/training/share_protocol/share_protocol_schema.dart';
 
+typedef _FieldReader = void Function(
+  _FieldState state,
+  ShareProtocolFieldSpec spec,
+  ShareJsonNode node,
+);
+
 /// Reads registered fields of one element using registry metadata.
 abstract final class ShareFieldReader {
   /// Validates [dataNode] against the owner's field table.
@@ -18,6 +24,7 @@ abstract final class ShareFieldReader {
       return out;
     }
     final known = _knownFieldKeys(element.typeId);
+    final state = _FieldState(ctx, element, out);
     for (final entry in dataNode.entries) {
       final key = entry.key;
       final path = '${element.path}/d/$key';
@@ -26,7 +33,8 @@ abstract final class ShareFieldReader {
         continue;
       }
       if (ctx.lexerPaths.contains(path)) continue;
-      _readField(ctx, element, key, entry.value, path, out);
+      final spec = ShareProtocolSchema.field(element.typeId, key);
+      if (spec != null) _readField(state, spec, entry.value);
     }
     _checkMissing(ctx, element, dataNode, known);
     ShareOwnerRules.apply(ctx, element, dataNode, out);
@@ -42,101 +50,121 @@ abstract final class ShareFieldReader {
         .toList(growable: false);
   }
 
+  static final Map<String, _FieldReader> _readers = <String, _FieldReader>{
+    'int': _readInt,
+    'string': _readStringField,
+    'bool': _readBoolField,
+    'object': _readObjectField,
+  };
+
   static void _readField(
-    ShareReadContext ctx,
-    ShareProtocolElement element,
-    String key,
+    _FieldState state,
+    ShareProtocolFieldSpec spec,
     ShareJsonNode node,
-    String path,
-    Map<String, Object?> out,
   ) {
-    final spec = ShareProtocolSchema.field(element.typeId, key);
-    if (spec == null) return;
-    switch (spec.type) {
-      case 'int':
-        _readInt(ctx, element, key, node, path, out, spec.range);
-      case 'string':
-        if (node.kind != ShareJsonKind.string) {
-          _malformed(ctx, element, path, key);
-        } else {
-          out[key] = node.stringValue;
-        }
-      case 'bool':
-        if (node.kind != ShareJsonKind.boolValue) {
-          _malformed(ctx, element, path, key);
-        } else {
-          out[key] = node.boolValue;
-        }
-      case 'object':
-        if (node.kind != ShareJsonKind.object) {
-          _malformed(ctx, element, path, key);
-        }
-      default:
-        _malformed(ctx, element, path, key);
+    final reader = _readers[spec.type] ?? _readUnsupportedField;
+    reader(state, spec, node);
+  }
+
+  static void _readStringField(
+    _FieldState state,
+    ShareProtocolFieldSpec spec,
+    ShareJsonNode node,
+  ) {
+    if (node.kind != ShareJsonKind.string) {
+      _malformedField(state, spec);
+      return;
     }
+    state.out[spec.key] = node.stringValue;
+  }
+
+  static void _readBoolField(
+    _FieldState state,
+    ShareProtocolFieldSpec spec,
+    ShareJsonNode node,
+  ) {
+    if (node.kind != ShareJsonKind.boolValue) {
+      _malformedField(state, spec);
+      return;
+    }
+    state.out[spec.key] = node.boolValue;
+  }
+
+  static void _readObjectField(
+    _FieldState state,
+    ShareProtocolFieldSpec spec,
+    ShareJsonNode node,
+  ) {
+    if (node.kind != ShareJsonKind.object) _malformedField(state, spec);
+  }
+
+  static void _readUnsupportedField(
+    _FieldState state,
+    ShareProtocolFieldSpec spec,
+    ShareJsonNode node,
+  ) {
+    _malformedField(state, spec);
   }
 
   static void _readInt(
-    ShareReadContext ctx,
-    ShareProtocolElement element,
-    String key,
+    _FieldState state,
+    ShareProtocolFieldSpec spec,
     ShareJsonNode node,
-    String path,
-    Map<String, Object?> out,
-    String? rangeSpec,
   ) {
     if (node.kind != ShareJsonKind.number) {
-      _malformed(ctx, element, path, key);
+      _malformedField(state, spec);
       return;
     }
     final value = node.intValue;
     if (value == null) return;
-    final error = _rangeError(ctx, element.typeId, rangeSpec, value, out);
+    final error = _rangeError(state, spec.range, value);
     if (error != null) {
       final diag =
           ShareProtocolDiagnostic(
-              path,
+              _fieldPath(state, spec.key),
               'range',
-              ctx.semanticOps(element.typeId),
+              state.ctx.semanticOps(state.element.typeId),
             )
             ..value = value
-            ..max = error.max
+            ..max = error.reportedMax
             ..invalidates = true;
-      ctx.addDiag(diag, element);
+      state.ctx.addDiag(diag, state.element);
       return;
     }
-    out[key] = value;
+    state.out[spec.key] = value;
   }
 
   static _RangeFailure? _rangeError(
-    ShareReadContext ctx,
-    String owner,
+    _FieldState state,
     String? spec,
     int value,
-    Map<String, Object?> data,
   ) {
-    if (spec == null) return null;
-    final parts = spec.split('..');
-    if (parts.length != 2) return null;
+    final parts = spec?.split('..');
+    if (parts == null || parts.length != 2) return null;
     final min = int.tryParse(parts[0]);
-    if (min == null) return null;
-    var max = int.tryParse(parts[1]);
-    int? reportedMax;
-    if (max == null) {
-      final maxKey = parts[1];
-      if (maxKey == 'q' && (owner == 'r' || owner == 'v')) {
-        final bound = data['q'];
-        if (bound is! int) return null;
-        max = bound;
-        reportedMax = bound;
-      } else {
-        return null;
-      }
-    }
-    if (value < min || value > max) {
-      return _RangeFailure(reportedMax);
-    }
-    return null;
+    final bound = min == null ? null : _maxBound(state, parts[1]);
+    if (min == null || bound == null) return null;
+    return value < min || value > bound.limit
+        ? _RangeFailure(bound.reportedMax)
+        : null;
+  }
+
+  static _RangeBound? _maxBound(_FieldState state, String text) {
+    final parsed = int.tryParse(text);
+    if (parsed != null) return _RangeBound(parsed, null);
+    final owner = state.element.typeId;
+    if (text != 'q' || (owner != 'r' && owner != 'v')) return null;
+    final bound = state.out['q'];
+    if (bound is! int) return null;
+    return _RangeBound(bound, bound);
+  }
+
+  static String _fieldPath(_FieldState state, String key) {
+    return '${state.element.path}/d/$key';
+  }
+
+  static void _malformedField(_FieldState state, ShareProtocolFieldSpec spec) {
+    _malformed(state.ctx, state.element, _fieldPath(state, spec.key), spec.key);
   }
 
   static void _checkMissing(
@@ -198,8 +226,23 @@ abstract final class ShareFieldReader {
   }
 }
 
-class _RangeFailure {
-  const new(this.max);
+class _FieldState {
+  const new(this.ctx, this.element, this.out);
 
-  final int? max;
+  final ShareReadContext ctx;
+  final ShareProtocolElement element;
+  final Map<String, Object?> out;
+}
+
+class _RangeFailure {
+  const new(this.reportedMax);
+
+  final int? reportedMax;
+}
+
+class _RangeBound {
+  const new(this.limit, this.reportedMax);
+
+  final int limit;
+  final int? reportedMax;
 }

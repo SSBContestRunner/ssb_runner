@@ -185,11 +185,7 @@ abstract final class ShareProtocolInputReader {
     }
     for (final match in _urlPattern.allMatches(text)) {
       final raw = match.group(0)!;
-      if (raw.contains('#s=') ||
-          raw.contains('#share=') ||
-          raw.contains('#v1=') ||
-          raw.contains('#v2=') ||
-          raw.contains('?challenge=')) {
+      if (_isCandidateUrl(raw)) {
         found.add(_Candidate(match.start, raw, '', true));
       }
     }
@@ -201,6 +197,20 @@ abstract final class ShareProtocolInputReader {
       if (seen.add(key)) distinct.add(candidate);
     }
     return distinct;
+  }
+
+  static bool _isCandidateUrl(String raw) {
+    return _hasShareFragment(raw) || raw.contains('?challenge=');
+  }
+
+  static bool _hasShareFragment(String raw) {
+    return _hasShortShareFragment(raw) ||
+        raw.contains('#share=') ||
+        raw.contains('#v2=');
+  }
+
+  static bool _hasShortShareFragment(String raw) {
+    return raw.contains('#s=') || raw.contains('#v1=');
   }
 
   static bool _looksLikeUrl(String text) {

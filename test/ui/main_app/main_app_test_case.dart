@@ -698,7 +698,7 @@ void main() {
             restartApplication: base.host.process.restartApplication,
             initComputePool: base.host.process.initComputePool,
             disposeComputePool: base.host.process.disposeComputePool,
-            takeWebChallengeQuery: () => query,
+            web: AppWebEntryBootstrap(takeWebChallengeQuery: () => query),
           ),
         ),
         ui: base.ui,
@@ -741,6 +741,112 @@ void main() {
     toastification.dismissAll(delayForAnimation: false);
     await tester.pump(const Duration(seconds: 12));
     await tester.pump();
+  });
+
+  testWidgets('previews a web share fragment and confirms only accepted tokens', (
+    tester,
+  ) async {
+    await _configureViewportAndFonts(tester);
+    // Sample A from test/fixtures/share_protocol/samples.json.
+    const token =
+        'LcoxDoAgEADBv2xNcVgg3FeMFVJZGIXuwt-9GKtJNms0dDMGykPgQI1e0SgSuNElcJ0f1U9v7aejyR1uXEsqkrPInPt8AQ';
+
+    MainAppBootstrap buildBundle(
+      TestMainAppHarness harness, {
+      required WebShareFragment fragment,
+      required void Function() onConfirm,
+      required void Function() onQuery,
+    }) {
+      final base = harness.bootstrap;
+      return MainAppBootstrap(
+        runtime: base.runtime,
+        media: base.media,
+        host: AppHostBootstrap(
+          window: base.host.window,
+          exit: base.host.exit,
+          process: AppProcessBootstrap(
+            restartApplication: base.host.process.restartApplication,
+            initComputePool: base.host.process.initComputePool,
+            disposeComputePool: base.host.process.disposeComputePool,
+            web: AppWebEntryBootstrap(
+              takeWebChallengeQuery: () {
+                onQuery();
+                return WebChallengeQuery.absent;
+              },
+              takeWebShareFragment: () => fragment,
+              confirmWebShareFragment: onConfirm,
+            ),
+          ),
+        ),
+        ui: base.ui,
+      );
+    }
+
+    Future<void> unmount() async {
+      toastification.dismissAll(delayForAnimation: false);
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }
+
+    for (final scenario in [
+      (label: 'invalid', fragment: const WebShareFragment(raw: 'not-a-token')),
+      (label: 'conflict', fragment: const WebShareFragment(conflict: true)),
+    ]) {
+      final harness = TestMainAppHarness();
+      addTearDown(harness.dispose);
+      var confirms = 0;
+      var queries = 0;
+      await _pumpMainApp(tester, [
+        appBootstrapProvider.overrideWithValue(
+          buildBundle(
+            harness,
+            fragment: scenario.fragment,
+            onConfirm: () => confirms++,
+            onQuery: () => queries++,
+          ),
+        ),
+      ]);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        find.text(AppL10n.current.shareWebChallengeFailed),
+        findsOneWidget,
+        reason: scenario.label,
+      );
+      expect(find.byKey(const Key('shareProtocolPreviewDialog')), findsNothing);
+      expect(confirms, 0, reason: scenario.label);
+      expect(queries, 0, reason: scenario.label);
+      await unmount();
+    }
+
+    final validHarness = TestMainAppHarness();
+    addTearDown(validHarness.dispose);
+    var confirms = 0;
+    var queries = 0;
+    await _pumpMainApp(tester, [
+      appBootstrapProvider.overrideWithValue(
+        buildBundle(
+          validHarness,
+          fragment: const WebShareFragment(raw: token),
+          onConfirm: () => confirms++,
+          onQuery: () => queries++,
+        ),
+      ),
+    ]);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byKey(const Key('shareProtocolPreviewDialog')), findsOneWidget);
+    expect(find.text(AppL10n.current.shareWebChallengeLoaded), findsOneWidget);
+    expect(confirms, 1);
+    expect(queries, 0);
+    final settings = _containerOf(tester, MainPage).read(appSettingsProvider);
+    expect(settings.pendingChallenge, isNull);
+    await tester.tap(find.byKey(const Key('shareProtocolClose')));
+    await tester.pump();
+    await unmount();
   });
 
   group('locale switch font gating', () {

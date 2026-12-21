@@ -15,47 +15,69 @@ abstract final class ShareProtocolDisplay {
     final operator = _first(top, 'o');
     final versus = _first(top, 'v');
     final presentation = _first(top, 'p');
-    final unknown = top.where((element) => !element.known).toList();
-    if (unknown.isNotEmpty) {
-      out['unknownTopLevelCount'] = unknown.length;
-      out['hasChartPlaceholder'] = unknown.any(
-        (element) => element.typeId == 'chart',
-      );
-      if (unknown.any((element) => element.typeId == 'chart')) {
-        out['chartUnknownType'] = 'chart';
-      }
-      out['unknownTopLevelType'] = unknown.first.typeId;
-    }
+    _addUnknown(out, top.where((element) => !element.known).toList());
     out['hasOperator'] = operator != null;
     out['hasVersus'] = versus != null;
     out['hasChallenge'] = challenge != null;
     out['hasResult'] = result != null;
     out['hasPoster'] = result != null;
-    if (operator != null && operator.data['cs'] is String) {
-      out['operatorCallsign'] = operator.data['cs'];
-    }
+    _addOperator(out, operator);
     if (result != null) _addResult(out, result);
-    if (settings != null) {
-      final mode = settings.data['m'];
-      if (mode != null) out['mode'] = mode;
-    }
-    if (difficulty != null) _addDifficulty(out, difficulty);
-    if (challenge != null) _addChallenge(out, challenge);
-    if (versus != null) _addVersus(out, versus);
-    if (presentation != null) {
-      final language = presentation.data['l'];
-      if (language != null) out['language'] = language;
-      final theme = presentation.data['th'];
-      if (theme != null) out['theme'] = theme;
-    }
-    if (token != null) {
-      out['carrier'] = <String, Object?>{
-        'saveTokenMax': ShareProtocolLimits.saveQrTokenMax,
-        'tokenChars': token.length,
-        'saveTokenHeadroom': ShareProtocolLimits.saveQrTokenMax - token.length,
-      };
-    }
+    _addSettings(out, settings);
+    _addDifficulty(out, difficulty);
+    _addChallenge(out, challenge);
+    _addVersus(out, versus);
+    _addPresentation(out, presentation);
+    _addCarrier(out, token);
     return out;
+  }
+
+  static void _addUnknown(
+    Map<String, Object?> out,
+    List<ShareProtocolElement> unknown,
+  ) {
+    if (unknown.isEmpty) return;
+    final hasChart = unknown.any((element) => element.typeId == 'chart');
+    out['unknownTopLevelCount'] = unknown.length;
+    out['hasChartPlaceholder'] = hasChart;
+    if (hasChart) out['chartUnknownType'] = 'chart';
+    out['unknownTopLevelType'] = unknown.first.typeId;
+  }
+
+  static void _addOperator(
+    Map<String, Object?> out,
+    ShareProtocolElement? operator,
+  ) {
+    final callsign = operator?.data['cs'];
+    if (callsign is String) out['operatorCallsign'] = callsign;
+  }
+
+  static void _addSettings(
+    Map<String, Object?> out,
+    ShareProtocolElement? settings,
+  ) {
+    final mode = settings?.data['m'];
+    if (mode != null) out['mode'] = mode;
+  }
+
+  static void _addPresentation(
+    Map<String, Object?> out,
+    ShareProtocolElement? presentation,
+  ) {
+    if (presentation == null) return;
+    final language = presentation.data['l'];
+    if (language != null) out['language'] = language;
+    final theme = presentation.data['th'];
+    if (theme != null) out['theme'] = theme;
+  }
+
+  static void _addCarrier(Map<String, Object?> out, String? token) {
+    if (token == null) return;
+    out['carrier'] = <String, Object?>{
+      'saveTokenMax': ShareProtocolLimits.saveQrTokenMax,
+      'tokenChars': token.length,
+      'saveTokenHeadroom': ShareProtocolLimits.saveQrTokenMax - token.length,
+    };
   }
 
   static ShareProtocolElement? _first(
@@ -110,8 +132,9 @@ abstract final class ShareProtocolDisplay {
 
   static void _addDifficulty(
     Map<String, Object?> out,
-    ShareProtocolElement difficulty,
+    ShareProtocolElement? difficulty,
   ) {
+    if (difficulty == null) return;
     final data = difficulty.data;
     if (data['id'] != null) out['difficultyId'] = data['id'];
     if (data['m'] != null) out['mode'] = data['m'];
@@ -140,8 +163,9 @@ abstract final class ShareProtocolDisplay {
 
   static void _addChallenge(
     Map<String, Object?> out,
-    ShareProtocolElement challenge,
+    ShareProtocolElement? challenge,
   ) {
+    if (challenge == null) return;
     for (final values in challenge.requirements.values) {
       for (final capability in values) {
         out.putIfAbsent('requiresCapability', () => capability);
@@ -151,8 +175,9 @@ abstract final class ShareProtocolDisplay {
 
   static void _addVersus(
     Map<String, Object?> out,
-    ShareProtocolElement versus,
+    ShareProtocolElement? versus,
   ) {
+    if (versus == null) return;
     final score = versus.data['sc'];
     if (score is int) out['versusScore'] = score;
     final blocked =

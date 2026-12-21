@@ -253,7 +253,7 @@
     if (el) el.diagnostics.push(d);
   }
   function opsFor(ctx, typeId, necessary) {
-    var hasC = ctx.topLevel.some(function (e) { return e.typeId === 'c'; });
+    var hasC = !!ctx.hasChallenge;
     if (typeId === 'r') {
       var list = [];
       if (!necessary) list.push('view');
@@ -463,7 +463,7 @@
   }
   function readReq(ctx, el, reqNode, counters) {
     if (!reqNode) return;
-    if (reqNode.kind !== 'object') { malformed(ctx, el, el.path, 'req', opsFor(ctx, el.typeId)); return; }
+    if (reqNode.kind !== 'object' || !reqNode.entries.length) { malformed(ctx, el, el.path, 'req', opsFor(ctx, el.typeId)); return; }
     var allowed = el.typeId === 'r' || el.typeId === 'c' ? ['c'] : el.typeId === 's' ? ['s','c'] : ['o','v','p'].indexOf(el.typeId) >= 0 ? [] : ['d','s','c'];
     reqNode.entries.forEach(function (entry) {
       var op = entry[0], arr = entry[1], base = el.path + '/req/' + op;
@@ -487,6 +487,28 @@
       });
     });
   }
+  function addPublicDiag(ctx, owner, path, reason, ops, field) {
+    var d = diag(path, reason, ops); if (field) d.field = field; d.invalidates = true; addDiag(ctx, d, owner);
+  }
+  function scanUnknownElement(ctx, node, path, depth, owner, ops) {
+    ctx.total++;
+    if (ctx.total > LIMITS.elements || depth > LIMITS.elementDepth) throw new Fatal('limit');
+    if (!node || node.kind !== 'object') { addPublicDiag(ctx, owner, path, 'malformed', ops, null); return; }
+    var tn = objField(node, 't'), tid = tn && tn.kind === 'string' ? tn.value : '';
+    if (!/^[a-z][a-z0-9._-]{0,31}$/.test(tid)) addPublicDiag(ctx, owner, path, 'malformed', ops, 't');
+    readUnknownPublic(ctx, node, path, depth, owner, ops);
+  }
+  function readUnknownPublic(ctx, node, path, depth, owner, ops) {
+    var dNode = objField(node, 'd');
+    if (!dNode) addPublicDiag(ctx, owner, path, 'missing', ops, 'd');
+    else if (dNode.kind !== 'object') addPublicDiag(ctx, owner, path, 'malformed', ops, 'd');
+    var reqNode = objField(node, 'req');
+    if (reqNode && (reqNode.kind !== 'object' || !reqNode.entries.length)) addPublicDiag(ctx, owner, path, 'malformed', ops, 'req');
+    var eNode = objField(node, 'e');
+    if (!eNode) return;
+    if (eNode.kind !== 'array' || !eNode.items.length) { addPublicDiag(ctx, owner, path, 'malformed', ops, 'e'); return; }
+    eNode.items.forEach(function (item, idx) { scanUnknownElement(ctx, item, path + '/e/' + idx, depth + 1, owner, ops); });
+  }
   function readElement(ctx, node, path, depth, parent) {
     ctx.total++;
     if (ctx.total > LIMITS.elements || depth > LIMITS.elementDepth) throw new Fatal('limit');
@@ -497,13 +519,17 @@
     var tid = tn && tn.kind === 'string' ? tn.value : '';
     if (!/^[a-z][a-z0-9._-]{0,31}$/.test(tid)) { malformed(ctx, el, path, 't', ['view']); el.known = false; return el; }
     el.typeId = tid;
+    var knownLocally = !!(TYPES[tid] && ctx.env.types[tid]);
+    var commonOps = knownLocally ? opsFor(ctx, tid, true) : (parent ? ['d','s','c'] : ['view']);
     node.entries.forEach(function (entry) {
       if (['t','d','e','req','x'].indexOf(entry[0]) >= 0) return;
-      var d = diag(path + '/' + entry[0], 'unknown_value', opsFor(ctx, tid, true)); d.key = entry[0]; d.invalidates = false; addDiag(ctx, d, el);
+      var d = diag(path + '/' + entry[0], 'unknown_value', commonOps); d.key = entry[0]; d.invalidates = false; addDiag(ctx, d, el);
     });
-    if (!TYPES[tid] || !ctx.env.types[tid]) {
+    if (!knownLocally) {
       var u = diag(path, 'unknown_type', parent ? ['d','s','c'] : ['view']); u.type = tid; u.invalidates = false; addDiag(ctx, u, el);
-      el.known = false; if (parent) ctx.hasUnknownEffect = true; return el;
+      el.known = false; if (parent) ctx.hasUnknownEffect = true;
+      readUnknownPublic(ctx, node, path, depth, el, parent ? ['d','s','c'] : ['view']);
+      return el;
     }
     var dNode = objField(node, 'd');
     if (!dNode) { var m = diag(path, 'missing', opsFor(ctx, tid)); m.field = 'd'; m.invalidates = true; addDiag(ctx, m, el); }
@@ -534,7 +560,7 @@
     var d = diag(el.path + '/d/fp', 'fingerprint', ['d','s','c']); d.invalidates = true; addDiag(ctx, d, el);
   }
   function checkEffects(ctx, el) {
-    var counts = {}, types = {};
+    var counts = {}, types = {}, reportedMissingAdj = false;
     el.children.forEach(function (ch) { types[ch.typeId] = true; if (ch.known) counts[ch.typeId] = (counts[ch.typeId] || 0) + 1; });
     el.children.forEach(function (ch) {
       if (!ch.known) return;
@@ -545,7 +571,8 @@
       if (spec.requiredMode && el.data.m !== spec.requiredMode) {
         var c2 = diag(ch.path, 'conflict', ['d','s','c']); c2.field = 'm'; c2.invalidates = false; addDiag(ctx, c2, ch);
       }
-      if ((ch.typeId === 'leak' || ch.typeId === 'spl') && !types.adj) {
+      if ((ch.typeId === 'leak' || ch.typeId === 'spl') && !types.adj && !reportedMissingAdj) {
+        reportedMissingAdj = true;
         var m = diag(el.path, 'missing', ['d','s','c']); m.field = 'adj'; m.invalidates = true; addDiag(ctx, m, el);
       }
     });
@@ -553,7 +580,7 @@
       if (counts[t] < 2) return;
       el.children.forEach(function (ch) {
         if (ch.typeId !== t) return;
-        var d = diag(ch.path, 'duplicate', ['d','s','c']); d.type = t; d.invalidates = true; addDiag(ctx, d, ch); addDiag(ctx, d, el);
+        var d = diag(ch.path, 'duplicate', ['d','s','c']); d.type = t; d.invalidates = true; addDiag(ctx, d, ch); el.diagnostics.push(d);
       });
     });
   }
@@ -573,8 +600,9 @@
     return opsFor(ctx, el.typeId, true);
   }
   function applyIssues(ctx, issues) {
+    function insideX(path) { return path.split('/').indexOf('x') >= 0; }
     issues.forEach(function (iss) {
-      if (iss.path.indexOf('/x') >= 0) return;
+      if (insideX(iss.path)) return;
       ctx.lexerPaths[iss.path] = true;
       var el = null, best = -1;
       Object.keys(ctx.byPath).forEach(function (p) {
@@ -631,10 +659,19 @@
     out.hasOperator = !!o; out.hasVersus = !!v; out.hasChallenge = !!c; out.hasResult = !!r; out.hasPoster = !!r;
     if (o && typeof o.data.cs === 'string') out.operatorCallsign = o.data.cs;
     if (r) {
-      ['sc','q','ok','ce','ee','es','ts','du','pc','ps'].forEach(function (k) { if (typeof r.data[k] === 'number') out[k] = r.data[k]; });
-      out.targetScore = r.data.sc; out.nextChallengeTargetScore = r.data.sc; out.qso = r.data.q; out.correct = r.data.ok;
-      if (r.data.q > 0) out.accuracy = r.data.ok / r.data.q;
-      if (r.data.es > 0) { var h = r.data.q * 3600; out.ratePerHour = h % r.data.es === 0 ? h / r.data.es : h / r.data.es; }
+      if (typeof r.data.sc === 'number') { out.targetScore = r.data.sc; out.nextChallengeTargetScore = r.data.sc; }
+      if (typeof r.data.q === 'number') out.qso = r.data.q;
+      if (typeof r.data.ok === 'number') out.correct = r.data.ok;
+      if (typeof r.data.es === 'number') out.elapsedSeconds = r.data.es;
+      if (typeof r.data.du === 'number') out.dupes = r.data.du;
+      if (typeof r.data.pc === 'number') out.prefixCount = r.data.pc;
+      if (typeof r.data.ps === 'number') out.prefixScore = r.data.ps;
+      if (typeof r.data.q === 'number' && r.data.q > 0 && typeof r.data.ok === 'number') {
+        out.accuracy = r.data.ok / r.data.q;
+      }
+      if (typeof r.data.es === 'number' && r.data.es > 0 && typeof r.data.q === 'number') {
+        out.ratePerHour = (r.data.q * 3600) / r.data.es;
+      }
     }
     if (s && s.data.m) out.mode = s.data.m;
     if (d) {
@@ -690,7 +727,12 @@
     if (parsed.issues.some(function (x) { return x.path === '/' && x.reason === 'duplicate'; })) return fatalResult(token, 'envelope', inputKind);
     var eNode = objField(root, 'e');
     if (!eNode || eNode.kind !== 'array') return fatalResult(token, 'envelope', inputKind);
-    var ctx = { env: env, diagnostics: [], topLevel: [], byPath: {}, total: 0, hasUnknownEffect: false, messageInvalid: false, lexerPaths: {}, reqCounter: { total: 0, reportedTotal: false } };
+    var ctx = { env: env, diagnostics: [], topLevel: [], byPath: {}, total: 0, hasChallenge: false, hasUnknownEffect: false, messageInvalid: false, lexerPaths: {}, reqCounter: { total: 0, reportedTotal: false } };
+    ctx.hasChallenge = eNode.items.some(function (item) {
+      if (!item || item.kind !== 'object') return false;
+      var t = objField(item, 't');
+      return !!t && t.kind === 'string' && t.value === 'c';
+    });
     try {
       eNode.items.forEach(function (item, idx) {
         var el = readElement(ctx, item, '/e/' + idx, 1, null);

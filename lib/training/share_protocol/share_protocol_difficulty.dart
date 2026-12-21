@@ -92,32 +92,42 @@ class _DifficultyState {
   }
 
   void _checkIdentity() {
+    _checkPresetId();
+    _checkMode();
+    _checkPresetVersion();
+    _checkSourcePreset();
+  }
+
+  void _checkPresetId() {
     final id = data['id'];
-    if (id is String && id != 'custom' && !_officialPresets.contains(id)) {
-      _unknown('id', id, '${element.path}/d/id');
-      data.remove('id');
-    }
+    if (id is! String) return;
+    if (id == 'custom' || _officialPresets.contains(id)) return;
+    _unknown('id', id, '${element.path}/d/id');
+    data.remove('id');
+  }
+
+  void _checkMode() {
     final m = data['m'];
+    if (m is! String) return;
     final modes = _strings(ShareProtocolSchema.domain['modes']);
-    if (m is String && !modes.contains(m)) {
-      _unknown('m', m, '${element.path}/d/m');
-      data.remove('m');
-    }
+    if (modes.contains(m)) return;
+    _unknown('m', m, '${element.path}/d/m');
+    data.remove('m');
+  }
+
+  void _checkPresetVersion() {
     final pv = data['pv'];
-    if (pv is int && pv != 1) {
-      _unknown('pv', pv, '${element.path}/d/pv');
-      data.remove('pv');
-    }
-    if (_id == 'custom') {
-      final src = data['src'];
-      if (src is String && !_officialPresets.contains(src)) {
-        _unknown('src', src, '${element.path}/d/src');
-        data.remove('src');
-      }
-      if (src is String && _officialPresets.contains(src)) {
-        // keep source preset id
-      }
-    }
+    if (pv is! int || pv == 1) return;
+    _unknown('pv', pv, '${element.path}/d/pv');
+    data.remove('pv');
+  }
+
+  void _checkSourcePreset() {
+    if (_id != 'custom') return;
+    final src = data['src'];
+    if (src is! String || _officialPresets.contains(src)) return;
+    _unknown('src', src, '${element.path}/d/src');
+    data.remove('src');
   }
 
   void _readBehaviour() {
@@ -125,27 +135,35 @@ class _DifficultyState {
     if (bNode == null || bNode.kind != ShareJsonKind.object) return;
     final parsed = <String, Object?>{};
     for (final entry in bNode.entries) {
-      final key = entry.key;
-      final path = '${element.path}/d/b/$key';
-      if (!_behaviourKeys.contains(key)) {
-        _unknownAt(path, key);
-        continue;
-      }
-      if (ctx.lexerPaths.contains(path)) continue;
-      final value = entry.value;
-      if (value.kind != ShareJsonKind.number || value.intValue == null) {
-        if (value.kind != ShareJsonKind.number) _malformedAt(path, key);
-        continue;
-      }
-      _readBehaviourValue(key, value.intValue!, path, parsed);
+      _readBehaviourEntry(entry, parsed);
     }
+    _checkBehaviourPresence(bNode);
+    data['b'] = parsed;
+  }
+
+  void _readBehaviourEntry(ShareJsonEntry entry, Map<String, Object?> parsed) {
+    final key = entry.key;
+    final path = '${element.path}/d/b/$key';
+    if (!_behaviourKeys.contains(key)) {
+      _unknownAt(path, key);
+      return;
+    }
+    if (ctx.lexerPaths.contains(path)) return;
+    final value = entry.value;
+    if (value.kind != ShareJsonKind.number) {
+      _malformedAt(path, key);
+      return;
+    }
+    final intValue = value.intValue;
+    if (intValue == null) return;
+    _readBehaviourValue(key, intValue, path, parsed);
+  }
+
+  void _checkBehaviourPresence(ShareJsonNode bNode) {
     for (final key in _behaviourKeys) {
       if (key == 'time' && _mode != 'pileup') continue;
-      if (bNode.field(key) == null) {
-        _missing('b.$key');
-      }
+      if (bNode.field(key) == null) _missing('b.$key');
     }
-    data['b'] = parsed;
   }
 
   void _readBehaviourValue(
@@ -154,33 +172,12 @@ class _DifficultyState {
     String path,
     Map<String, Object?> parsed,
   ) {
-    final versions = ShareProtocolSchema.difficultyVersions;
-    final int expected;
     if (key == 'rng') {
-      final custom = versions['rngCustom'] is int
-          ? versions['rngCustom']! as int
-          : 2;
-      final official = versions['rngOfficial'] is int
-          ? versions['rngOfficial']! as int
-          : 1;
-      if (value != custom && value != official) {
-        _unknownAtValue(path, value);
-        return;
-      }
-      final want = _id == 'custom' ? custom : official;
-      if (value != want) {
-        final diag =
-            ShareProtocolDiagnostic(path, 'conflict', <String>['d', 's', 'c'])
-              ..field = 'rng'
-              ..invalidates = false
-              ..supportImpact = true;
-        ctx.addDiag(diag, element);
-        return;
-      }
-      parsed[key] = value;
+      _readRngValue(value, path, parsed);
       return;
     }
-    expected = versions[key] is int ? versions[key]! as int : 1;
+    final versions = ShareProtocolSchema.difficultyVersions;
+    final expected = versions[key] is int ? versions[key]! as int : 1;
     if (value != expected) {
       _unknownAtValue(path, value);
       return;
@@ -188,23 +185,51 @@ class _DifficultyState {
     parsed[key] = value;
   }
 
-  void _checkConditionalPresence() {
-    if (node.field('b') != null && data['b'] is! Map<String, Object?>) {
-      // Non-object/malformed b was already diagnosed by the field reader.
-    }
-    if (_id == 'custom') {
-      final required = <String>{..._customFields};
-      if (_mode != 'pileup') required.removeAll(_pileupFields);
-      if (_mode == 'pileup') required.addAll(_pileupFields);
-      for (final key in required) {
-        if (node.field(key) == null) _missing(key);
-      }
+  void _readRngValue(int value, String path, Map<String, Object?> parsed) {
+    final versions = ShareProtocolSchema.difficultyVersions;
+    final custom = _intVersion(versions['rngCustom'], 2);
+    final official = _intVersion(versions['rngOfficial'], 1);
+    if (value != custom && value != official) {
+      _unknownAtValue(path, value);
       return;
     }
-    if (_mode != 'pileup') {
-      for (final key in _pileupFields) {
-        if (node.field(key) != null) _conflictField(key);
-      }
+    final want = _id == 'custom' ? custom : official;
+    if (value != want) {
+      final diag =
+          ShareProtocolDiagnostic(path, 'conflict', <String>['d', 's', 'c'])
+            ..field = 'rng'
+            ..invalidates = false
+            ..supportImpact = true;
+      ctx.addDiag(diag, element);
+      return;
+    }
+    parsed['rng'] = value;
+  }
+
+  int _intVersion(Object? raw, int fallback) {
+    return raw is int ? raw : fallback;
+  }
+
+  void _checkConditionalPresence() {
+    if (_id == 'custom') {
+      _checkCustomPresence();
+      return;
+    }
+    _checkPileupExclusion();
+  }
+
+  void _checkCustomPresence() {
+    final required = <String>{..._customFields};
+    if (_mode != 'pileup') required.removeAll(_pileupFields);
+    for (final key in required) {
+      if (node.field(key) == null) _missing(key);
+    }
+  }
+
+  void _checkPileupExclusion() {
+    if (_mode == 'pileup') return;
+    for (final key in _pileupFields) {
+      if (node.field(key) != null) _conflictField(key);
     }
   }
 

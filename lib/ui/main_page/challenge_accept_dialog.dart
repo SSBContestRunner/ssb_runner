@@ -7,8 +7,6 @@ import 'package:ssb_runner/state/app_providers.dart';
 import 'package:ssb_runner/state/contest_providers.dart';
 import 'package:ssb_runner/training/pending_challenge.dart';
 import 'package:ssb_runner/training/share_payload.dart';
-import 'package:ssb_runner/training/share_protocol/share_protocol_input.dart';
-import 'package:ssb_runner/training/share_protocol/share_protocol_models.dart';
 import 'package:ssb_runner/ui/main_page/challenge_display_info.dart';
 import 'package:ssb_runner/ui/main_page/challenge_payload_preview.dart';
 import 'package:ssb_runner/ui/main_page/share_protocol_preview.dart';
@@ -58,7 +56,7 @@ class _ChallengeAcceptDialogState extends State<_ChallengeAcceptDialog> {
       });
       return;
     }
-    final protocol = ShareProtocolInputReader.readPaste(text);
+    final protocol = readPastedSharePreview(text);
     setState(() {
       _payload = null;
       _protocolResult = protocol.readable ? protocol : null;

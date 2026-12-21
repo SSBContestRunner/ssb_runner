@@ -13,11 +13,15 @@ Map<String, Object?> _readJson(String path) {
   return jsonDecode(File(path).readAsStringSync())! as Map<String, Object?>;
 }
 
-void _checkParse(Map<String, Object?> expected, ShareProtocolResult result) {
+void _checkParse(
+  Map<String, Object?> expected,
+  ShareProtocolResult result,
+  String id,
+) {
   final parse = expected['parse']! as Map<String, Object?>;
-  expect(result.summary, parse['summary'], reason: expected['id']! as String);
-  expect(result.validity, parse['validity']);
-  expect(result.support, parse['support']);
+  expect(result.summary, parse['summary'], reason: id);
+  expect(result.validity, parse['validity'], reason: id);
+  expect(result.support, parse['support'], reason: id);
 }
 
 void _checkDiagnostics(List<Object?> expected, ShareProtocolResult result) {
@@ -59,7 +63,7 @@ void main() {
           final result = ShareProtocolReader.readToken(token);
           expect(result.format, 'new');
           expect(result.token, token);
-          _checkParse(expected, result);
+          _checkParse(expected, result, item['id']! as String);
           _checkDiagnostics(expected['diagnostics']! as List<Object?>, result);
           expect(result.operations, equals(expected['operations']));
           expect(result.canForward, expected['canForward']);
@@ -223,11 +227,224 @@ void main() {
       expect(oversized.diagnostics.single.reason, 'limit');
       expect(oversized.canForward, isFalse);
 
-      final many = List<String>.filled(17, 'SSB-SHARE:abc').join(' ');
+      final many = List<String>.generate(
+        17,
+        (index) => 'SSB-SHARE:token$index',
+      ).join(' ');
       final candidates = ShareProtocolInputReader.readPaste(many);
       expect(candidates.diagnostics.single.reason, 'limit');
       expect(candidates.canForward, isTrue);
       expect(candidates.diagnostics.single.affectedOperations, isEmpty);
+    });
+
+    test('json size accepts 2048 bytes and rejects 2049 bytes', () {
+      const base = '{"e":[{"t":"o","d":{"cs":"A"}}]}';
+      final atMax = base + ' ' * (2048 - base.length);
+      final accepted = ShareProtocolReader.readToken(_tokenForRawJson(atMax));
+      expect(accepted.format, 'new');
+      expect(
+        accepted.diagnostics.where(
+          (diagnostic) => diagnostic.reason == 'limit',
+        ),
+        isEmpty,
+      );
+
+      final over = base + ' ' * (2049 - base.length);
+      final rejected = ShareProtocolReader.readToken(_tokenForRawJson(over));
+      expect(rejected.format, 'unreadable');
+      expect(rejected.diagnostics.single.reason, 'limit');
+      expect(rejected.diagnostics.single.path, '/');
+      expect(rejected.canForward, isFalse);
+    });
+
+    test('json container depth accepts 12 and rejects 13', () {
+      String nested(int arrays) =>
+          '{"e":[{"t":"o","d":{"cs":"A"},"x":${'[' * arrays}0${']' * arrays}}]}';
+      final accepted = ShareProtocolReader.readToken(
+        _tokenForRawJson(nested(9)),
+      );
+      expect(accepted.format, 'new');
+      expect(
+        accepted.diagnostics.where(
+          (diagnostic) => diagnostic.reason == 'limit',
+        ),
+        isEmpty,
+      );
+
+      final rejected = ShareProtocolReader.readToken(
+        _tokenForRawJson(nested(10)),
+      );
+      expect(rejected.format, 'unreadable');
+      expect(rejected.diagnostics.single.reason, 'limit');
+      expect(rejected.canForward, isFalse);
+    });
+
+    test('element depth accepts 4 and rejects 5', () {
+      String chain(int depth) {
+        var node = '{"t":"xk","d":{}}';
+        for (var index = 1; index < depth; index++) {
+          node = '{"t":"xk","d":{},"e":[$node]}';
+        }
+        return '{"e":[$node]}';
+      }
+
+      final accepted = ShareProtocolReader.readToken(
+        _tokenForRawJson(chain(4)),
+      );
+      expect(accepted.format, 'new');
+      expect(
+        accepted.diagnostics.where(
+          (diagnostic) => diagnostic.reason == 'limit',
+        ),
+        isEmpty,
+      );
+
+      final rejected = ShareProtocolReader.readToken(
+        _tokenForRawJson(chain(5)),
+      );
+      expect(rejected.format, 'unreadable');
+      expect(rejected.diagnostics.single.reason, 'limit');
+      expect(rejected.canForward, isFalse);
+    });
+
+    test('element count accepts 32 and rejects 33', () {
+      String raw(int count) =>
+          '{"e":[${List<String>.filled(count, '{"t":"o","d":{"cs":"A"}}').join(',')}]}';
+      final accepted = ShareProtocolReader.readToken(_tokenForRawJson(raw(32)));
+      expect(accepted.format, 'new');
+      expect(
+        accepted.diagnostics.where(
+          (diagnostic) => diagnostic.reason == 'limit',
+        ),
+        isEmpty,
+      );
+
+      final rejected = ShareProtocolReader.readToken(_tokenForRawJson(raw(33)));
+      expect(rejected.format, 'unreadable');
+      expect(rejected.diagnostics.single.reason, 'limit');
+      expect(rejected.canForward, isFalse);
+    });
+
+    test('string bytes accept 128 and reject 129 at the field', () {
+      String raw(int length) =>
+          '{"e":[{"t":"v","d":{"sc":1,"q":1,"ok":1,"es":60,"av":"${'A' * length}"}}]}';
+      final accepted = ShareProtocolReader.readToken(
+        _tokenForRawJson(raw(128)),
+      );
+      expect(
+        accepted.diagnostics.where(
+          (diagnostic) =>
+              diagnostic.reason == 'limit' && diagnostic.path == '/e/0/d/av',
+        ),
+        isEmpty,
+      );
+
+      final rejected = ShareProtocolReader.readToken(
+        _tokenForRawJson(raw(129)),
+      );
+      final limit = rejected.diagnostics.singleWhere(
+        (diagnostic) =>
+            diagnostic.reason == 'limit' && diagnostic.path == '/e/0/d/av',
+      );
+      expect(limit.affectedOperations, <String>['view']);
+      expect(rejected.canForward, isTrue);
+    });
+
+    test('object keys accept 32 bytes and reject 33 bytes', () {
+      final atMax = '{"e":[{"t":"o","d":{"cs":"A"}}],"${'k' * 32}":1}';
+      final accepted = ShareProtocolReader.readToken(_tokenForRawJson(atMax));
+      expect(accepted.format, 'new');
+      expect(
+        accepted.diagnostics.where(
+          (diagnostic) => diagnostic.reason == 'limit',
+        ),
+        isEmpty,
+      );
+
+      final over = '{"e":[{"t":"o","d":{"cs":"A"}}],"${'k' * 33}":1}';
+      final rejected = ShareProtocolReader.readToken(_tokenForRawJson(over));
+      expect(rejected.format, 'unreadable');
+      expect(rejected.diagnostics.single.reason, 'limit');
+      expect(rejected.diagnostics.single.path, '/');
+      expect(rejected.canForward, isFalse);
+    });
+
+    test('requirement lists accept 8 per operation and reject 9', () {
+      String caps(int count) =>
+          List<String>.generate(count, (index) => '"cap$index"').join(',');
+      String raw(int count) =>
+          '{"e":[{"t":"r","d":{"sc":1,"q":1,"ok":1,"ce":0,"ee":0,"es":60,"ts":1796908800}},'
+          '{"t":"s","d":{"c":"CQ-WPX","m":"pileup","a":"us","ph":"mixed","dm":15}},'
+          '{"t":"d","d":{"id":"standard","m":"pileup","pv":1,"b":{"schema":1,"map":1,"dsp":1,"rng":1,"bed":1,"time":1}}},'
+          '{"t":"c","d":{"qs":77,"as":88,"gv":2,"pf":"practice","pool":"pool1","audio":"voice1","rules":"rules1"},"req":{"c":[${caps(count)}]}}]}';
+
+      final accepted = ShareProtocolReader.readToken(_tokenForRawJson(raw(8)));
+      expect(
+        accepted.diagnostics.where(
+          (diagnostic) => diagnostic.reason == 'limit',
+        ),
+        isEmpty,
+      );
+
+      final rejected = ShareProtocolReader.readToken(_tokenForRawJson(raw(9)));
+      final limit = rejected.diagnostics.singleWhere(
+        (diagnostic) => diagnostic.reason == 'limit',
+      );
+      expect(limit.path, '/e/3/req/c/8');
+      expect(limit.affectedOperations, <String>['c']);
+      expect(rejected.canForward, isTrue);
+    });
+
+    test('global requirement count accepts 32 and rejects 33', () {
+      String caps() => List<String>.generate(8, (i) => '"cap$i"').join(',');
+      String raw({required bool over}) {
+        final extra = over ? ',"c":[${caps()},"cap8"]' : '';
+        return '{"e":['
+            '{"t":"r","d":{"sc":1,"q":1,"ok":1,"ce":0,"ee":0,"es":60,"ts":1796908800},"req":{"c":[${caps()}]}},'
+            '{"t":"s","d":{"c":"CQ-WPX","m":"pileup","a":"us","ph":"mixed","dm":15},"req":{"c":[${caps()}]}},'
+            '{"t":"d","d":{"id":"standard","m":"pileup","pv":1,"b":{"schema":1,"map":1,"dsp":1,"rng":1,"bed":1,"time":1}},"req":{"c":[${caps()}]}},'
+            '{"t":"c","d":{"qs":77,"as":88,"gv":2,"pf":"practice","pool":"pool1","audio":"voice1","rules":"rules1"},"req":{"c":[${caps()}]$extra}}'
+            ']}';
+      }
+
+      final accepted = ShareProtocolReader.readToken(
+        _tokenForRawJson(raw(over: false)),
+      );
+      expect(
+        accepted.diagnostics.where(
+          (diagnostic) => diagnostic.reason == 'limit',
+        ),
+        isEmpty,
+      );
+
+      final rejected = ShareProtocolReader.readToken(
+        _tokenForRawJson(raw(over: true)),
+      );
+      final limit = rejected.diagnostics.firstWhere(
+        (diagnostic) => diagnostic.reason == 'limit',
+      );
+      expect(limit.path, '/');
+      expect(limit.affectedOperations, <String>['c']);
+      expect(rejected.canForward, isTrue);
+    });
+
+    test('paste accepts 65536 bytes with 16 candidates', () {
+      final samples = _readJson('test/fixtures/share_protocol/samples.json');
+      final first =
+          (samples['samples']! as List<Object?>).first! as Map<String, Object?>;
+      final token = first['token']! as String;
+      final candidates = <String>[
+        'SSB-SHARE:$token',
+        for (var i = 0; i < 15; i++) 'SSB-SHARE:bad$i',
+      ].join(' ');
+      final padded = candidates + ' ' * (65536 - candidates.length);
+      expect(utf8.encode(padded).length, 65536);
+      final result = ShareProtocolInputReader.readPaste(padded);
+      expect(result.format, 'new');
+      expect(
+        result.diagnostics.where((diagnostic) => diagnostic.reason == 'limit'),
+        isEmpty,
+      );
     });
   });
 }
