@@ -2,7 +2,7 @@
 
 > **签名方案更新**。桌面更新采用 ML-DSA-87 和 Schema V2。客户端选定 `mldsa-native`、Dart Build Hooks 与 `@Native`，发布端通过 GitHub OIDC 授权 Cloudflare Workers Free 签署清单。清单格式、密钥管理和发布验证以[桌面更新签名与发布验证实施计划](desktop-update-signing-plan.md)为准。
 
-> **2026-12-16 补充**：[v0.5.0 桌面升级复核](../research/in-app-update-v0.5.0.md)记录六个真实发布包的验证结果、可复现的签名样例和分阶段验收。本文已同步顶栏更新和渠道选择的交互决定。实施前请先看复核中的版本与清单约定、Riverpod 接入、训练记录保存和平台安装限制。
+> **2026-12-16 补充**：[v0.5.0 桌面升级复核](../research/in-app-update-v0.5.0.md)记录六个真实发布包的验证结果、可复现的签名样例和分阶段验收。复核中关于官网同步、镜像选择、Linux deb 安装和密钥保管的建议以本文[第 11 节](#11-已确定的产品与发布决策)为准。实施前请先看复核中的版本与清单约定、Riverpod 接入、训练记录保存和平台安装限制。
 >
 > 调研与撰写日期：2026-10-29
 > 范围：Windows / macOS / Linux 桌面端
@@ -17,12 +17,12 @@
    - 用 `releases.atom` 发现最新版本（不消耗 REST API 配额、体积小，实测约 59 KB）；
    - 每个 Release 额外上传 **签名后的 `update-manifest.json`**，客户端用内置 ML-DSA-87 公钥验签后，才信任版本号、资产名、大小和 SHA-256。
 2. **更新渠道**默认为「正式版」，只接收正式发布。用户可在「设置 → 系统 → 更新渠道」选择「预览版」，同时接收正式版和 alpha 版。
-3. **中国网络的关键瓶颈不是 `github.com` 网页，而是 Release 资产的下载主机**：`github.com/.../releases/download/...` 会 302 到 `release-assets.githubusercontent.com`（Azure Blob 后端），该域名在境内可达性明显弱于主站。方案因此内置**多下载源探测与失败切换**（GitHub 直连 + 可配置镜像前缀），并强制校验签名与哈希，镜像只当传输通道，不建立信任。
+3. **中国网络的关键瓶颈不是 `github.com` 网页，而是 Release 资产的下载主机**：`github.com/.../releases/download/...` 会 302 到 `release-assets.githubusercontent.com`（Azure Blob 后端），该域名在境内可达性明显弱于主站。方案因此内置**多下载源探测与失败切换**（GitHub 直连和用户选中的内置镜像），并强制校验签名与哈希，镜像只当传输通道，不建立信任。
 4. **安装一律由用户触发，不做自动安装**：安装包校验通过后，首页原位显示安装或定位文件的操作。安装需要另行确认。
    - Windows（Inno Setup 安装版）：确认后静默升级并自动重启；
    - Linux AppImage：确认后替换文件并自动重启；
    - Windows / Linux 便携 ZIP：定位已校验的 ZIP，由用户解压到新目录；
-   - Linux deb：确认后调起系统授权/安装器；
+   - Linux deb：确认后仅打开系统安装器；
    - macOS：**不做应用内安装**，点击后仅用 Finder 打开 DMG 所在位置（`open -R`），由用户自行安装。
 5. **后台只检查，首页点按下载**。启动 30 秒后自动检查（24 小时内不重复）。发现可用更新后，首页顶栏持续显示「更新」按钮。用户点击「更新」后立即原位显示「下载中」，无需打开设置。
 
@@ -52,7 +52,7 @@
 | macOS | Release 签名是 ad-hoc，**App Sandbox = true** | 沙箱禁止写 `/Applications`，因此应用内不做安装，仅定位 DMG |
 | 签名/公证 | 三平台均未签名，未有 Apple Developer Program | Windows SmartScreen、macOS Gatekeeper 仍会警告首次安装 |
 | CI | tag `v*` 触发三平台打包、冒烟测试、创建 draft Release | 需增加清单生成、签名、资产完整性校验 |
-| 官网 | `https://ssbrunner.com`，响应头 `server: cloudflare` | 可作为清单的中国可达备用源（需站点侧配合） |
+| 官网 | `https://ssbrunner.com`，响应头 `server: cloudflare` | 首版不向官网同步签名清单 |
 | 现有网络层 | 无 `http` 直接依赖，可用 `dart:io HttpClient`；已有 `xml` 依赖 | HTTP 沿用现有网络层，清单验签由 mldsa-native 提供 |
 
 ---
@@ -80,6 +80,8 @@ https://github.com/SSBContestRunner/ssb_runner/releases/download/v0.2.0/ssb_runn
 
 ### 3.3 实测结果
 
+下表中的镜像地址仅为测试样本。客户端实际提供的选项以源码中的镜像列表为准。
+
 | 端点 | 本机结果（经东京代理） | 说明 |
 |---|---|---|
 | `https://github.com` | 200，TLS 0.09 s，总 0.26 s | 主站可用 |
@@ -89,7 +91,7 @@ https://github.com/SSBContestRunner/ssb_runner/releases/download/v0.2.0/ssb_runn
 | `https://gh-proxy.com/<原始资产 URL>` | 206，Range 生效，约 1.96 MB/s | 镜像可用，支持断点续传 |
 | `https://ghfast.top/<原始资产 URL>` | 206，约 1.13 MB/s | 镜像可用 |
 | `https://gh.llkk.cc/<原始资产 URL>` | 206，约 1.14 MB/s | 镜像可用 |
-| `https://hub.gitmirror.com/<原始资产 URL>` | 连接失败 | 不可用，不应放入默认列表 |
+| `https://hub.gitmirror.com/<原始资产 URL>` | 连接失败 | 本次测试不可用 |
 
 境内多节点 Ping（chinaz，2026-10-29）：
 
@@ -109,9 +111,9 @@ https://github.com/SSBContestRunner/ssb_runner/releases/download/v0.2.0/ssb_runn
 ### 3.5 调研结论与设计影响
 
 1. **不要用 `api.github.com` 作为唯一检查入口**：共享出口 IP 很容易 403。首选 `releases.atom`，API 仅作降级。
-2. **不要把 GitHub 资产直链当成必然可用**：必须提供镜像候选、自动探测、失败切换和断点续传。
+2. **下载源选择**。默认使用 GitHub 直连。用户选择内置镜像后，探测和失败切换仅限于 GitHub 和所选镜像。
 3. **镜像不可信**：第三方镜像可能限速、改写内容或下线。安全性必须由**签名清单 + SHA-256**保证，而不是由下载源保证。
-4. **完全依赖 GitHub 仍有单点**：若站点可部署，建议把同一份签名清单同步到 `ssbrunner.com/updates/...`（Cloudflare），作为检查入口的备用源；资产仍可来自 GitHub 或镜像。
+4. **官网同步**。首版不向 `ssbrunner.com` 同步签名清单。后续根据中国大陆网络下的版本发现、清单获取和下载实测结果，决定是否增加官网备用源。
 5. **系统代理支持是必需项**：国内大量用户通过 Clash/Surge 等系统代理上网，而 Dart `HttpClient` 默认不读取系统代理。更新器需显式支持环境变量、Windows 注册表代理、macOS `scutil --proxy`，否则“浏览器能开、应用更新失败”。
 
 ---
@@ -127,7 +129,7 @@ https://github.com/SSBContestRunner/ssb_runner/releases/download/v0.2.0/ssb_runn
 update-manifest.json  ── 版本号/构建号/渠道/资产名/大小/SHA-256
         │ 首页点击「更新」后按清单下载
         ▼
-资产字节（GitHub 直链 或 任意镜像）
+资产字节（GitHub 直链或用户选中的内置镜像）
         │ 校验大小 + SHA-256
         ▼
 等待用户操作（Inno / AppImage / deb 安装，DMG / ZIP 仅定位文件）
@@ -149,14 +151,14 @@ update-manifest.json  ── 版本号/构建号/渠道/资产名/大小/SHA-256
 ```
 自动/手动触发
   │
-  ├─ 1. 拉取 releases.atom（主站直连 + 镜像候选，逐个超时 5 s）
+  ├─ 1. 拉取 releases.atom（主站直连 + 已选内置镜像，逐个超时 5 s）
   │     解析最近 N 条 entry，得到 tag 列表
   │
   ├─ 2. 按渠道筛选候选 tag
   │     stable     -> 只取无预发布后缀的 tag
   │     preview    -> 取正式版和 alpha 版，排除其他预发布类型
   │
-  ├─ 3. 逐个拉取候选 tag 的 update-manifest.json（直连 + 镜像）
+  ├─ 3. 逐个拉取候选 tag 的 update-manifest.json（直连 + 已选内置镜像）
   │     验签、校验 schema/tag/version/buildNumber/平台
   │
   ├─ 4. 取已验签候选中最高的构建号，与本机 buildNumber 比较
@@ -194,8 +196,7 @@ update-manifest.json  ── 版本号/构建号/渠道/资产名/大小/SHA-256
 
 1. 生成候选 URL 列表：
    - GitHub 直链：`https://github.com/SSBContestRunner/ssb_runner/releases/download/<tag>/<asset>`
-   - 镜像前缀：`https://gh-proxy.com/<直链>`、`https://ghfast.top/<直链>`、`https://gh.llkk.cc/<直链>`
-   - 可选自定义镜像（设置项）
+   - 用户选中镜像时，从源码内置列表查找对应的 HTTPS 前缀，拼接 GitHub 直链。未选中的镜像不参与探测、下载或重试。
 2. 逐个探测：连接超时 10 s、首字节超时 15 s；响应必须为 200/206。
 3. 选中后下载到 `.../update/<tag>/<asset>.part`，支持 HTTP Range 断点续传；镜像不支持 Range 时从头重下。
 4. 下载中监测速度：连续 10 s 低于 50 KB/s 视为劣化，保留 `.part` 并切换下一候选。
@@ -250,7 +251,7 @@ ready → 取消安装确认或定位文件 → ready
 | Windows 便携 ZIP | 非 Inno 安装 | `-windows.zip` | 定位 ZIP | 手动解压到新目录 |
 | Linux AppImage | `APPIMAGE` 环境变量 | `.AppImage` | 替换文件并自动重启 | 需可写 |
 | Linux 便携 ZIP | 非 dpkg/AppImage | `.zip` | 定位 ZIP | 手动解压到新目录 |
-| Linux deb | `dpkg -S` 判定 | `.deb` | 调起系统授权/安装器 | `pkexec` / 软件中心，不做无提示提权 |
+| Linux deb | `dpkg -S` 判定 | `.deb` | 打开系统安装器 | 授权由系统安装器处理 |
 | macOS | 固定 | `.dmg` | **不安装，Finder 定位 DMG** | `open -R <dmg>`，用户手动安装 |
 
 ### 5.2 Windows（Inno Setup）
@@ -296,7 +297,7 @@ Filename: "{app}\ssb_runner.exe"; Flags: nowait; Check: WizardSilent
   ```
   若目标不可写，提示用户手动替换或改用 deb。
 - **便携 ZIP** 与 Windows 便携版相同，仅定位已校验的文件。
-- **deb**：检测 `/usr/bin/ssb-runner` 或 `dpkg -S` 归属；用户确认后默认“打开系统安装器”（`xdg-open`），高级设置可启用 `pkexec dpkg -i <deb>`。不做无提示提权，不静默 `sudo`。
+- **deb**：用 `dpkg -S` 查询实际可执行文件归属并确认包名为 `ssb-runner`。用户确认后仅用 `xdg-open` 打开已校验的 deb 包，由系统安装器处理授权与安装。没有可用的安装器时定位文件。应用不调用 `pkexec` 或 `sudo`，也不提供提权安装开关。
 
 ### 5.4 macOS
 
@@ -353,8 +354,11 @@ lib/update/
 | `setting_update_auto_check` | bool | `true` | 自动检查 |
 | `setting_update_last_check_at` | int | 0 | 毫秒时间戳 |
 | `setting_update_skipped_tag` | string? | null | 跳过此版本 |
-| `setting_update_source_mode` | string | `auto` | `auto` / `github` / `mirror` |
-| `setting_update_custom_mirror` | string? | null | 自定义前缀（高级） |
+| `setting_update_mirror_id` | string? | null | 仅保存内置镜像 ID，空值表示 GitHub 直连 |
+
+**镜像列表硬编码在客户端源码中。** 仅由 `wafer-li` 维护镜像 ID、显示名称和 HTTPS 前缀。列表变更随新版客户端发布，不支持远程下发。
+
+检查更新和下载安装包共用这份列表。客户端只按 ID 查表，遇到未知或已移除的 ID 时恢复 GitHub 直连。忽略旧版 `setting_update_custom_mirror` 中的地址，禁止将设置值直接用作 URL。
 
 运行态（`update/state.json`，放在应用支持目录）：
 
@@ -409,6 +413,7 @@ lib/update/
 
 - 目标版本与包大小放在按钮的悬停提示、键盘焦点提示和无障碍名称中。键盘聚焦后可触发，训练输入框中的 Enter 不应误触更新。
 - 仅在「设置 → 系统 → 更新渠道」使用分段控件选择渠道。默认「正式版」仅接收正式发布，「预览版」还接收 alpha 版。选中后立即更新下方说明并重新筛选候选，不触发下载。
+- 「设置 → 系统 → 更新下载源」提供 GitHub 直连和内置镜像的单选列表。用户只能切换选项，不能添加、编辑或删除镜像，也没有 URL 输入框。
 - 设置还可提供自动检查、立即检查、上次检查结果、跳过版本与发布页。手动检查发现更新也同步到首页。跳过仅隐藏该版本，后续更高版本重新提示。
 - 五份 ARB 同步覆盖提示、进度、取消、校验、重试及平台操作。Web 更新横幅与渠道切换保持原样。
 
@@ -478,7 +483,8 @@ lib/update/
 - 渠道筛选：正式版排除所有预发布。预览版仅接收正式版和 alpha，覆盖两类各自构建号更高、仅有 alpha、切回正式版不降级的场景。
 - 清单解析与验签：正确签名通过；篡改一个字节失败；错误 keyId 失败；schemaVersion 不支持失败。
 - SHA-256 / size 校验：截断文件、错误 hash、空文件。
-- 镜像选择：首个超时切换第二个；206 续传；不支持 Range 时重下。
+- 镜像选择仅显示 GitHub 和内置选项。未选择镜像时只请求 GitHub，选择后仅允许在 GitHub 和所选镜像间切换。验证旧版自定义地址、伪造 ID 和已移除 ID 均不会触发对相应地址的请求。
+- 下载时验证超时切源、206 续传和不支持 Range 时从头重下。
 - 跳过版本与 24 小时节流逻辑。
 
 ### 9.2 集成测试
@@ -496,7 +502,7 @@ lib/update/
 | Windows Inno 安装版升级 | 用户确认后静默安装，新版本启动、版本号变化、设置与数据库保留、旧安装目录无残留 exe |
 | Windows / Linux 便携 ZIP | 校验通过后点击「定位 ZIP」，只选中文件，不退出应用或覆盖原目录 |
 | Linux AppImage 升级 | 用户确认后文件替换、可执行位保留、自动重启 |
-| Linux deb 升级 | 用户确认后正确识别安装形态、调起系统安装器或 pkexec |
+| Linux deb 升级 | 用户确认后仅打开系统安装器，无可用安装器时定位文件。确认应用不发起提权命令 |
 | macOS 定位 DMG | 首页点击更新，校验通过后点击「定位 DMG」，Finder 选中文件，不执行安装 |
 | 首页可见性 | 从未打开设置也能发现更新、开始下载、取消、重试及执行就绪操作。最小窗口下与音频告警、设置红点共存 |
 | 顶栏布局 | 在同一窗口、语言和字号下切换无更新、可下载、下载中、校验中、失败和就绪状态，品牌、版本号、比赛信息和工具图标的边界保持不变 |
@@ -519,27 +525,22 @@ lib/update/
 | P0 基础设施 | 清单 schema、签名工具、CI 上传清单/签名、prerelease 标志、tag 校验 | 每次 Release 带可验证清单 |
 | P1 检查与下载 | 更新模块、设置项、首页提示与手动下载、确认弹窗、代理支持、镜像切换、Windows Inno 安装 | Windows 可检查/下载并确认安装 |
 | P2 Linux | AppImage 替换、ZIP 定位、deb 识别与引导、helper 脚本 | Linux 可检查/下载并确认安装 |
-| P3 macOS 与增强 | macOS 首页手动下载与 Finder 定位；`ssbrunner.com` 清单镜像；自定义镜像；CI 升级冒烟 | macOS 可下载并定位 DMG，境内可达性提升 |
+| P3 macOS 与增强 | macOS 首页手动下载与 Finder 定位、境内网络实测、CI 升级冒烟 | macOS 可下载并定位 DMG，留存境内网络测试结果 |
 
 > 首个带更新器的版本无法由旧版本通过应用内更新升级，用户需手动安装一次；从该版本之后才能形成闭环。
 
 ---
 
-## 11. 待决策项
-
-已确定：
+## 11. 已确定的产品与发布决策
 
 - 顶栏在挑战奖杯左侧保留固定更新区。后台只检查，发现适用版本才显示「更新」，点击立即下载。
 - 渠道仅在系统设置中选择。默认「正式版」，「预览版」额外接收 alpha 版。
 - **安装另行确认**：校验通过后原位显示可用操作，不主动安装或退出。
 - **macOS 不做应用内安装**：点击后仅用 `open -R` 打开 DMG 所在位置，由用户手动安装。
-
-仍需确认：
-
-1. **是否将签名清单同步到 `ssbrunner.com`**：可显著降低对 GitHub 检查接口的依赖，但需要站点部署权限与 CI 上传通道。
-2. **默认镜像列表**：是否接受在客户端内置社区镜像（`gh-proxy.com`、`ghfast.top`、`gh.llkk.cc`）；镜像可能变更或下线，需可远程/手动更新。
-3. **Linux deb 是否允许 `pkexec` 自动安装**：涉及提权，建议默认关闭，只调起系统安装器。
-4. **签名密钥保管人**。确定离线备份、签名 Worker 部署和密钥轮换的责任人。
+- **官网同步**。首版不向 `ssbrunner.com` 同步签名清单，后续根据境内网络实测结果决定。
+- **镜像选择**。仅 `wafer-li` 维护硬编码在客户端源码中的镜像列表。用户只能选择 GitHub 直连或内置镜像，不能自行配置地址。
+- **Linux deb**。用户确认后仅打开系统安装器，应用不自行提权。
+- **生产签名**。`wafer-li` 负责保管生产签名密钥、离线加密备份、部署签名 Worker 和轮换密钥。详见[签名实施计划第 3.1 节](desktop-update-signing-plan.md#31-密钥与部署权限)。
 
 ---
 

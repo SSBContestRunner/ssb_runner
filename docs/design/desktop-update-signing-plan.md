@@ -12,7 +12,7 @@
 
 | 用户或维护者要确认的事 | 依据 | 信任边界 |
 |---|---|---|
-| 更新是否由项目授权 | 客户端内置公钥验证 ML-DSA-87 签名 | 下载源、镜像、缓存和远端声明的算法均不能新增信任 |
+| 更新是否由项目授权 | 客户端内置公钥验证 ML-DSA-87 签名 | 内置镜像只用于传输。下载源、缓存和远端声明的算法均不能新增信任 |
 | 下载内容是否与授权清单一致 | 逐包检查文件名、平台、架构、大小和 SHA-256 | 单独下载的校验表只适合比对内容 |
 | 文件由哪次构建产生 | [GitHub 构建来源证明](https://docs.github.com/en/actions/concepts/security/artifact-attestations) | 验证仓库、工作流、Tag 和提交，不能据此判断软件无漏洞 |
 | 发布资产是否与公布版本一致 | [不可变发布及其发布证明](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases) | 发布后锁定资产与 Tag，草稿阶段仍须复核 |
@@ -76,7 +76,8 @@
 
 生产签名使用独立 Cloudflare 账户下的专用 Worker，启用 [Workers Web Crypto](https://developers.cloudflare.com/changelog/post/2026-09-28-webcrypto-modern-algorithms/) 的 `webcrypto_modern_algorithms` 兼容标志。GitHub Actions 只提交清单和短期身份令牌，取回分离签名。桌面客户端无需连接 Worker。
 
-- **密钥保管**。维护者在可信设备生成专用 ML-DSA-87 密钥，离线加密备份，手动将紧凑的 PKCS#8 DER 编为 Base64 写入 [Worker Secret](https://developers.cloudflare.com/workers/configuration/secrets/)。注入前检查编码值符合单变量 5 KB 限制。记录 `keyId`、原始公钥指纹、保管人及启用版本，独立核对后将公钥编入客户端。生产、演练和测试使用不同的密钥、服务和授权配置。
+- **责任人**。`wafer-li` 负责生产签名密钥的保管、离线加密备份、签名 Worker 部署和密钥轮换。
+- **密钥保管**。`wafer-li` 在可信设备生成专用 ML-DSA-87 密钥，离线加密备份，手动将紧凑的 PKCS#8 DER 编为 Base64 写入 [Worker Secret](https://developers.cloudflare.com/workers/configuration/secrets/)。注入前检查编码值符合单变量 5 KB 限制。记录 `keyId`、原始公钥指纹、保管人及启用版本，独立核对后将公钥编入客户端。生产、演练和测试使用不同的密钥、服务和授权配置。
 - **部署隔离**。Worker 代码能读取 Secret，能修改其代码或绑定的人也可能取得私钥。签名服务单独审查、部署和审计。[Web 部署](../../.github/workflows/deploy-web.yml)使用的 `CLOUDFLARE_API_TOKEN` 无权访问签名账户，发布工作流也不持有该账户的部署凭据。私钥、种子和备份不得进入 GitHub Secrets、仓库、工作流、日志或产物。切换时移除旧 `UPDATE_SIGNING_KEY` 及读取路径。
 - **免费额度**。只使用 [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) 和 [D1 免费额度](https://developers.cloudflare.com/d1/platform/pricing/)。当前 Worker 每日上限 100,000 次请求，每次请求 CPU 上限 10 ms。超限、存储不可用或平台不支持所需算法时停止签名，不自动升级付费套餐或回退到 CI 本地签名。
 
