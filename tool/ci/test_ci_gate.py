@@ -833,9 +833,7 @@ class GateTest(unittest.TestCase):
         )
 
     def test_report_only_abandoned_task_is_reported_without_blocking(self) -> None:
-        plan = self.make_plan(
-            {"static_analysis", "test_and_coverage", "code_quality"}
-        )
+        plan = self.make_plan({"static_analysis", "test_and_coverage", "code_quality"})
         env = self.make_env(plan, {"code_quality": "abandoned"})
         env["GROUP_RESULT_QUALITY"] = "abandoned"
         evaluation = self.evaluate(plan, env=env)
