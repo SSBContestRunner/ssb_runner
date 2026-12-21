@@ -29,11 +29,32 @@ class SharePosterLogo {
 @visibleForTesting
 Future<ByteData> Function(String key)? debugSharePosterLogoLoader;
 
-Future<ui.Image>? _posterLogoFuture;
+ui.Image? _posterLogoImage;
+Future<ui.Image>? _posterLogoPending;
 
 /// Loads and caches the bundled brand mark for the preview and PNG export.
-Future<ui.Image> loadSharePosterLogo() {
-  return _posterLogoFuture ??= _loadSharePosterLogo();
+///
+/// Only a successful decode is cached, so a failed load is retried by the
+/// next caller instead of replaying the error. Each call returns a future
+/// created in the caller's zone; the cache stores the decoded image instead
+/// of a shared future.
+Future<ui.Image> loadSharePosterLogo() async {
+  final cached = _posterLogoImage;
+  if (cached != null) {
+    return cached;
+  }
+  final request = _posterLogoPending ??= _loadSharePosterLogo();
+  try {
+    final image = await request;
+    if (identical(_posterLogoPending, request)) {
+      _posterLogoImage = image;
+    }
+    return image;
+  } finally {
+    if (identical(_posterLogoPending, request)) {
+      _posterLogoPending = null;
+    }
+  }
 }
 
 Future<ui.Image> _loadSharePosterLogo() async {
@@ -67,7 +88,8 @@ Future<SharePosterLogo?> tryLoadSharePosterLogo() async {
 /// Clears the cached brand mark so tests can exercise a fresh load.
 @visibleForTesting
 void resetSharePosterLogoForTesting() {
-  _posterLogoFuture = null;
+  _posterLogoImage = null;
+  _posterLogoPending = null;
   debugSharePosterLogoLoader = null;
 }
 

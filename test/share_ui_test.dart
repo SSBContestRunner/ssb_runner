@@ -48,6 +48,8 @@ void main() {
         InMemorySharedPreferencesAsync.empty();
   });
 
+  tearDown(resetSharePosterLogoForTesting);
+
   group('SharePosterPainter', () {
     test('QR keeps a four-module quiet zone at low error correction', () {
       // A 17-byte URL fits a 21x21 symbol only at the low correction level.
@@ -146,13 +148,53 @@ void main() {
       expect(withLogo.shouldRepaint(sameLogo), isFalse);
     });
 
-    test('logo loading failure propagates and reset allows a retry', () async {
+    test('logo loading failure propagates and allows a retry', () async {
       resetSharePosterLogoForTesting();
       debugSharePosterLogoLoader = (_) async => throw StateError('missing');
       await expectLater(loadSharePosterLogo(), throwsStateError);
-      resetSharePosterLogoForTesting();
+      debugSharePosterLogoLoader = null;
       final logo = await loadSharePosterLogo();
       expect(logo.width, 512);
+    });
+
+    test('concurrent logo loads share one in-flight request', () async {
+      resetSharePosterLogoForTesting();
+      var loadCount = 0;
+      debugSharePosterLogoLoader = (key) {
+        loadCount += 1;
+        return rootBundle.load(key);
+      };
+      final first = loadSharePosterLogo();
+      final second = loadSharePosterLogo();
+      expect(loadCount, 1);
+      final images = await Future.wait([first, second]);
+      expect(identical(images[0], images[1]), isTrue);
+      expect(loadCount, 1);
+    });
+
+    test('reset during an in-flight load discards the stale result', () async {
+      resetSharePosterLogoForTesting();
+      final gate = Completer<ByteData>();
+      debugSharePosterLogoLoader = (_) => gate.future;
+      final staleLoad = loadSharePosterLogo();
+      resetSharePosterLogoForTesting();
+
+      var laterLoads = 0;
+      debugSharePosterLogoLoader = (key) {
+        laterLoads += 1;
+        return rootBundle.load(key);
+      };
+      final freshLoad = loadSharePosterLogo();
+      gate.complete(await rootBundle.load('assets/logo/logo_mark.png'));
+
+      final staleImage = await staleLoad;
+      final freshImage = await freshLoad;
+      expect(laterLoads, 1);
+      expect(identical(staleImage, freshImage), isFalse);
+
+      debugSharePosterLogoLoader = (_) async =>
+          throw StateError('stale result poisoned the cache');
+      expect(await loadSharePosterLogo(), same(freshImage));
     });
 
     test('renders deterministic 1080x1440 PNGs in light and dark themes across all locales', () async {
