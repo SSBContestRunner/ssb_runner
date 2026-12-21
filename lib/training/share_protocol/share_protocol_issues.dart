@@ -1,0 +1,106 @@
+import 'share_json_node.dart';
+import 'share_protocol_context.dart';
+import 'share_protocol_limits.dart';
+import 'share_protocol_models.dart';
+import 'share_protocol_schema.dart';
+
+/// Maps non-fatal lexer issues to protocol diagnostics with operation scope.
+abstract final class ShareIssueApplier {
+  /// Applies all lexer [issues] collected while parsing one root object.
+  static void apply(ShareReadContext ctx, List<ShareJsonIssue> issues) {
+    for (final issue in issues) {
+      if (issue.path.contains('/x')) continue;
+      ctx.lexerPaths.add(issue.path);
+      if (issue.reason != 'duplicate') continue;
+    }
+    for (final issue in issues) {
+      if (issue.path.contains('/x')) continue;
+      _applyOne(ctx, issue);
+    }
+  }
+
+  static void _applyOne(ShareReadContext ctx, ShareJsonIssue issue) {
+    final element = ctx.elementForPath(issue.path);
+    if (element == null) {
+      final diag = ShareProtocolDiagnostic(
+        issue.path,
+        issue.reason,
+        ShareProtocolLimits.operationKeys,
+      )..invalidates = true;
+      ctx.addDiag(diag);
+      return;
+    }
+    final diag = _buildDiagnostic(ctx, element, issue);
+    ctx.addDiag(diag, element);
+  }
+
+  static ShareProtocolDiagnostic _buildDiagnostic(
+    ShareReadContext ctx,
+    ShareProtocolElement element,
+    ShareJsonIssue issue,
+  ) {
+    final affected = _affectedFor(ctx, element, issue);
+    final diag = ShareProtocolDiagnostic(issue.path, issue.reason, affected)
+      ..invalidates = true
+      ..supportImpact = true;
+    return diag;
+  }
+
+  static List<String> _affectedFor(
+    ShareReadContext ctx,
+    ShareProtocolElement element,
+    ShareJsonIssue issue,
+  ) {
+    if (issue.reason == 'duplicate') {
+      final dataPath = '${element.path}/d';
+      if (issue.path == dataPath || issue.path == element.path) {
+        return ctx.duplicateDataOps(element.typeId);
+      }
+      return ctx.necessaryOps(element.typeId);
+    }
+    final spec = _fieldSpecFor(element, issue.path);
+    if (issue.reason == 'limit') {
+      if (spec != null && spec.type == 'string') {
+        return ctx.orderedOps(
+          spec.affectedOperations.where((op) => op != 'forward'),
+        );
+      }
+      return ctx.necessaryOps(element.typeId);
+    }
+    if (spec != null) {
+      if (spec.type == 'int') return _intMalformedOps(ctx, element.typeId);
+      if (spec.type == 'string' || spec.type == 'bool') {
+        return ctx.orderedOps(
+          spec.affectedOperations.where((op) => op != 'forward'),
+        );
+      }
+    }
+    return ctx.necessaryOps(element.typeId);
+  }
+
+  static ShareProtocolFieldSpec? _fieldSpecFor(
+    ShareProtocolElement element,
+    String path,
+  ) {
+    final prefix = '${element.path}/d/';
+    if (!path.startsWith(prefix)) return null;
+    final key = path.substring(prefix.length).replaceAll('/', '.');
+    return ShareProtocolSchema.field(element.typeId, key);
+  }
+
+  static List<String> _intMalformedOps(
+    ShareReadContext ctx,
+    String typeId,
+  ) {
+    return switch (typeId) {
+      'r' => ctx.orderedOps(<String>[
+        'savePoster',
+        if (ctx.hasChallengeElement) 'c',
+      ]),
+      'o' || 'v' || 'p' => <String>['view'],
+      's' => <String>['s', 'c'],
+      'c' => <String>['c'],
+      _ => <String>['d', 's', 'c'],
+    };
+  }
+}

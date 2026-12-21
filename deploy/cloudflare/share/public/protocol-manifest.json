@@ -6,9 +6,10 @@
       "/i18n_shared.generated.js",
       "/inflate.js",
       "/protocol.generated.js",
-      "/qr.js"
+      "/qr.js",
+      "/share_protocol.js"
     ],
-    "sha256": "cbab4a1f61c60aafdd5e607983a5810b27090b1aaada41886b07630003781e07"
+    "sha256": "b2d4e8496f70908d61c662a6adc739a2e5b93183db5910d77ee27c4cadb75232"
   },
   "manifestVersion": 1,
   "protocolData": {
@@ -20,7 +21,7 @@
   "scripts": [
     {
       "path": "app.js",
-      "sha256": "30658b6be2ee213a3df084ced6c15149bdca1b6fa6456b6d37134502451700ff"
+      "sha256": "8920632e02055b64fc0adaf747b022fdaa25352e639be4dfcd2cc6019dc93a46"
     },
     {
       "path": "i18n_shared.generated.js",
@@ -28,7 +29,7 @@
     },
     {
       "path": "inflate.js",
-      "sha256": "0af5bc021fd82a618814ad718ba1c9fca51bd908f8f278d0e10bbee199237c7a"
+      "sha256": "bbf047e663e462191e0eddf3851aa878bc4e7a10eb38e929a9c0310c2dc4b4eb"
     },
     {
       "path": "protocol.generated.js",
@@ -37,6 +38,10 @@
     {
       "path": "qr.js",
       "sha256": "470d0c3095c366cf10f45de33f067cfb9739f1dfac5ccf04c1840993dc10cb64"
+    },
+    {
+      "path": "share_protocol.js",
+      "sha256": "37cec58ea93c5467d2c255ab7d7a605ff7f7b5a27e64040d8eea8a4a051d56c9"
     }
   ]
 }
