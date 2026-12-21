@@ -57,6 +57,19 @@ class _DisabledAudioEngine implements AudioEngine {
   Future<void> stopNoiseBed() async {}
 }
 
+/// Records the background warm-up Future that [ContestManager.startContest]
+/// fires without awaiting so the test can wait for that exact operation.
+class _TrackingAudioLoader extends AudioLoader {
+  Future<void>? warmUpFuture;
+
+  @override
+  Future<void> warmUp(AudioWarmUpRequest request) {
+    final future = super.warmUp(request);
+    warmUpFuture = future;
+    return future;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -99,7 +112,10 @@ void main() {
           'DL1BBB',
         ]);
       final dxccManager = DxccManager(database: db);
-      final audioLoader = AudioLoader();
+      final audioLoader = _TrackingAudioLoader();
+      addTearDown(() async {
+        await audioLoader.warmUpFuture;
+      });
       final audioPlayer = AudioPlayer(engine: _DisabledAudioEngine());
       addTearDown(audioPlayer.stopPlay);
 
@@ -130,12 +146,16 @@ void main() {
       final state = running.currentState as WaitingCallCopy;
       expect(state.pileupCallsigns.length, greaterThanOrEqualTo(3));
 
-      // Wait for the concurrent background audio warm-up triggered by
-      // startContest() to settle without stalling the event loop.
-      final deadline = DateTime.now().add(const Duration(seconds: 15));
-      while (audioLoader.warmingUp.value && DateTime.now().isBefore(deadline)) {
-        await Future<void>.delayed(const Duration(milliseconds: 25));
-      }
+      // Await the warm-up Future that startContest() fired without awaiting
+      // instead of polling a flag that can still be false before the manifest
+      // await yields. The tear-down above also settles it on an early failure.
+      final warmUp = audioLoader.warmUpFuture;
+      expect(
+        warmUp,
+        isNotNull,
+        reason: 'startContest must start the background audio warm-up',
+      );
+      await warmUp!.timeout(const Duration(seconds: 15));
       expect(audioLoader.warmingUp.value, isFalse);
 
       final reviewFuture = contestManager.reviewStream.first;

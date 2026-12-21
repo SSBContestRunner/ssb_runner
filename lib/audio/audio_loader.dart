@@ -238,41 +238,52 @@ class AudioLoader {
   Future<void> warmUp(AudioWarmUpRequest request) async {
     final stopwatch = Stopwatch()..start();
     final accents = request.accentDirs.toList();
-
-    // The (Voice Pack or AssetManifest) index filters paths that do not exist,
-    // replacing the old per-accent burst of 17 guaranteed 404s.
-    final available = await availableVoiceAssetPaths();
-    final canonical = _warmUpCanonical(accents, request.phonicType, available);
-    if (canonical.isEmpty) {
-      return;
-    }
-
     final generation = ++_warmUpGeneration;
+    // Set the chip before the manifest await: callers that observe
+    // `warmingUp` must not mistake an in-flight warm-up for an idle one.
     _setWarmingUp(generation, request.progress, value: true);
-    final busyAtStart = request.progress.isPlaying?.call() ?? false;
-    final concurrency = _warmUpConcurrency(
-      request.concurrency,
-      busy: busyAtStart,
-    );
-    final paced = await _loadWarmUpPaced(
-      canonical,
-      concurrency,
-      request.progress,
-      generation,
-    );
 
-    log.info(
-      'audio warm-up finished',
-      tag: 'audio',
-      fields: <String, Object?>{
-        'accents': accents.join(','),
-        'clips': canonical.length,
-        'durMs': stopwatch.elapsedMilliseconds,
-        'stage': request.progress.stage,
-        'concurrency': concurrency,
-        'throttled': busyAtStart || paced,
-      },
-    );
+    try {
+      // The (Voice Pack or AssetManifest) index filters paths that do not
+      // exist, replacing the old per-accent burst of 17 guaranteed 404s.
+      final available = await availableVoiceAssetPaths();
+      final canonical = _warmUpCanonical(
+        accents,
+        request.phonicType,
+        available,
+      );
+      if (canonical.isEmpty) {
+        return;
+      }
+
+      final busyAtStart = request.progress.isPlaying?.call() ?? false;
+      final concurrency = _warmUpConcurrency(
+        request.concurrency,
+        busy: busyAtStart,
+      );
+      final paced = await _loadWarmUpClips(
+        canonical,
+        concurrency,
+        request.progress.isPlaying,
+      );
+
+      log.info(
+        'audio warm-up finished',
+        tag: 'audio',
+        fields: <String, Object?>{
+          'accents': accents.join(','),
+          'clips': canonical.length,
+          'durMs': stopwatch.elapsedMilliseconds,
+          'stage': request.progress.stage,
+          'concurrency': concurrency,
+          'throttled': busyAtStart || paced,
+        },
+      );
+    } finally {
+      // Clear the chip only after the finished log so observing false means
+      // the warm-up (and its observable side effects) has fully settled.
+      _setWarmingUp(generation, request.progress, value: false);
+    }
   }
 
   /// Effective upload concurrency: serial while a voice is audible.
@@ -291,20 +302,6 @@ class AudioLoader {
   }) {
     if (progress.reportProgress && _warmUpGeneration == generation) {
       warmingUp.value = value;
-    }
-  }
-
-  /// Runs the clip loop and always clears the progress chip afterwards.
-  Future<bool> _loadWarmUpPaced(
-    Set<String> canonical,
-    int concurrency,
-    AudioWarmUpProgress progress,
-    int generation,
-  ) async {
-    try {
-      return await _loadWarmUpClips(canonical, concurrency, progress.isPlaying);
-    } finally {
-      _setWarmingUp(generation, progress, value: false);
     }
   }
 
