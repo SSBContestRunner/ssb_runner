@@ -458,6 +458,20 @@ class PlannerTest(unittest.TestCase):
             "path_filter_no_match",
         )
 
+    def test_queue_parent_is_a_diff_boundary_only(self) -> None:
+        target = self.fixture.initial
+        self.fixture.push_main(target)
+        parent = self.fixture.commit_files(target, {"lib/x.dart": "void f() {}"})
+        head = self.fixture.commit_files(parent, {"README.md": "docs"})
+        plan = self.plan(
+            "merge_group", self.fixture.merge_group_event(parent, head), event_sha=head
+        )
+        self.assertFalse(plan["fallback"])
+        self.assertEqual(plan["trusted_sha"], target)
+        self.assertEqual(set(plan["changed_paths"]), {"lib/x.dart", "README.md"})
+        self.assertTrue(plan["tasks"]["compile_macos"]["execute"])
+        self.assertFalse(plan["tasks"]["validate_packaging_macos"]["execute"])
+
     def test_merge_group_rebuilt_docs_only_candidate_skips_tasks(self) -> None:
         base = self.fixture.initial
         self.fixture.push_main(base)

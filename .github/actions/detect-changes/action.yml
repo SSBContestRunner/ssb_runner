@@ -76,7 +76,6 @@ runs:
         EVENT_SHA: ${{ github.sha }}
         EVENT_REF: ${{ github.ref }}
         PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         PUSH_BEFORE: ${{ github.event.before }}
         PLAN_DIR: ${{ inputs.plan_dir }}
         GITHUB_WORKSPACE: ${{ github.workspace }}
@@ -88,7 +87,9 @@ runs:
             trusted="${PR_BASE_SHA:-$EVENT_SHA}"
             ;;
           merge_group)
-            trusted="${MERGE_GROUP_BASE_SHA:-$EVENT_SHA}"
+            # A queue parent may be another unmerged candidate.
+            git fetch --no-tags --depth=1 origin refs/heads/main
+            trusted=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
             ;;
           push)
             trusted="${PUSH_BEFORE:-$EVENT_SHA}"
@@ -110,6 +111,10 @@ runs:
           git archive "$trusted" tool/ci .github/ci | tar -x -C "$trusted_dir"
           trusted_args=(--trusted-sha "$trusted")
         else
+          if [ "$EVENT_NAME" = merge_group ]; then
+            echo "::error::Missing trusted queue policy on main."
+            exit 1
+          fi
           # Rollout bootstrap: the trusted base predates this policy. Never
           # trust a candidate's skip decision; mint a full conservative plan
           # so every applicable check runs until the policy is on the base.
