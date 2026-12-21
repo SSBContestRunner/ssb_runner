@@ -381,7 +381,14 @@ jobs:
               out.parent.mkdir(parents=True, exist_ok=True)
               out.write_text(
                   json.dumps(
-                      {"tasks": results, "recovered": recovered},
+                      {
+                          "schema_version": 1,
+                          "sha": os.environ["GITHUB_SHA"],
+                          "run_id": os.environ["GITHUB_RUN_ID"],
+                          "attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+                          "tasks": results,
+                          "recovered": recovered,
+                      },
                       separators=(",", ":"),
                   )
                   + "\n",

@@ -804,7 +804,9 @@ def _comparison_for_event(
             result["fallback_reason"] = "missing_merge_group_base_or_head_sha"
             return result
         try:
-            target_sha = resolve_branch_sha(repo, target_branch, allow_fetch)
+            target_sha = context.get("pinned_target") or resolve_branch_sha(
+                repo, target_branch, allow_fetch
+            )
         except GitError as error:
             result["fallback"] = True
             result["fallback_reason"] = f"target_branch_unresolved: {error}"
@@ -822,11 +824,17 @@ def _comparison_for_event(
         try:
             base_in_target = is_ancestor(repo, base_sha, target_sha, allow_fetch)
             base_in_head = is_ancestor(repo, base_sha, head_sha, allow_fetch)
+            # A stacked queue parent may extend main without being merged yet.
+            stacked = (
+                not base_in_target
+                and base_in_head
+                and is_ancestor(repo, target_sha, base_sha, allow_fetch)
+            )
         except GitError as error:
             result["fallback"] = True
             result["fallback_reason"] = f"merge_group_ancestry_failed: {error}"
             return result
-        if not base_in_target:
+        if not base_in_target and not stacked:
             result["fallback"] = True
             result["fallback_reason"] = "merge_group_base_not_in_target_history"
             return result
@@ -1130,6 +1138,8 @@ def build_plan(
         if isinstance(parsed, dict):
             payload = parsed
     context = _event_context(event_name, payload, event_sha, ref_argument)
+    if event_name == "merge_group" and trusted_sha_override:
+        context["pinned_target"] = trusted_sha_override
     if force_full:
         comparison = {
             "paths": [],
@@ -1173,7 +1183,9 @@ def build_plan(
         include_macos=include_macos,
     )
     trusted_sha = ""
-    if event_name == "pull_request" or event_name == "merge_group":
+    if event_name == "merge_group":
+        trusted_sha = comparison["target_sha"]
+    elif event_name == "pull_request":
         trusted_sha = context["base_sha"]
     elif event_name == "push":
         trusted_sha = context["before"]

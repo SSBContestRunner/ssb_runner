@@ -65,11 +65,12 @@ jobs:
           candidates = []
           for status in ("queued", "in_progress"):
               code, payload = api_get(
-                  f"/repos/{repo}/actions/runs"
+                  f"/repos/{repo}/actions/workflows/ci.yml/runs"
                   f"?event=merge_group&status={status}&per_page=100"
               )
-              if code == 200:
-                  candidates.extend(payload.get("workflow_runs", []))
+              if code != 200:
+                  raise RuntimeError(f"Cannot list CI runs: HTTP {code}")
+              candidates.extend(payload.get("workflow_runs", []))
 
           seen: set[int] = set()
           for run in candidates:
@@ -87,11 +88,13 @@ jobs:
               ref_code, _ = api_get(
                   f"/repos/{repo}/git/ref/heads/{quote(branch, safe='/')}"
               )
-              if ref_code != 404:
+              if ref_code == 200:
                   continue
+              if ref_code != 404:
+                  raise RuntimeError(f"Cannot verify queue ref: HTTP {ref_code}")
               cancel_url = (
                   f"https://api.github.com/repos/{repo}/actions/runs/"
-                  f"{run_id}/cancellation"
+                  f"{run_id}/cancel"
               )
               try:
                   with urlopen(
@@ -100,7 +103,7 @@ jobs:
                   ):
                       print(f"Cancelled orphaned merge_group run {run_id} ({branch})")
               except HTTPError as exc:
-                  if exc.code in {404, 409}:
+                  if exc.code == 409:
                       print(
                           f"Run {run_id} already finished or cancelled "
                           f"(HTTP {exc.code})"

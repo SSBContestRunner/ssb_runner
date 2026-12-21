@@ -91,6 +91,14 @@ Gate 用受信任的任务清单校验计划的完整性，不能只遍历上游
 
 [GitHub Actions 的依赖上下文](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#needs-context)只暴露直接依赖。[可复用工作流](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)需要显式返回结果。若打包拆成子工作流，子工作流的汇总任务必须逐一核对契约与三个平台，返回覆盖的任务 ID 和结果。父 Gate 同时校验调用结论和返回清单。整个子工作流仅在计划明确允许其全部任务跳过时才能跳过，纯文档场景不为子流程启动额外汇总 runner。
 
+### 4.1 队列基线和恢复协议的升级
+
+队列构建并发先设为 1。检测阶段固定受保护的 `main` 提交，从该版本提取策略、计划器和 Gate。队列父提交只用于计算差异。若父提交位于目标提交和候选提交之间，取父提交至候选、目标提交至候选的路径并集。无法证明范围时保留全量检查。
+
+macOS 主任务因未分配到 runner 而终止时，在同一运行内重试一次。恢复清单 v1 保留 `tasks` 和 `recovered`，增加 `schema_version`、`sha`、`run_id` 和 `attempt`。Gate 对照 GitHub 最新任务记录验证原任务未执行、取消原因和重试成功状态。部分重跑时按实际产出报告的任务尝试编号核验，不能直接套用 Gate 的重跑编号。证据缺失、读取失败或互相矛盾时阻止合并。
+
+变更协议先合入兼容旧格式和新格式的读取器，再让生产方发送新格式。仅新增可忽略字段时保留旧字段及其语义。发布前用两组工作流的真实报告脚本回放成功恢复、错误身份、人工取消和失败重试，确认已部署的读取器仍能处理新的报告。
+
 ## 5. 迁移与回滚
 
 截至基线版本，`main` 的 [main-invariants](https://github.com/SSBContestRunner/ssb_runner/rules/6116566) 要求第 1 节的 10 项 GitHub Actions 检查，[main-pr-gate](https://github.com/SSBContestRunner/ssb_runner/rules/29964383) 管理合并队列。目标只收敛前者中的受管检查，保留检查来源、队列、签名、评审及其他分支保护。实施前重新核对实际规则并保存原配置。

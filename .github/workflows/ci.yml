@@ -182,6 +182,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
+      checks: read
     env:
       EVENT_NAME: ${{ github.event_name }}
       EXPECTED_SHA: ${{ github.sha }}
@@ -230,6 +232,42 @@ jobs:
         with:
           name: ci-group-packaging-${{ github.run_id }}
           path: ci-group-results/packaging
+
+      - name: Verify runner acquisition failure and retry
+        if: >-
+          always() && !cancelled() &&
+          (steps.download-compile-fallback.outcome == 'success' ||
+           steps.download-packaging-fallback.outcome == 'success')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100")
+          for group in compile packaging; do
+            file="$CI_GROUP_RESULTS_DIR/$group/results.json"
+            [[ -f "$file" ]] || continue
+            if [[ "$group" == compile ]]; then
+              task=compile_macos
+              primary='Compile / Compile (macos)'
+            else
+              task=validate_packaging_macos
+              primary='Packaging Verification / Validate packaging (macos)'
+            fi
+            id=$(jq -er --arg task "$task" --arg name "$primary" --argjson jobs "$jobs" '
+              . as $manifest |
+              select(.schema_version == 1 and .sha == env.GITHUB_SHA and
+                     .run_id == env.GITHUB_RUN_ID and .recovered == [$task] and
+                     .tasks[$task] == "success") |
+              def job($n): [$jobs.jobs[] | select(.name == $n)] |
+                select(length == 1) | .[0] |
+                select((.run_attempt | tostring) == $manifest.attempt);
+              job($name + " retry") | select(.conclusion == "success") |
+              job($name) | select(.conclusion == "cancelled" and
+                .runner_id == 0 and .steps == []) | .id' "$file")
+            gh api "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" |
+              jq -e 'any(.[]; .message | contains("The job was not acquired by Runner of type hosted"))'
+          done
 
       - name: Enforce CI Gate
         if: always() && !cancelled()
