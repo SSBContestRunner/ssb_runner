@@ -28,7 +28,11 @@ String obtainRstAudioFileName({
 }
 
 Future<Uint8List> loadAssetsPcmData(String filePath) async {
-  final canonical = await _canonicalAssetPath(filePath);
+  final epoch = _cacheEpoch;
+  final canonical = await _canonicalAssetPath(filePath, epoch);
+  if (epoch != _cacheEpoch) {
+    return Uint8List(0);
+  }
   if (canonical == null) {
     _requestCount++;
     return Uint8List(0);
@@ -45,14 +49,18 @@ Future<Uint8List> loadAssetsPcmData(String filePath) async {
   if (_inFlight.containsKey(canonical)) {
     _hitCount++;
   }
-  return await _loadShared(canonical);
+  return await _loadShared(canonical, epoch);
 }
 
 /// Loads a clip without the global accent fallback, so callers can run their
 /// own fallback chain (the QSO replay RST does this).
 Future<Uint8List> loadExactAssetsPcmData(String filePath) async {
+  final epoch = _cacheEpoch;
   _requestCount++;
   final available = await availableVoiceAssetPaths();
+  if (epoch != _cacheEpoch) {
+    return Uint8List(0);
+  }
   if (available != null && !available.contains(filePath)) {
     return Uint8List(0);
   }
@@ -67,7 +75,7 @@ Future<Uint8List> loadExactAssetsPcmData(String filePath) async {
   if (_inFlight.containsKey(filePath)) {
     _hitCount++;
   }
-  return await _loadShared(filePath);
+  return await _loadShared(filePath, epoch);
 }
 
 /// Aggregate fetch/decode counters for the latency log.
@@ -114,15 +122,19 @@ void resetAudioLoadStats() {
   _decodeMicros = 0;
 }
 
+int _cacheEpoch = 0;
+
 /// Test hook: clears the process-wide caches and optionally shrinks the LRU.
 @visibleForTesting
 void resetAudioCachesForTest({int maxClips = 640}) {
+  _cacheEpoch++;
   _pcmCache.clear();
   _inFlight.clear();
   _canonicalPathCache.clear();
   _availablePathsFuture = null;
   _maxCachedClips = maxClips;
   resetAudioLoadStats();
+  rootBundle.clear();
 }
 
 /// Available voice clips as accent-relative paths (`US/ICAO/A.mp3`), or null
@@ -154,7 +166,7 @@ Future<Set<String>?>? _availablePathsFuture;
 
 /// Resolves the real asset path once: a missing clip is rewritten to the same
 /// fallback the loader used to discover by failing an HTTP request.
-Future<String?> _canonicalAssetPath(String filePath) async {
+Future<String?> _canonicalAssetPath(String filePath, int epoch) async {
   final mapped = _canonicalPathCache[filePath];
   if (mapped != null) {
     return mapped.isEmpty ? null : mapped;
@@ -164,7 +176,9 @@ Future<String?> _canonicalAssetPath(String filePath) async {
   final resolved = available == null
       ? filePath
       : _canonicalize(filePath, available);
-  _canonicalPathCache[filePath] = resolved ?? '';
+  if (epoch == _cacheEpoch) {
+    _canonicalPathCache[filePath] = resolved ?? '';
+  }
   return resolved;
 }
 
@@ -212,41 +226,51 @@ void _rememberPcm(String filePath, Uint8List pcm) {
   _pcmCache[filePath] = pcm;
 }
 
-Future<Uint8List> _loadShared(String canonicalPath) {
+Future<Uint8List> _loadShared(String canonicalPath, int epoch) {
   final existing = _inFlight[canonicalPath];
   if (existing != null) {
     return existing;
   }
-  final future = _loadCanonicalBytes(canonicalPath);
+  final future = _loadCanonicalBytes(canonicalPath, epoch);
   _inFlight[canonicalPath] = future;
   return future.whenComplete(() {
+    if (epoch != _cacheEpoch) {
+      return;
+    }
     // The tracked future has completed; dropping the map entry is bookkeeping,
     // so its (already completed) value is intentionally discarded.
     _inFlight.remove(canonicalPath)?.ignore();
   });
 }
 
-Future<Uint8List> _loadCanonicalBytes(String filePath) async {
-  _loadCount++;
-  final fetchWatch = Stopwatch()..start();
-  Uint8List bytes;
+Future<Uint8List> _fetchCanonicalBytes(String filePath, int epoch) async {
   final packed = await voicePackRepository.loadClipBytes(filePath);
   if (packed != null) {
-    bytes = packed;
-  } else {
-    try {
-      bytes = Uint8List.sublistView(
-        await rootBundle.load('$_assetRoot/$filePath'),
-      );
-    } on Object catch (error, stackTrace) {
+    return packed;
+  }
+  try {
+    return Uint8List.sublistView(
+      await rootBundle.load('$_assetRoot/$filePath'),
+    );
+  } on Object catch (error, stackTrace) {
+    if (epoch == _cacheEpoch) {
       log.error(
         'audio asset missing',
         tag: 'audio',
         fields: <String, Object?>{'path': filePath},
         error: CaughtError(error, stackTrace),
       );
-      return Uint8List(0);
     }
+    return Uint8List(0);
+  }
+}
+
+Future<Uint8List> _loadCanonicalBytes(String filePath, int epoch) async {
+  _loadCount++;
+  final fetchWatch = Stopwatch()..start();
+  final bytes = await _fetchCanonicalBytes(filePath, epoch);
+  if (epoch != _cacheEpoch) {
+    return Uint8List(0);
   }
   fetchWatch.stop();
   _fetchMicros += fetchWatch.elapsedMicroseconds;
@@ -257,6 +281,9 @@ Future<Uint8List> _loadCanonicalBytes(String filePath) async {
 
   final decodeWatch = Stopwatch()..start();
   final pcm = await _decodeAsset(filePath, bytes);
+  if (epoch != _cacheEpoch) {
+    return pcm;
+  }
   decodeWatch.stop();
   _decodeMicros += decodeWatch.elapsedMicroseconds;
   _rememberPcm(filePath, pcm);

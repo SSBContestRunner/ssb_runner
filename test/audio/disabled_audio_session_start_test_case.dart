@@ -133,6 +133,11 @@ void main() {
         inputHandler: ContestInputHandler(),
       );
       final contestManager = ContestManager(contestDataManager: dataManager);
+      addTearDown(() async {
+        audioLoader.dispose();
+        await audioLoader.waitForWarmUp();
+        contestManager.dispose();
+      });
 
       final result = await contestManager.startContest().timeout(
         const Duration(seconds: 15),
@@ -157,11 +162,13 @@ void main() {
       );
       await warmUp!.timeout(const Duration(seconds: 15));
       expect(audioLoader.warmingUp.value, isFalse);
+      expect(AudioLoader.debugActiveWarmUpCount, 0);
 
       final reviewFuture = contestManager.reviewStream.first;
       contestManager.stopContest();
       await reviewFuture.timeout(const Duration(seconds: 10));
       expect(contestManager.isContestRunning, isFalse);
+      contestManager.dispose();
     },
   );
 }

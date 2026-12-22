@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ssb_runner/audio/audio_loader.dart';
 import 'package:ssb_runner/audio/payload_to_audio.dart';
 import 'package:ssb_runner/audio/pcm_to_wav.dart';
 import 'package:ssb_runner/logging/app_logger.dart';
@@ -34,6 +35,7 @@ void main() {
         .setMockMessageHandler('flutter/assets', null);
     installLogger(AppLogger.consoleOnly());
     resetAudioCachesForTest();
+    expect(AudioLoader.debugActiveWarmUpCount, 0);
   });
 
   bool logged(String needle) =>

@@ -461,6 +461,40 @@ void main() {
     expect(noiseBedPrewarmer.isPreparing || prepared?.audioSeed == 6, isTrue);
   });
 
+  test(
+    'stopContest cancels active warm-up and dispose cancels standby floor',
+    () async {
+      final cancelLoader = _TrackingCancelAudioLoader();
+      final trackedManager = ContestManager(
+        contestDataManager: ContestDataManager(
+          audio: ContestAudioPorts(
+            audioLoader: cancelLoader,
+            audioPlayer: AudioPlayer(engine: _SilentAudioEngine()),
+            appSettings: settings,
+          ),
+          storage: ContestStoragePorts(
+            appDatabase: database,
+            callsignLoader: callsignLoader,
+            dxccManager: dxccManager,
+          ),
+          inputHandler: ContestInputHandler(),
+        ),
+      );
+      addTearDown(trackedManager.dispose);
+
+      await trackedManager.startContest();
+      final cancelsAfterStart = cancelLoader.cancelCalls;
+      trackedManager.stopContest();
+      await pumpEventQueue();
+      expect(cancelLoader.cancelCalls, cancelsAfterStart + 1);
+
+      trackedManager.dispose();
+      expect(cancelLoader.cancelCalls, cancelsAfterStart + 2);
+      expect(noiseBedPrewarmer.isPreparing, isFalse);
+      expect(noiseBedPrewarmer.prepared, isNull);
+    },
+  );
+
   test('首题以轮次 0 和锁定音频种子派生随机延迟', () async {
     settings
       ..contestModeId = TrainingMode.pileup.id
@@ -752,6 +786,11 @@ PendingChallenge _challenge({String accentId = 'jp'}) =>
 /// Returns no asset bytes: audio is presentation only and an empty buffer is
 /// dropped by [AudioPlayer] before it reaches any engine.
 class _SilentAudioLoader extends AudioLoader {
+  new() : super(primeAssetIndex: false);
+
+  @override
+  Future<void> warmUp(AudioWarmUpRequest request) async {}
+
   @override
   Future<List<Uint8List>> loadCallsignPieces(
     String accentDir,
@@ -763,6 +802,16 @@ class _SilentAudioLoader extends AudioLoader {
     String accentDir,
     AudioPayload audioPayload,
   ) async => Uint8List(0);
+}
+
+class _TrackingCancelAudioLoader extends _SilentAudioLoader {
+  int cancelCalls = 0;
+
+  @override
+  void cancelWarmUp() {
+    cancelCalls++;
+    super.cancelWarmUp();
+  }
 }
 
 class _SilentAudioEngine implements AudioEngine {
@@ -803,10 +852,13 @@ class _SilentAudioEngine implements AudioEngine {
 }
 
 class _PileupManagerLoader extends AudioLoader {
-  new(this.tone);
+  new(this.tone) : super(primeAssetIndex: false);
 
   final Uint8List tone;
   final List<String> pieceCalls = <String>[];
+
+  @override
+  Future<void> warmUp(AudioWarmUpRequest request) async {}
 
   @override
   Future<Uint8List> loadAudio(

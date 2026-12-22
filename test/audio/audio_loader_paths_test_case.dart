@@ -23,6 +23,7 @@ void main() {
         .setMockMessageHandler('flutter/assets', null);
     installLogger(AppLogger.consoleOnly());
     resetAudioCachesForTest();
+    expect(AudioLoader.debugActiveWarmUpCount, 0);
   });
 
   bool logged(String needle) =>

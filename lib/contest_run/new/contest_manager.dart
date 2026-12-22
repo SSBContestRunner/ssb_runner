@@ -286,6 +286,8 @@ class ContestManager {
   /// periodic timers behind.
   void dispose() {
     contestTimer.stop();
+    audioLoader.cancelWarmUp();
+    cancelStandbyNoiseBedPrewarm();
     _questionMarks.dispose();
     unawaited(_contestRunIdStreamController.close());
     unawaited(_isContestRunningStreamController.close());
