@@ -4,7 +4,7 @@
 app_id: 367C747B-BCE1-4BB0-B8DD-F402E9056B64
 display_name: SSB Runner
 executable_name: ssb_runner.exe
-publisher_name: SSB Contest Runner
+publisher_name: SSB Contest Runner Dev Group
 publisher_url: https://ssbrunner.com/
 # 纯 per-user 安装，不弹 UAC；卸载同样只需当前用户权限。
 install_dir_name: "{localappdata}\\Programs\\SSB_Runner"

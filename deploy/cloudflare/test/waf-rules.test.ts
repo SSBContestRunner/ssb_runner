@@ -21,22 +21,6 @@ const edge = `(${scope}) and (http.request.method ne "POST" or
  not (http.request.headers["sec-fetch-site"][0] eq "same-origin") or not (${pairs}))`;
 const token = 'len(http.request.headers["x-turnstile-token"][0])';
 const header = `(${scope}) and not (${token} ge 20 and ${token} le 2048)`;
-const crawlerHosts = [
-  'ssbrunner.com',
-  'app.ssbrunner.com',
-  'nightly.ssbrunner.com',
-  's.ssbrunner.com',
-];
-const crawlerUserAgents = [
-  'claudebot',
-  'claude-web',
-  'claude-user',
-  'claude-searchbot',
-  'anthropic-ai',
-];
-const crawlerBlock = `(http.host in {"${crawlerHosts.join('" "')}"}) and (${crawlerUserAgents
-  .map((ua) => `lower(http.user_agent) contains "${ua}"`)
-  .join(' or ')})`;
 const limits = {
   characteristics: ['cf.colo.id', 'ip.src'],
   period: 10,
@@ -76,14 +60,14 @@ function checkRules(spec: ReturnType<typeof loadWafSpec>) {
   const rate = spec.phases.http_ratelimit;
   assert.equal(custom.free_plan_max_rules, 5);
   assert.equal(rate.free_plan_max_rules, 1);
-  assert.equal(custom.rules.length, 3);
+  assert.equal(custom.rules.length, 2);
   assert.equal(rate.rules.length, 1);
-  for (const [phase, ref, stage, expression] of [
-    [custom, 'ssb_crash_proxy_edge_filter', 'P0', edge],
-    [custom, 'ssb_crash_proxy_require_turnstile_header', 'P1', header],
-    [custom, 'ssb_block_anthropic_crawlers', 'P0', crawlerBlock],
-    [rate, 'ssb_crash_proxy_ip_rate_limit', 'P0', scope],
+  for (const [phase, name, stage, expression] of [
+    [custom, 'edge_filter', 'P0', edge],
+    [custom, 'require_turnstile_header', 'P1', header],
+    [rate, 'ip_rate_limit', 'P0', scope],
   ] as const) {
+    const ref = `ssb_crash_proxy_${name}`;
     const matches = phase.rules.filter((r: { ref: string }) => r.ref === ref);
     assert.equal(matches.length, 1, ref);
     const [{ description, expression: actual, ...fields }] = matches;
@@ -210,32 +194,6 @@ for (const phase of ['http_request_firewall_custom', 'http_ratelimit']) {
       reject((r) => {
         r.action = 'skip';
       });
-      if (ref === 'ssb_block_anthropic_crawlers') {
-        const crawlerEdits = [
-          [' in ', ' contains '],
-          [' and ', ' or '],
-          [' or ', ' and '],
-          ['contains', 'eq'],
-        ];
-        for (const host of crawlerHosts) {
-          for (const replacement of [
-            '',
-            '"other.example"',
-            `"${host}" "${host}"`,
-          ]) {
-            crawlerEdits.push([`"${host}"`, replacement]);
-          }
-        }
-        for (const ua of crawlerUserAgents) {
-          crawlerEdits.push([`"${ua}"`, '"other-bot"']);
-        }
-        for (const [from, to] of crawlerEdits) {
-          reject((r) => {
-            r.expression = r.expression.replace(from, to);
-          });
-        }
-        return;
-      }
       const edits = [
         [' in ', ' contains '],
         ['path eq', 'path contains'],
@@ -281,15 +239,12 @@ test('selectManagedRules supports P0-only rollout and strips internal stage fiel
   const customRules = spec.phases.http_request_firewall_custom.rules;
 
   const p0Only = selectManagedRules(customRules, { p0Only: true });
-  assert.equal(p0Only.length, 2);
-  assert.deepEqual(
-    p0Only.map((r: { ref: string }) => r.ref),
-    ['ssb_crash_proxy_edge_filter', 'ssb_block_anthropic_crawlers'],
-  );
-  assert.ok(p0Only.every((r: Record<string, unknown>) => !('stage' in r)));
+  assert.equal(p0Only.length, 1);
+  assert.equal(p0Only[0].ref, 'ssb_crash_proxy_edge_filter');
+  assert.equal('stage' in p0Only[0], false);
 
   const all = selectManagedRules(customRules, { p0Only: false });
-  assert.equal(all.length, 3);
+  assert.equal(all.length, 2);
   assert.ok(all.every((r: Record<string, unknown>) => !('stage' in r)));
 });
 

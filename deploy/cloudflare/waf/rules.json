@@ -21,14 +21,6 @@
           "description": "SSB Runner crash-proxy: require X-Turnstile-Token header before Worker",
           "action": "block",
           "expression": "(http.host in {\"app.ssbrunner.com\" \"nightly.ssbrunner.com\"} and http.request.uri.path eq \"/api/crash\") and not (len(http.request.headers[\"x-turnstile-token\"][0]) ge 20 and len(http.request.headers[\"x-turnstile-token\"][0]) le 2048)"
-        },
-        {
-          "ref": "ssb_block_anthropic_crawlers",
-          "stage": "P0",
-          "enabled": true,
-          "description": "SSB Runner No-Claude policy: block Anthropic/Claude crawlers and user-agents at the edge",
-          "action": "block",
-          "expression": "(http.host in {\"ssbrunner.com\" \"app.ssbrunner.com\" \"nightly.ssbrunner.com\" \"s.ssbrunner.com\"}) and (lower(http.user_agent) contains \"claudebot\" or lower(http.user_agent) contains \"claude-web\" or lower(http.user_agent) contains \"claude-user\" or lower(http.user_agent) contains \"claude-searchbot\" or lower(http.user_agent) contains \"anthropic-ai\")"
         }
       ]
     },

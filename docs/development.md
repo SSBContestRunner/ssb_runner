@@ -4,8 +4,6 @@
 
 # Development
 
-> **License & Contributing**: This repository uses a custom Source-Available Non-Commercial & No-Claude license ([LICENSE](../LICENSE)), NOT an OSI-approved Open Source license. Using Claude / Claude Code to read, analyze, or modify repository content is strictly prohibited. All Pull Requests are governed by the commercial-capable inbound license grant in [CONTRIBUTING.md](../CONTRIBUTING.md).
-
 ## Requirements
 
 - **Flutter 3.50.3 / Dart 3.14.3**, pinned in `.fvmrc`.
