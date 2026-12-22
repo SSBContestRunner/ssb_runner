@@ -69,12 +69,14 @@ Future<LeaderboardUiHarness> createUiHarness({
   LeaderboardPoolLoader? poolLoader,
   LeaderboardLatencyLoader? latencyLoader,
   RankedJournal? journal,
+  bool unconfiguredEndpoint = false,
 }) async {
   final harness = await createHarness(
     web: web,
     poolLoader: poolLoader,
     latencyLoader: latencyLoader,
     journalOverride: journal,
+    unconfiguredEndpoint: unconfiguredEndpoint,
   );
   addTearDown(harness.dispose);
   return LeaderboardUiHarness(harness);

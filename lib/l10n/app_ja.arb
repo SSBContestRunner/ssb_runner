@@ -682,6 +682,7 @@
   "leaderboardFailurePool": "現在利用できる問題パックがありません。",
   "leaderboardFailureStorage": "セキュアストレージが利用できないため、認証情報を保存できません。",
   "leaderboardFailurePoolBudget": "パックまたは予算を使い切りました。明日再度お試しください。",
+  "leaderboardFailureNotConfigured": "このビルドではオンラインリーダーボードが設定されていません。",
   "leaderboardNeedRecoveryCode": "リカバリーコードを入力してください。",
   "leaderboardDialogConfirm": "確認",
   "leaderboardCancel": "キャンセル",

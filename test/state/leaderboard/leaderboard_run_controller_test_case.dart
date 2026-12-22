@@ -7,6 +7,7 @@ import 'package:ssb_runner/contest_run/ranked/ranked_journal_events.dart';
 import 'package:ssb_runner/contest_run/ranked/ranked_precheck.dart';
 import 'package:ssb_runner/contest_run/ranked/ranked_ticket.dart';
 import 'package:ssb_runner/platform/leaderboard/leaderboard_http.dart';
+import 'package:ssb_runner/state/leaderboard/leaderboard_api_client.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_run_controller.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_types.dart';
 
@@ -119,6 +120,43 @@ void main() {
       expect(h.runState.phase, RankedRunPhase.failed);
       expect(h.runState.failure?.code, 'unauthorized');
       expect(h.api.calls, ['getMe']);
+    });
+
+    test(
+      'null endpoint fails prepare through the API failure branch',
+      () async {
+        final h = await createHarness(
+          apiOverride: LeaderboardApiClient(
+            http: FakeTransport(),
+            endpoint: null,
+          ),
+        );
+        addTearDown(h.dispose);
+        seedNativeCredentials(h.store);
+
+        await h.run.prepare();
+
+        expect(h.runState.phase, RankedRunPhase.failed);
+        expect(h.runState.failure?.api?.isEndpointNotConfigured, isTrue);
+        expect(h.runState.failure?.client, isNull);
+        expect(await h.pendingStore.readIssueAttemptId(), isNull);
+        expect(h.api.calls, isEmpty);
+      },
+    );
+
+    test('missing endpoint provider fails prepare safely', () async {
+      simulateUnconfiguredNativeEndpoint();
+      final h = await createHarness(unconfiguredEndpoint: true);
+      addTearDown(h.dispose);
+
+      await h.run.prepare();
+
+      expect(h.runState.phase, RankedRunPhase.failed);
+      expect(
+        h.runState.failure?.client,
+        LeaderboardClientFailure.endpointNotConfigured,
+      );
+      expect(h.api.calls, isEmpty);
     });
 
     test('consent is required before issuing a ticket', () async {

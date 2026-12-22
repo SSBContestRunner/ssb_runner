@@ -1,4 +1,5 @@
 // Grouped leaderboard UI test entry.
+// Includes the unconfigured-endpoint page, message and signed-out fallbacks.
 import 'package:flutter_test/flutter_test.dart';
 
 import 'leaderboard_account_tab_test_case.dart' as case0;

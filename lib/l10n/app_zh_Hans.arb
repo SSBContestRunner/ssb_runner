@@ -682,6 +682,7 @@
   "leaderboardFailurePool": "当前没有可用的题包。",
   "leaderboardFailureStorage": "系统安全存储不可用，拒绝保存凭据。",
   "leaderboardFailurePoolBudget": "题包或预算已耗尽，请明天再试。",
+  "leaderboardFailureNotConfigured": "当前构建未配置在线排行榜服务。",
   "leaderboardNeedRecoveryCode": "请输入恢复码。",
   "leaderboardDialogConfirm": "确认",
   "leaderboardCancel": "取消",

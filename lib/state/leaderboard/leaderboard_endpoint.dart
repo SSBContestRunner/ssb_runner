@@ -3,6 +3,18 @@ import 'package:ssb_runner/platform/capabilities.dart';
 /// How the API client authenticates and where requests are sent.
 enum LeaderboardAuthMode { webCookie, nativeBearer }
 
+/// Compile-time desktop endpoint definitions.
+///
+/// `String.fromEnvironment` only reliably reads `--dart-define` values when it
+/// is a `const` call with a literal name, which matters for AOT release
+/// builds. Keep these as top-level constants so the lookup stays `const`.
+const String _envLeaderboardApiBase = String.fromEnvironment(
+  'LEADERBOARD_API_BASE',
+);
+const String _envLeaderboardEntryBase = String.fromEnvironment(
+  'LEADERBOARD_ENTRY_BASE',
+);
+
 /// Endpoint configuration for the leaderboard API.
 ///
 /// Web builds use same-origin relative paths under `/api/lb/v1/`; the browser
@@ -24,20 +36,73 @@ class LeaderboardEndpoint {
     authMode: LeaderboardAuthMode.webCookie,
   );
 
-  /// Picks the configuration for the platform; [isWeb] exists for tests.
+  /// Like [tryForPlatform], but throws a descriptive [StateError] when the
+  /// native endpoint configuration is missing or invalid.
   factory forPlatform({bool? isWeb, Uri? apiBase, Uri? entryBase}) {
-    if (isWeb ?? PlatformCapabilities.isWeb) {
-      return LeaderboardEndpoint.web();
+    final endpoint = LeaderboardEndpoint.tryForPlatform(
+      isWeb: isWeb,
+      apiBase: apiBase,
+      entryBase: entryBase,
+    );
+    if (endpoint != null) {
+      return endpoint;
     }
-    final api =
-        apiBase ?? _configuredBase(_apiBaseDefine, debugApiBaseOverride);
-    final entry =
-        entryBase ?? _configuredBase(_entryBaseDefine, debugEntryBaseOverride);
+    final api = _configuredBase(
+      apiBase,
+      debugApiBaseOverride,
+      _envLeaderboardApiBase,
+    );
+    final entry = _configuredBase(
+      entryBase,
+      debugEntryBaseOverride,
+      _envLeaderboardEntryBase,
+    );
+    final invalid = <String>[
+      if (api == null) _apiBaseDefine,
+      if (entry == null) _entryBaseDefine,
+    ].join(', ');
+    throw StateError(
+      'leaderboard endpoint is not configured or invalid: $invalid must be an '
+      'absolute http(s) URI with a host',
+    );
+  }
+
+  factory _native(Uri api, Uri entry) {
     return LeaderboardEndpoint(
       apiBase: _normalizeBase(api),
       entryBase: _normalizeBase(entry),
       authMode: LeaderboardAuthMode.nativeBearer,
     );
+  }
+
+  /// Picks the configuration for the platform, or returns `null` when a
+  /// desktop build has no valid endpoint configuration.
+  ///
+  /// Web builds always use same-origin relative paths. Native builds fail
+  /// closed and never fall back to the Web origin when either base is missing
+  /// or invalid.
+  static LeaderboardEndpoint? tryForPlatform({
+    bool? isWeb,
+    Uri? apiBase,
+    Uri? entryBase,
+  }) {
+    if (isWeb ?? PlatformCapabilities.isWeb) {
+      return LeaderboardEndpoint.web();
+    }
+    final api = _configuredBase(
+      apiBase,
+      debugApiBaseOverride,
+      _envLeaderboardApiBase,
+    );
+    final entry = _configuredBase(
+      entryBase,
+      debugEntryBaseOverride,
+      _envLeaderboardEntryBase,
+    );
+    if (api == null || entry == null) {
+      return null;
+    }
+    return LeaderboardEndpoint._native(api, entry);
   }
 
   /// Relative base path shared by every Protocol v1 endpoint.
@@ -85,14 +150,28 @@ class LeaderboardEndpoint {
     return base.replace(path: '${base.path}/');
   }
 
-  static Uri _configuredBase(String define, String? override) {
-    final raw = override ?? String.fromEnvironment(define);
-    if (raw.isEmpty) {
-      throw StateError(
-        'leaderboard endpoint is not configured: pass a base URI or define '
-        '$define',
-      );
+  static Uri? _configuredBase(Uri? explicit, String? override, String env) {
+    if (explicit != null) {
+      return _validatedBase(explicit);
     }
-    return Uri.parse(raw);
+    final trimmed = (override ?? env).trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed == null) {
+      return null;
+    }
+    return _validatedBase(parsed);
+  }
+
+  static Uri? _validatedBase(Uri uri) {
+    if (uri.scheme != 'https' && uri.scheme != 'http') {
+      return null;
+    }
+    if (uri.host.isEmpty) {
+      return null;
+    }
+    return uri;
   }
 }

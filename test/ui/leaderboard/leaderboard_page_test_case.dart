@@ -99,4 +99,45 @@ void main() {
       },
     );
   }
+
+  testWidgets('unconfigured native endpoint shows a fail-closed page', (
+    tester,
+  ) async {
+    simulateUnconfiguredNativeEndpoint();
+    final harness = await createUiHarness(unconfiguredEndpoint: true);
+    await harness.pump(tester, const LeaderboardPage());
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text(en.leaderboardTitle), findsOneWidget);
+    expect(find.text(en.leaderboardFailureNotConfigured), findsOneWidget);
+    expect(find.byType(TabBarView), findsNothing);
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.byKey(const Key('leaderboardTabRanked')), findsNothing);
+    expect(find.byKey(const Key('leaderboardTabBoard')), findsNothing);
+    expect(find.byKey(const Key('leaderboardTabAccount')), findsNothing);
+    expect(harness.api.calls, isEmpty);
+  });
+
+  for (final locale in const [Locale('en'), Locale('zh'), Locale('ja')]) {
+    testWidgets(
+      'unconfigured leaderboard page fits a narrow phone (${locale.languageCode})',
+      (tester) async {
+        simulateUnconfiguredNativeEndpoint();
+        final harness = await createUiHarness(unconfiguredEndpoint: true);
+        await harness.pump(
+          tester,
+          const LeaderboardPage(),
+          locale: locale,
+          textScale: 1.3,
+          size: const Size(372, 700),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final l10n = lookupAppLocalizations(locale);
+        expect(find.text(l10n.leaderboardFailureNotConfigured), findsOneWidget);
+        expect(find.byType(TabBarView), findsNothing);
+      },
+    );
+  }
 }

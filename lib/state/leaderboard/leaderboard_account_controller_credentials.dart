@@ -86,7 +86,7 @@ Future<bool> _replaceDesktopToken(
   String? newToken,
 ) async {
   final endpoint = c.providerRef.read(leaderboardEndpointProvider);
-  if (endpoint.usesCookies) {
+  if (endpoint?.usesCookies ?? false) {
     return true;
   }
   final vault = c.providerRef.read(leaderboardCredentialVaultProvider);
@@ -115,7 +115,7 @@ Future<bool> _replaceDesktopToken(
 
 Future<bool> _clearDesktopCredentials(LeaderboardAccountController c) async {
   final endpoint = c.providerRef.read(leaderboardEndpointProvider);
-  if (endpoint.usesCookies) {
+  if (endpoint?.usesCookies ?? false) {
     return true;
   }
   final vault = c.providerRef.read(leaderboardCredentialVaultProvider);

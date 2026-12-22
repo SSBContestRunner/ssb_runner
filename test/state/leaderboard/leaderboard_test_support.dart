@@ -11,6 +11,7 @@ import 'package:leaderboard_core/leaderboard_core.dart';
 import 'package:ssb_runner/contest_run/ranked/ranked_journal.dart';
 import 'package:ssb_runner/contest_run/ranked/ranked_ticket.dart';
 import 'package:ssb_runner/db/app_database.dart';
+import 'package:ssb_runner/platform/capabilities.dart';
 import 'package:ssb_runner/platform/leaderboard/credential_store.dart';
 import 'package:ssb_runner/platform/leaderboard/leaderboard_http.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_board_controller.dart';
@@ -323,11 +324,13 @@ class FakeCredentialStore implements LeaderboardCredentialStore {
   bool readUnavailable = false;
   bool saveUnavailable = false;
   bool clearUnavailable = false;
+  int readCalls = 0;
   int saveCalls = 0;
   int clearCalls = 0;
 
   @override
   Future<LeaderboardCredentials?> read() async {
+    readCalls++;
     if (readUnavailable) {
       throw const LeaderboardCredentialStoreUnavailable();
     }
@@ -857,6 +860,8 @@ Future<LeaderboardTestHarness> createHarness({
   LeaderboardPoolLoader? poolLoader,
   LeaderboardLatencyLoader? latencyLoader,
   RankedJournal? journalOverride,
+  bool unconfiguredEndpoint = false,
+  LeaderboardApi? apiOverride,
 }) async {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   final api = FakeLeaderboardApi();
@@ -883,8 +888,9 @@ Future<LeaderboardTestHarness> createHarness({
   final container = ProviderContainer.test(
     retry: (_, _) => null,
     overrides: <Override>[
-      leaderboardApiProvider.overrideWithValue(api),
-      leaderboardEndpointProvider.overrideWithValue(endpoint),
+      leaderboardApiProvider.overrideWithValue(apiOverride ?? api),
+      if (!unconfiguredEndpoint)
+        leaderboardEndpointProvider.overrideWithValue(endpoint),
       leaderboardCredentialStoreProvider.overrideWithValue(store),
       leaderboardMonotonicClockProvider.overrideWithValue(clock),
       leaderboardSchedulerProvider.overrideWithValue(scheduler),
@@ -916,6 +922,18 @@ Future<LeaderboardTestHarness> createHarness({
     journal: journal,
     pendingStore: pendingStore,
   );
+}
+
+/// Simulates a native desktop build without any leaderboard endpoint defines.
+void simulateUnconfiguredNativeEndpoint() {
+  PlatformCapabilities.debugIsWebOverride = false;
+  LeaderboardEndpoint.debugApiBaseOverride = null;
+  LeaderboardEndpoint.debugEntryBaseOverride = null;
+  addTearDown(PlatformCapabilities.resetForTesting);
+  addTearDown(() {
+    LeaderboardEndpoint.debugApiBaseOverride = null;
+    LeaderboardEndpoint.debugEntryBaseOverride = null;
+  });
 }
 
 void seedNativeCredentials(FakeCredentialStore store) {

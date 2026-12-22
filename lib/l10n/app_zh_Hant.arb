@@ -682,6 +682,7 @@
   "leaderboardFailurePool": "目前沒有可用的題包。",
   "leaderboardFailureStorage": "系統安全儲存不可用，拒絕儲存憑證。",
   "leaderboardFailurePoolBudget": "題包或預算已耗盡，請明天再試。",
+  "leaderboardFailureNotConfigured": "目前建置未設定線上排行榜服務。",
   "leaderboardNeedRecoveryCode": "請輸入復原碼。",
   "leaderboardDialogConfirm": "確認",
   "leaderboardCancel": "取消",

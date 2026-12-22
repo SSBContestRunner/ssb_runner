@@ -8,8 +8,8 @@ import 'package:ssb_runner/state/leaderboard/leaderboard_credential_vault.dart';
 import 'package:ssb_runner/state/leaderboard/leaderboard_endpoint.dart';
 
 /// Platform endpoint: same-origin Web paths or configured desktop hosts.
-final leaderboardEndpointProvider = Provider<LeaderboardEndpoint>(
-  (ref) => LeaderboardEndpoint.forPlatform(),
+final leaderboardEndpointProvider = Provider<LeaderboardEndpoint?>(
+  (ref) => LeaderboardEndpoint.tryForPlatform(),
 );
 
 /// Lazily created transport shared by every API call.

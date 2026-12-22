@@ -1286,6 +1286,7 @@
   "leaderboardFailurePool": "No question packs are available right now.",
   "leaderboardFailureStorage": "Secure storage is unavailable; refusing to save credentials.",
   "leaderboardFailurePoolBudget": "Pool or budget is exhausted; try again tomorrow.",
+  "leaderboardFailureNotConfigured": "Online leaderboard is not configured in this build.",
   "leaderboardNeedRecoveryCode": "Enter your recovery code.",
   "leaderboardDialogConfirm": "Confirm",
   "leaderboardCancel": "Cancel",

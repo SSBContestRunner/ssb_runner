@@ -12,6 +12,18 @@ Future<void> _refreshAccount(LeaderboardAccountController c) async {
     ),
   );
   final endpoint = c.providerRef.read(leaderboardEndpointProvider);
+  if (endpoint == null) {
+    _emit(
+      c,
+      LeaderboardAccountState(
+        status: LeaderboardAccountStatus.unavailable,
+        snapshot: const LeaderboardAccountSnapshot(),
+        failure: _clientFailure(LeaderboardClientFailure.endpointNotConfigured),
+        recoveryInfo: c.accountState.recoveryInfo,
+      ),
+    );
+    return;
+  }
   if (endpoint.usesCookies) {
     await _loadProfile(c);
     return;
@@ -193,8 +205,9 @@ Future<bool> _completeAuth(
     recoveryCode: auth.recoveryCode,
   );
   c.knownPlayerId = auth.playerId;
-  final endpoint = c.providerRef.read(leaderboardEndpointProvider);
-  if (!endpoint.usesCookies) {
+  final usesCookies =
+      c.providerRef.read(leaderboardEndpointProvider)?.usesCookies ?? false;
+  if (!usesCookies) {
     final saved = await _storeAuthCredentials(c, auth);
     if (!saved) {
       return false;

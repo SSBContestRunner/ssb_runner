@@ -27,7 +27,7 @@ class LeaderboardApiClient implements LeaderboardApi {
   }) : clock = monotonicClock ?? SystemMonotonicClock();
 
   final LeaderboardHttpClient http;
-  final LeaderboardEndpoint endpoint;
+  final LeaderboardEndpoint? endpoint;
   final Future<String?> Function()? tokenProvider;
   final MonotonicClock clock;
 
