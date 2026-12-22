@@ -53,12 +53,6 @@ Code under `lib/platform/**` that talks to the OS, filesystem, network, environm
 - **Always** inject the capability through optional named parameters or a lightweight `Ports` configuration object whose defaults are the production implementations.
 - Add tests under `test/platform/` covering the success path, error mapping and fallback branches, so new files reach `100.0%` line coverage on the Dart VM without OS dialogs or terminating the test process.
 
-## Licensing & AI Tooling Policy
-
-- This repository uses the custom **SSB Runner Source-Available Non-Commercial & No-Claude License v1.0** (`LICENSE`), NOT an OSI-approved Open Source license. See `CONTRIBUTING.md` for inbound contribution terms.
-- Do not introduce GPL, AGPL, LGPL, or commercially incompatible third-party dependencies, fonts, or assets, to preserve official commercial and Steam dual-licensing compatibility.
-- Per Sections 4–5 of `LICENSE`, do not use Anthropic, Claude, or Claude Code tools (CLI, IDE plugin, API, web interface, MCP server, or proxy) to read, analyze, or modify this repository.
-
 ## Release Descriptions
 
 - Every release must include both Chinese and English release descriptions, kept aligned and updated in sync.

@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Web-0059BA" alt="支持平台">
   <a href="https://codecov.io/gh/SSBContestRunner/ssb_runner"><img src="https://img.shields.io/codecov/c/github/SSBContestRunner/ssb_runner?color=0059BA" alt="测试覆盖率"></a>
   <a href="https://sonarcloud.io/summary/new_code?id=SSBContestRunner_ssb_runner"><img src="https://sonarcloud.io/api/project_badges/measure?project=SSBContestRunner_ssb_runner&metric=alert_status" alt="代码质量门禁"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Source--Available%20(NC--NoClaude)-blue" alt="许可证"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="许可证"></a>
 </p>
 
 <p align="center">
@@ -122,17 +122,6 @@ Web 版请在刷新或关闭标签页前点击 **导出日志** 下载诊断文�
 [GitHub 提 issue](https://github.com/SSBContestRunner/ssb_runner/issues/new)，
 并附上导出的 zip 或相关日志。
 
-## 许可证
-
-SSB Runner 采用自定义的 **SSB Runner Source-Available Non-Commercial & No-Claude License v1.0**（[LICENSE](LICENSE)），**并非** OSI 认证开源协议。
-
-- **非商用自编译免费**：个人、业余无线电（HAM）爱好者、非营利俱乐部及教育/科研非营利机构可免费查看、修改并自行编译用于非商用目的。
-- **禁止第三方再分发与公开托管**：无论是否收费，均禁止第三方再分发预编译安装包/可执行文件，或搭建面向公众的 Web 镜像站与托管服务。
-- **保留全部商业化权利**：官方商业发行（包括计划中的 Steam 发行）及商业授权权利归 Wafer Li (BI1QJQ) 独享。商业授权联系：`omyshokami@gmail.com`。
-- **严禁 Anthropic / Claude 使用**：依 [LICENSE](LICENSE) 第 4–5 条，禁止 Anthropic 及任何人通过 Claude 或 Claude Code（CLI、IDE 插件、API、网页、MCP 或代理）读取、分析、训练或修改本仓库任何内容。
-
-提交 Pull Request 前请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
-
 ---
 
-[功能文档](docs/features/practice-formats.zh-CN.md) · [开发](docs/development.zh-CN.md) · [贡献指南](CONTRIBUTING.md) · [设计文档](docs/design) · [发布说明](docs/release) · [许可证](LICENSE) · [官网](https://ssbrunner.com/) · [Issues](https://github.com/SSBContestRunner/ssb_runner/issues)
+[功能文档](docs/features/practice-formats.zh-CN.md) · [开发](docs/development.zh-CN.md) · [设计文档](docs/design) · [发布说明](docs/release) · [许可证](LICENSE) · [官网](https://ssbrunner.com/) · [Issues](https://github.com/SSBContestRunner/ssb_runner/issues)

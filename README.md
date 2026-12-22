@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Web-0059BA" alt="Supported platforms">
   <a href="https://codecov.io/gh/SSBContestRunner/ssb_runner"><img src="https://img.shields.io/codecov/c/github/SSBContestRunner/ssb_runner?color=0059BA" alt="Test coverage"></a>
   <a href="https://sonarcloud.io/summary/new_code?id=SSBContestRunner_ssb_runner"><img src="https://sonarcloud.io/api/project_badges/measure?project=SSBContestRunner_ssb_runner&metric=alert_status" alt="Quality Gate Status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Source--Available%20(NC--NoClaude)-blue" alt="License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License"></a>
 </p>
 
 <p align="center">
@@ -145,17 +145,6 @@ The same actions are available from **Settings → System → Diagnostics**.
 Please [open an issue](https://github.com/SSBContestRunner/ssb_runner/issues/new)
 and attach the exported zip or the relevant log.
 
-## License
-
-SSB Runner is distributed under the custom **SSB Runner Source-Available Non-Commercial & No-Claude License v1.0** ([LICENSE](LICENSE)), **not** an OSI-approved Open Source license.
-
-- **Permitted non-commercial use**: Individuals, amateur radio (HAM) hobbyists, non-profit clubs, and accredited educational or non-profit research organizations may view, modify, and compile the source code for free non-commercial use on their own devices.
-- **No third-party redistribution or public hosting**: Redistributing pre-compiled binaries/installers/packages or operating public hosted web mirrors (whether free or paid) is prohibited.
-- **Commercial rights reserved**: All commercial rights — including official commercial releases (such as planned Steam distribution) and hosted services — are reserved exclusively by Wafer Li (BI1QJQ). For commercial licensing inquiries, contact `omyshokami@gmail.com`.
-- **No Anthropic / No Claude**: Per Sections 4–5 of [LICENSE](LICENSE), Anthropic and any use of Claude or Claude Code (via CLI, IDE plugin, API, web interface, MCP server, or proxy) to read, analyze, train on, or modify any content of this repository are strictly prohibited.
-
-Please review [CONTRIBUTING.md](CONTRIBUTING.md) before submitting Pull Requests.
-
 ---
 
-[Feature documentation](docs/features/practice-formats.md) · [Development](docs/development.md) · [Contributing](CONTRIBUTING.md) · [Design notes](docs/design) · [Release notes](docs/release) · [License](LICENSE) · [Website](https://ssbrunner.com/) · [Issues](https://github.com/SSBContestRunner/ssb_runner/issues)
+[Feature documentation](docs/features/practice-formats.md) · [Development](docs/development.md) · [Design notes](docs/design) · [Release notes](docs/release) · [License](LICENSE) · [Website](https://ssbrunner.com/) · [Issues](https://github.com/SSBContestRunner/ssb_runner/issues)

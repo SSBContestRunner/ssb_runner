@@ -28,7 +28,7 @@
 | 维度 | 现状 |
 |---|---|
 | 应用类型 | Flutter 桌面应用，目标平台 **Windows / macOS / Linux**（仓库中虽保留 Android / iOS / Web 脚手架，但**不在本次 CI/CD 范围内**） |
-| 公开仓库 | `github.com/SSBContestRunner/ssb_runner`（public，原 GPL-3.0，现已切换为自定义 Source-Available 非商用且禁 Claude 协议，28 stars）；本地 remote 旧名 `ssb_contest_runner` 会 301 重定向到新名 |
+| 公开仓库 | `github.com/SSBContestRunner/ssb_runner`（public，GPL-3.0，28 stars）；本地 remote 旧名 `ssb_contest_runner` 会 301 重定向到新名 |
 | Flutter 版本 | 由 FVM 固定：`.fvmrc` → `3.47.5` |
 | 打包/分发工具 | **fastforge**（原 flutter_distributor），配置 `distribute_options.yaml`，输出 `dist/` |
 | 打包配置 | macOS `dmg`、Linux `deb` + `dev`、Windows 默认 `zip`（见 `macos/packaging/dmg/make_config.yaml`、`linux/packaging/*/make_config.yaml`） |
@@ -352,7 +352,7 @@ jobs:
 
 | 选项 | 成本 | 说明 |
 |---|---|---|
-| **SignPath Foundation** | **免费**（面向开源项目） | 提供代码签名证书 + HSM 托管私钥，可直接集成进 CI；官方定位就是 "Free Code Signing for Open Source software"（**注**：要求 OSI 认证开源协议，切换至非 OSI Source-Available 协议后不再适用） |
+| **SignPath Foundation** | **免费**（面向开源项目） | 提供代码签名证书 + HSM 托管私钥，可直接集成进 CI；官方定位就是 "Free Code Signing for Open Source software" |
 | Azure Trusted Signing | 付费（约 $9.99/月起） | 微软官方服务 |
 | 商业 OV/EV 证书 | 数百美元/年 | 传统 CA，私钥常在 USB Token，不便 CI |
 

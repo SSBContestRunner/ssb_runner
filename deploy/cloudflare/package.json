@@ -1,7 +1,6 @@
 {
   "name": "ssb-runner-cloudflare-deploy",
   "private": true,
-  "license": "LicenseRef-SSBR-NC-NoClaude-1.0",
   "type": "module",
   "scripts": {
     "types:crash-proxy": "wrangler types -c crash-proxy/wrangler.jsonc crash-proxy/worker-configuration.d.ts",

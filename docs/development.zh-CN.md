@@ -4,8 +4,6 @@
 
 # 开发
 
-> **许可证与贡献**：本仓库采用自定义的 Source-Available 非商用且禁止 Claude 协议（[LICENSE](../LICENSE)），**并非** OSI 认证开源协议；严禁使用 Claude / Claude Code 读取、分析或修改本仓库内容。所有 Pull Request 均适用 [CONTRIBUTING.md](../CONTRIBUTING.md) 中的可商业化再授权条款。
-
 ## 环境要求
 
 - **Flutter 3.50.3 / Dart 3.14.3**，由 `.fvmrc` 固定。
