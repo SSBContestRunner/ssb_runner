@@ -128,7 +128,7 @@ SSB Runner 采用自定义的 **SSB Runner Source-Available Non-Commercial & No-
 
 - **非商用自编译免费**：个人、业余无线电（HAM）爱好者、非营利俱乐部及教育/科研非营利机构可免费查看、修改并自行编译用于非商用目的。
 - **禁止第三方再分发与公开托管**：无论是否收费，均禁止第三方再分发预编译安装包/可执行文件，或搭建面向公众的 Web 镜像站与托管服务。
-- **保留全部商业化权利**：官方商业发行（包括计划中的 Steam 发行）及商业授权权利归 `<COPYRIGHT HOLDER>` 独享。商业授权联系：`<COMMERCIAL_CONTACT>`。
+- **保留全部商业化权利**：官方商业发行（包括计划中的 Steam 发行）及商业授权权利归 Wafer Li (BI1QJQ) 独享。商业授权联系：`omyshokami@gmail.com`。
 - **严禁 Anthropic / Claude 使用**：依 [LICENSE](LICENSE) 第 4–5 条，禁止 Anthropic 及任何人通过 Claude 或 Claude Code（CLI、IDE 插件、API、网页、MCP 或代理）读取、分析、训练或修改本仓库任何内容。
 
 提交 Pull Request 前请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。

@@ -151,7 +151,7 @@ SSB Runner is distributed under the custom **SSB Runner Source-Available Non-Com
 
 - **Permitted non-commercial use**: Individuals, amateur radio (HAM) hobbyists, non-profit clubs, and accredited educational or non-profit research organizations may view, modify, and compile the source code for free non-commercial use on their own devices.
 - **No third-party redistribution or public hosting**: Redistributing pre-compiled binaries/installers/packages or operating public hosted web mirrors (whether free or paid) is prohibited.
-- **Commercial rights reserved**: All commercial rights — including official commercial releases (such as planned Steam distribution) and hosted services — are reserved exclusively by `<COPYRIGHT HOLDER>`. For commercial licensing inquiries, contact `<COMMERCIAL_CONTACT>`.
+- **Commercial rights reserved**: All commercial rights — including official commercial releases (such as planned Steam distribution) and hosted services — are reserved exclusively by Wafer Li (BI1QJQ). For commercial licensing inquiries, contact `omyshokami@gmail.com`.
 - **No Anthropic / No Claude**: Per Sections 4–5 of [LICENSE](LICENSE), Anthropic and any use of Claude or Claude Code (via CLI, IDE plugin, API, web interface, MCP server, or proxy) to read, analyze, train on, or modify any content of this repository are strictly prohibited.
 
 Please review [CONTRIBUTING.md](CONTRIBUTING.md) before submitting Pull Requests.
